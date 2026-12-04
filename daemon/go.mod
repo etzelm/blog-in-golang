@@ -6,7 +6,7 @@ replace github.com/etzelm/blog-in-golang => ../blog
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.49.0
-	github.com/aws/aws-sdk-go-v2/config v1.33.23
+	github.com/aws/aws-sdk-go-v2/config v1.33.25
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.7
 	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.21.25
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.4
