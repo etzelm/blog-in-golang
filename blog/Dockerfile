@@ -83,7 +83,7 @@ COPY --from=react-builder /app/realtor/test-results.txt /app/react-test-results.
 COPY --from=react-builder /app/realtor/coverage/ /app/react-coverage/
 
 # Stage 3: Final Runtime Image
-FROM alpine:3.24 AS runtime
+FROM alpine:3.25 AS runtime
 
 # Update package index and upgrade all packages to latest versions for security
 # Combine RUN commands to reduce layers and improve build cache efficiency
