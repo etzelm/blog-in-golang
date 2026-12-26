@@ -33,6 +33,9 @@ const TIME_EASE_MS = 1500;
 // the camera's slow sway runs through the intro, then holds, so animated
 // frames that only move the light leave the page layout alone
 const SWAY_S = 7;
+// terrain-freeze without a time pins one: Bend at night for the dark theme,
+// at midday for the light theme (the 2026 winter solstice)
+export const FREEZE_TIMES = { dark: "2026-12-22T06:00:00Z", light: "2026-12-21T20:03:00Z" };
 const TIME_LABEL = { now: "Now", day: "Midday", golden: "Golden hour", night: "Night" };
 // space the hero framing keeps above the summits besides the label height:
 // leader, the solver gap and its hysteresis margin, and a little air
@@ -211,7 +214,8 @@ export async function start(root, win = window) {
   const freeze = freezeOf(win);
   // the wall clock: the real time, or the fixed time a test pins with
   // terrain-freeze {"time": ISO}
-  const wallNow = () => (freeze && freeze.time ? Date.parse(freeze.time) : (win.Date || Date).now());
+  const frozenAt = freeze ? Date.parse(freeze.time || FREEZE_TIMES[themeK(doc) ? "light" : "dark"]) : 0;
+  const wallNow = () => (freeze ? frozenAt : (win.Date || Date).now());
   const fine = !!(win.matchMedia && win.matchMedia("(pointer: fine)").matches);
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,

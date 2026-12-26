@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { themeK, freezeOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS } from "../../../blog/public/js/terrain/world.js";
+import { themeK, freezeOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES } from "../../../blog/public/js/terrain/world.js";
 import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { project } from "../../../blog/public/js/terrain/mat.js";
 import { bin } from "./data.js";
@@ -1004,6 +1004,16 @@ describe("animation", () => {
     t.w.stop("pagehide");
     expect(t.win.clearTimeout).toHaveBeenCalledWith(7);
     expect(t.st.timer).toBe(0);
+  });
+
+  it("pins night for the dark theme and midday for the light theme when the freeze has no time", async () => {
+    expect(FREEZE_TIMES).toEqual({ dark: "2026-12-22T06:00:00Z", light: "2026-12-21T20:03:00Z" });
+    const dark = await boot({ html: ANIM, store: { "terrain-freeze": JSON.stringify({ y: 1 }) } });
+    warm(dark);
+    expect(dark.root.dataset.worldSky).toBe("night");
+    const light = await boot({ html: ANIM, theme: "light", store: { "terrain-freeze": JSON.stringify({ y: 1 }) } });
+    warm(light);
+    expect(light.root.dataset.worldSky).toBe("day");
   });
 
   it("works without the controls in the page", async () => {
