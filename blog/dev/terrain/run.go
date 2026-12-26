@@ -12,12 +12,16 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
 // Options configures Run. DefaultOptions holds the values used for the site.
 type Options struct {
 	DEMPaths   []string
+	GridDEMs   []string // extra tiles used only by Grids
+	Centre     *Proj    // projection centre; nil means the centre of Box
+	Grids      []GridSpec
 	GNISPath   string
 	OutDir     string
 	Box        Box
@@ -70,6 +74,10 @@ func DefaultOptions() Options {
 		LastModified: map[string]string{
 			"USGS_1_n45w122.tif": "2026-02-02",
 			"USGS_1_n44w122.tif": "2026-10-30",
+			"USGS_1_n45w123.tif": "2026-12-01",
+			"USGS_1_n44w123.tif": "2026-12-01",
+			"USGS_1_n45w121.tif": "2026-02-02",
+			"USGS_1_n44w121.tif": "2026-02-02",
 		},
 		Log: io.Discard,
 	}
@@ -183,15 +191,19 @@ func Run(o Options) error {
 		return os.WriteFile(filepath.Join(o.OutDir, name), b, 0o644)
 	}
 
+	centre := Proj{Lon0: (o.Box.West + o.Box.East) / 2, Lat0: (o.Box.South + o.Box.North) / 2}
+	if o.Centre != nil {
+		centre = *o.Centre
+	}
 	var main *Grid
 	for _, v := range []struct {
 		name        string
 		cell        float64
 		lowGz, hiGz int
 	}{{"main", o.MainCellM, 60000, 150000}, {"small", o.SmallCellM, 15000, 45000}} {
-		g, err := Resample(m, o.Box, v.cell)
+		g, err := ResampleAt(m, o.Box, v.cell, centre)
 		if err != nil {
-			return err
+			return fmt.Errorf("grid %s: %w", v.name, err)
 		}
 		if v.name == "main" {
 			main = g
@@ -208,6 +220,10 @@ func Run(o Options) error {
 		if err := write("terrain-"+v.name+".bin", b); err != nil {
 			return err
 		}
+	}
+
+	if err := writeExtraGrids(o, centre, logf, write); err != nil {
+		return err
 	}
 
 	proj := main.Proj()
@@ -293,4 +309,98 @@ func ParseDEMList(s string) []string {
 		}
 	}
 	return out
+}
+
+// writeExtraGrids writes every named grid as terrain-<name>.bin. The grids are
+// sampled from the DEM tiles plus GridDEMs and share the projection centre.
+func writeExtraGrids(o Options, centre Proj, logf func(string, ...any), write func(string, []byte) error) error {
+	if len(o.Grids) == 0 {
+		return nil
+	}
+	m := &Mosaic{}
+	for _, p := range append(append([]string{}, o.DEMPaths...), o.GridDEMs...) {
+		r, err := ReadTIFF(p)
+		if err != nil {
+			return err
+		}
+		m.Tiles = append(m.Tiles, r)
+		if len(o.GridDEMs) > 0 {
+			sum, err := sha256File(p)
+			if err != nil {
+				return err
+			}
+			logf("grid tile %s sha256 %s", filepath.Base(p), sum)
+		}
+	}
+	for _, gs := range o.Grids {
+		step := gs.StepM
+		if step == 0 {
+			step = o.StepM
+		}
+		g, err := ResampleAt(m, gs.Box, gs.CellM, centre)
+		if err != nil {
+			return fmt.Errorf("grid %s: %w", gs.Name, err)
+		}
+		lo, hi := g.Range()
+		logf("%s grid %dx%d cell %g m, step %g m, elevation %.1f..%.1f m", gs.Name, g.W, g.H, gs.CellM, step, lo, hi)
+		b, err := g.Encode(step)
+		if err != nil {
+			return fmt.Errorf("grid %s: %w", gs.Name, err)
+		}
+		if err := write("terrain-"+gs.Name+".bin", b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// GridSpec describes one extra named grid.
+type GridSpec struct {
+	Name  string
+	Box   Box
+	CellM float64
+	StepM float64 // 0 means the run's step
+}
+
+var gridName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// ParseGridSpec parses "name:west,south,east,north:cellM[:stepM]".
+func ParseGridSpec(s string) (GridSpec, error) {
+	parts := strings.Split(s, ":")
+	if len(parts) < 3 || len(parts) > 4 {
+		return GridSpec{}, fmt.Errorf("terrain: grid %q: want name:west,south,east,north:cellM[:stepM]", s)
+	}
+	gs := GridSpec{Name: parts[0]}
+	if !gridName.MatchString(gs.Name) || gs.Name == "main" || gs.Name == "small" {
+		return gs, fmt.Errorf("terrain: grid %q: bad or reserved name %q", s, gs.Name)
+	}
+	var v [4]float64
+	c := strings.Split(parts[1], ",")
+	if len(c) != 4 {
+		return gs, fmt.Errorf("terrain: grid %q: box needs west,south,east,north", s)
+	}
+	for i := range v {
+		f, err := strconv.ParseFloat(strings.TrimSpace(c[i]), 64)
+		if err != nil {
+			return gs, fmt.Errorf("terrain: grid %q: %w", s, err)
+		}
+		v[i] = f
+	}
+	gs.Box = Box{West: v[0], South: v[1], East: v[2], North: v[3]}
+	if err := gs.Box.validate(); err != nil {
+		return gs, fmt.Errorf("terrain: grid %q: %w", s, err)
+	}
+	nums := parts[2:]
+	for i, n := range nums {
+		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		if err != nil || f <= 0 {
+			return gs, fmt.Errorf("terrain: grid %q: cell and step must be positive numbers", s)
+		}
+		if i == 0 {
+			gs.CellM = f
+		} else {
+			gs.StepM = f
+		}
+	}
+	return gs, nil
 }

@@ -39,13 +39,18 @@ func (g *Grid) Range() (lo, hi float64) {
 // cell is the mean of the native pixels inside its footprint, or the bilinear
 // value at its centre when the footprint holds no pixel centre.
 func Resample(m *Mosaic, box Box, cellM float64) (*Grid, error) {
+	return ResampleAt(m, box, cellM, Proj{Lon0: (box.West + box.East) / 2, Lat0: (box.South + box.North) / 2})
+}
+
+// ResampleAt is Resample with an explicit projection centre, so that several
+// grids can share one local coordinate frame.
+func ResampleAt(m *Mosaic, box Box, cellM float64, p Proj) (*Grid, error) {
 	if err := box.validate(); err != nil {
 		return nil, err
 	}
 	if cellM <= 0 {
 		return nil, fmt.Errorf("terrain: cell size must be positive, got %v", cellM)
 	}
-	p := Proj{Lon0: (box.West + box.East) / 2, Lat0: (box.South + box.North) / 2}
 	x0, _ := p.XY(p.Lat0, box.West)
 	x1, _ := p.XY(p.Lat0, box.East)
 	_, y0 := p.XY(box.North, p.Lon0)
@@ -79,7 +84,7 @@ func Resample(m *Mosaic, box Box, cellM float64) (*Grid, error) {
 			lat, lon := p.LatLon(x0+float64(c)*cellM, y0-float64(r)*cellM)
 			v, ok := m.Elev(lat, lon)
 			if !ok {
-				return nil, fmt.Errorf("terrain: no elevation data for cell (%d,%d) at %.5f,%.5f", c, r, lat, lon)
+				return nil, fmt.Errorf("terrain: no elevation data for cell (%d,%d) at %.5f,%.5f, near the %s corner of the box", c, r, lat, lon, cornerName(c, r, w, h))
 			}
 			g.Z[i] = float32(v)
 		}
@@ -197,4 +202,15 @@ func Decode(b []byte) (*Grid, error) {
 		}
 	}
 	return g, nil
+}
+
+func cornerName(c, r, w, h int) string {
+	ns, ew := "N", "W"
+	if r*2 >= h {
+		ns = "S"
+	}
+	if c*2 >= w {
+		ew = "E"
+	}
+	return ns + ew
 }
