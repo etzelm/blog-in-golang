@@ -714,7 +714,8 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
   .tl-card { padding: 0; }
   .tl-meta { padding: 1.5mm 0; background: none; border: 0; gap: 0 4mm; margin-top: 1mm; font-size: 8.6pt; }
   .tl-bullets { gap: 0.6mm; margin-top: 1.5mm; }
-  .tl-bullets li::before { background: #000; }
+  /* backgrounds do not print, so use a text bullet */
+  .tl-bullets li::before { content: "\2022"; background: none; transform: none; width: auto; height: auto; top: 0; left: 0.2rem; opacity: 1; color: #000; }
   .tl-sub > li { padding: 2mm 0 0 3mm; border-left-color: #999; break-inside: avoid; }
   .skills-grid, .edu-grid { grid-template-columns: 1fr 1fr; gap: 1mm 6mm; }
   .skill-card, .edu-card { padding: 1mm 0; break-inside: avoid; }
