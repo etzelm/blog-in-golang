@@ -784,10 +784,35 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 }
 .peak-elev { color: var(--text-2); }
 .peak-label::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: calc(var(--lift, 0px) + 10px); background: var(--text-2); opacity: 0.6; }
-.peak.is-on .peak-label, .peak:hover .peak-label, .wp.is-active .wp-label, .wp:hover .wp-label, .wp a:focus-visible .wp-label { opacity: 1; }
+.peak.is-on .peak-label, .peak:hover .peak-label, .peak.is-pinned .peak-label, .peak-btn:focus-visible .peak-label, .wp.is-active .wp-label, .wp:hover .wp-label, .wp a:focus-visible .wp-label { opacity: 1; }
 .wp a { display: block; position: relative; width: 1px; height: 1px; color: inherit; text-decoration: none; }
 .wp-dot { background: var(--accent); }
 .wp.is-active .wp-dot { width: 12px; height: 12px; left: -6px; top: -6px; box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--accent); }
+.peak-btn { all: unset; display: block; position: relative; width: 1px; height: 1px; cursor: pointer; }
+.peak-btn::before { content: ""; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; }
+.peak.is-pinned .peak-dot, .peak-btn:hover .peak-dot { background: var(--accent); }
+.wp a::before { content: ""; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; }
+/* the world's controls: HUD readout, explore and reset */
+.world-ui { position: fixed; z-index: 30; right: max(var(--edge), (100vw - var(--container)) / 2); bottom: var(--space-4); display: none; align-items: center; gap: var(--space-2); pointer-events: auto; }
+[data-world="live"] .world-ui { display: flex; }
+.world-hud { margin: 0 var(--space-2) 0 0; font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
+.world-ui .btn { background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.world-explore[aria-pressed="true"] { background: var(--heading); color: var(--bg); border-color: var(--heading); }
+/* explore mode: the panels step aside and the world takes pointer input */
+html[data-explore="1"] main > :not(.world):not(.world-ui) { opacity: 0; visibility: hidden; transition: opacity 300ms var(--ease), visibility 0s 300ms; }
+html[data-explore="1"] .world { pointer-events: auto; cursor: grab; touch-action: none; }
+html[data-explore="1"] .world:active { cursor: grabbing; }
+html[data-explore="1"] .world .peak.is-near .peak-label { opacity: 1; }
+body:has(.world) main { touch-action: pan-y pinch-zoom; pointer-events: none; }
+/* only real content takes the pointer; the open world between panels is reachable */
+body:has(.world) main > .section, body:has(.world) .hero-inner > *, body:has(.world) .terrain-readout, body:has(.world) main > .world-ui { pointer-events: auto; }
+body:has(.world) .hero { pointer-events: none; }
+body:has(.world) { pointer-events: none; }
+body:has(.world) > :not(main) { pointer-events: auto; }
+html[data-explore="1"] .world { z-index: 25; }
+.map-btn { margin-top: var(--space-2); padding: 0.2rem 0.45rem; font: 400 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
+.map-btn:hover { color: var(--heading); border-color: var(--text-2); }
+[data-world="static"] .map-btn, html:not([data-world="live"]) .map-btn { display: none; }
 /* hero: the name in the sky above the skyline */
 .hero.has-world { min-height: calc(100svh - 3.5rem); padding-top: var(--space-8); padding-bottom: 36svh; }
 .hero.has-world .hero-inner { gap: var(--space-5); }
@@ -796,7 +821,7 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .hero.has-world::before { display: none; }
 .hero.has-world .hero-text { max-width: 54rem; margin-top: calc(-1 * var(--space-3));  background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-5) var(--space-6); }
 .terrain-readout {
-  position: absolute; right: var(--gutter); bottom: var(--space-4); margin: 0; display: flex; gap: var(--space-3);
+  position: absolute; left: var(--gutter); bottom: var(--space-4); margin: 0; display: flex; gap: var(--space-3);
   font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2);
   background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.35rem 0.5rem;
 }
@@ -822,6 +847,8 @@ body:has(.world) .site-footer { background: var(--bg); }
   body:has(.world) .section { width: auto; margin-inline: var(--edge); margin-bottom: 45svh; padding: var(--space-7) var(--gutter); }
   .terrain-readout { left: var(--gutter); right: auto; gap: var(--space-2); }
   .route-caption { font-size: 0.625rem; gap: var(--space-3); }
+  .world-ui { left: var(--edge); right: var(--edge); justify-content: flex-end; flex-wrap: wrap; }
+  .world-hud { display: none; }
 }
 
 /* ---------- motion: few, short, one easing ---------- */
@@ -871,7 +898,7 @@ body:has(.world) .site-footer { background: var(--bg); }
   }
   html { font-size: 9.6pt; }
   body { background: #fff; color: #000; display: block; }
-  .bg, .frame-lines, .site-header, .site-footer, .skip-link, .cta-row, .about-photo, .no-print, .palette, .progress, .toc, .pager, .world, .route-strip, .terrain-readout,
+  .bg, .frame-lines, .site-header, .site-footer, .skip-link, .cta-row, .about-photo, .no-print, .palette, .progress, .toc, .pager, .world, .route-strip, .terrain-readout, .map-btn,
   .copy-btn, .filter-chips, .live-demo, .stats, .tl-line, #writing { display: none !important; }
   .container, .container-narrow { width: 100%; padding-inline: 0; }
   .section, .ruled { border-top: 0; }

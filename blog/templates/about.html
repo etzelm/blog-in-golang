@@ -29,13 +29,18 @@
 {{ template "header.html" .}}
 
         {{- with .Terrain }}
-        <div class="world" aria-hidden="true">
-            <ol class="world-peaks">
+        <div class="world">
+            <ul class="world-peaks" aria-label="Peaks on the map">
                 {{- range .Peaks }}
-                <li class="peak" data-peak="{{ .ID }}"><span class="peak-dot"></span><span class="peak-label"><span class="peak-name">{{ .Name }}</span> <span class="peak-elev">{{ commas .ElevFt }} ft</span></span></li>
+                <li class="peak" data-peak="{{ .ID }}"><button type="button" class="peak-btn" tabindex="-1"><span class="peak-dot" aria-hidden="true"></span><span class="peak-label"><span class="peak-name">{{ .Name }}</span> <span class="peak-elev">{{ commas .ElevFt }} ft</span></span></button></li>
                 {{- end }}
-            </ol>
-            <ol class="world-wps"></ol>
+            </ul>
+            <ol class="world-wps" aria-label="Work history waypoints on the map"></ol>
+        </div>
+        <div class="world-ui">
+            <p class="world-hud" data-world-hud></p>
+            <button type="button" class="btn world-reset" data-world-reset hidden>Reset view</button>
+            <button type="button" class="btn world-explore" data-explore aria-pressed="false">Explore the terrain</button>
         </div>
         {{- end }}
         <section class="container hero{{ if .Terrain }} has-world{{ end }}" aria-labelledby="hero-name" data-hero data-shot="hero"
@@ -140,6 +145,7 @@
                                 <h3 class="tl-title">{{ .Title }}</h3>
                                 {{- if .Company }}<p class="tl-company">{{ .Company }}</p>{{ end }}
                                 <p class="tl-dates">{{ .Dates }}</p>
+                                {{- if $.Terrain }}<button type="button" class="map-btn" data-map-wp>Show on map</button>{{ end }}
                             </header>
                             {{ template "resumeEntryBody" . }}
                             {{- if .SubEntries }}
@@ -149,6 +155,7 @@
                                     <div class="tl-sub-head">
                                         <h4>{{ trimColon .Title }}</h4>
                                         <span class="tl-sub-dates">{{ .Dates }}</span>
+                                        {{- if $.Terrain }}<button type="button" class="map-btn" data-map-wp>Show on map</button>{{ end }}
                                     </div>
                                     {{ template "resumeEntryBody" . }}
                                 </li>

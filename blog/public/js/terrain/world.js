@@ -11,6 +11,7 @@ import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.j
 import { resolve, themeBlend, firstLight } from "./light.js";
 import { occluded, place } from "./labels.js";
 import { probe, prepare, createRenderer } from "./gl.js";
+import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
 export const SNOW_KM = 2.25;
 export const TAKEOVER_MS = 600;
@@ -47,9 +48,11 @@ export function compose(shot, size, o = {}) {
   const exag = EXAG;
   const aspect = size.w / Math.max(1, size.h);
   const wide = size.w >= 1000;
-  const eyeR = orbit(shot.eye, shot.look, (o.yaw || 0) + (o.px || 0) * 0.035 + Math.sin((o.time || 0) * 0.06) * 0.01, (o.pitch || 0) + (o.py || 0) * 0.012, o.zoom || 1);
+  const p = [o.panX || 0, o.panN || 0, 0];
+  const base = { eye: [shot.eye[0] + p[0], shot.eye[1] + p[1], shot.eye[2]], look: [shot.look[0] + p[0], shot.look[1] + p[1], shot.look[2]] };
+  const eyeR = orbit(base.eye, base.look, (o.yaw || 0) + (o.px || 0) * 0.035 + Math.sin((o.time || 0) * 0.06) * 0.01, (o.pitch || 0) + (o.py || 0) * 0.012, o.zoom || 1);
   const eye = toWorld(eyeR, exag);
-  let look = shot.look;
+  let look = base.look;
   let fovY = (shot.fov * Math.PI) / 180 / Math.max(1, Math.min(1.35, 1.6 / aspect));
   if (aspect < 0.9) {
     // portrait phones: keep a usable horizontal angle and, for shots that
@@ -57,7 +60,7 @@ export function compose(shot, size, o = {}) {
     const hf = ((shot.hfovPhone || 46) * Math.PI) / 180;
     fovY = Math.min(1.3, 2 * Math.atan(Math.tan(hf / 2) / aspect));
     if (shot.phoneLift) {
-      const d = Math.hypot(look[0] - shot.eye[0], look[1] - shot.eye[1]);
+      const d = Math.hypot(look[0] - base.eye[0], look[1] - base.eye[1]);
       look = [look[0], look[1], look[2] + d * shot.phoneLift];
     }
   }
@@ -65,7 +68,7 @@ export function compose(shot, size, o = {}) {
   const proj = perspective(fovY, aspect, 0.05, 220, 0, wide && !o.free && !shot.center ? 0.22 : 0);
   const view = lookAt(eye, target);
   const mvp = multiply(proj, view);
-  return { eye, target, exag, mvp, inv: invert(mvp), fovY };
+  return { eye, target, exag, mvp, inv: invert(mvp), fovY, eyeR };
 }
 
 export async function start(root, win = window) {
@@ -171,7 +174,7 @@ export async function start(root, win = window) {
   const freeze = freezeOf(win);
   const fine = !!(win.matchMedia && win.matchMedia("(pointer: fine)").matches);
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
-    day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, yaw: 0, pitch: 0, zoom: 1 };
+    day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "" };
   root.__world = st;
 
   function measure() {
@@ -199,10 +202,19 @@ export async function start(root, win = window) {
 
   function frameAt(now) {
     const sec = st.t0 ? (now - st.t0) / 1000 : 0;
+    const dt = st.prevNow ? Math.min(100, now - st.prevNow) : 16;
+    st.prevNow = now;
     const y = freeze ? freeze.y || 0 : win.scrollY + st.h * 0.5;
-    const shot = cameraAt(st.anchors, y);
+    const shot = st.mode === "explore" && st.base ? st.base : cameraAt(st.anchors, y);
+    // a new section eases any drag offset home so the story carries on
+    if (st.mode === "story" && shot.name !== st.last) {
+      if (st.last) st.homeUntil = now + 1600;
+      st.last = shot.name;
+    }
+    st.orbitMoving = step(st.orbit, dt, st.mode, st.mode === "story" && now < st.homeUntil);
     st.day = themeBlend(st.dayFrom, st.dayTo, now - st.themeAt);
-    const c = compose(shot, { w: st.w, h: st.h }, { px: st.px, py: st.py, time: freeze ? 0 : sec, yaw: st.yaw, pitch: st.pitch, zoom: st.zoom, free: st.free });
+    const o = st.orbit;
+    const c = compose(shot, { w: st.w, h: st.h }, { px: st.mode === "story" ? st.px : 0, py: st.mode === "story" ? st.py : 0, time: freeze || st.mode === "explore" ? 0 : sec, yaw: o.yaw, pitch: o.pitch, zoom: o.zoom, panX: o.panX, panN: o.panN, free: st.mode === "explore" });
     const glow = freeze ? 0 : firstLight(sec) * (1 - st.day);
     const L = resolve(st.day, shot.dusk, glow);
     const climbing = shot.waypoint !== undefined;
@@ -213,6 +225,12 @@ export async function start(root, win = window) {
     const { shot, c, L, climbing, sec } = frameAt(now);
     renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0 }, L);
     root.dataset.worldShot = shot.name;
+    if (hudEl) {
+      const [lon, lat] = lonLat(c.eyeR[0], c.eyeR[1], wideT.lon0, wideT.lat0);
+      const g = hAt(c.eyeR[0], c.eyeR[1]);
+      const text = hud(lon, lat, (g === null ? 0 : g) / 0.3048, heading(c.eye, c.target));
+      if (text !== st.hud) hudEl.textContent = st.hud = text;
+    }
     if (strip) strip.querySelectorAll("[data-mark]").forEach((g) => g.classList.toggle("is-active", climbing && Number(g.dataset.mark) === shot.waypoint));
     // markers: waypoints and peaks, real DOM positioned from projections
     const size = { w: st.w, h: st.h };
@@ -269,7 +287,7 @@ export async function start(root, win = window) {
       }
     }
     // keep animating while something moves; otherwise wait for an event
-    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || sec < 7 || n < PROBE_FRAMES;
+    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging;
     loop(moving && !freeze);
   }
 
@@ -294,6 +312,7 @@ export async function start(root, win = window) {
     win.removeEventListener("resize", onResize);
     win.removeEventListener("pointermove", onPointer);
     doc.removeEventListener("visibilitychange", onVis);
+    set("explore", "0");
     mo.disconnect();
     ro.disconnect();
   }
@@ -314,6 +333,109 @@ export async function start(root, win = window) {
   win.addEventListener("resize", onResize);
   if (fine && !freeze) win.addEventListener("pointermove", onPointer, { passive: true });
   doc.addEventListener("visibilitychange", onVis);
+
+  // interaction: drag in the open gaps (or anywhere in explore mode), keyboard,
+  // explore mode with pan and zoom, peak and waypoint controls
+  const hudEl = doc.querySelector("[data-world-hud]");
+  const exploreBtn = doc.querySelector("[data-explore]");
+  const resetBtn = doc.querySelector("[data-world-reset]");
+  const blocked = (t) => !!(t && t.closest && t.closest(".section, .hero-text, .hero-title, a, button, input, textarea, select, label, .site-header, .site-footer, .palette, .terrain-readout, .world-ui"));
+  const ptrs = new Map();
+  let pinch = 0;
+  const onDown = (e) => {
+    if (st.lost || (st.mode === "story" && blocked(e.target)) || (st.mode === "explore" && e.target.closest && e.target.closest("button, a"))) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, touch: e.pointerType === "touch", shift: e.shiftKey || e.button === 2 });
+    st.orbit.dragging = true;
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      pinch = Math.hypot(a.x - b.x, a.y - b.y);
+    }
+  };
+  const onMove = (e) => {
+    const p = ptrs.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (ptrs.size === 2 && st.mode === "explore") {
+      p.x = e.clientX;
+      p.y = e.clientY;
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) zoomBy(st.orbit, pinch / d, "explore");
+      pinch = d;
+    } else if (p.shift && st.mode === "explore") {
+      pan(st.orbit, dx, dy, heading(...headingArgs()), 0.02, "explore");
+    } else {
+      // on touch in the story, only clearly horizontal drags turn the view
+      if (p.touch && st.mode === "story" && Math.abs(dy) > Math.abs(dx)) return;
+      drag(st.orbit, dx, dy, e.timeStamp - p.t, st.mode, p.touch);
+    }
+    p.x = e.clientX;
+    p.y = e.clientY;
+    p.t = e.timeStamp;
+    kick();
+  };
+  const onUp = (e) => {
+    ptrs.delete(e.pointerId);
+    pinch = 0;
+    if (!ptrs.size) st.orbit.dragging = false;
+    kick();
+  };
+  const headingArgs = () => {
+    const c = compose(st.base || cameraAt(st.anchors, win.scrollY + st.h * 0.5), { w: st.w, h: st.h }, st.orbit);
+    return [c.eye, c.target];
+  };
+  const onWheel = (e) => {
+    if (st.mode !== "explore") return;
+    e.preventDefault();
+    zoomBy(st.orbit, Math.exp(e.deltaY * 0.0015), "explore");
+    kick();
+  };
+  const onDbl = (e) => {
+    if (st.mode === "story" && blocked(e.target)) return;
+    reset(st.orbit);
+    kick();
+  };
+  const setMode = (mode, base = null) => {
+    st.mode = mode;
+    st.base = mode === "explore" ? base || cameraAt(st.anchors, win.scrollY + st.h * 0.5) : null;
+    reset(st.orbit);
+    set("explore", mode === "explore" ? "1" : "0");
+    if (exploreBtn) {
+      exploreBtn.setAttribute("aria-pressed", String(mode === "explore"));
+      exploreBtn.textContent = mode === "explore" ? "Back to the résumé" : "Explore the terrain";
+    }
+    if (resetBtn) resetBtn.hidden = mode !== "explore";
+    doc.querySelectorAll(".peak-btn, .wp a").forEach((b) => (b.tabIndex = mode === "explore" ? 0 : -1));
+    kick();
+  };
+  const onKey = (e) => {
+    if (st.mode !== "explore" || (e.target && e.target.closest && e.target.closest("input, textarea, select"))) return;
+    if (e.key === "Escape") {
+      setMode("story");
+      if (exploreBtn) exploreBtn.focus();
+      return;
+    }
+    if (key(st.orbit, e.key, "explore")) {
+      e.preventDefault();
+      kick();
+    }
+  };
+  win.addEventListener("pointerdown", onDown);
+  win.addEventListener("pointermove", onMove);
+  win.addEventListener("pointerup", onUp);
+  win.addEventListener("pointercancel", onUp);
+  win.addEventListener("dblclick", onDbl);
+  host.addEventListener("wheel", onWheel, { passive: false });
+  doc.addEventListener("keydown", onKey);
+  if (exploreBtn) exploreBtn.addEventListener("click", () => setMode(st.mode === "explore" ? "story" : "explore"));
+  if (resetBtn) resetBtn.addEventListener("click", () => { reset(st.orbit); kick(); });
+  doc.querySelectorAll("[data-map-wp]").forEach((b) => {
+    const el = b.closest("[data-waypoint]");
+    const i = wpEls.length - 1 - wpEls.indexOf(el);
+    b.addEventListener("click", () => setMode("explore", climb[i]));
+  });
+  doc.querySelectorAll(".peak-btn").forEach((b) => b.addEventListener("click", () => b.parentElement.classList.toggle("is-pinned")));
+  st.setMode = setMode;
   resize();
   loop();
 
