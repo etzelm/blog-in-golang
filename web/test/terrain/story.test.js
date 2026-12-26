@@ -8,10 +8,11 @@ describe("shots", () => {
   const shots = sectionShots(peaksDoc().peaks);
 
   it("frames every section from the peaks", () => {
-    expect(EXAG).toBe(1.5);
-    expect(Object.keys(shots)).toEqual(["hero", "education", "about", "skills", "writing"]);
+    expect(EXAG).toBe(1.25);
+    expect(Object.keys(shots)).toEqual(["hero", "featured", "education", "about", "skills", "writing"]);
+    expect(shots.featured).toMatchObject({ name: "summit-light", labels: true, dusk: 0 });
     expect(shots.hero.name).toBe("hero");
-    expect(shots.hero).toMatchObject({ labels: true, center: true, hfovPhone: 38, phoneLift: 0.29, dusk: 0 });
+    expect(shots.hero).toMatchObject({ labels: true, center: true, frame: 1, hfovPhone: 38, phoneLift: 0.29, dusk: 0 });
     expect(shots.writing.dusk).toBe(1);
     expect(shots.skills.route).toBe(true);
     // every shot carries the phone defaults so blends stay smooth
@@ -72,7 +73,7 @@ describe("shots", () => {
   });
 
   it("maps real km to render space", () => {
-    expect(toWorld([1, 2, 3])).toEqual([1, 4.5, -2]);
+    expect(toWorld([1, 2, 3])).toEqual([1, 3.75, -2]);
     expect(toWorld([1, 2, 3], 2)).toEqual([1, 6, -2]);
   });
 

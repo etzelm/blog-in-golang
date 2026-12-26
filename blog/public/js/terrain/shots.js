@@ -2,7 +2,9 @@
 // A shot: eye and look as [x km, n km, elevation km (real)], fov in degrees,
 // dusk 0..1 (light blend), labels (show peak labels), name.
 
-export const EXAG = 1.5;
+// vertical exaggeration of the terrain: real USGS heights times 1.25 (one
+// constant for the scene, shadows, labels, route and occlusion)
+export const EXAG = 1.25;
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const len2 = (v) => Math.hypot(v[0], v[1]) || 1;
@@ -17,7 +19,7 @@ export function sectionShots(peaks) {
   const k = (p) => [p.x / 1000, p.y / 1000, p.elevM / 1000];
   const B = k(bend), S = k(ss), T = k(bt), M = k(mb);
   const shots = {
-    hero: { name: "hero", eye: [B[0] + 4, B[1] - 1.5, B[2] + 1.5], look: [(S[0] + T[0]) / 2, (S[1] + T[1]) / 2 - 2.5, 5.9], fov: 30, dusk: 0, labels: true, center: true, hfovPhone: 38, phoneLift: 0.29 },
+    hero: { name: "hero", eye: [B[0] + 4, B[1] - 1.5, B[2] + 1.5], look: [(S[0] + T[0]) / 2, (S[1] + T[1]) / 2 - 2.5, 5.9], fov: 30, dusk: 0, labels: true, center: true, frame: 1, hfovPhone: 38, phoneLift: 0.29 },
     featured: { name: "summit-light", eye: [T[0] + 7, T[1] - 5, 3.4], look: [S[0], S[1] + 1.5, 2.75], fov: 34, dusk: 0, labels: true },
     education: { name: "foothills", eye: [B[0] - 3.5, B[1] - 3.8, B[2] + 0.4], look: [T[0] + 2, T[1] - 1, 2.0], fov: 30, dusk: 0, labels: false },
     about: { name: "deschutes", eye: [B[0] - 7, B[1] + 3.5, B[2] + 0.35], look: [T[0], T[1] + 3, 2.1], fov: 34, dusk: 0, labels: false },

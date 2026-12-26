@@ -402,6 +402,9 @@ func TestTemplatesTerrainMotifs(t *testing.T) {
 		if !strings.Contains(body, `<a href="/public/terrain/NOTICE.md?v=`) || !strings.Contains(body, "Terrain: USGS 3DEP 1 arc-second DEM. Names: USGS GNIS. Public domain.") {
 			t.Errorf("%s: footer attribution link missing", name)
 		}
+		if !strings.Contains(body, "Public domain.</a> Vertical scale 1.25x.</p>") {
+			t.Errorf("%s: footer must state the vertical scale of the terrain", name)
+		}
 	}
 	if n := countOf(pages["about"], `<span class="profile" aria-hidden="true"></span>`); n != 5 {
 		t.Errorf("home: want a divider profile on each of 5 sections, got %d", n)

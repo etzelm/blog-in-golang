@@ -9,7 +9,8 @@ import { decide, readEnv, pixelRatio, slowFirstFrame } from "./caps.js";
 import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
 import { resolve, themeBlend, firstLight } from "./light.js";
-import { occluded, place } from "./labels.js";
+import { occluded, worldPoint } from "./labels.js";
+import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer } from "./gl.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
@@ -18,6 +19,13 @@ export const TAKEOVER_MS = 600;
 const WARM = 3;
 const PROBE_FRAMES = 10;
 const SLICE_ROWS = 24;
+// what peak labels must stay clear of; in explore the panels are gone
+const KEEP_OUT = ".site-header, .hero-title, .hero-text, .terrain-readout, .world-ui, main > .section, .vista-caption";
+const KEEP_OUT_EXPLORE = ".site-header, .world-ui";
+const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
+// space the hero framing keeps above the summits besides the label height:
+// leader, the solver gap and its hysteresis margin, and a little air
+const LABEL_ROOM = 14 + 8 + 6 + 12;
 
 export const themeK = (doc) => (doc.documentElement.dataset.theme === "light" ? 1 : 0);
 
@@ -44,6 +52,14 @@ export function anchorsFrom(items, shots, climb, vh) {
 
 // compose: camera + matrices for one frame. The look point sits right of
 // centre on wide screens, where the panels leave the terrain open.
+// how far (px) to push the picture down so the highest summit clears the hero
+// panel by room px, never bringing it closer than floor px to the bottom edge;
+// weight blends it out as the page scrolls away from the hero shot
+export function frameDrop(top, panelBottom, h, room, floor, weight) {
+  if (!(weight > 0) || top === null || panelBottom === null) return 0;
+  return Math.max(0, Math.min(panelBottom + room - top, h - floor - top)) * weight;
+}
+
 export function compose(shot, size, o = {}) {
   const exag = EXAG;
   const aspect = size.w / Math.max(1, size.h);
@@ -65,7 +81,7 @@ export function compose(shot, size, o = {}) {
     }
   }
   const target = toWorld(look, exag);
-  const proj = perspective(fovY, aspect, 0.05, 220, 0, wide && !o.free && !shot.center ? 0.22 : 0);
+  const proj = perspective(fovY, aspect, 0.05, 220, -(o.drop || 0) / Math.max(1, size.h), wide && !o.free && !shot.center ? 0.22 : 0);
   const view = lookAt(eye, target);
   const mvp = multiply(proj, view);
   return { eye, target, exag, mvp, inv: invert(mvp), fovY, eyeR };
@@ -169,12 +185,13 @@ export async function start(root, win = window) {
   }
   host.insertBefore(canvas, host.firstChild);
 
+  const heroCard = doc.querySelector(".hero-text");
   const peakEls = new Map();
   doc.querySelectorAll("[data-peak]").forEach((el) => peakEls.set(el.dataset.peak, el));
   const freeze = freezeOf(win);
   const fine = !!(win.matchMedia && win.matchMedia("(pointer: fine)").matches);
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
-    day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "" };
+    day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null };
   root.__world = st;
 
   function measure() {
@@ -190,6 +207,30 @@ export async function start(root, win = window) {
     st.anchors = anchorsFrom(items, shots, climb, win.innerHeight);
   }
 
+  // label boxes measured once per layout: full (name over elevation) and
+  // compact (name only)
+  function measureLabels() {
+    peakEls.forEach((el, id) => {
+      const lab = el.querySelector(".peak-label");
+      if (!lab) return st.labelSize.set(id, NO_SIZE);
+      const was = el.classList.contains("is-compact");
+      el.classList.remove("is-compact");
+      const w = lab.offsetWidth, h = lab.offsetHeight;
+      el.classList.add("is-compact");
+      st.labelSize.set(id, { w, h, cw: lab.offsetWidth, ch: lab.offsetHeight });
+      el.classList.toggle("is-compact", was);
+    });
+  }
+
+  function keepOut() {
+    const out = [];
+    doc.querySelectorAll(st.mode === "explore" ? KEEP_OUT_EXPLORE : KEEP_OUT).forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < st.h) out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
+    });
+    return out;
+  }
+
   function resize() {
     st.w = win.innerWidth;
     st.h = win.innerHeight;
@@ -197,10 +238,22 @@ export async function start(root, win = window) {
     canvas.width = Math.round(st.w * st.dpr);
     canvas.height = Math.round(st.h * st.dpr);
     measure();
+    measureLabels();
     st.dirty = true;
   }
 
-  function frameAt(now) {
+  // the highest summit on screen for a camera, or null
+  function summitTop(c) {
+    let top = null;
+    for (const p of peaks) {
+      if (p.kind !== "summit") continue;
+      const s = project(c.mvp, worldPoint({ ...p, elevM: p.elevM + 20 }, 0, c.exag), st.w, st.h);
+      if (s && s.x > 0 && s.x < st.w && (top === null || s.y < top)) top = s.y;
+    }
+    return top;
+  }
+
+  function frameAt(now, panelBottom = null) {
     const sec = st.t0 ? (now - st.t0) / 1000 : 0;
     const dt = st.prevNow ? Math.min(100, now - st.prevNow) : 16;
     st.prevNow = now;
@@ -214,7 +267,15 @@ export async function start(root, win = window) {
     st.orbitMoving = step(st.orbit, dt, st.mode, st.mode === "story" && now < st.homeUntil);
     st.day = themeBlend(st.dayFrom, st.dayTo, now - st.themeAt);
     const o = st.orbit;
-    const c = compose(shot, { w: st.w, h: st.h }, { px: st.mode === "story" ? st.px : 0, py: st.mode === "story" ? st.py : 0, time: freeze || st.mode === "explore" ? 0 : sec, yaw: o.yaw, pitch: o.pitch, zoom: o.zoom, panX: o.panX, panN: o.panN, free: st.mode === "explore" });
+    const opts = { px: st.mode === "story" ? st.px : 0, py: st.mode === "story" ? st.py : 0, time: freeze || st.mode === "explore" ? 0 : sec, yaw: o.yaw, pitch: o.pitch, zoom: o.zoom, panX: o.panX, panN: o.panN, free: st.mode === "explore" };
+    let c = compose(shot, { w: st.w, h: st.h }, opts);
+    // hero: keep the summits (and their labels) below the panel
+    if (st.mode === "story" && shot.frame > 0) {
+      let lh = 0;
+      st.labelSize.forEach((m) => (lh = Math.max(lh, m.h)));
+      const drop = frameDrop(summitTop(c), panelBottom, st.h, LABEL_ROOM + (lh || 38), 90, shot.frame);
+      if (drop > 0.5) c = compose(shot, { w: st.w, h: st.h }, { ...opts, drop });
+    }
     const glow = freeze ? 0 : firstLight(sec) * (1 - st.day);
     const L = resolve(st.day, shot.dusk, glow);
     const climbing = shot.waypoint !== undefined;
@@ -222,7 +283,9 @@ export async function start(root, win = window) {
   }
 
   function draw(now) {
-    const { shot, c, L, climbing, sec } = frameAt(now);
+    // layout reads first, before this frame writes anything
+    const avoid = keepOut();
+    const { shot, c, L, climbing, sec } = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
     renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0 }, L);
     root.dataset.worldShot = shot.name;
     if (hudEl) {
@@ -247,21 +310,37 @@ export async function start(root, win = window) {
       el.classList.toggle("is-on", on);
       el.classList.toggle("is-active", on && climbing && shot.waypoint === i);
     });
-    // peaks: stacked labels over summit dots; labels show in the wide shots
-    // and on hover or focus
-    const named = peaks.filter((p) => p.kind === "summit" && peakEls.has(p.id));
-    const placed = place(named.map((p) => ({ ...p, elevM: p.elevM + 20 })), c.mvp, c.eye, size, hAt, 0, c.exag, { lead: 18, lineH: 24, charW: 7, margin: 10 });
-    for (const l of placed) {
-      const el = peakEls.get(l.id);
-      const near = l.visible && l.y > 60;
-      if (near) {
-        el.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px)`;
-        // label box bottom = dot - 14px - lift = ly + lineH (see place())
-        el.style.setProperty("--lift", `${Math.max(0, l.y - l.ly - 38).toFixed(1)}px`);
-      }
-      el.classList.toggle("is-near", near);
-      el.classList.toggle("is-on", near && !!shot.labels);
+    // peaks: callouts placed by the label solver (labelsolve.js); they show in
+    // the wide shots and in explore, and on hover, tap or focus anywhere
+    const items = [];
+    for (const p of peaks) {
+      if (p.kind !== "summit" || !peakEls.has(p.id)) continue;
+      const wp = worldPoint({ ...p, elevM: p.elevM + 20 }, 0, c.exag);
+      const s = c.exag > 0.05 && vis(wp);
+      if (s && !covered(s, avoid)) items.push({ id: p.id, x: s.x, y: s.y, depth: Math.hypot(wp[0] - c.eye[0], wp[2] - c.eye[2]), prio: priorityOf(p.name), ...st.labelSize.get(p.id) });
     }
+    const sol = solve(items, { view: size, keepOut: avoid, prev: st.labels });
+    st.labels = sol;
+    st.labelInput = { items, keepOut: avoid, view: size };
+    const showAll = !!shot.labels || st.mode === "explore";
+    const at = new Map(items.map((it, i) => [it.id, [it, sol.labels[i]]]));
+    peakEls.forEach((el, id) => {
+      const hitP = at.get(id);
+      el.classList.toggle("is-near", !!hitP);
+      if (!hitP) {
+        el.classList.remove("is-on");
+        return;
+      }
+      const [it, l] = hitP;
+      el.style.transform = `translate(${it.x.toFixed(1)}px, ${it.y.toFixed(1)}px)`;
+      el.style.setProperty("--lx", `${(l.box.x - it.x).toFixed(1)}px`);
+      el.style.setProperty("--ly", `${(l.box.y - it.y).toFixed(1)}px`);
+      el.style.setProperty("--lt", `${(l.leader.y0 - it.y).toFixed(1)}px`);
+      el.style.setProperty("--lead", `${(l.leader.y1 - l.leader.y0).toFixed(1)}px`);
+      el.classList.toggle("is-compact", l.shown && sol.compact);
+      el.classList.toggle("is-on", l.shown && showAll);
+      el.dataset.label = l.shown ? (sol.compact ? "compact" : "full") : "tucked";
+    });
     return sec;
   }
 
@@ -346,6 +425,8 @@ export async function start(root, win = window) {
   win.addEventListener("pagehide", () => stop("pagehide"), { once: true });
   win.addEventListener("scroll", kick, { passive: true });
   win.addEventListener("resize", onResize);
+  // web fonts change label widths: measure again once they are in
+  if (doc.fonts) doc.fonts.ready.then(() => { measureLabels(); kick(); });
   if (fine && !freeze) win.addEventListener("pointermove", onPointer, { passive: true });
   doc.addEventListener("visibilitychange", onVis);
 

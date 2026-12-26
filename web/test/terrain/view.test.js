@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { perspective, lookAt, multiply, project, invert } from "../../../blog/public/js/terrain/mat.js";
 import { decide, slowFirstFrame, pixelRatio, readEnv, FIRST_FRAME_BUDGET_MS } from "../../../blog/public/js/terrain/caps.js";
-import { worldPoint, occluded, place } from "../../../blog/public/js/terrain/labels.js";
+import { worldPoint, occluded } from "../../../blog/public/js/terrain/labels.js";
 import { header, programs, source } from "../../../blog/public/js/terrain/shaders.js";
 import { dirFrom, PRESETS, mixPreset, resolve, themeBlend, firstLight, THEME_MS } from "../../../blog/public/js/terrain/light.js";
 
@@ -116,49 +116,6 @@ describe("labels", () => {
     });
     it("honours the step count", () => {
       expect(occluded(eye, p, () => 5000, 0, 1, 1)).toBe(false);
-    });
-  });
-
-  describe("place", () => {
-    // orthographic: 10 km across the screen, w = 1
-    const ortho = new Float32Array([0.1, 0, 0, 0, 0, 0.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
-    const size = { w: 1000, h: 800 };
-    const eye = [0, 100, 0];
-    const flat = () => 0;
-    const pk = (id, name, xKm, yKm, extra = {}) => ({ id, name, elevFt: 8000, x: xKm * 1000, y: 0, elevM: yKm * 1000, ...extra });
-
-    it("shows a label above the summit", () => {
-      const [l] = place([pk("a", "Alpha", 0, 0)], ortho, eye, size, flat, 0, 1);
-      expect(l).toMatchObject({ id: "a", visible: true, x: 500, y: 400 });
-      expect(l.ly).toBe(400 - 26 - 30);
-      expect(l.w).toBeCloseTo(Math.max(5, 10) * 6.6 + 10);
-    });
-
-    it("takes options", () => {
-      const [l] = place([pk("a", "Alpha", 0, 0)], ortho, eye, size, flat, 0, 1, { lead: 10, lineH: 20, charW: 1, margin: 0 });
-      expect(l.ly).toBe(400 - 30);
-      expect(l.w).toBe(20);
-    });
-
-    it("hides labels behind the camera, flat worlds, off screen, and occluded", () => {
-      const behind = new Float32Array(16);
-      expect(place([pk("a", "A", 0, 0)], behind, eye, size, flat, 0, 1)[0].visible).toBe(false);
-      expect(place([pk("a", "A", 0, 0)], ortho, eye, size, flat, 0, 0.05)[0]).toMatchObject({ visible: false, x: 0 });
-      for (const [x, y] of [[-9.9, 0], [9.9, 0], [0, 9.9], [0, -10.1]]) {
-        expect(place([pk("a", "A", x, y)], ortho, eye, size, flat, 0, 1)[0].visible).toBe(false);
-      }
-      const ridge = (xKm) => (xKm > 0.5 && xKm < 3 ? 5000 : 0);
-      expect(place([pk("a", "A", 4, 0)], ortho, [0, 0, 0], size, ridge, 0, 1)[0].visible).toBe(false);
-    });
-
-    it("stacks overlapping labels and drops the ones that run out of room", () => {
-      const peaks = [pk("a", "Alpha", 0, 0), pk("b", "Beta", 0.1, 0), pk("c", "Gamma", 0.2, 0), pk("far", "Far", 3, 0)];
-      const out = place(peaks, ortho, eye, size, flat, 0, 1);
-      const ly = Object.fromEntries(out.map((l) => [l.id, l.ly]));
-      expect([ly.a, ly.b, ly.c, ly.far]).toEqual([344, 314, 284, 344]);
-      const tall = place([pk("a", "Alpha", 0, 8.5), pk("b", "Beta", 0.1, 8.5)], ortho, eye, size, flat, 0, 1);
-      expect(tall[0].visible).toBe(true);
-      expect(tall[1].visible).toBe(false);
     });
   });
 });

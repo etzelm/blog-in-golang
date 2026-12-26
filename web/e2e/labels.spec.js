@@ -1,0 +1,67 @@
+// Peak labels on the home page world: placed by the label solver
+// (blog/public/js/terrain/labelsolve.js) so no two label boxes touch and no
+// label sits under the hero panel, the nav, the HUD or the world buttons.
+// Live WebGL2 path only; a project on the static path asserts that and stops.
+import { test, expect } from "./fixtures.js";
+
+test.use({ reducedMotion: "no-preference" });
+
+const KEEP_OUT = [".site-header", ".hero-title", ".hero-text", ".terrain-readout", ".world-ui"];
+
+async function heroLive(page) {
+  await page.addInitScript(() => localStorage.setItem("terrain-freeze", JSON.stringify({ y: 1 })));
+  await page.goto("/");
+  await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+  return page.evaluate(() => document.documentElement.dataset.world);
+}
+
+// shown label boxes and keep-out boxes once the label easing has settled
+async function layout(page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  return page.evaluate((keep) => {
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    };
+    const labels = [...document.querySelectorAll(".world .peak.is-on")].map((p) => ({ name: p.querySelector(".peak-name").textContent, state: p.dataset.label, ...box(p.querySelector(".peak-label")) }));
+    const avoid = keep.flatMap((s) => [...document.querySelectorAll(s)]).map((el) => ({ sel: el.className, ...box(el) })).filter((r) => r.w > 0 && r.h > 0);
+    return { labels, avoid, vw: innerWidth, vh: innerHeight };
+  }, KEEP_OUT);
+}
+
+const hit = (a, b, pad = 0) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
+
+function expectClean({ labels, avoid, vw, vh }) {
+  for (const a of labels) {
+    expect(a.x, `${a.name} inside`).toBeGreaterThanOrEqual(0);
+    expect(a.x + a.w, `${a.name} inside`).toBeLessThanOrEqual(vw);
+    expect(a.y + a.h, `${a.name} inside`).toBeLessThanOrEqual(vh);
+    for (const k of avoid) expect(hit(a, k), `${a.name} vs ${k.sel}`).toBe(false);
+    for (const b of labels) if (a !== b) expect(hit(a, b, 6), `${a.name} vs ${b.name}`).toBe(false);
+  }
+}
+
+test("@desktop-only peak labels never overlap each other or the page chrome at 1200, 1440 and 1920 wide", async ({ page }) => {
+  if ((await heroLive(page)) !== "live") return expect(await page.evaluate(() => document.documentElement.dataset.worldReason)).toBeTruthy();
+  for (const [w, h] of [[1200, 775], [1440, 900], [1920, 1080]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForFunction(([ww]) => innerWidth === ww, [w]);
+    const l = await layout(page);
+    expectClean(l);
+    // every summit of the skyline is named on a wide screen, Middle and North Sister included
+    expect(l.labels.map((x) => x.name).sort(), `${w}x${h}`).toEqual(["Broken Top", "Middle Sister", "Mount Bachelor", "North Sister", "South Sister", "Tumalo Mountain"]);
+  }
+});
+
+test("@mobile-only peak labels stay clear on a phone and a tucked peak shows its name on tap", async ({ page }) => {
+  if ((await heroLive(page)) !== "live") return expect(await page.evaluate(() => document.documentElement.dataset.worldReason)).toBeTruthy();
+  const l = await layout(page);
+  expectClean(l);
+  const tucked = page.locator('.world .peak.is-near[data-label="tucked"]');
+  if (await tucked.count()) {
+    const p = tucked.first();
+    await p.locator(".peak-btn").dispatchEvent("click");
+    await expect(p).toHaveClass(/is-pinned/);
+    await expect(p.locator(".peak-label")).toHaveCSS("opacity", "1");
+  }
+});

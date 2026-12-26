@@ -49,3 +49,6 @@ and the changes are not approved by it.
 * The skyline is computed from the source pixels with a curvature and
   refraction correction (coefficient 0.13). The contour lines are computed from
   the 150 m grid and simplified.
+* The home page draws the terrain with heights scaled 1.25 times (vertical
+  exaggeration 1.25x); horizontal distances are true. The footer skyline
+  motif is a separate stylised profile drawn with heights scaled 4 times.

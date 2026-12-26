@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { themeK, freezeOf, anchorsFrom, compose, start, SNOW_KM, TAKEOVER_MS } from "../../../blog/public/js/terrain/world.js";
+import { themeK, freezeOf, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS } from "../../../blog/public/js/terrain/world.js";
 import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { project } from "../../../blog/public/js/terrain/mat.js";
 import { bin } from "./data.js";
-import { build, BARE, PEAKS } from "./harness.js";
+import { build, BARE, PEAKS, MARKUP } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -346,13 +346,15 @@ describe("frames", () => {
     expect(marks(t, "is-on")).toEqual([]);
   });
 
-  it("places peak labels, lifts them clear of each other and shows them in the wide shots", async () => {
+  it("places peak labels with the label solver and shows them in the wide shots", async () => {
     const t = await boot();
     warm(t);
     const pk = [...t.doc.querySelectorAll(".peak")];
     const near = pk.filter((p) => p.classList.contains("is-near"));
     expect(near.length).toBeGreaterThan(0);
-    expect(near.every((p) => /^translate\(/.test(p.style.transform) && /^[\d.]+px$/.test(p.style.getPropertyValue("--lift")))).toBe(true);
+    const px = /^-?[\d.]+px$/;
+    expect(near.every((p) => /^translate\(/.test(p.style.transform) && ["--lx", "--ly", "--lt", "--lead"].every((v) => px.test(p.style.getPropertyValue(v))))).toBe(true);
+    expect(near.every((p) => p.dataset.label === "full")).toBe(true);
     expect(near.filter((p) => p.classList.contains("is-on")).length).toBe(near.length);
     expect(pk.filter((p) => !p.classList.contains("is-near")).every((p) => !p.classList.contains("is-on"))).toBe(true);
     // a shot without labels keeps the dots but hides the names
@@ -761,5 +763,112 @@ describe("interaction", () => {
       expect(t.st.base.name).toBe("climb-0");
       expect(t.st.base.waypoint).toBe(0);
     });
+  });
+});
+
+describe("peak label layout", () => {
+  // the real markup's label spans, a hero card, and measured sizes: two-line
+  // labels w x 38, one-line labels cw x 20
+  const HTML = MARKUP.replace(/<button class="peak-btn">([^<]*)<\/button>/g, '<button class="peak-btn"><span class="peak-label"><span class="peak-name">$1</span><span class="peak-elev">1 ft</span></span></button>')
+    .replace('<h1 class="hero-title">Hi</h1>', '<h1 class="hero-title">Hi</h1><div class="hero-text">card</div>');
+  const sizes = (w, cw) => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () { return this.closest(".is-compact") ? cw : w; });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function () { return this.closest(".is-compact") ? 20 : 38; });
+  };
+  // extra rectangles on top of the harness layout
+  const rectsFor = (map) => {
+    const base = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      for (const [sel, r] of map) if (this.matches(sel)) return r;
+      return base.call(this);
+    };
+    return () => (Element.prototype.getBoundingClientRect = base);
+  };
+  const dotsY = (t) => [...t.doc.querySelectorAll(".peak.is-near")].map((p) => Number(/, ([-\d.]+)px/.exec(p.style.transform)[1]));
+
+  it("pushes the picture down only as far as needed, never too low, blended by weight", () => {
+    expect(frameDrop(500, 400, 800, 60, 90, 1)).toBe(0);
+    expect(frameDrop(500, 480, 800, 60, 90, 1)).toBe(40);
+    expect(frameDrop(500, 480, 800, 60, 90, 0.5)).toBe(20);
+    expect(frameDrop(500, 700, 800, 60, 90, 1)).toBe(210);
+    expect(frameDrop(700, 700, 800, 60, 90, 1)).toBe(10);
+    expect(frameDrop(750, 700, 800, 60, 90, 1)).toBe(0);
+    expect(frameDrop(null, 480, 800, 60, 90, 1)).toBe(0);
+    expect(frameDrop(500, null, 800, 60, 90, 1)).toBe(0);
+    expect(frameDrop(500, 480, 800, 60, 90, 0)).toBe(0);
+    expect(frameDrop(500, 480, 800, 60, 90, undefined)).toBe(0);
+  });
+
+  it("measures full and one-line label boxes and leaves the compact state as it was", async () => {
+    sizes(110, 70);
+    const t = await boot({ html: HTML });
+    warm(t);
+    const id = PEAKS.find((p) => p.kind === "summit").id;
+    expect(t.st.labelSize.get(id)).toEqual({ w: 110, h: 38, cw: 70, ch: 20 });
+    const el = t.doc.querySelector(`.peak[data-peak="${id}"]`);
+    el.classList.add("is-compact");
+    t.fire("resize");
+    expect(el.classList.contains("is-compact")).toBe(true);
+    expect(t.st.labelSize.get(id).cw).toBe(70);
+  });
+
+  it("keeps the summits clear of the hero card", async () => {
+    sizes(110, 70);
+    const t = await boot({ html: HTML });
+    warm(t);
+    const free = Math.min(...dotsY(t));
+    const undo = rectsFor([[".hero-text", { top: 100, left: 0, width: 600, height: free - 50, right: 600, bottom: free + 50 }]]);
+    t.fire("scroll");
+    t.run(2);
+    const framed = Math.min(...dotsY(t));
+    expect(framed).toBeGreaterThan(free + 50);
+    expect(framed).toBeLessThanOrEqual(800 - 90 + 1);
+    // explore drops the framing
+    t.st.mode = "explore";
+    t.fire("scroll");
+    t.run(2);
+    expect(Math.min(...dotsY(t))).toBeCloseTo(free, 0);
+    undo();
+  });
+
+  it("drops the elevation line when two-line labels do not fit, then tucks labels that cannot fit at all", async () => {
+    sizes(5000, 60);
+    const t = await boot({ html: HTML });
+    warm(t);
+    const near = [...t.doc.querySelectorAll(".peak.is-near")];
+    expect(near.length).toBeGreaterThan(0);
+    expect(near.some((p) => p.dataset.label === "compact" && p.classList.contains("is-compact") && p.classList.contains("is-on"))).toBe(true);
+    vi.restoreAllMocks();
+    sizes(5000, 5000);
+    t.fire("resize");
+    t.run(2);
+    const tucked = [...t.doc.querySelectorAll(".peak.is-near")];
+    expect(tucked.every((p) => p.dataset.label === "tucked" && !p.classList.contains("is-on") && !p.classList.contains("is-compact"))).toBe(true);
+  });
+
+  it("hides dots that sit under a panel or the nav", async () => {
+    sizes(110, 70);
+    const t = await boot({ html: HTML });
+    const undo = rectsFor([[".site-header", { top: 0, left: 0, width: 1280, height: 800, right: 1280, bottom: 800 }]]);
+    warm(t);
+    expect(t.doc.querySelectorAll(".peak.is-near")).toHaveLength(0);
+    expect(t.doc.querySelectorAll(".peak.is-on")).toHaveLength(0);
+    undo();
+  });
+
+  it("measures again once web fonts are in", async () => {
+    sizes(110, 70);
+    const t = build({ html: HTML });
+    let ready;
+    t.doc.fonts = { ready: new Promise((r) => (ready = r)) };
+    const w = await start(t.root, t.win);
+    warm(t);
+    vi.restoreAllMocks();
+    sizes(130, 80);
+    ready();
+    await Promise.resolve();
+    await Promise.resolve();
+    const id = PEAKS.find((p) => p.kind === "summit").id;
+    expect(w.state.labelSize.get(id)).toEqual({ w: 130, h: 38, cw: 80, ch: 20 });
   });
 });
