@@ -38,6 +38,7 @@ const shotProjects = [
 
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: "./e2e/warm-cache.js",
   testMatch: /.*\.spec\.js/,
   fullyParallel: false,
   // The world tests freeze the camera (terrain-freeze), so they do not depend

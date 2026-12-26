@@ -37,9 +37,22 @@ test("featured links match resume.json, open in a new tab and are easy to tap @s
     expect(box.height, `${item.title} ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(44);
     expect(box.width, `${item.title} ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(44);
   }
-  const [popup] = await Promise.all([context.waitForEvent("page"), links.first().click()]);
-  expect(popup).toBeTruthy();
-  await popup.close();
+  // a click navigates a new tab to the link and leaves this one on the home page
+  // (the suite stubs external hosts, so a stubbed answer may close the tab again:
+  // watch the request, not the tab)
+  const first = resume.featured.items[0].link;
+  const nav = context.waitForEvent("request", (r) => r.url() === first && r.isNavigationRequest());
+  await links.first().click();
+  const request = await nav;
+  // a request from a tab with no opener has no frame to ask for
+  const frame = (() => {
+    try {
+      return request.frame();
+    } catch {
+      return null;
+    }
+  })();
+  expect(frame && frame.page() === page, "the link opens in another tab").toBeFalsy();
   expect(page.url()).toMatch(/\/$/);
 });
 
@@ -84,7 +97,7 @@ for (const [width, height] of [
           );
           // two frames: layout settles and the world places its labels again
           await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-          expect(await noHorizontalOverflow(page), `${what}: no sideways scroll`).toBe(true);
+          expect.soft(await noHorizontalOverflow(page), `${what}: no sideways scroll`).toBe(true);
           const m = await page.evaluate(() => {
             const h1 = document.querySelector("h1#hero-name");
             const cs = getComputedStyle(h1);
@@ -104,9 +117,9 @@ for (const [width, height] of [
               .filter((p) => p.l < text.r && p.r > text.l && p.t < text.b && p.b > text.t);
             return { h: h1.getBoundingClientRect().height, lh, sw: h1.scrollWidth, cw: h1.clientWidth, text, hits };
           });
-          expect(m.h, `${what}: the name stays on one line ${JSON.stringify(m)}`).toBeLessThan(m.lh * 1.5);
-          expect(m.sw, `${what}: the name fits its box`).toBeLessThanOrEqual(m.cw);
-          expect(m.hits, `${what}: the text panel ${JSON.stringify(m.text)} must not cover a peak label`).toEqual([]);
+          expect.soft(m.h, `${what}: the name stays on one line ${JSON.stringify(m)}`).toBeLessThan(m.lh * 1.5);
+          expect.soft(m.sw, `${what}: the name fits its box`).toBeLessThanOrEqual(m.cw);
+          expect.soft(m.hits, `${what}: the text panel ${JSON.stringify(m.text)} must not cover a peak label`).toEqual([]);
         }
       }
     });
