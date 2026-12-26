@@ -4,8 +4,8 @@ window.__SITE_NO_AUTO_INIT__ = true;
 const fx = await import("../../blog/public/js/fx.js");
 const {
   reducedMotion, finePointer, rafThrottle, parseCount, formatNumber, countText, easeOutExpo,
-  initCountUp, initOffscreen, timelineProgress, initTimeline, initSpotlight, magnetOffset,
-  initMagnetic, tiltAngles, initTilt, initNavScroll, initSlideGroups, initCardTransitions, init,
+  initCountUp, initOffscreen, timelineProgress, initTimeline, initSpotlight,
+  initNavScroll, initSlideGroups, initCardTransitions, init,
 } = fx;
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -382,84 +382,6 @@ describe("spotlight", () => {
   });
 });
 
-describe("magnetic", () => {
-  it("magnetOffset pulls towards the pointer and clamps", () => {
-    const r = rect(0, 0, 100, 100);
-    expect(magnetOffset(50, 50, r)).toEqual({ x: 0, y: 0 });
-    expect(magnetOffset(90, 70, r)).toEqual({ x: 8, y: 5 });
-    expect(magnetOffset(-100, 500, r)).toEqual({ x: -8, y: 8 });
-    expect(magnetOffset(60, 50, r, 0.5, 100)).toEqual({ x: 5, y: 0 });
-    expect(magnetOffset(1000, 50, r, 1, 20)).toEqual({ x: 20, y: 0 });
-  });
-
-  const html = '<a class="magnetic" href="#">x</a>';
-  const win = (map) => makeWin({ matchMedia: media(map) });
-
-  it("does nothing without a fine pointer or with reduced motion", () => {
-    expect(initMagnetic(makeDoc(html), win({}))).toEqual([]);
-    expect(initMagnetic(makeDoc(html), win({ [FINE]: true, [REDUCE]: true }))).toEqual([]);
-  });
-
-  it("moves on pointermove and resets on pointerleave", () => {
-    const doc = makeDoc(html);
-    const [el] = initMagnetic(doc, win({ [FINE]: true }));
-    setRect(el, rect(0, 0, 100, 100));
-    el.dispatchEvent(new MouseEvent("pointermove", { clientX: 90, clientY: 70 }));
-    expect(prop(el, "--mag-x")).toBe("8.0px");
-    expect(prop(el, "--mag-y")).toBe("5.0px");
-    el.dispatchEvent(new MouseEvent("pointerleave"));
-    expect(prop(el, "--mag-x")).toBe("0px");
-    expect(prop(el, "--mag-y")).toBe("0px");
-  });
-});
-
-describe("tilt", () => {
-  it("tiltAngles tilts away from the pointer and clamps", () => {
-    const r = rect(0, 0, 100, 100);
-    const c = tiltAngles(50, 50, r);
-    expect(c.x).toBeCloseTo(0, 5);
-    expect(c.y).toBeCloseTo(0, 5);
-    expect(tiltAngles(100, 0, r)).toEqual({ x: 8, y: 8 });
-    expect(tiltAngles(0, 100, r)).toEqual({ x: -8, y: -8 });
-    expect(tiltAngles(10000, -10000, r)).toEqual({ x: 8, y: 8 });
-    expect(tiltAngles(100, 50, r, 10).y).toBeCloseTo(10, 5);
-  });
-
-  const html = '<section data-hero><img data-tilt alt=""></section>';
-  const win = (map) => makeWin({ matchMedia: media(map) });
-
-  it("returns null without the element, a fine pointer, or with reduced motion", () => {
-    expect(initTilt(makeDoc(), win({ [FINE]: true }))).toBeNull();
-    expect(initTilt(makeDoc(html), win({}))).toBeNull();
-    expect(initTilt(makeDoc(html), win({ [FINE]: true, [REDUCE]: true }))).toBeNull();
-  });
-
-  it("tilts on pointermove over the hero and resets on pointerleave", () => {
-    const doc = makeDoc(html);
-    const el = initTilt(doc, win({ [FINE]: true }));
-    expect(el.hasAttribute("data-tilt")).toBe(true);
-    setRect(el, rect(0, 0, 100, 100));
-    const hero = doc.querySelector("[data-hero]");
-    hero.dispatchEvent(new MouseEvent("pointermove", { clientX: 100, clientY: 0 }));
-    expect(prop(el, "--tilt-x")).toBe("8.00deg");
-    expect(prop(el, "--tilt-y")).toBe("8.00deg");
-    hero.dispatchEvent(new MouseEvent("pointerleave"));
-    expect(prop(el, "--tilt-x")).toBe("0deg");
-    expect(prop(el, "--tilt-y")).toBe("0deg");
-  });
-
-  it("uses the element itself as the area when there is no hero", () => {
-    const doc = makeDoc('<img data-tilt alt="">');
-    const el = initTilt(doc, win({ [FINE]: true }));
-    setRect(el, rect(0, 0, 100, 100));
-    el.dispatchEvent(new MouseEvent("pointermove", { clientX: 0, clientY: 100 }));
-    expect(prop(el, "--tilt-x")).toBe("-8.00deg");
-    expect(prop(el, "--tilt-y")).toBe("-8.00deg");
-    el.dispatchEvent(new MouseEvent("pointerleave"));
-    expect(prop(el, "--tilt-x")).toBe("0deg");
-  });
-});
-
 describe("initNavScroll", () => {
   it("toggles is-scrolled past 12px on init and on scroll", () => {
     const doc = makeDoc();
@@ -668,7 +590,7 @@ describe("init", () => {
   it("is safe on an empty page", () => {
     const r = init(makeDoc(), makeWin({ matchMedia: media({}) }));
     expect(Object.keys(r).sort()).toEqual(
-      ["cards", "countUp", "magnetic", "nav", "offscreen", "slide", "spotlight", "tilt", "timeline"],
+      ["cards", "countUp", "nav", "offscreen", "slide", "spotlight", "timeline"],
     );
     expect(typeof r.nav).toBe("function");
     expect(r.slide).toEqual([]);
@@ -676,16 +598,13 @@ describe("init", () => {
     expect(r.offscreen).toEqual([]);
     expect(r.timeline).toBeNull();
     expect(r.spotlight).toEqual([]);
-    expect(r.magnetic).toEqual([]);
-    expect(r.tilt).toBeNull();
     expect(r.cards).toEqual([]);
   });
 
   it("wires every effect on a full page", () => {
     const doc = makeDoc(
       '<nav data-slide-group><a href="/" aria-current="page">h</a></nav>' +
-      '<section data-hero><img data-tilt alt=""><a class="magnetic" href="#">m</a></section>' +
-      '<p data-countup>~40-50%</p><div data-timeline><div class="tl-item"></div></div>' +
+            '<section data-hero></section><p data-countup>~40-50%</p><div data-timeline><div class="tl-item"></div></div>' +
       '<div class="spot"></div><div class="post-card"></div>',
     );
     const r = init(doc, makeWin({ matchMedia: media({ [FINE]: true }), IntersectionObserver: FakeIO }));
@@ -694,8 +613,6 @@ describe("init", () => {
     expect(r.offscreen).toHaveLength(1);
     expect(typeof r.timeline).toBe("function");
     expect(r.spotlight).toHaveLength(1);
-    expect(r.magnetic).toHaveLength(1);
-    expect(r.tilt.hasAttribute("data-tilt")).toBe(true);
     expect(r.cards).toHaveLength(1);
   });
 });

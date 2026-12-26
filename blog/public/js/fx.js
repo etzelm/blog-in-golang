@@ -1,5 +1,5 @@
 /* fx.js: visual effects for mitchelletzel.com (count-up, timeline, spotlight,
-   magnetic buttons, portrait tilt, floating nav, sliding highlights, marquee
+   floating nav, sliding highlights, marquee
    pausing, post-to-article view transitions). Loaded as a separate ES module.
    Every effect is optional: without this file all content is visible and
    static. Pointer effects only run for fine pointers, motion effects only
@@ -151,49 +151,6 @@ export function initSpotlight(doc, win) {
   return cards;
 }
 
-/* ---------- magnetic buttons (hero) ---------- */
-export function magnetOffset(x, y, rect, strength = 0.25, max = 8) {
-  const dx = x - (rect.left + rect.width / 2);
-  const dy = y - (rect.top + rect.height / 2);
-  return { x: clamp(dx * strength, -max, max), y: clamp(dy * strength, -max, max) };
-}
-
-export function initMagnetic(doc, win) {
-  if (!finePointer(win) || reducedMotion(win)) return [];
-  const els = $$(".magnetic", doc);
-  els.forEach((el) => {
-    const move = rafThrottle(win, (x, y) => {
-      const o = magnetOffset(x, y, el.getBoundingClientRect());
-      el.style.setProperty("--mag-x", o.x.toFixed(1) + "px");
-      el.style.setProperty("--mag-y", o.y.toFixed(1) + "px");
-    });
-    el.addEventListener("pointermove", (e) => move(e.clientX, e.clientY), { passive: true });
-    el.addEventListener("pointerleave", () => { el.style.setProperty("--mag-x", "0px"); el.style.setProperty("--mag-y", "0px"); });
-  });
-  return els;
-}
-
-/* ---------- portrait tilt ---------- */
-export function tiltAngles(x, y, rect, max = 8) {
-  const nx = clamp((x - rect.left) / rect.width - 0.5, -0.5, 0.5);
-  const ny = clamp((y - rect.top) / rect.height - 0.5, -0.5, 0.5);
-  return { x: -ny * 2 * max, y: nx * 2 * max };
-}
-
-export function initTilt(doc, win) {
-  const el = doc.querySelector("[data-tilt]");
-  if (!el || !finePointer(win) || reducedMotion(win)) return null;
-  const area = el.closest("[data-hero]") || el;
-  const move = rafThrottle(win, (x, y) => {
-    const a = tiltAngles(x, y, el.getBoundingClientRect());
-    el.style.setProperty("--tilt-x", a.x.toFixed(2) + "deg");
-    el.style.setProperty("--tilt-y", a.y.toFixed(2) + "deg");
-  });
-  area.addEventListener("pointermove", (e) => move(e.clientX, e.clientY), { passive: true });
-  area.addEventListener("pointerleave", () => { el.style.setProperty("--tilt-x", "0deg"); el.style.setProperty("--tilt-y", "0deg"); });
-  return el;
-}
-
 /* ---------- floating nav shrinks once the page scrolls ---------- */
 export function initNavScroll(doc, win) {
   const root = doc.documentElement;
@@ -264,8 +221,6 @@ export function init(doc, win) {
     offscreen: initOffscreen(doc, win),
     timeline: initTimeline(doc, win),
     spotlight: initSpotlight(doc, win),
-    magnetic: initMagnetic(doc, win),
-    tilt: initTilt(doc, win),
     cards: initCardTransitions(doc, win),
   };
 }
