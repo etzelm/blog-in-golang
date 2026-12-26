@@ -469,6 +469,7 @@ a.chip:hover { color: var(--heading); background: var(--hover); }
 
 /* ---------- about ---------- */
 .about-label { margin-bottom: var(--space-5); }
+.about-label .section-index::after { content: " / "; }
 .about-text { max-width: var(--measure); color: var(--text-2); font-size: var(--text-lg); line-height: 1.7; }
 
 /* ---------- writing ---------- */

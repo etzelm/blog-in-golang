@@ -327,7 +327,8 @@ func TestTemplatesHomeStatsKeepExactSourceText(t *testing.T) {
 }
 
 // Home sections follow the résumé PDF: hero, highlights, experience,
-// education, skills, about, writing.
+// production order (Mitchell 12-26): hero, education, about, work history
+// with the highlights strip as its lead-in, skills, writing.
 func TestTemplatesHomeSectionOrder(t *testing.T) {
 	resume, err := models.LoadResume()
 	if err != nil {
@@ -335,7 +336,7 @@ func TestTemplatesHomeSectionOrder(t *testing.T) {
 	}
 	body := renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume"})
 	last := -1
-	for _, marker := range []string{`id="hero-name"`, `aria-label="Highlights"`, `id="experience"`, `id="education"`, `id="skills"`, `id="about"`, `id="writing"`} {
+	for _, marker := range []string{`id="hero-name"`, `id="education"`, `id="about"`, `id="experience"`, `aria-label="Highlights"`, `id="skills"`, `id="writing"`} {
 		i := strings.Index(body, marker)
 		if i < 0 {
 			t.Fatalf("home page missing %s", marker)
