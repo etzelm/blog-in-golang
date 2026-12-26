@@ -1,5 +1,5 @@
 /* fx.js: visual effects for mitchelletzel.com (count-up, timeline, spotlight,
-   floating nav, sliding highlights, marquee
+   floating nav, sliding highlights, hero
    pausing, post-to-article view transitions). Loaded as a separate ES module.
    Every effect is optional: without this file all content is visible and
    static. Pointer effects only run for fine pointers, motion effects only
@@ -101,7 +101,7 @@ export function initCountUp(doc, win, duration = 1600) {
 }
 
 /* ---------- pause decorative animation while off-screen ---------- */
-export function initOffscreen(doc, win, selector = "[data-hero], [data-marquee]") {
+export function initOffscreen(doc, win, selector = "[data-hero]") {
   const els = $$(selector, doc);
   if (!els.length || !("IntersectionObserver" in win)) return els;
   const io = new win.IntersectionObserver((entries) => {
