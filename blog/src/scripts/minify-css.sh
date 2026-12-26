@@ -21,7 +21,8 @@ const { code, map } = transform({
   code: fs.readFileSync(src),
   minify: true,
   sourceMap: true,
-  targets: { chrome: v(111), edge: v(111), firefox: v(113), safari: v(16, 4), ios_saf: v(16, 4) },
+  // Older targets keep hand-written fallbacks (100vh before 100dvh, plain colors before color-mix).
+  targets: { chrome: v(100), edge: v(100), firefox: v(100), safari: v(15, 4), ios_saf: v(15, 4) },
 });
 fs.writeFileSync("public/css/site-min.css", code.toString() + "\n/*# sourceMappingURL=site-min.css.map */\n");
 fs.writeFileSync("public/css/site-min.css.map", map.toString());

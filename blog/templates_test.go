@@ -38,7 +38,7 @@ var scriptTag = regexp.MustCompile(`<script[^>]*>`)
 // assets that exist on disk, landmarks and the skip link.
 func assertShell(t *testing.T, name, body string) {
 	t.Helper()
-	if !strings.Contains(body, `<meta name="viewport" content="width=device-width, initial-scale=1">`) {
+	if !strings.Contains(body, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`) {
 		t.Errorf("%s: responsive viewport missing", name)
 	}
 	if strings.Contains(body, "width=1024") {
