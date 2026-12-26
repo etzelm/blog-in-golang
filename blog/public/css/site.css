@@ -764,8 +764,8 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 /* the band sits on the hero floor between the frame lines; the hero pads its
    bottom so the summits stay below the actions. Canvas and static image share
    one box, so the live view and the fallback line up to the pixel. */
-.hero.has-terrain { --terrain-ratio: 3.2; padding-bottom: calc((min(100vw - 2 * var(--edge), var(--container))) / var(--terrain-ratio) * 0.8); }
-.terrain { position: absolute; left: 0; right: 0; bottom: 0; aspect-ratio: var(--terrain-ratio); z-index: -1; pointer-events: none; }
+.hero.has-terrain { --terrain-ratio: 3.2; padding-bottom: calc((min(100vw - 2 * var(--edge), var(--container))) / var(--terrain-ratio) + var(--space-4)); }
+.terrain { position: absolute; left: 1px; right: 1px; bottom: 0; aspect-ratio: var(--terrain-ratio); z-index: -1; pointer-events: none; }
 .terrain-static, .terrain-static img, .terrain-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .terrain-static img { object-fit: fill; }
 .terrain-canvas { opacity: 0; transition: opacity 400ms var(--ease); }
@@ -789,7 +789,7 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
   background: var(--bg); padding: 0.25rem 0.4rem;
 }
 @media (max-width: 700px) {
-  .hero.has-terrain { --terrain-ratio: 1.33; }
+  .hero.has-terrain { --terrain-ratio: 1.6; }
   .peak { --x: var(--nx, -999px); --y: var(--ny, 0px); --ly: var(--nly, 0px); }
   .terrain-readout { left: var(--gutter); right: auto; gap: var(--space-2); }
 }

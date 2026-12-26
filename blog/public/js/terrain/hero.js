@@ -41,12 +41,19 @@ export function glowAt(sec) {
   return 0.85 * smooth(0, 0.9, sec) * (1 - smooth(1.6, 6, sec));
 }
 
+// scrollProgress: 0 while the band is fully on screen, 1 when its floor
+// reaches the sticky header, so the fly and the hand-off happen as it leaves.
+export const HEADER_PX = 64;
+export function scrollProgress(rect, vh) {
+  return clamp01((vh - rect.bottom) / Math.max(1, vh - HEADER_PX));
+}
+
 // compose turns a moment (scroll, time, pointer, glow) into the camera frame,
 // the MVP matrix and the draw uniforms. Shared by the live view and the
 // static-image snapshot (dev/terrain-demo/snap.js).
 export function compose(sc, size, p, dpr, lightDir) {
   const narrow = size.w / Math.max(1, size.h) < 2;
-  const f = frame(sc, size, { s: p.s || 0, load: p.load ?? 1, time: p.time || 0, px: p.px || 0, py: p.py || 0, hfov: narrow ? 30 : 42, horizon: narrow ? 0.26 : 0.2 });
+  const f = frame(narrow ? { ...sc, aim: sc.aimNarrow } : sc, size, { s: p.s || 0, load: p.load ?? 1, time: p.time || 0, px: p.px || 0, py: p.py || 0, hfov: narrow ? 24 : 42, horizon: narrow ? 0.22 : 0.2 });
   const mvp = multiply(perspective(f.fovY, f.aspect, 0.05, 140, f.shiftY), lookAt(f.eye, f.target));
   const u = { mvp, eye: f.eye, exag: f.exag, base: sc.base, fade: f.fade, glow: p.glow || 0, light: lightDir, snowKm: sc.snowKm, fog: [40, 90], near: [8, 30], horizon: 0.5 + f.shiftY, point: 2.2 * dpr, dpr, contour: 50 };
   return { f, mvp, u };
@@ -104,8 +111,7 @@ export async function start(root, win = window) {
   }
 
   function scroll() {
-    const r = root.getBoundingClientRect();
-    st.s = clamp01(-r.top / Math.max(1, r.height * 0.85));
+    st.s = scrollProgress(wrap.getBoundingClientRect(), win.innerHeight);
   }
 
   function draw(now) {

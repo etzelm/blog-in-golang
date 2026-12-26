@@ -15,8 +15,8 @@ import path from "node:path";
 
 const [base = "http://127.0.0.1:8140", out = "../blog/public/terrain"] = process.argv.slice(2);
 // layouts match the .terrain box in site.css: wide = the 72rem frame at
-// --terrain-ratio 3.2, narrow = a 390 px phone at ratio 1.33
-const layouts = { wide: { w: 1152, h: 360, grid: "main" }, narrow: { w: 390, h: 292.5, grid: "small" } };
+// --terrain-ratio 3.2, narrow = a 390 px phone at ratio 1.6
+const layouts = { wide: { w: 1152, h: 360, grid: "main" }, narrow: { w: 390, h: 243.75, grid: "small" } };
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "terrain-snap-"));
 const labels = {};
