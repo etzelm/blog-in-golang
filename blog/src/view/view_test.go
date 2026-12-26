@@ -90,3 +90,20 @@ func TestSplitStat(t *testing.T) {
 		t.Error("splitStat is not registered in Funcs")
 	}
 }
+
+func TestFocusableSliders(t *testing.T) {
+	in := template.HTML(`<p>x</p><div class="slider__slides"><img src="a"></div><div class="slider__slides"></div>`)
+	got := string(FocusableSliders(in))
+	want := `<p>x</p><div class="slider__slides" tabindex="0" role="region" aria-label="Slides 1"><img src="a"></div>` +
+		`<div class="slider__slides" tabindex="0" role="region" aria-label="Slides 2"></div>`
+	if got != want {
+		t.Errorf("FocusableSliders = %q, want %q", got, want)
+	}
+	plain := template.HTML(`<p>no slider</p>`)
+	if FocusableSliders(plain) != plain {
+		t.Error("HTML without sliders must be returned unchanged")
+	}
+	if _, ok := Funcs()["sliders"]; !ok {
+		t.Error("sliders is not registered in Funcs")
+	}
+}
