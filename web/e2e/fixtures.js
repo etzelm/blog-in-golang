@@ -1,0 +1,147 @@
+// Shared fixtures for every spec.
+//  - Offline: any request whose host is not 127.0.0.1/localhost is FULFILLED
+//    with a stub (never aborted, so the browser prints no console errors).
+//  - Guard: console errors, uncaught page errors, CSP violations and failed
+//    same-origin responses fail the test that caused them.
+import { test as base, expect } from "@playwright/test";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+
+export { expect };
+
+export const APP_DIR = process.env.APP_DIR || "/app";
+export const LISTINGS_DIR = process.env.LISTINGS_FIXTURE_DIR || path.join(APP_DIR, "realtor-test-data");
+
+export const resume = JSON.parse(readFileSync(path.join(APP_DIR, "data", "resume.json"), "utf8"));
+
+export const listings = readdirSync(LISTINGS_DIR)
+  .filter((f) => /^listing\d+\.json$/.test(f))
+  .sort()
+  .map((f) => JSON.parse(readFileSync(path.join(LISTINGS_DIR, f), "utf8")));
+
+export const ARTICLES = [
+  { id: 0, title: "Scalable, Fault Tolerant, & Strongly Consistent Graph Store API" },
+  { id: 2, title: "How To Internalize Site Reliability Engineering's Top 5 Golden Lessons" },
+  { id: 3, title: "Go & React: A 1, 2 Punch Combo" },
+  { id: 4, title: "AWS's Elastic Map Reduce Offering" },
+  { id: 5, title: "A look at Infrastructure as Code in the AWS Cloud" },
+];
+
+// Solid-colour 1x1 PNG built by hand (no dependency).
+function crc32(buf) {
+  let c;
+  let crc = 0xffffffff;
+  for (let n = 0; n < buf.length; n++) {
+    c = (crc ^ buf[n]) & 0xff;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    crc = (crc >>> 8) ^ c;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+async function makePng(r, g, b, a) {
+  const { deflateSync } = await import("node:zlib");
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(td));
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(1, 0);
+  ihdr.writeUInt32BE(1, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // RGBA
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(Buffer.from([0, r, g, b, a]))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+export const TRANSPARENT_PNG = await makePng(0, 0, 0, 0);
+export const GRAY_PNG = await makePng(120, 120, 130, 255);
+
+const isLocal = (url) => url.hostname === "127.0.0.1" || url.hostname === "localhost";
+
+export const test = base.extend({
+  // Expected failing document loads (404/401 tests). Only the "Failed to load
+  // resource" console message and the response for that exact path are allowed.
+  allowFailure: async ({}, use) => {
+    const paths = new Set();
+    const fn = (p) => paths.add(p);
+    fn.paths = paths;
+    await use(fn);
+  },
+
+  page: async ({ page, context, allowFailure }, use, testInfo) => {
+    const problems = [];
+    const stubbed = [];
+
+    await context.exposeBinding("__e2eCsp", (_src, detail) => {
+      problems.push(`CSP violation: ${detail}`);
+    });
+    await context.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (e) => {
+        try {
+          window.__e2eCsp(`${e.violatedDirective} blocked ${e.blockedURI} on ${location.pathname}`);
+        } catch (err) {
+          /* binding not ready during teardown */
+        }
+      });
+    });
+
+    await context.route(
+      (url) => !isLocal(url) && /^https?:$/.test(url.protocol),
+      (route) => {
+        const req = route.request();
+        const type = req.resourceType();
+        stubbed.push({ url: req.url(), type });
+        if (type === "image") return route.fulfill({ status: 200, contentType: "image/png", body: TRANSPARENT_PNG });
+        if (type === "script") {
+          return route.fulfill({ status: 200, contentType: "application/javascript", body: "" });
+        }
+        return route.fulfill({ status: 204, body: "" });
+      },
+    );
+
+    const allowed = (url) => {
+      try {
+        return allowFailure.paths.has(new URL(url).pathname);
+      } catch {
+        return false;
+      }
+    };
+
+    page.on("console", (msg) => {
+      if (msg.type() !== "error") return;
+      const loc = msg.location().url;
+      if (/^Failed to load resource/.test(msg.text()) && allowed(loc)) return;
+      problems.push(`console.error: ${msg.text()} (${loc})`);
+    });
+    page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));
+    page.on("response", (res) => {
+      const url = res.url();
+      if (!isLocal(new URL(url)) || res.status() < 400 || allowed(url)) return;
+      problems.push(`HTTP ${res.status()} for ${url}`);
+    });
+
+    await use(page);
+
+    if (stubbed.length) {
+      const dir = testInfo.project.outputDir;
+      mkdirSync(dir, { recursive: true });
+      appendFileSync(
+        path.join(dir, "stubbed-urls.log"),
+        stubbed.map((s) => `${testInfo.project.name}\t${s.type}\t${s.url}`).join("\n") + "\n",
+      );
+    }
+    expect(problems, "console errors, page errors, CSP violations and failed responses").toEqual([]);
+  },
+});
+
+// True when nothing makes the page scroll sideways.
+export async function noHorizontalOverflow(page) {
+  return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+}
