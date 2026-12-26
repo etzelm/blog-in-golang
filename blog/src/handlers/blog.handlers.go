@@ -110,6 +110,32 @@ func CategoryPage(c *gin.Context) {
 
 }
 
+// ReactRealtorPostID is the stable PostID of the reactRealtor article (see
+// daemon/articles/reactRealtor). Only that post carries the live demo links.
+const ReactRealtorPostID = 3
+
+// LiveDemo describes the call to action shown on the reactRealtor article.
+type LiveDemo struct {
+	Href    string
+	Label   string
+	Heading string
+	Text    string
+}
+
+// liveDemoFor returns the live demo call to action for the reactRealtor
+// article and nil for every other post.
+func liveDemoFor(postID int) *LiveDemo {
+	if postID != ReactRealtorPostID {
+		return nil
+	}
+	return &LiveDemo{
+		Href:    "/realtor",
+		Label:   "Open the live demo",
+		Heading: "Realtor web app",
+		Text:    "React and Vite front end served by this site's Go server.",
+	}
+}
+
 // ArticlePage : Queries DynamoDB for a Specific Article and Dynamically Displays article.html
 func ArticlePage(c *gin.Context) {
 	c.Header("Cache-Control", "public, max-age=31536000")
@@ -136,6 +162,7 @@ func ArticlePage(c *gin.Context) {
 						"readingMinutes": readingMinutes(string(article.HTMLHold)),
 						"newer":          newer,
 						"older":          older,
+						"liveDemo":       liveDemoFor(article.PostID),
 					},
 				)
 			} else {

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/etzelm/blog-in-golang/dev/fixture"
+	"github.com/etzelm/blog-in-golang/src/handlers"
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/etzelm/blog-in-golang/src/view"
 	"github.com/gin-gonic/gin"
@@ -107,10 +108,13 @@ func TestIntegrationHomeIsTheResume(t *testing.T) {
 	body := html.UnescapeString(w.Body.String())
 	for _, want := range []string{resume.Basics.Name, resume.Basics.Label, resume.Summary, `href="/contact"`,
 		`<meta name="description" content="` + resume.Summary + `">`, `<meta property="og:title" content="Mitchell Etzel">`,
-		`aria-current="page">Résumé`, `href="/posts"`, `href="/realtor"`} {
+		`aria-current="page">Résumé`, `href="/posts"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("home missing %q", want)
 		}
+	}
+	if strings.Contains(body, `href="/realtor"`) {
+		t.Error("home must not link /realtor in the nav, footer or page")
 	}
 	for _, job := range resume.Work {
 		if job.Company != "" && !strings.Contains(body, job.Company) {
@@ -239,5 +243,34 @@ func TestIntegrationLocalURLList(t *testing.T) {
 	}
 	if n < 40 {
 		t.Errorf("only %d URLs checked", n)
+	}
+}
+
+// Only the reactRealtor article carries the live demo call to action: once
+// after the hero and once before the pager.
+func TestIntegrationLiveDemoOnlyOnReactRealtorArticle(t *testing.T) {
+	r, items := integrationServer(t)
+	for _, it := range items {
+		body := get(r, http.MethodGet, "/article/"+strconv.Itoa(it.PostID), "").Body.String()
+		got := strings.Count(body, `<aside class="live-demo" aria-label="Live demo">`)
+		// The stored article body already links /realtor once; count only the CTA links.
+		links := strings.Count(body, `live-demo-link" href="/realtor"`)
+		if it.PostID == handlers.ReactRealtorPostID {
+			if got != 2 || links != 2 {
+				t.Errorf("article %d: want 2 live demo blocks and 2 live demo links, got %d and %d", it.PostID, got, links)
+			}
+			for _, w := range []string{`<p class="live-demo-eyebrow">Live demo</p>`, "Realtor web app", "React and Vite front end served by this site&#39;s Go server.", `class="btn btn-primary live-demo-link" href="/realtor">Open the live demo</a>`} {
+				if !strings.Contains(body, w) {
+					t.Errorf("article %d missing %q", it.PostID, w)
+				}
+			}
+			if strings.Index(body, `class="live-demo"`) > strings.Index(body, `id="article-body"`) {
+				t.Error("first live demo block must come before the body")
+			}
+			continue
+		}
+		if got != 0 || links != 0 {
+			t.Errorf("article %d must not have a live demo (blocks %d, links %d)", it.PostID, got, links)
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/etzelm/blog-in-golang/src/handlers"
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/etzelm/blog-in-golang/src/view"
 	"github.com/gin-gonic/gin"
@@ -85,7 +86,10 @@ func TestTemplatesHomeShowsWholeResume(t *testing.T) {
 	// Compare text after unescaping so "C++" matches "C&#43;&#43;".
 	body = html.UnescapeString(body)
 	esc := func(s string) string { return s }
-	want := []string{esc(resume.Basics.Name), esc(resume.Basics.Label), esc(resume.Summary), `href="/contact"`, "github.com/etzelm", "linkedin.com/in/etzelm", `aria-current="page">Résumé`, `href="/article/4"`, `href="/realtor"`, "What a journey it's been building and securing cloud systems"}
+	want := []string{esc(resume.Basics.Name), esc(resume.Basics.Label), esc(resume.Summary), `href="/contact"`, "github.com/etzelm", "linkedin.com/in/etzelm", `aria-current="page">Résumé`, `href="/article/4"`, "What a journey it's been building and securing cloud systems"}
+	if strings.Contains(body, `href="/realtor"`) {
+		t.Error("home page must not link /realtor")
+	}
 	for _, w := range resume.Work {
 		want = append(want, esc(w.Title), esc(w.Dates), esc(w.Company), esc(w.Intro))
 		for _, b := range w.Bullets {
@@ -152,6 +156,13 @@ func TestTemplatesArticleKeepsBody(t *testing.T) {
 	}
 	if strings.Contains(body, `rel="next"`) {
 		t.Error("no newer link expected")
+	}
+	if strings.Contains(body, "live-demo") {
+		t.Error("live demo block must not render without liveDemo data")
+	}
+	demo := renderPage(t, "article.html", gin.H{"title": a.ShortTitle, "payload": a, "nav": "posts", "readingMinutes": 3, "liveDemo": &handlers.LiveDemo{Href: "/realtor", Label: "Open the live demo", Heading: "Realtor web app", Text: "Text."}})
+	if n := strings.Count(demo, `<a class="btn btn-primary live-demo-link" href="/realtor">Open the live demo</a>`); n != 2 {
+		t.Errorf("want 2 live demo links, got %d", n)
 	}
 }
 

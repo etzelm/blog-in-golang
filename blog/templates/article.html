@@ -23,6 +23,14 @@
             </header>
 
             <div class="article-hero">{{ .payload.ArticlePicture }}</div>
+            {{- with .liveDemo }}
+            <aside class="live-demo" aria-label="Live demo">
+                <p class="live-demo-eyebrow">Live demo</p>
+                <h2 class="live-demo-title">{{ .Heading }}</h2>
+                <p class="live-demo-text">{{ .Text }}</p>
+                <a class="btn btn-primary live-demo-link" href="{{ .Href }}">{{ .Label }}</a>
+            </aside>
+            {{- end }}
 
             <div class="article-layout">
                 <div class="prose" id="article-body">
@@ -33,6 +41,15 @@
                     <ol></ol>
                 </aside>
             </div>
+
+            {{- with .liveDemo }}
+            <aside class="live-demo" aria-label="Live demo">
+                <p class="live-demo-eyebrow">Live demo</p>
+                <h2 class="live-demo-title">{{ .Heading }}</h2>
+                <p class="live-demo-text">{{ .Text }}</p>
+                <a class="btn btn-primary live-demo-link" href="{{ .Href }}">{{ .Label }}</a>
+            </aside>
+            {{- end }}
 
             {{- if or .newer .older }}
             <nav class="pager" aria-label="More posts">
