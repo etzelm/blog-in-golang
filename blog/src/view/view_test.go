@@ -65,3 +65,28 @@ func TestFuncsRegistersAll(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitStat(t *testing.T) {
+	cases := []struct{ in, figure, rest string }{
+		{"~40-50% a month in cloud spend", "~40-50%", "a month in cloud spend"},
+		{">$300,000 a month saved", ">$300,000", "a month saved"},
+		{"42", "42", ""},
+		{"", "", ""},
+	}
+	for _, c := range cases {
+		got := SplitStat(c.in)
+		if got.Figure != c.figure || got.Rest != c.rest {
+			t.Errorf("SplitStat(%q) = %+v, want %q / %q", c.in, got, c.figure, c.rest)
+		}
+		joined := got.Figure
+		if got.Rest != "" {
+			joined += " " + got.Rest
+		}
+		if joined != c.in {
+			t.Errorf("SplitStat(%q) does not join back: %q", c.in, joined)
+		}
+	}
+	if _, ok := Funcs()["splitStat"]; !ok {
+		t.Error("splitStat is not registered in Funcs")
+	}
+}

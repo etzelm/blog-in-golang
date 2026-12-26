@@ -18,6 +18,7 @@ func Funcs() template.FuncMap {
 		"asset":     AssetURL,
 		"lazy":      LazyImages,
 		"trimColon": TrimColon,
+		"splitStat": SplitStat,
 	}
 }
 
@@ -65,4 +66,19 @@ func LazyImages(h template.HTML) template.HTML {
 // "Main Solo Projects:" so they read as headings.
 func TrimColon(s string) string {
 	return strings.TrimSuffix(strings.TrimSpace(s), ":")
+}
+
+// Stat is a highlight value split for display: the figure is shown large and
+// the rest as a small label. Figure + " " + Rest is the original text.
+type Stat struct {
+	Figure string
+	Rest   string
+}
+
+// SplitStat splits a highlight value at its first space, so
+// "~40-50% a month in cloud spend" becomes "~40-50%" and "a month in cloud
+// spend". A value without a space is all figure.
+func SplitStat(s string) Stat {
+	figure, rest, _ := strings.Cut(s, " ")
+	return Stat{Figure: figure, Rest: rest}
 }
