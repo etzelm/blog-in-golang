@@ -148,7 +148,10 @@ test.describe("chrome", () => {
   test("the footer links only to Résumé, Posts and Contact inside the site and has no wordmark", async ({ page }) => {
     await page.goto("/");
     const hrefs = await page.locator("footer.site-footer a[href^='/']").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
-    expect([...new Set(hrefs)].sort()).toEqual(["/", "/contact", "/posts"]);
+    // The terrain data credit links to the committed notice (content hashed).
+    const notice = hrefs.filter((h) => h.startsWith("/public/terrain/NOTICE.md?v="));
+    expect(notice).toHaveLength(1);
+    expect([...new Set(hrefs.filter((h) => !notice.includes(h)))].sort()).toEqual(["/", "/contact", "/posts"]);
     await expect(page.locator(".footer-wordmark")).toHaveCount(0);
   });
 });

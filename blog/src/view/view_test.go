@@ -107,3 +107,70 @@ func TestFocusableSliders(t *testing.T) {
 		t.Error("sliders is not registered in Funcs")
 	}
 }
+
+func TestDict(t *testing.T) {
+	m, err := Dict("S", "hero", "Eager", true, "N", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m) != 3 || m["S"] != "hero" || m["Eager"] != true || m["N"] != 3 {
+		t.Errorf("Dict = %v", m)
+	}
+	empty, err := Dict()
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Errorf("Dict() = %v, %v, want an empty map", empty, err)
+	}
+	// the last value wins for a repeated key
+	rep, err := Dict("a", 1, "a", 2)
+	if err != nil || rep["a"] != 2 {
+		t.Errorf("repeated key: %v, %v", rep, err)
+	}
+	if _, err := Dict("a", 1, "b"); err == nil || !strings.Contains(err.Error(), "odd number") {
+		t.Errorf("odd arguments: err = %v", err)
+	}
+	if _, err := Dict(1, "a"); err == nil || !strings.Contains(err.Error(), "not a string") {
+		t.Errorf("non-string key: err = %v", err)
+	}
+	if _, err := Dict("a", 1, 2, 3); err == nil {
+		t.Error("a non-string key in a later pair must fail")
+	}
+	if _, ok := Funcs()["dict"]; !ok {
+		t.Error("dict is not registered in Funcs")
+	}
+}
+
+func TestDictInATemplate(t *testing.T) {
+	tpl := template.Must(template.New("x").Funcs(Funcs()).Parse(
+		`{{ define "p" }}{{ .S }}:{{ if .Eager }}eager{{ else }}lazy{{ end }}{{ end }}{{ template "p" (dict "S" "hero" "Eager" true) }} {{ template "p" (dict "S" "about") }}`))
+	var b strings.Builder
+	if err := tpl.Execute(&b, nil); err != nil {
+		t.Fatal(err)
+	}
+	if b.String() != "hero:eager about:lazy" {
+		t.Errorf("rendered %q", b.String())
+	}
+	bad := template.Must(template.New("y").Funcs(Funcs()).Parse(`{{ template "p" (dict "S") }}{{ define "p" }}{{ end }}`))
+	if err := bad.Execute(&b, nil); err == nil {
+		t.Error("an odd dict in a template must fail the render")
+	}
+}
+
+func TestCommasAndCoord(t *testing.T) {
+	for in, want := range map[int]string{0: "0", 999: "999", 1000: "1,000", 3625: "3,625", 10351: "10,351", 1234567: "1,234,567", -4140: "-4,140"} {
+		if got := Commas(in); got != want {
+			t.Errorf("Commas(%d) = %q, want %q", in, got, want)
+		}
+	}
+	if got := Coord(44.0581728, -121.3153096); got != "44.0582° N 121.3153° W" {
+		t.Errorf("Coord = %q", got)
+	}
+	if got := Coord(-1.5, 2.25); got != "1.5000° S 2.2500° E" {
+		t.Errorf("Coord south east = %q", got)
+	}
+	f := Funcs()
+	for _, name := range []string{"asset", "lazy", "trimColon", "splitStat", "sliders", "commas", "coord", "dict"} {
+		if f[name] == nil {
+			t.Errorf("missing func %q", name)
+		}
+	}
+}
