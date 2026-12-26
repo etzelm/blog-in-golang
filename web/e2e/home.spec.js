@@ -27,10 +27,10 @@ test.describe("home (résumé)", () => {
       "href",
       "/contact",
     );
-    await expect(page.locator(".hero-links").getByRole("link", { name: resume.basics.email })).toHaveAttribute(
-      "href",
-      `mailto:${resume.basics.email}`,
-    );
+    const cta = page.locator(".hero .cta-row");
+    await expect(cta.getByRole("link")).toHaveCount(4);
+    await expect(cta.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/etzelm");
+    await expect(cta.getByRole("link", { name: "LinkedIn" })).toHaveAttribute("href", "https://www.linkedin.com/in/etzelm/");
   });
 
   test("skill chips keep parenthesised groups whole", async ({ page }) => {

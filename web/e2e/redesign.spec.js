@@ -1,4 +1,4 @@
-// Specs for the redesigned home page (hero, count-up, timeline, marquee), the
+// Specs for the redesigned home page (hero, count-up, timeline, skills), the
 // shared chrome and the pages' resilience (no JS, reduced motion, 360 px wide).
 import { test, expect, resume, ARTICLES, noHorizontalOverflow } from "./fixtures.js";
 
@@ -28,6 +28,7 @@ function splitSkills(items) {
 const allSkills = resume.skills.flatMap((s) => splitSkills(s.items));
 const costStats = resume.work.flatMap((w) => w.meta || []).filter((m) => m.label === "Operating Costs Reduced").map((m) => m.value);
 const jobTitles = resume.work.map((w) => w.title);
+const figureOf = (v) => v.split(" ")[0];
 const exact = (s) => new RegExp(`^\\s*${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
 
 test("the stat sources in resume.json are the ones this suite expects @smoke", () => {
@@ -77,55 +78,61 @@ test.describe("hero text is there without help", () => {
 });
 
 // ---------- b. count-up ends on the exact source text ----------
+// Text a screen reader gets from an element: aria-hidden subtrees are skipped.
+function textForAT(el) {
+  const walk = (n) => {
+    if (n.nodeType === Node.TEXT_NODE) return n.textContent;
+    if (n.nodeType !== Node.ELEMENT_NODE || n.getAttribute("aria-hidden") === "true") return "";
+    return Array.from(n.childNodes).map(walk).join("");
+  };
+  return walk(el).replace(/\s+/g, " ").trim();
+}
+
 test.describe("count-up", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("ends on the exact source strings and is read once @smoke", async ({ page }) => {
+  test("the figure ends on the source text and is read once @smoke", async ({ page }) => {
     await page.goto("/");
-    const stats = page.locator(".stat-value[data-countup]");
+    const stats = page.locator(".stat-value");
     await expect(stats).toHaveCount(costStats.length);
     for (let i = 0; i < costStats.length; i++) {
       const stat = stats.nth(i);
-      await expect(stat.locator(".countup-src")).toHaveText(costStats[i]);
+      const figure = stat.locator(".stat-figure[data-countup]");
+      await expect(figure.locator(".countup-src")).toHaveText(figureOf(costStats[i]));
       await stat.scrollIntoViewIfNeeded();
-      await expect(stat.locator(".countup-live")).toHaveText(costStats[i], { timeout: 10_000 });
-      await expect(stat.locator(".countup-src")).toHaveText(costStats[i]);
-      await expect(stat.locator(".countup-live")).toHaveAttribute("aria-hidden", "true");
-      // Assistive tech gets the text once: the animated copy is hidden from it.
+      await expect(figure.locator(".countup-live")).toHaveText(figureOf(costStats[i]), { timeout: 10_000 });
+      await expect(figure.locator(".countup-src")).toHaveText(figureOf(costStats[i]));
+      await expect(figure.locator(".countup-live")).toHaveAttribute("aria-hidden", "true");
+      // Assistive tech gets the whole source string once: the animated copy is hidden from it.
+      const at = await stat.evaluate(textForAT);
+      expect(at).toBe(costStats[i]);
       const tree = await stat.ariaSnapshot();
-      expect(tree.split(costStats[i]).length - 1, tree).toBe(1);
+      expect(tree.split(figureOf(costStats[i])).length - 1, tree).toBe(1);
     }
   });
 });
 
-// ---------- c. marquee and the plain skills list ----------
+// ---------- c. the skills grid ----------
 test.describe("skills", () => {
-  test("the marquee repeats resume.json and is hidden from assistive tech @smoke", async ({ page }) => {
+  test("the grid lists equal resume.json, split outside parentheses @smoke", async ({ page }) => {
     await page.goto("/");
-    const marquee = page.locator(".marquee[data-marquee]");
-    await expect(marquee).toHaveAttribute("aria-hidden", "true");
-    const rows = marquee.locator(".marquee-row");
-    await expect(rows).toHaveCount(2);
-    for (let r = 0; r < 2; r++) {
-      const lists = rows.nth(r).locator(":scope > ul");
-      await expect(lists).toHaveCount(2);
-      await expect(lists.nth(1)).toHaveClass(/marquee-dup/);
-      const first = (await lists.nth(0).locator(".marquee-item").allTextContents()).map((t) => t.trim());
-      expect(first).toEqual(allSkills);
-      const dup = (await lists.nth(1).locator(".marquee-item").allTextContents()).map((t) => t.trim());
-      expect(dup).toEqual(allSkills);
+    const cards = page.locator(".skills-grid .skill-card");
+    await expect(cards).toHaveCount(resume.skills.length);
+    for (let i = 0; i < resume.skills.length; i++) {
+      const card = cards.nth(i);
+      await expect(card.locator("h3.label")).toHaveText(resume.skills[i].category);
+      await expect(card.locator("ul.chips > li.chip")).toHaveText(splitSkills(resume.skills[i].items));
     }
+    await expect(page.locator(".skills-grid .chip").filter({ hasText: /^Kubernetes \(AKS, GKE\)$/ })).toHaveCount(1);
   });
 
-  test("the grouped list is exposed once, the marquee not at all @smoke", async ({ page }) => {
+  test("every skill is exposed once to assistive tech @smoke", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(".marquee").getByRole("listitem")).toHaveCount(0);
     const grid = page.locator(".skills-grid");
     for (const s of resume.skills) {
       const card = grid.locator(".skill-card").filter({ has: page.getByRole("heading", { name: s.category, exact: true }) });
       await expect(card).toHaveCount(1);
-      const items = splitSkills(s.items);
-      await expect(card.getByRole("listitem")).toHaveText(items);
+      await expect(card.getByRole("listitem")).toHaveText(splitSkills(s.items));
     }
     const counts = new Map();
     for (const item of allSkills) counts.set(item, (counts.get(item) || 0) + 1);
@@ -138,11 +145,11 @@ test.describe("skills", () => {
 
 // ---------- d. navigation and footer ----------
 test.describe("chrome", () => {
-  test("the footer links only to Résumé, Posts and Contact inside the site, and its wordmark is hidden", async ({ page }) => {
+  test("the footer links only to Résumé, Posts and Contact inside the site and has no wordmark", async ({ page }) => {
     await page.goto("/");
     const hrefs = await page.locator("footer.site-footer a[href^='/']").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
     expect([...new Set(hrefs)].sort()).toEqual(["/", "/contact", "/posts"]);
-    await expect(page.locator(".footer-wordmark")).toHaveAttribute("aria-hidden", "true");
+    await expect(page.locator(".footer-wordmark")).toHaveCount(0);
   });
 });
 
@@ -246,4 +253,58 @@ test("the featured post card opens its article @smoke", async ({ page }) => {
   await expect(page).toHaveURL(/\/article\/\d+$/);
   await expect(page.locator("h1.article-title")).toBeVisible();
   await expect(page.locator("h1.article-title")).toHaveText(title);
+});
+
+// ---------- j. the black and white frame ----------
+test("home sections follow the résumé order @smoke", async ({ page }) => {
+  await page.goto("/");
+  const sels = ["#hero-name", ".stats", "#experience", "#education", "#skills", "#about", "#writing"];
+  const tops = await page.evaluate((list) => list.map((q) => document.querySelector(q).getBoundingClientRect().top + window.scrollY), sels);
+  for (let i = 1; i < tops.length; i++) {
+    expect(tops[i], `${sels[i]} must sit below ${sels[i - 1]}`).toBeGreaterThan(tops[i - 1]);
+  }
+  await expect(page.locator(".section-index")).toHaveText(["01", "02", "03", "04", "05"]);
+  await expect(page.locator("main h2")).toHaveText([/Relevant work history/, /My education/, /Skills/, /About this site/, /Writing/]);
+});
+
+test.describe("the hero name stays on one line", () => {
+  for (const width of [1440, 390, 360]) {
+    test(`at ${width} px wide @smoke`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/");
+      const h1 = page.locator("h1#hero-name");
+      await expect(h1).toBeVisible();
+      const m = await h1.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+        return { height: el.getBoundingClientRect().height, lh, sw: el.scrollWidth, cw: el.clientWidth };
+      });
+      expect(m.height, JSON.stringify(m)).toBeLessThan(m.lh * 1.5);
+      expect(m.sw, JSON.stringify(m)).toBeLessThanOrEqual(m.cw);
+    });
+  }
+});
+
+test("no gradient text and no glow on headings or figures @smoke", async ({ page }) => {
+  await page.goto("/");
+  const found = await page.evaluate(() => {
+    const bad = [];
+    for (const el of document.querySelectorAll("h1, h2, .stat-figure")) {
+      const cs = getComputedStyle(el);
+      const clip = cs.backgroundClip || cs.webkitBackgroundClip;
+      if (clip === "text") bad.push(`${el.tagName}.${el.className} background-clip:${clip}`);
+      if (cs.backgroundImage !== "none") bad.push(`${el.tagName}.${el.className} background-image`);
+      if (cs.textShadow !== "none") bad.push(`${el.tagName}.${el.className} text-shadow`);
+    }
+    return bad;
+  });
+  expect(found).toEqual([]);
+});
+
+test("the four hero buttons have the same height @smoke", async ({ page }) => {
+  await page.goto("/");
+  const btns = page.locator(".hero .cta-row .btn");
+  await expect(btns).toHaveCount(4);
+  const heights = await btns.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10));
+  expect(new Set(heights).size, heights.join(",")).toBe(1);
 });
