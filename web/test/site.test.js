@@ -562,7 +562,8 @@ describe("palette helpers", () => {
   });
 
   it("PALETTE_ITEMS has pages, external links and a theme action", () => {
-    expect(PALETTE_ITEMS.filter((i) => i.group === "Pages")).toHaveLength(5);
+    expect(PALETTE_ITEMS.filter((i) => i.group === "Pages")).toHaveLength(4);
+    expect(PALETTE_ITEMS.some((i) => /realtor/i.test(i.href) || /realtor/i.test(i.title))).toBe(false);
     expect(PALETTE_ITEMS.filter((i) => i.external).every((i) => i.href.startsWith("https://"))).toBe(true);
     expect(PALETTE_ITEMS.some((i) => i.action === "theme")).toBe(true);
   });
@@ -790,7 +791,7 @@ describe("palette", () => {
     list.querySelector(".palette-group").dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(dialog.close).not.toHaveBeenCalled();
     list.querySelector('[data-i="3"] span').dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(win.location.assign).toHaveBeenCalledWith("/realtor");
+    expect(win.location.assign).toHaveBeenCalledWith("/contact");
   });
 
   it("clicking the backdrop closes; clicking inside does not", () => {

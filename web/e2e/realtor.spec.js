@@ -34,4 +34,14 @@ test.describe("realtor demo", () => {
     await expect(page).toHaveURL(new RegExp(`/realtor/listing\\?MLS=${l.MLS}`));
     await expect(page.locator("body")).toContainText(l.Street1);
   });
+
+  test("the Blog link reaches the reactRealtor article", async ({ page }) => {
+    await page.goto("/realtor");
+    const blog = page.getByRole("link", { name: "Blog", exact: true });
+    if (!(await blog.isVisible())) await page.locator("button.navbar-toggler").click();
+    await expect(blog).toHaveAttribute("href", "/article/3");
+    await blog.click();
+    await expect(page).toHaveURL(/\/article\/3$/);
+    await expect(page.locator("h1.article-title")).toHaveText("Go & React: A 1, 2 Punch Combo");
+  });
 });
