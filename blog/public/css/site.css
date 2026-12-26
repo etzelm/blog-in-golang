@@ -280,7 +280,9 @@ kbd, .kbd {
 .mobile-menu nav a { font-size: var(--step-0); padding: 0.6rem 0.8rem; }
 
 @media (max-width: 760px) {
-  .nav-links, .search-btn .search-label, .search-btn kbd, .nav-gh { display: none; }
+  .nav-links, .search-btn kbd, .nav-gh { display: none; }
+  /* icon-only on small screens; the label stays as the accessible name */
+  .search-btn .search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .search-btn { width: 36px; padding: 0; justify-content: center; }
   .mobile-menu { display: block; }
 }
