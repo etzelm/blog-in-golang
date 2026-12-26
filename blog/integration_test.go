@@ -194,13 +194,20 @@ var assetRef = regexp.MustCompile(`(?:src|href)="(/public/[^"]+)"`)
 func TestIntegrationStaticAssets(t *testing.T) {
 	r, _ := integrationServer(t)
 	seen := map[string]bool{}
-	for _, page := range []string{"/", "/posts", "/article/4", "/contact"} {
+	for _, page := range []string{"/", "/posts", "/article/4", "/contact", "/article/999"} {
 		for _, m := range assetRef.FindAllStringSubmatch(get(r, http.MethodGet, page, "").Body.String(), -1) {
 			seen[html.UnescapeString(m[1])] = true
 		}
 	}
 	if len(seen) < 8 {
 		t.Fatalf("expected the pages to reference assets, found %v", seen)
+	}
+	fx := false
+	for asset := range seen {
+		fx = fx || strings.HasPrefix(asset, "/public/js/fx.js?v=")
+	}
+	if !fx {
+		t.Errorf("pages must reference /public/js/fx.js via the asset helper, found %v", seen)
 	}
 	for asset := range seen {
 		w := get(r, http.MethodGet, asset, "")
@@ -252,7 +259,7 @@ func TestIntegrationLiveDemoOnlyOnReactRealtorArticle(t *testing.T) {
 	r, items := integrationServer(t)
 	for _, it := range items {
 		body := get(r, http.MethodGet, "/article/"+strconv.Itoa(it.PostID), "").Body.String()
-		got := strings.Count(body, `<aside class="live-demo" aria-label="Live demo">`)
+		got := strings.Count(body, `<aside class="live-demo" aria-label="Live demo">`) + strings.Count(body, `<aside class="live-demo live-demo--end" aria-label="Live demo, end of post">`)
 		// The stored article body already links /realtor once; count only the CTA links.
 		links := strings.Count(body, `live-demo-link" href="/realtor"`)
 		if it.PostID == handlers.ReactRealtorPostID {

@@ -50,17 +50,17 @@ func assertShell(t *testing.T, name, body string) {
 			t.Errorf("%s: inline script %q", name, tag)
 		}
 	}
-	for _, asset := range []string{"/public/js/theme-init.js?v=", "/public/css/site-min.css?v=", "/public/js/site.js?v="} {
+	for _, asset := range []string{"/public/js/theme-init.js?v=", "/public/css/site-min.css?v=", "/public/js/site.js?v=", "/public/js/fx.js?v="} {
 		if !strings.Contains(body, asset) {
 			t.Errorf("%s: missing cache-busted %s", name, asset)
 		}
 	}
-	for _, f := range []string{"public/js/theme-init.js", "public/css/site-min.css", "public/js/site.js", "public/fonts/geist-latin-wght-normal.woff2", "public/fonts/geist-mono-latin-wght-normal.woff2"} {
+	for _, f := range []string{"public/js/theme-init.js", "public/css/site-min.css", "public/js/site.js", "public/js/fx.js", "public/fonts/geist-latin-wght-normal.woff2", "public/fonts/geist-mono-latin-wght-normal.woff2"} {
 		if _, err := os.Stat(f); err != nil {
 			t.Errorf("asset %s missing: %v", f, err)
 		}
 	}
-	for _, s := range []string{`<a class="skip-link" href="#main">`, `<main id="main"`, `<header class="site-header">`, `<footer class="site-footer">`, `<nav class="nav-links" aria-label="Primary">`, `og:title`} {
+	for _, s := range []string{`<a class="skip-link" href="#main">`, `<main id="main"`, `<header class="site-header">`, `<footer class="site-footer">`, `<nav class="nav-links" aria-label="Primary" data-slide-group>`, `og:title`} {
 		if !strings.Contains(body, s) {
 			t.Errorf("%s: missing %q", name, s)
 		}
@@ -183,6 +183,9 @@ func TestTemplatesFormsAndStatusPages(t *testing.T) {
 	}
 	errPage := renderPage(t, "error.html", gin.H{"title": "404 (Not Found)", "error": "Please provide a valid Article ID."})
 	assertShell(t, "error.html", errPage)
+	if !strings.Contains(errPage, `<p class="status-big" aria-hidden="true" data-text="404">404</p>`) {
+		t.Error("error page must render the aria-hidden .status-big with the code")
+	}
 	if !strings.Contains(errPage, "404 (Not Found)") || !strings.Contains(errPage, "Please provide a valid Article ID.") {
 		t.Error("error page must show the status title and message")
 	}
@@ -193,5 +196,124 @@ func TestTemplatesFormsAndStatusPages(t *testing.T) {
 	resp := renderPage(t, "response.html", gin.H{"title": "Thank You!"})
 	if !strings.Contains(resp, "I'll be in touch as soon as I get around to reading the DynamoDB table!") {
 		t.Error("response page text changed")
+	}
+}
+
+// countOf counts exact occurrences of needle in body.
+func countOf(body, needle string) int { return strings.Count(body, needle) }
+
+// expectCounts asserts every needle appears exactly as often as the data says.
+func expectCounts(t *testing.T, what, body string, want map[string]int) {
+	t.Helper()
+	for needle, n := range want {
+		if got := countOf(body, needle); got != n {
+			t.Errorf("%s: %q appears %d times, want %d", what, needle, got, n)
+		}
+	}
+}
+
+// The visible home content (the aria-hidden marquee and head excluded) shows
+// every résumé string exactly as many times as the data holds it.
+func TestTemplatesHomeRendersEveryResumeStringOnce(t *testing.T) {
+	resume, err := models.LoadResume()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume", "description": resume.Summary})
+	body := html.UnescapeString(raw)
+	body = body[strings.Index(body, `<main id="main"`):]
+
+	m0 := strings.Index(body, `<div class="marquee"`)
+	m1 := strings.Index(body, `<div class="container skills-grid">`)
+	if m0 < 0 || m1 < m0 {
+		t.Fatal("marquee or skills grid missing")
+	}
+	marquee, grid := body[m0:m1], body[m1:]
+	visible := body[:m0] + body[m1:]
+	if !regexp.MustCompile(`<div class="marquee"[^>]*aria-hidden="true"`).MatchString(marquee) {
+		t.Error("the marquee must be aria-hidden")
+	}
+	if !strings.Contains(raw, `<p class="footer-wordmark" aria-hidden="true">`) {
+		t.Error("the footer wordmark must be aria-hidden")
+	}
+
+	expectCounts(t, "hero", visible, map[string]int{
+		`id="hero-name">` + resume.Basics.Name + `</h1>`:                          1,
+		`<p class="hero-role rise" style="--i:2">` + resume.Basics.Label + `</p>`: 1,
+		`<p class="hero-summary rise" style="--i:3">` + resume.Summary + `</p>`:   1,
+	})
+
+	titles, companies, dates, subDates := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
+	intros, bullets, metas, heads := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
+	addBody := func(intro string, ms []models.ResumeMeta, bs []string) {
+		if intro != "" {
+			intros[`<p class="tl-intro">`+intro+`</p>`]++
+		}
+		for _, m := range ms {
+			metas[`<div><dt>`+m.Label+`</dt><dd>`+m.Value+`</dd></div>`]++
+		}
+		for _, b := range bs {
+			bullets[`<li>`+b+`</li>`]++
+		}
+	}
+	for _, w := range resume.Work {
+		titles[`<h3 class="tl-title">`+w.Title+`</h3>`]++
+		if w.Company != "" {
+			companies[`<p class="tl-company">`+w.Company+`</p>`]++
+		}
+		dates[`<p class="tl-dates-inline">`+w.Dates+`</p>`]++
+		dates[`<p class="tl-dates">`+w.Dates+`</p>`]++
+		addBody(w.Intro, w.Meta, w.Bullets)
+		for _, s := range w.SubEntries {
+			heads[`<h4>`+view.TrimColon(s.Title)+`</h4>`]++
+			subDates[`<span class="tl-sub-dates">`+s.Dates+`</span>`]++
+			addBody(s.Intro, s.Meta, s.Bullets)
+		}
+	}
+	for what, m := range map[string]map[string]int{"titles": titles, "companies": companies, "dates": dates, "sub dates": subDates, "intros": intros, "bullets": bullets, "meta": metas, "sub titles": heads} {
+		expectCounts(t, what, visible, m)
+	}
+	for _, e := range resume.Education {
+		for _, s := range []string{e.Degree, e.School, e.AttendedShort} {
+			if !strings.Contains(visible, s) {
+				t.Errorf("education missing %q", s)
+			}
+		}
+	}
+
+	// Every skill item shows once per occurrence in the plain grouped list,
+	// and the marquee only repeats the same words for the eye.
+	skills := map[string]int{}
+	for _, s := range resume.Skills {
+		expectCounts(t, "skill category", grid, map[string]int{`<h3 class="label">` + s.Category + `</h3>`: 1})
+		for _, item := range s.List() {
+			skills[`<li class="chip">`+item+`</li>`]++
+			if !strings.Contains(marquee, `<li class="marquee-item">`+item+`</li>`) {
+				t.Errorf("marquee missing %q", item)
+			}
+		}
+	}
+	expectCounts(t, "skills grid", grid[:strings.Index(grid, `id="education"`)], skills)
+}
+
+func TestTemplatesHomeStatsKeepExactSourceText(t *testing.T) {
+	resume, err := models.LoadResume()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := html.UnescapeString(renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume"}))
+	n := 0
+	for _, w := range resume.Work {
+		for _, m := range w.Meta {
+			if m.Label == "Operating Costs Reduced" {
+				n++
+				if !strings.Contains(body, `<span class="stat-value" data-countup>`+m.Value+`</span>`) {
+					t.Errorf("stat value %q missing or altered", m.Value)
+				}
+			}
+		}
+	}
+	if n < 2 {
+		t.Errorf("expected at least 2 cost stats, got %d", n)
 	}
 }
