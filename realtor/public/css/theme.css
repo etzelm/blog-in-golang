@@ -1,0 +1,174 @@
+/* Theme tokens shared with the blog redesign. Overrides Bootstrap surfaces. */
+@font-face {
+  font-family: "Geist";
+  src: url("/public/fonts/geist-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/public/fonts/geist-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a0a0b;
+  --surface: #111114;
+  --surface-2: #17171b;
+  --border: rgba(255, 255, 255, 0.09);
+  --text: #ededef;
+  --muted: #a1a1aa;
+  --accent: #a78bfa;
+  --accent-strong: #8b5cf6;
+  --accent-contrast: #0a0a0b;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --border: rgba(0, 0, 0, 0.09);
+  --text: #09090b;
+  --muted: #52525b;
+  --accent: #6d28d9;
+  --accent-strong: #5b21b6;
+  --accent-contrast: #ffffff;
+}
+:root {
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --radius-chip: 999px;
+  --font-ui: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+h1, h2, h3, h4, h5, h6 { color: var(--text); font-weight: 600; }
+.text-muted, small, .form-text { color: var(--muted) !important; }
+label, .form-label, .badge {
+  font-family: var(--font-mono);
+}
+label, .form-label { font-size: 0.8rem; color: var(--muted); }
+a { color: var(--accent); }
+a:hover { color: var(--accent-strong); }
+
+/* navbar */
+.navbar, .navbar.bg-dark {
+  background-color: color-mix(in srgb, var(--bg) 72%, transparent) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+}
+.navbar-brand, .navbar-dark .navbar-brand { color: var(--text); font-weight: 600; }
+.navbar-dark .navbar-nav .nav-link { color: var(--muted); }
+.navbar-dark .navbar-nav .nav-link:hover,
+.navbar-dark .navbar-nav .nav-link:focus { color: var(--text); }
+.navbar-dark .navbar-toggler { border-color: var(--border); }
+
+/* cards, tiles, lists */
+.card, .modal-content, .list-group-item {
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.card, .modal-content { border-radius: var(--radius-card); overflow: hidden; }
+.card-img-top { border-radius: 0; }
+.list-group-item { background-color: var(--surface-2); }
+.modal-header, .modal-footer, .card-header, .card-footer {
+  border-color: var(--border);
+  background-color: transparent;
+}
+.btn-close { filter: invert(var(--close-invert, 1)); }
+:root[data-theme="light"] { --close-invert: 0; }
+
+/* buttons */
+.btn { border-radius: var(--radius-control); font-weight: 500; }
+.btn-primary {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+.btn-primary:hover, .btn-primary:focus, .btn-primary:active,
+.btn-check:checked + .btn-primary {
+  background-color: var(--accent-strong) !important;
+  border-color: var(--accent-strong) !important;
+  color: var(--accent-contrast) !important;
+}
+.btn-secondary, .btn-outline-secondary {
+  background-color: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+.btn-secondary:hover, .btn-outline-secondary:hover {
+  background-color: var(--surface);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.btn:focus-visible, .btn:focus { box-shadow: 0 0 0 2px var(--accent); }
+
+/* forms */
+.form-control, .form-select {
+  background-color: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.form-control::placeholder { color: var(--muted); }
+.form-control:focus, .form-select:focus {
+  background-color: var(--surface-2);
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.form-control:disabled, .form-select:disabled { background-color: var(--surface); color: var(--muted); }
+.form-check-input { background-color: var(--surface-2); border-color: var(--border); }
+.form-check-input:checked { background-color: var(--accent); border-color: var(--accent); }
+
+/* dropdowns */
+.dropdown-menu {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.dropdown-item { color: var(--text); }
+.dropdown-item:hover, .dropdown-item:focus { background-color: var(--surface-2); color: var(--text); }
+.dropdown-item.disabled, .dropdown-item:disabled { color: var(--muted); }
+.dropdown-divider { border-color: var(--border); }
+
+/* tables */
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--text);
+  --bs-table-border-color: var(--border);
+  color: var(--text);
+  border-color: var(--border);
+}
+.table > :not(caption) > * > * { background-color: transparent; color: var(--text); border-color: var(--border); }
+
+/* chips and alerts */
+.badge, .pagination .page-link { border-radius: var(--radius-chip); }
+.pagination .page-link { background-color: var(--surface); border-color: var(--border); color: var(--text); }
+.pagination .active > .page-link { background-color: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.alert { border-radius: var(--radius-control); }
+hr { border-color: var(--border); opacity: 1; }
+
+/* Page areas set inline background colors in the components (LightGray,
+   Gray, White). Map them to theme surfaces so dark mode is dark everywhere.
+   Browsers serialize React's style objects in lowercase; "i" covers both. */
+[style*="background-color: lightgray" i] { background-color: var(--bg) !important; }
+[style*="background-color: gray" i] { background-color: var(--surface-2) !important; }
+[style*="background-color: white" i] { background-color: var(--surface) !important; color: var(--text); }
+
+/* The tile deck wraps its row in 2vw padding, but the bundled Bootstrap 4
+   .row has fixed -15px side margins, so below ~750px the page scrolls
+   sideways. Clamp the margins so they never exceed the padding. */
+.row.g-4 { margin-left: max(-15px, -2vw); margin-right: max(-15px, -2vw); }

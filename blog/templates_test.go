@@ -1,0 +1,186 @@
+package main
+
+import (
+	"html"
+	"html/template"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/etzelm/blog-in-golang/src/models"
+	"github.com/etzelm/blog-in-golang/src/view"
+	"github.com/gin-gonic/gin"
+)
+
+// renderPage renders one of the real templates in templates/ with data.
+func renderPage(t *testing.T, name string, data gin.H) string {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.SetFuncMap(view.Funcs())
+	r.LoadHTMLGlob("templates/*")
+	r.GET("/", func(c *gin.Context) { c.HTML(http.StatusOK, name, data) })
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("%s: status %d", name, w.Code)
+	}
+	return w.Body.String()
+}
+
+var scriptTag = regexp.MustCompile(`<script[^>]*>`)
+
+// assertShell checks what every page must have: responsive viewport, no
+// inline scripts (the CSP must not need 'unsafe-inline'), cache-busted
+// assets that exist on disk, landmarks and the skip link.
+func assertShell(t *testing.T, name, body string) {
+	t.Helper()
+	if !strings.Contains(body, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`) {
+		t.Errorf("%s: responsive viewport missing", name)
+	}
+	if strings.Contains(body, "width=1024") {
+		t.Errorf("%s: fixed 1024 viewport still present", name)
+	}
+	for _, tag := range scriptTag.FindAllString(body, -1) {
+		if !strings.Contains(tag, " src=") {
+			t.Errorf("%s: inline script %q", name, tag)
+		}
+	}
+	for _, asset := range []string{"/public/js/theme-init.js?v=", "/public/css/site-min.css?v=", "/public/js/site.js?v="} {
+		if !strings.Contains(body, asset) {
+			t.Errorf("%s: missing cache-busted %s", name, asset)
+		}
+	}
+	for _, f := range []string{"public/js/theme-init.js", "public/css/site-min.css", "public/js/site.js", "public/fonts/geist-latin-wght-normal.woff2", "public/fonts/geist-mono-latin-wght-normal.woff2"} {
+		if _, err := os.Stat(f); err != nil {
+			t.Errorf("asset %s missing: %v", f, err)
+		}
+	}
+	for _, s := range []string{`<a class="skip-link" href="#main">`, `<main id="main"`, `<header class="site-header">`, `<footer class="site-footer">`, `<nav class="nav-links" aria-label="Primary">`, `og:title`} {
+		if !strings.Contains(body, s) {
+			t.Errorf("%s: missing %q", name, s)
+		}
+	}
+	for _, s := range []string{"jquery", "modernizr", "plugins.js", "main-min.css"} {
+		if strings.Contains(body, s) {
+			t.Errorf("%s: still references %s", name, s)
+		}
+	}
+}
+
+func TestTemplatesHomeShowsWholeResume(t *testing.T) {
+	resume, err := models.LoadResume()
+	if err != nil {
+		t.Fatal(err)
+	}
+	posts := []models.Article{{PostID: 4, PostTitle: "AWS's Elastic Map Reduce Offering", PostType: "standard", ModifiedDate: "November 26th, 2020", Categories: []models.Category{{Category: "Cloud Services"}}}}
+	body := renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume", "posts": posts, "description": resume.Summary})
+	assertShell(t, "about.html", body)
+	if !strings.Contains(body, `href="https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf"`) {
+		t.Error("home page missing the résumé PDF link")
+	}
+	// Compare text after unescaping so "C++" matches "C&#43;&#43;".
+	body = html.UnescapeString(body)
+	esc := func(s string) string { return s }
+	want := []string{esc(resume.Basics.Name), esc(resume.Basics.Label), esc(resume.Summary), `href="/contact"`, "github.com/etzelm", "linkedin.com/in/etzelm", `aria-current="page">Résumé`, `href="/article/4"`, `href="/realtor"`, "What a journey it's been building and securing cloud systems"}
+	for _, w := range resume.Work {
+		want = append(want, esc(w.Title), esc(w.Dates), esc(w.Company), esc(w.Intro))
+		for _, b := range w.Bullets {
+			want = append(want, esc(b))
+		}
+		for _, m := range w.Meta {
+			want = append(want, esc(m.Label), esc(m.Value))
+		}
+		for _, s := range w.SubEntries {
+			want = append(want, esc(view.TrimColon(s.Title)), esc(s.Dates))
+			for _, b := range s.Bullets {
+				want = append(want, esc(b))
+			}
+			for _, m := range s.Meta {
+				want = append(want, esc(m.Label), esc(m.Value))
+			}
+		}
+	}
+	for _, e := range resume.Education {
+		want = append(want, esc(e.Degree), esc(e.School), esc(e.AttendedShort))
+	}
+	for _, s := range resume.Skills {
+		want = append(want, esc(s.Category))
+		for _, item := range s.List() {
+			want = append(want, esc(item))
+		}
+	}
+	for _, w := range want {
+		if w != "" && !strings.Contains(body, w) {
+			t.Errorf("home page missing %q", w)
+		}
+	}
+}
+
+func TestTemplatesPostsAndCategory(t *testing.T) {
+	panels := []models.Article{{PostID: 5, PostTitle: "IAC", PostType: "standard", Excerpt: "<i>ex</i>", ModifiedDate: "March 20th, 2022", PanelPicture: `<div class="entry__thumb"><img src="x.png" alt=""></div>`, Categories: []models.Category{{Category: "Distributed Systems"}}}}
+	body := renderPage(t, "index.html", gin.H{"title": "Blog Posts", "payload": panels, "nav": "posts", "categories": []string{"Distributed Systems"}})
+	assertShell(t, "index.html", body)
+	for _, w := range []string{`href="/article/5"`, "<i>ex</i>", `href="/category/Distributed%20Systems"`, `<img loading="lazy" decoding="async" src="x.png"`, `<div class="post-thumb" inert>`, `href="/posts" aria-current="page">All`} {
+		if !strings.Contains(body, w) {
+			t.Errorf("posts page missing %q", w)
+		}
+	}
+	body = renderPage(t, "index.html", gin.H{"title": "Distributed Systems", "payload": panels, "category": "Distributed Systems", "IsCategory": true, "nav": "posts", "categories": []string{"Distributed Systems", "My Projects"}})
+	if !strings.Contains(body, `href="/category/Distributed%20Systems" aria-current="page"`) || strings.Contains(body, `href="/posts" aria-current="page">All`) {
+		t.Error("category page should mark its own chip as current")
+	}
+	empty := renderPage(t, "index.html", gin.H{"title": "Blog Posts", "payload": []models.Article{}})
+	if !strings.Contains(empty, "No posts to show right now.") {
+		t.Error("empty state missing")
+	}
+}
+
+func TestTemplatesArticleKeepsBody(t *testing.T) {
+	html := `<div class="entry__content"><p class="lead drop-cap">Body text.</p><pre><code>x := 1</code></pre><img src="a.png" alt=""></div>`
+	a := &models.Article{PostID: 4, PostTitle: "AWS's Elastic Map Reduce Offering", ShortTitle: "Intro to AWS EMR", Author: `<a style="color:#9C6708;" href="/">Mitchell Etzel</a>`, CreatedDate: "November 26th, 2020", ModifiedDate: "November 26th, 2020", ArticlePicture: `<div class="media-wrap"><img src="hero.png" alt=""></div>`, HTMLHold: template.HTML(html), PostType: "standard", Categories: []models.Category{{Category: "Cloud Services"}}}
+	older := &models.Article{PostID: 2, PostTitle: "Older post"}
+	body := renderPage(t, "article.html", gin.H{"title": a.ShortTitle, "payload": a, "nav": "posts", "readingMinutes": 3, "older": older})
+	assertShell(t, "article.html", body)
+	for _, w := range []string{`<p class="lead drop-cap">Body text.</p><pre><code>x := 1</code></pre><img loading="lazy" decoding="async" src="a.png" alt="">`, `<img src="hero.png" alt="">`, "AWS&#39;s Elastic Map Reduce Offering", "3 min read", `href="/article/2" rel="prev"`, `id="article-body"`, "First posted", "Last modified", `>Mitchell Etzel</a>`} {
+		if !strings.Contains(body, w) {
+			t.Errorf("article page missing %q", w)
+		}
+	}
+	if strings.Contains(body, `rel="next"`) {
+		t.Error("no newer link expected")
+	}
+}
+
+func TestTemplatesFormsAndStatusPages(t *testing.T) {
+	contact := renderPage(t, "contact.html", gin.H{"title": "Contact Me", "RandomOne": 3, "RandomTwo": 5, "nav": "contact"})
+	assertShell(t, "contact.html", contact)
+	for _, w := range []string{`action="/contact"`, `name="name"`, `name="email"`, `name="website"`, `name="message"`, `name="number"`, `name="robot" value="1"`, "3 + 5 = ?", `<label for="cName">`, `class="field-error"`} {
+		if !strings.Contains(contact, w) {
+			t.Errorf("contact page missing %q", w)
+		}
+	}
+	auth := renderPage(t, "auth.html", gin.H{"title": "Simple Auth Page"})
+	assertShell(t, "auth.html", auth)
+	for _, w := range []string{`action="/auth"`, `name="email"`, `name="password"`, `type="password"`} {
+		if !strings.Contains(auth, w) {
+			t.Errorf("auth page missing %q", w)
+		}
+	}
+	errPage := renderPage(t, "error.html", gin.H{"title": "404 (Not Found)", "error": "Please provide a valid Article ID."})
+	assertShell(t, "error.html", errPage)
+	if !strings.Contains(errPage, "404 (Not Found)") || !strings.Contains(errPage, "Please provide a valid Article ID.") {
+		t.Error("error page must show the status title and message")
+	}
+	secure := renderPage(t, "secure.html", gin.H{"title": "Simple Secure Page", "payload": "a@b.c", "ip": "1.2.3.4"})
+	if !strings.Contains(secure, "Thanks for reaching out a@b.c @ 1.2.3.4, you knew the secrets!") {
+		t.Error("secure page text changed")
+	}
+	resp := renderPage(t, "response.html", gin.H{"title": "Thank You!"})
+	if !strings.Contains(resp, "I'll be in touch as soon as I get around to reading the DynamoDB table!") {
+		t.Error("response page text changed")
+	}
+}

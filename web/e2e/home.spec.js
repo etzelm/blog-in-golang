@@ -1,0 +1,53 @@
+import { test, expect, resume } from "./fixtures.js";
+
+const PDF = "https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf";
+const companies = [...new Set(resume.work.map((w) => w.company).filter(Boolean))];
+
+test.describe("home (résumé)", () => {
+  test("loads and shows the name @smoke", async ({ page }) => {
+    const res = await page.goto("/");
+    expect(res.status()).toBe(200);
+    await expect(page).toHaveTitle(/.+/);
+    await expect(page.locator("h1.hero-title")).toHaveText(resume.basics.name);
+  });
+
+  test("lists every employer from resume.json", async ({ page }) => {
+    await page.goto("/");
+    expect(companies.length).toBeGreaterThan(0);
+    const timeline = page.locator("ol.timeline");
+    for (const company of companies) {
+      await expect(timeline.locator(".tl-company").filter({ hasText: company }).first(), company).toBeAttached();
+    }
+  });
+
+  test("has the résumé PDF link and the contact link", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: /Download résumé \(PDF\)/ })).toHaveAttribute("href", PDF);
+    await expect(page.locator(".hero .cta-row").getByRole("link", { name: "Contact me" })).toHaveAttribute(
+      "href",
+      "/contact",
+    );
+    await expect(page.locator(".hero-links").getByRole("link", { name: resume.basics.email })).toHaveAttribute(
+      "href",
+      `mailto:${resume.basics.email}`,
+    );
+  });
+
+  test("skill chips keep parenthesised groups whole", async ({ page }) => {
+    await page.goto("/");
+    const chips = page.locator("#skills .chip");
+    await expect(chips.filter({ hasText: /^Kubernetes \(AKS, GKE\)$/ })).toHaveCount(1);
+    await expect(chips.filter({ hasText: /^EMR \(YARN, HBase, Presto\)$/ })).toHaveCount(1);
+    const texts = (await chips.allTextContents()).map((t) => t.trim());
+    expect(texts.length).toBeGreaterThan(0);
+    for (const t of texts) {
+      expect(t.split("(").length, `unmatched parenthesis in chip "${t}"`).toBe(t.split(")").length);
+    }
+    // The chips rejoined per category reproduce resume.json exactly.
+    for (const s of resume.skills) {
+      const card = page.locator("#skills .skill-card").filter({ has: page.locator("h3", { hasText: s.category }) });
+      const got = (await card.locator(".chip").allTextContents()).map((t) => t.trim()).join(", ");
+      expect(got, s.category).toBe(s.items.trim());
+    }
+  });
+});

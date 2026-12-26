@@ -1,0 +1,70 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// The suite runs inside the blog-e2e image (web/e2e/run.sh): the Go server and
+// its fixtures live in /app, the tests in /e2e. See web/e2e/Dockerfile.
+const appDir = process.env.APP_DIR || "/app";
+const PORT = 8080;
+const baseURL = `http://127.0.0.1:${PORT}`;
+const shots = process.env.SHOTS === "1";
+
+const smoke = { grep: /@smoke/, grepInvert: /@mobile-only/ };
+const full = { grepInvert: /@desktop-only/ };
+const desktopFull = { grepInvert: /@mobile-only/ };
+
+const suiteProjects = [
+  { name: "chromium-desktop", use: { ...devices["Desktop Chrome"] }, ...desktopFull },
+  { name: "mobile-chromium", use: { ...devices["Pixel 7"] }, ...full },
+  { name: "mobile-webkit", use: { ...devices["iPhone 15"] }, ...full },
+  { name: "firefox-desktop", use: { ...devices["Desktop Firefox"] }, ...smoke },
+  { name: "webkit-desktop", use: { ...devices["Desktop Safari"] }, ...smoke },
+].map((p) => ({ ...p, testIgnore: /shots\.spec\.js/ }));
+
+// Opt-in screenshots for review (SHOTS=1): only shots.spec.js runs.
+const shotProjects = [
+  {
+    name: "shots-firefox-desktop",
+    use: { ...devices["Desktop Firefox"], viewport: { width: 1440, height: 900 } },
+    testMatch: /shots\.spec\.js/,
+  },
+  {
+    name: "shots-mobile-webkit",
+    use: { ...devices["iPhone 15"], viewport: { width: 390, height: 844 } },
+    testMatch: /shots\.spec\.js/,
+  },
+];
+
+export default defineConfig({
+  testDir: "./e2e",
+  testMatch: /.*\.spec\.js/,
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  timeout: 45_000,
+  expect: { timeout: 8_000 },
+  reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
+  outputDir: "test-results",
+  use: {
+    baseURL,
+    colorScheme: "dark",
+    // The CSS opts into cross-document view transitions and the theme toggle uses
+    // startViewTransition, both only when motion is allowed. Headless browsers
+    // abort them with uncaught "Transition was aborted" / "Skipped ViewTransition"
+    // errors on navigation, so the suite runs with reduced motion (deterministic).
+    reducedMotion: "reduce",
+    trace: "off",
+    screenshot: "only-on-failure",
+  },
+  webServer: {
+    command: `${appDir}/blog-in-golang`,
+    cwd: appDir,
+    url: `${baseURL}/healthz`,
+    reuseExistingServer: false,
+    timeout: 30_000,
+    env: {
+      PORT: String(PORT),
+      ARTICLES_FIXTURE: process.env.ARTICLES_FIXTURE || `${appDir}/articles.json`,
+      LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR || `${appDir}/realtor-test-data`,
+    },
+  },
+  projects: shots ? shotProjects : suiteProjects,
+});

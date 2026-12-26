@@ -3,6 +3,7 @@ package models
 import (
 	"encoding/json"
 	"os"
+	"strings"
 )
 
 // Resume is the single source of truth for both the public "about" page
@@ -14,6 +15,7 @@ type Resume struct {
 	Education []ResumeEducation `json:"education"`
 	Skills    []ResumeSkill     `json:"skills"`
 	Work      []ResumeWorkEntry `json:"work"`
+	Summary   string            `json:"summary"`
 }
 
 // ResumeBasics holds name + contact details. Used by the PDF header; the web
@@ -45,6 +47,37 @@ type ResumeSkill struct {
 
 // ResumeMeta is one right-aligned "Label: Value" row under a work entry on the
 // web page (Department, Main Languages, Operating Costs Reduced, …).
+// List splits Items ("Go, Kubernetes (AKS, GKE), Docker") into trimmed
+// entries. Only commas outside parentheses separate entries, so
+// "Kubernetes (AKS, GKE)" stays one entry. A stray ")" never takes the depth
+// below zero, and an unclosed "(" keeps the rest of the string in one entry.
+func (s ResumeSkill) List() []string {
+	out := []string{}
+	depth, start := 0, 0
+	add := func(item string) {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	for i, r := range s.Items {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				add(s.Items[start:i])
+				start = i + 1
+			}
+		}
+	}
+	add(s.Items[start:])
+	return out
+}
+
 type ResumeMeta struct {
 	Label string `json:"label"`
 	Value string `json:"value"`

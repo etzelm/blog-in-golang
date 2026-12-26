@@ -83,6 +83,25 @@ jobs:
           echo "Golang Build Finished"
           popd
 
+          # Unit tests for the blog's browser JS (blog/public/js) with vitest
+          # + jsdom. Tests are not retried: a failure must fail the job,
+          # because this job gates the Dependabot auto-merge.
+          pushd web
+          echo "Web JS Tests Starting"
+          retry 3 5 "yarn install --immutable"
+          yarn test --coverage
+          echo "Web JS Tests Finished"
+          popd
+
+          # Browser e2e (Playwright: Chromium, Firefox, WebKit, Pixel and
+          # iPhone emulation) in one self-contained image built through the
+          # host docker socket and run with --network none, against the blog
+          # binary serving fixture data and the built realtor app. No AWS,
+          # no secrets. See web/e2e/README.md.
+          echo "E2E Starting"
+          bash web/e2e/run.sh
+          echo "E2E Finished"
+
   dependabot:
     name: 'Dependabot'
     needs: [studio-build]

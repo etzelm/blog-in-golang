@@ -1,11 +1,48 @@
     <!--footer.html-->
+    </main>
 
-    </div> <!-- end s-wrap -->
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <div>
+                <a class="brand" href="/">
+                    <span class="brand-mark" aria-hidden="true">ME</span>
+                    <span class="brand-name">Mitchell Etzel</span>
+                </a>
+                <p>Distributed systems, cloud infrastructure and security.</p>
+            </div>
+            <div>
+                <h2 class="label">Site</h2>
+                <ul class="footer-links">
+                    <li><a href="/">Résumé</a></li>
+                    <li><a href="/posts">Posts</a></li>
+                    <li><a href="/realtor">Realtor demo</a></li>
+                    <li><a href="/contact">Contact</a></li>
+                </ul>
+            </div>
+            <div>
+                <h2 class="label">Elsewhere</h2>
+                <ul class="footer-links">
+                    <li><a href="https://github.com/etzelm" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                    <li><a href="https://www.linkedin.com/in/etzelm/" target="_blank" rel="noopener noreferrer">LinkedIn</a></li>
+                    <li><a href="mailto:etzelm@live.com">Email</a></li>
+                    <li><a href="https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf" target="_blank" rel="noopener noreferrer">Résumé (PDF)</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="container footer-bottom">
+            <span>Mitchell Etzel</span>
+            <span>Go · html/template · <a href="https://github.com/etzelm/blog-in-golang" target="_blank" rel="noopener noreferrer">source</a></span>
+        </div>
+    </footer>
 
-    <!-- Optimized JavaScript Loading
-    ================================================== -->
-    <script defer src="https://files.mitchelletzel.com/public/js/jquery-3.7.1.min.js"></script>
-    <script defer src="https://files.mitchelletzel.com/public/js/plugins.js"></script>
-    <script defer src="/public/js/main.js"></script>
-
+    <dialog class="palette" id="palette" aria-label="Command palette">
+        <div class="palette-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input class="palette-input" type="text" placeholder="Jump to a page or post..." aria-label="Search pages and posts" role="combobox" aria-expanded="true" aria-controls="palette-list" autocomplete="off" spellcheck="false">
+            <kbd>Esc</kbd>
+        </div>
+        <ul class="palette-list" id="palette-list" role="listbox" aria-label="Results"></ul>
+        <div class="palette-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span></div>
+    </dialog>
 </body>
+</html>

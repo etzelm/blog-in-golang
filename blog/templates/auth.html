@@ -1,42 +1,31 @@
-<!--contact.html-->
-
-<!--Embed the header.html template at this location-->
+<!--auth.html-->
 {{ template "header.html" .}}
 
-        <!-- site content
-        ================================================== -->
-        <div class="s-content content">
-            <main class="row content__page">
-                
-                <section class="column large-full entry format-standard">
+        <section class="container form-page single">
+            <div class="form-intro">
+                <p class="eyebrow">Simple auth</p>
+                <h1>Please login below:</h1>
+            </div>
 
-                    <div class="content__page-header">
-                        <h1 class="display-1">
-                        Please login below:
-                        </h1>
-                    </div> <!-- end content__page-header -->
-        
-                    <form name="authForm" id="authForm" method="post" action="/auth" autocomplete="off">
-                        <fieldset>
-    
-                            <div class="form-field">
-                                <input name="email" id="cEmail" class="full-width" placeholder="Your Email (required)" value="" type="text" maxlength="40" required>
-                            </div>
-    
-                            <div class="form-field">
-                                <input name="password" id="cPassword" class="full-width" placeholder="Password (required)" value="" type="password" maxlength="40" required>
-                            </div>
-    
-                            <input name="submit" id="submit" class="btn btn--primary btn-wide btn--large full-width" value="Login" type="submit">
-    
-                        </fieldset>
-                    </form> <!-- end form -->
+            <form class="card form-card" name="authForm" id="authForm" method="post" action="/auth" autocomplete="off">
+                <fieldset>
+                    <legend class="visually-hidden">Login</legend>
 
-                </section>
+                    <div class="field">
+                        <label for="cEmail">Your Email <span class="hint">(required)</span></label>
+                        <input name="email" id="cEmail" class="input" placeholder="you@example.com" value="" type="text" maxlength="40" required aria-describedby="cEmail-error">
+                        <p class="field-error" id="cEmail-error">Your email is required.</p>
+                    </div>
 
-            </main>
+                    <div class="field">
+                        <label for="cPassword">Password <span class="hint">(required)</span></label>
+                        <input name="password" id="cPassword" class="input" placeholder="••••••••" value="" type="password" maxlength="40" required aria-describedby="cPassword-error">
+                        <p class="field-error" id="cPassword-error">Your password is required.</p>
+                    </div>
 
-        </div> <!-- end s-content -->
+                    <input name="submit" id="submit" class="btn btn-accent btn-block" value="Login" type="submit">
+                </fieldset>
+            </form>
+        </section>
 
-<!--Embed the footer.html template at this location-->
 {{ template "footer.html" .}}

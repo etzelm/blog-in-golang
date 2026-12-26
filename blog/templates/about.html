@@ -1,117 +1,180 @@
 <!--about.html-->
 
 <!--
-    The résumé content below (Education + Relevant Work History) is rendered
-    from blog/data/resume.json — the single source of truth shared with the
-    distributed PDF (blog/data/resume.typ). Edit the JSON, not this markup, to
-    change résumé content. See blog/data/README.md.
+    The home page is the résumé. Everything below (summary, work history,
+    skills, education) is rendered from blog/data/resume.json, the single
+    source of truth shared with the distributed PDF (blog/data/resume.typ).
+    Edit the JSON, not this markup, to change résumé content.
+    See blog/data/README.md.
 -->
 {{- define "resumeEntryBody" -}}
-{{ if .BoldTitle }}<b>{{ end }}<p style="text-align:left;">{{ .Title }}{{ if .Company }} - {{ .Company }}{{ end }}
-<span style="float:right;">{{ .Dates }}</span></p>{{ if .BoldTitle }}</b>{{ end }}
 {{- if .Intro }}
-{{ .Intro }}
-<br><br>
+<p class="tl-intro">{{ .Intro }}</p>
 {{- end }}
-{{- range $i, $m := .Meta }}
-{{ if eq $i 0 }}<br>{{ end }}<p style="text-align:left;">{{ $m.Label }}:
-<span style="float:right;">{{ $m.Value }}</span></p>
+{{- if .Meta }}
+<dl class="tl-meta">
+    {{- range .Meta }}
+    <dt>{{ .Label }}</dt>
+    <dd>{{ .Value }}</dd>
+    {{- end }}
+</dl>
 {{- end }}
 {{- if .BulletsHeading }}
-{{ .BulletsHeading }}
+<p class="tl-bullets-head">{{ trimColon .BulletsHeading }}</p>
 {{- end }}
 {{- if .Bullets }}
-<ul{{ if .BulletsFloat }} style="float:right;"{{ end }}>{{ range .Bullets }}<li>{{ . }}</li>{{ end }}</ul>
+<ul class="tl-bullets">{{ range .Bullets }}<li>{{ . }}</li>{{ end }}</ul>
 {{- end }}
 {{- end -}}
 
-<!--Embed the header.html template at this location-->
 {{ template "header.html" .}}
 
-        <!-- site content
-        ================================================== -->
-        <div class="s-content content">
-            <main class="row content__page">
+        <section class="container hero" aria-labelledby="hero-name">
+            <div class="hero-text">
+                <p class="eyebrow">Résumé</p>
+                <h1 class="hero-title" id="hero-name">{{ with .Resume.Basics.Name }}{{ . }}{{ else }}Mitchell Etzel{{ end }}</h1>
+                {{- with .Resume.Basics.Label }}
+                <p class="hero-role">{{ . }}</p>
+                {{- end }}
+                {{- with .Resume.Summary }}
+                <p class="hero-summary">{{ . }}</p>
+                {{- end }}
+                <div class="cta-row">
+                    <a class="btn btn-primary" href="https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf" target="_blank" rel="noopener noreferrer">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>
+                        Download résumé (PDF)
+                    </a>
+                    <a class="btn" href="/contact">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                        Contact me
+                    </a>
+                    <a class="btn btn-ghost" href="https://github.com/etzelm" target="_blank" rel="noopener noreferrer">GitHub</a>
+                    <a class="btn btn-ghost" href="https://www.linkedin.com/in/etzelm/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+                </div>
+                <ul class="hero-links mono">
+                    {{- with .Resume.Basics.Email }}<li><a href="mailto:{{ . }}">{{ . }}</a></li>{{ end }}
+                    {{- with .Resume.Basics.GitHub }}<li><a href="https://{{ . }}" target="_blank" rel="noopener noreferrer">{{ . }}</a></li>{{ end }}
+                    {{- with .Resume.Basics.LinkedIn }}<li><a href="https://www.{{ . }}/" target="_blank" rel="noopener noreferrer">{{ . }}</a></li>{{ end }}
+                </ul>
+            </div>
+            <figure class="hero-photo">
+                <img width="1000" height="1000" alt="Portrait of Mitchell Etzel" fetchpriority="high"
+                    src="https://files.mitchelletzel.com/about/about-1000.webp"
+                    srcset="https://files.mitchelletzel.com/about/about-2000.webp 2000w,
+                    https://files.mitchelletzel.com/about/about-1000.webp 1000w,
+                    https://files.mitchelletzel.com/about/about-500.webp 500w"
+                    sizes="(max-width: 860px) 112px, 300px">
+            </figure>
+        </section>
 
-                <section class="column large-full entry format-standard">
+        <div class="container stats" aria-label="Highlights">
+            {{- range .Resume.Work }}{{ $company := .Company }}{{ range .Meta }}{{ if eq .Label "Operating Costs Reduced" }}
+            <div class="card stat">
+                <span class="stat-value">{{ .Value }}</span>
+                <span class="stat-label">Operating costs reduced at {{ $company }}</span>
+            </div>
+            {{- end }}{{ end }}{{ end }}
+        </div>
 
-                    <div class="row half-bottom">
-
-                        <div class="column large-6 tab-full">
-
-                            <p><img
-                                width="1000" height="1000" alt="" class="about-border"
-                                src="https://files.mitchelletzel.com/about/about-1000.webp"
-                                srcset="https://files.mitchelletzel.com/about/about-2000.webp 2000w,
-                                https://files.mitchelletzel.com/about/about-1000.webp 1000w,
-                                https://files.mitchelletzel.com/about/about-500.webp 500w"
-                                sizes="(max-width: 2000px) 40vw, 2000px">
-                            </p>
-
-                        </div>
-
-                        <div class="column large-6 tab-full">
-
-                            <div class="table-responsive">
-
-                                <table>
-                                    <thead>
-                                        <tr>
-                                            <th style="color:#A619FF;"><br>My Education:</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                    {{- range .Resume.Education }}
-                                    <tr>
-                                        <td><b>{{ .Degree }}</b><br>
-                                        {{ .School }}{{ if .Location }}, {{ .Location }}{{ end }}<br>
-                                        Attended: {{ .AttendedShort }}</td>
-                                    </tr>
-                                    {{- end }}
-                                    </tbody>
-                                </table>
-
-                            </div>
-
-                        </div>
-
-                    </div> <!-- end row -->
-
-                    &emsp;&emsp;<b style="font-size:28px;">W</b>hat a journey it's been building and securing cloud systems
-                    across industries for the better part of a decade. My name is Mitchell Etzel and I've decided to maintain
-                    this blog to help foster and share some of my experiences, in the hope that others may find them useful.
-                    I'm dedicating this website to the study of distributed systems, and cyber-security, because they're all
-                    around us and in most of the web services we use nowadays. As an industry, we are quickly discovering that
-                    the web services we use are not as secure as we once imagined them to be. One of the best goals that this
-                    blog could hope to achieve is shedding a better light on how to make distributed systems more secure in general.
-
-                    <div class="table-responsive">
-
-                        <table style="font-size:medium;">
-                            <thead>
-                                <th style="color:#A619FF;"><br>Relevant Work History:</th>
-                            </thead>
-                            <tbody>
-                            {{- range .Resume.Work }}
-                            <tr>
-                                <td>{{ template "resumeEntryBody" . }}</td>
-                            </tr>
+        <section class="container section" id="experience" aria-labelledby="experience-title">
+            <div class="section-head">
+                <h2 id="experience-title"><span class="section-index">01</span>Relevant work history</h2>
+                <a class="link-arrow no-print" href="https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf" target="_blank" rel="noopener noreferrer">PDF <span aria-hidden="true">→</span></a>
+            </div>
+            <ol class="timeline">
+                {{- range .Resume.Work }}
+                <li class="tl-item reveal">
+                    <div class="tl-rail" aria-hidden="true"><p class="tl-dates">{{ .Dates }}</p></div>
+                    <article class="card tl-card">
+                        <header class="tl-head">
+                            <h3 class="tl-title">{{ .Title }}</h3>
+                            {{- if .Company }}<p class="tl-company">{{ .Company }}</p>{{ end }}
+                            <p class="tl-dates-inline">{{ .Dates }}</p>
+                        </header>
+                        {{ template "resumeEntryBody" . }}
+                        {{- if .SubEntries }}
+                        <ol class="tl-sub">
                             {{- range .SubEntries }}
-                            <tr>
-                                <td>{{ template "resumeEntryBody" . }}</td>
-                            </tr>
+                            <li>
+                                <div class="tl-sub-head">
+                                    <h4>{{ trimColon .Title }}</h4>
+                                    <span class="tl-sub-dates">{{ .Dates }}</span>
+                                </div>
+                                {{ template "resumeEntryBody" . }}
+                            </li>
                             {{- end }}
-                            {{- end }}
-                            </tbody>
-                        </table>
+                        </ol>
+                        {{- end }}
+                    </article>
+                </li>
+                {{- end }}
+            </ol>
+        </section>
 
-                    </div>
+        {{- if .Resume.Skills }}
+        <section class="container section" id="skills" aria-labelledby="skills-title">
+            <div class="section-head">
+                <h2 id="skills-title"><span class="section-index">02</span>Skills</h2>
+            </div>
+            <div class="skills-grid">
+                {{- range .Resume.Skills }}
+                <div class="card skill-card reveal">
+                    <h3 class="label">{{ .Category }}</h3>
+                    <ul class="chips">{{ range .List }}<li class="chip">{{ . }}</li>{{ end }}</ul>
+                </div>
+                {{- end }}
+            </div>
+        </section>
+        {{- end }}
 
-                </section>
+        <section class="container section" id="education" aria-labelledby="education-title">
+            <div class="section-head">
+                <h2 id="education-title"><span class="section-index">03</span>My education</h2>
+            </div>
+            <div class="edu-grid">
+                {{- range .Resume.Education }}
+                <div class="card edu-card reveal">
+                    <h3>{{ .Degree }}</h3>
+                    <p class="edu-school">{{ .School }}{{ if .Location }}, {{ .Location }}{{ end }}</p>
+                    <p class="edu-dates">Attended: {{ .AttendedShort }}</p>
+                </div>
+                {{- end }}
+            </div>
+        </section>
 
-            </main>
+        <section class="container section" id="about" aria-labelledby="about-title">
+            <div class="section-head">
+                <h2 id="about-title"><span class="section-index">04</span>About this site</h2>
+            </div>
+            <p class="about-text">What a journey it's been building and securing cloud systems
+                across industries for the better part of a decade. My name is Mitchell Etzel and I've decided to maintain
+                this blog to help foster and share some of my experiences, in the hope that others may find them useful.
+                I'm dedicating this website to the study of distributed systems, and cyber-security, because they're all
+                around us and in most of the web services we use nowadays. As an industry, we are quickly discovering that
+                the web services we use are not as secure as we once imagined them to be. One of the best goals that this
+                blog could hope to achieve is shedding a better light on how to make distributed systems more secure in general.</p>
+        </section>
 
-        </div> <!-- end s-content -->
+        <section class="container section" id="writing" aria-labelledby="writing-title">
+            <div class="section-head">
+                <h2 id="writing-title"><span class="section-index">05</span>Writing &amp; projects</h2>
+                <a class="link-arrow" href="/posts">All posts <span aria-hidden="true">→</span></a>
+            </div>
+            <div class="strip">
+                <a class="card strip-card strip-card--app reveal" href="/realtor">
+                    <span class="label">Live demo</span>
+                    <h3>Realtor web app</h3>
+                    <p class="post-excerpt">React and Vite front end served by this site's Go server.</p>
+                    <span class="strip-date">/realtor <span aria-hidden="true">→</span></span>
+                </a>
+                {{- range .posts }}{{ if eq .PostType "standard" }}
+                <a class="card strip-card reveal" href="/article/{{ .PostID }}">
+                    <span class="label">{{ range $i, $c := .Categories }}{{ if eq $i 0 }}{{ $c.Category }}{{ end }}{{ end }}</span>
+                    <h3>{{ .PostTitle }}</h3>
+                    <span class="strip-date">{{ .ModifiedDate }}</span>
+                </a>
+                {{- end }}{{ end }}
+            </div>
+        </section>
 
-<!--Embed the footer.html template at this location-->
 {{ template "footer.html" .}}

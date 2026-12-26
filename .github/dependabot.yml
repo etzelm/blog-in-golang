@@ -28,6 +28,18 @@ updates:
         patterns:
           - "react"
           - "react-dom"
+  # web/ holds the vitest unit tests for blog/public/js and the Playwright
+  # e2e suite. web/e2e/run.sh reads the @playwright/test version from
+  # web/package.json and uses the matching mcr.microsoft.com/playwright
+  # image tag, so a bump here moves package and browsers together.
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "daily"
+  - package-ecosystem: "docker"
+    directory: "/web/e2e"
+    schedule:
+      interval: "weekly"
   # Base images (golang, node, alpine) in blog/Dockerfile and the GitHub
   # Actions in .github/workflows were not watched, so they drifted until a
   # manual upgrade pass caught them (2026-10-29). Watch both.

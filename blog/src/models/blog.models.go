@@ -95,6 +95,13 @@ func createDynamoDBClient(ctx context.Context) (*dynamodb.Client, error) {
 
 // GetArticlePanels Return a list of all the article panels for the Front Page
 func GetArticlePanels() []Article {
+	if items, ok, err := fixtureItems(); ok {
+		if err != nil {
+			log.Error("Failed to load article fixture:", err)
+			return []Article{}
+		}
+		return fixturePanels(items, "")
+	}
 	ctx := context.TODO()
 
 	dbSvc, err := createDynamoDBClient(ctx)
@@ -170,6 +177,13 @@ func GetArticlePanels() []Article {
 
 // GetCategoryPageArticlePanels Return a list of all the article panels for the Category Pages
 func GetCategoryPageArticlePanels(category string) []Article {
+	if items, ok, err := fixtureItems(); ok {
+		if err != nil {
+			log.Error("Failed to load article fixture:", err)
+			return []Article{}
+		}
+		return fixturePanels(items, category)
+	}
 	ctx := context.TODO()
 
 	dbSvc, err := createDynamoDBClient(ctx)
@@ -247,6 +261,12 @@ func GetCategoryPageArticlePanels(category string) []Article {
 
 // GetArticleByID gets an article from DDB by id number
 func GetArticleByID(id int) (*Article, error) {
+	if items, ok, err := fixtureItems(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return fixtureArticle(items, id)
+	}
 	ctx := context.TODO()
 
 	dbSvc, err := createDynamoDBClient(ctx)
@@ -296,6 +316,7 @@ func GetArticleByID(id int) (*Article, error) {
 	article.Author = template.HTML(item.Author)
 	article.Categories = categories
 	article.CreatedDate = item.CreatedDate
+	article.Excerpt = template.HTML(item.Excerpt)
 	article.HTMLHold = template.HTML(item.HTMLHold)
 	article.ModifiedDate = item.ModifiedDate
 	article.PostID = item.PostID
