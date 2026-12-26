@@ -63,3 +63,5 @@ http://$STUDIO_ADDR:85/realtor/listing?MLS=1234567893
 http://$STUDIO_ADDR:85/realtor/listing?MLS=1234567894
 http://$STUDIO_ADDR:85/realtor/css/bootstrap.min.css
 http://$STUDIO_ADDR:85/realtor/css/notifications.css
+http://$STUDIO_ADDR:85/realtor/css/theme.css
+http://$STUDIO_ADDR:85/realtor/js/theme-init.js

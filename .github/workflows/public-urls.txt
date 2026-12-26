@@ -63,6 +63,8 @@ https://mitchelletzel.com/realtor/listing?MLS=1234567893
 https://mitchelletzel.com/realtor/listing?MLS=1234567894
 https://mitchelletzel.com/realtor/css/bootstrap.min.css
 https://mitchelletzel.com/realtor/css/notifications.css
+https://mitchelletzel.com/realtor/css/theme.css
+https://mitchelletzel.com/realtor/js/theme-init.js
 https://files.mitchelletzel.com/public/images/logo.svg
 https://files.mitchelletzel.com/public/images/awesome.png
 https://files.mitchelletzel.com/public/images/error.png
