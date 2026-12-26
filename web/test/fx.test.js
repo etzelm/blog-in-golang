@@ -200,7 +200,7 @@ describe("initCountUp", () => {
     expect(second.el.querySelector(".countup-src").textContent).toBe(">$300,000 a month saved");
     expect(second.live.textContent).toBe(">$0 a month saved");
     const io = FakeIO.instances[0];
-    expect(io.opts).toEqual({ threshold: 0.4 });
+    expect(io.opts).toEqual({ threshold: 0.15 });
     expect(io.observed).toEqual([first.el, second.el]);
   });
 
