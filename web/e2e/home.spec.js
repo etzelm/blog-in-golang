@@ -32,4 +32,22 @@ test.describe("home (résumé)", () => {
       `mailto:${resume.basics.email}`,
     );
   });
+
+  test("skill chips keep parenthesised groups whole", async ({ page }) => {
+    await page.goto("/");
+    const chips = page.locator("#skills .chip");
+    await expect(chips.filter({ hasText: /^Kubernetes \(AKS, GKE\)$/ })).toHaveCount(1);
+    await expect(chips.filter({ hasText: /^EMR \(YARN, HBase, Presto\)$/ })).toHaveCount(1);
+    const texts = (await chips.allTextContents()).map((t) => t.trim());
+    expect(texts.length).toBeGreaterThan(0);
+    for (const t of texts) {
+      expect(t.split("(").length, `unmatched parenthesis in chip "${t}"`).toBe(t.split(")").length);
+    }
+    // The chips rejoined per category reproduce resume.json exactly.
+    for (const s of resume.skills) {
+      const card = page.locator("#skills .skill-card").filter({ has: page.locator("h3", { hasText: s.category }) });
+      const got = (await card.locator(".chip").allTextContents()).map((t) => t.trim()).join(", ");
+      expect(got, s.category).toBe(s.items.trim());
+    }
+  });
 });

@@ -47,14 +47,34 @@ type ResumeSkill struct {
 
 // ResumeMeta is one right-aligned "Label: Value" row under a work entry on the
 // web page (Department, Main Languages, Operating Costs Reduced, …).
-// List splits Items ("Go, Python, ...") into trimmed entries.
+// List splits Items ("Go, Kubernetes (AKS, GKE), Docker") into trimmed
+// entries. Only commas outside parentheses separate entries, so
+// "Kubernetes (AKS, GKE)" stays one entry. A stray ")" never takes the depth
+// below zero, and an unclosed "(" keeps the rest of the string in one entry.
 func (s ResumeSkill) List() []string {
 	out := []string{}
-	for _, item := range strings.Split(s.Items, ",") {
+	depth, start := 0, 0
+	add := func(item string) {
 		if item = strings.TrimSpace(item); item != "" {
 			out = append(out, item)
 		}
 	}
+	for i, r := range s.Items {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				add(s.Items[start:i])
+				start = i + 1
+			}
+		}
+	}
+	add(s.Items[start:])
 	return out
 }
 
