@@ -11,6 +11,7 @@ const NavBar = ({ loggedIn, user, onLoginSuccess, onLoginError, onSignOut, authL
           <Nav>
             <Nav.Link href="/realtor/search">Search Listings</Nav.Link>
             <Nav.Link href="/realtor/new">List Your Property</Nav.Link>
+            <Nav.Link href="/">Blog</Nav.Link>
           </Nav>
           <Nav className="ml-auto">
             {loggedIn ? (

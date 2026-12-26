@@ -99,4 +99,20 @@ describe('NavBar', () => {
     expect(screen.getByText('Search Listings')).toBeInTheDocument();
     expect(screen.getByText('List Your Property')).toBeInTheDocument();
   });
+
+  it('renders a link back to the blog at "/"', () => {
+    render(
+      <MemoryRouter>
+        <NavBar
+          loggedIn={false}
+          user={null}
+          onLoginSuccess={() => {}}
+          onLoginError={() => {}}
+          onSignOut={() => {}}
+          authLoading={false}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('link', { name: 'Blog' })).toHaveAttribute('href', '/');
+  });
 });
