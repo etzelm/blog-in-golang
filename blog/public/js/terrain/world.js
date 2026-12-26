@@ -193,7 +193,7 @@ export async function start(root, win = window) {
   function resize() {
     st.w = win.innerWidth;
     st.h = win.innerHeight;
-    st.dpr = pixelRatio(win.devicePixelRatio, env.coarse);
+    st.dpr = Math.min(st.dprCap || 3, pixelRatio(win.devicePixelRatio, env.coarse));
     canvas.width = Math.round(st.w * st.dpr);
     canvas.height = Math.round(st.h * st.dpr);
     measure();
@@ -277,13 +277,28 @@ export async function start(root, win = window) {
     if (n < PROBE_FRAMES) {
       renderer.sync();
       st.probe.push(perf.now() - a);
-      if (n === 0) set("world", "live");
+      if (n === 0 && root.dataset.world !== "live") set("world", "live");
       if (n + 1 === PROBE_FRAMES) {
-        const m = st.probe.slice(WARM);
-        const avg = m.reduce((x, y2) => x + y2, 0) / m.length;
-        set("worldFrameMs", avg.toFixed(2));
-        if (slowFirstFrame(avg) && !freeze) return stop("slow-first-frame");
-        if (st.afterProbe) st.afterProbe();
+        // median of the measured frames, robust to one-off stalls
+        const m = st.probe.slice(WARM).sort((x, y2) => x - y2);
+        const med = m[m.length >> 1];
+        set("worldFrameMs", med.toFixed(2));
+        if (slowFirstFrame(med) && !freeze) {
+          // quality ladder: one more try at 1x pixels before the static path
+          if (st.dpr > 1) {
+            st.dprCap = 1;
+            st.probe = [];
+            resize();
+            set("worldQuality", "1x");
+            return loop(true);
+          }
+          return stop("slow-first-frame");
+        }
+        if (st.afterProbe) {
+          const f = st.afterProbe;
+          st.afterProbe = null;
+          f();
+        }
       }
     }
     // keep animating while something moves; otherwise wait for an event

@@ -89,7 +89,7 @@ void main() {
   float slope = 1.0 - n.y;
   // tone bands: high desert, forest, rock, snow (kept low in chroma)
   vec3 desert = vec3(0.4, 0.38, 0.34);
-  vec3 forest = vec3(0.15, 0.18, 0.16);
+  vec3 forest = vec3(0.19, 0.22, 0.2);
   vec3 rock = vec3(0.4, 0.39, 0.38);
   vec3 snow = vec3(0.93, 0.95, 0.98);
   vec3 alb = mix(desert, forest, smoothstep(1.2, 1.45, h));

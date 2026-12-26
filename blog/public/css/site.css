@@ -857,7 +857,7 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   body:has(.world) .section { width: auto; margin-inline: var(--edge); margin-bottom: 0; padding: var(--space-7) var(--gutter); }
   .vista { height: 45svh; }
   .terrain-readout { left: var(--gutter); right: auto; gap: var(--space-2); }
-  .route-caption { font-size: 0.625rem; gap: var(--space-3); }
+  .route-caption { display: none; }
   .world-ui { left: var(--edge); right: var(--edge); justify-content: flex-end; flex-wrap: wrap; }
   .world-hud { display: none; }
 }

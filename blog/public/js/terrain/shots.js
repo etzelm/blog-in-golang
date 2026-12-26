@@ -18,7 +18,7 @@ export function sectionShots(peaks) {
   const B = k(bend), S = k(ss), T = k(bt), M = k(mb);
   const shots = {
     hero: { name: "hero", eye: [B[0] + 4, B[1] - 1.5, B[2] + 1.5], look: [(S[0] + T[0]) / 2, (S[1] + T[1]) / 2 - 2.5, 5.9], fov: 30, dusk: 0, labels: true, center: true, hfovPhone: 38, phoneLift: 0.29 },
-    education: { name: "foothills", eye: [B[0] - 3.5, B[1] - 3.8, B[2] + 0.22], look: [M[0] + 6, M[1] + 4, 1.75], fov: 36, dusk: 0, labels: false },
+    education: { name: "foothills", eye: [B[0] - 3.5, B[1] - 3.8, B[2] + 0.4], look: [T[0] + 2, T[1] - 1, 2.0], fov: 30, dusk: 0, labels: false },
     about: { name: "deschutes", eye: [B[0] - 7, B[1] + 3.5, B[2] + 0.35], look: [T[0], T[1] + 3, 2.1], fov: 34, dusk: 0, labels: false },
     skills: { name: "high-vista", eye: [M[0] + 4, M[1] - 17, 5.6], look: [S[0] + 1, S[1] + 3, 2.2], fov: 52, dusk: 0, labels: true, route: true },
     writing: { name: "dusk-east", eye: [S[0] - 3.5, S[1] + 1.5, 3.9], look: [B[0], B[1], B[2]], fov: 42, dusk: 1, labels: false },
