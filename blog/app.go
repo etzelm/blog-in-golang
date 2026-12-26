@@ -10,6 +10,7 @@ import (
 
 	"github.com/caddyserver/certmagic"
 	"github.com/etzelm/blog-in-golang/src/handlers"
+	"github.com/etzelm/blog-in-golang/src/view"
 	"github.com/gin-contrib/cache"
 	"github.com/gin-contrib/cache/persistence"
 	"github.com/gin-contrib/gzip"
@@ -99,6 +100,9 @@ func main() {
 	// and emits one JSON line per request via logrus.
 	httpServer := gin.New()
 	httpServer.Use(gin.Recovery())
+	// Template helpers (asset cache busting, lazy images) must be registered
+	// before the templates are parsed.
+	httpServer.SetFuncMap(view.Funcs())
 	httpServer.LoadHTMLGlob("templates/*")
 	// Middlewares MUST be registered before routes — Gin snapshots
 	// engine.Handlers into each route's frozen handler chain at registration
