@@ -29,6 +29,7 @@ for (const theme of ["dark", "light"]) {
       await page.screenshot({
         path: `shots/${testInfo.project.name.replace(/^shots-/, "")}-${name}-${theme}.png`,
         fullPage: true,
+        scale: "css", // the mobile home page is too tall at 3x (WebKit caps at 32767 px)
       });
     });
   }
