@@ -68,20 +68,46 @@
             </div>
         </section>
 
-        <div class="container stats ruled" aria-label="Highlights">
-            {{- range .Resume.Work }}{{ $company := .Company }}{{ range .Meta }}{{ if eq .Label "Operating Costs Reduced" }}{{ $s := splitStat .Value }}
-            <div class="stat reveal">
-                <p class="stat-value"><span class="stat-figure" data-countup>{{ $s.Figure }}</span>{{ if $s.Rest }} <span class="stat-unit">{{ $s.Rest }}</span>{{ end }}</p>
-                <p class="stat-label">Operating costs reduced at {{ $company }}</p>
+        <section class="container section" id="education" aria-labelledby="education-title">
+            <div class="section-head">
+                <h2 id="education-title"><span class="section-index">01</span>My Education</h2>
             </div>
-            {{- end }}{{ end }}{{ end }}
-        </div>
+            <div class="edu-list">
+                {{- range .Resume.Education }}
+                <div class="edu-card reveal">
+                    <h3>{{ .Degree }}</h3>
+                    <p class="edu-school">{{ .School }}{{ if .Location }}, {{ .Location }}{{ end }}</p>
+                    <p class="edu-dates">Attended: {{ .AttendedShort }}</p>
+                </div>
+                {{- end }}
+            </div>
+        </section>
+
+        <section class="container section" id="about" aria-labelledby="about-title">
+            <h2 class="label about-label" id="about-title">02 / About</h2>
+            <p class="about-text">What a journey it's been building and securing cloud systems
+                across industries for the better part of a decade. My name is Mitchell Etzel and I've decided to maintain
+                this blog to help foster and share some of my experiences, in the hope that others may find them useful.
+                I'm dedicating this website to the study of distributed systems, and cyber-security, because they're all
+                around us and in most of the web services we use nowadays. As an industry, we are quickly discovering that
+                the web services we use are not as secure as we once imagined them to be. One of the best goals that this
+                blog could hope to achieve is shedding a better light on how to make distributed systems more secure in general.</p>
+        </section>
 
         <section class="container section" id="experience" aria-labelledby="experience-title">
             <div class="section-head">
-                <h2 id="experience-title"><span class="section-index">01</span>Relevant work history</h2>
+                <h2 id="experience-title"><span class="section-index">03</span>Relevant Work History</h2>
                 <a class="link-arrow no-print" href="https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf" target="_blank" rel="noopener noreferrer">PDF <span aria-hidden="true">→</span></a>
             </div>
+            <div class="stats bleed ruled" aria-label="Highlights">
+                {{- range .Resume.Work }}{{ $company := .Company }}{{ range .Meta }}{{ if eq .Label "Operating Costs Reduced" }}{{ $s := splitStat .Value }}
+                <div class="stat reveal">
+                    <p class="stat-value"><span class="stat-figure" data-countup>{{ $s.Figure }}</span>{{ if $s.Rest }} <span class="stat-unit">{{ $s.Rest }}</span>{{ end }}</p>
+                    <p class="stat-label">Operating costs reduced at {{ $company }}</p>
+                </div>
+                {{- end }}{{ end }}{{ end }}
+            </div>
+
             <div class="timeline-wrap" data-timeline>
                 <span class="tl-line" aria-hidden="true"><span class="tl-line-fill"></span></span>
                 <ol class="timeline">
@@ -114,25 +140,10 @@
             </div>
         </section>
 
-        <section class="container section" id="education" aria-labelledby="education-title">
-            <div class="section-head">
-                <h2 id="education-title"><span class="section-index">02</span>My education</h2>
-            </div>
-            <div class="edu-list">
-                {{- range .Resume.Education }}
-                <div class="edu-card reveal">
-                    <h3>{{ .Degree }}</h3>
-                    <p class="edu-school">{{ .School }}{{ if .Location }}, {{ .Location }}{{ end }}</p>
-                    <p class="edu-dates">Attended: {{ .AttendedShort }}</p>
-                </div>
-                {{- end }}
-            </div>
-        </section>
-
         {{- if .Resume.Skills }}
         <section class="container section" id="skills" aria-labelledby="skills-title">
             <div class="section-head">
-                <h2 id="skills-title"><span class="section-index">03</span>Skills</h2>
+                <h2 id="skills-title"><span class="section-index">04</span>Skills</h2>
             </div>
             <div class="skills-grid bleed ruled">
                 {{- range .Resume.Skills }}
@@ -144,19 +155,6 @@
             </div>
         </section>
         {{- end }}
-
-        <section class="container section" id="about" aria-labelledby="about-title">
-            <div class="section-head">
-                <h2 id="about-title"><span class="section-index">04</span>About this site</h2>
-            </div>
-            <p class="about-text">What a journey it's been building and securing cloud systems
-                across industries for the better part of a decade. My name is Mitchell Etzel and I've decided to maintain
-                this blog to help foster and share some of my experiences, in the hope that others may find them useful.
-                I'm dedicating this website to the study of distributed systems, and cyber-security, because they're all
-                around us and in most of the web services we use nowadays. As an industry, we are quickly discovering that
-                the web services we use are not as secure as we once imagined them to be. One of the best goals that this
-                blog could hope to achieve is shedding a better light on how to make distributed systems more secure in general.</p>
-        </section>
 
         <section class="container section" id="writing" aria-labelledby="writing-title">
             <div class="section-head">

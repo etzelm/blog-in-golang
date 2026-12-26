@@ -400,6 +400,7 @@ a.chip:hover { color: var(--heading); background: var(--hover); }
 
 /* ---------- highlights: a ruled row of stat cells on the frame ---------- */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); padding-inline: 0; }
+.section .stats { margin-bottom: var(--space-7); border-bottom: 1px solid var(--border); }
 .stat { padding: var(--space-6) var(--gutter); }
 .stat + .stat { border-left: 1px solid var(--border); }
 .stat-figure {
@@ -467,6 +468,7 @@ a.chip:hover { color: var(--heading); background: var(--hover); }
 .skill-card .chip:not(:last-child)::after { content: "\00A0\00B7\2002"; white-space: normal; color: var(--muted); }
 
 /* ---------- about ---------- */
+.about-label { margin-bottom: var(--space-5); }
 .about-text { max-width: var(--measure); color: var(--text-2); font-size: var(--text-lg); line-height: 1.7; }
 
 /* ---------- writing ---------- */
