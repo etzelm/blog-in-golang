@@ -9,7 +9,8 @@ describe("shots", () => {
 
   it("frames every section from the peaks", () => {
     expect(EXAG).toBe(1.5);
-    expect(Object.keys(shots)).toEqual(["hero", "education", "about", "skills", "writing"]);
+    expect(Object.keys(shots)).toEqual(["hero", "featured", "education", "about", "skills", "writing"]);
+    expect(shots.featured).toMatchObject({ name: "summit-light", labels: true, dusk: 0 });
     expect(shots.hero.name).toBe("hero");
     expect(shots.hero).toMatchObject({ labels: true, center: true, hfovPhone: 38, phoneLift: 0.29, dusk: 0 });
     expect(shots.writing.dusk).toBe(1);
