@@ -167,3 +167,8 @@ hr { border-color: var(--border); opacity: 1; }
 [style*="background-color: lightgray" i] { background-color: var(--bg) !important; }
 [style*="background-color: gray" i] { background-color: var(--surface-2) !important; }
 [style*="background-color: white" i] { background-color: var(--surface) !important; color: var(--text); }
+
+/* The tile deck wraps a g-4 row (1.5rem gutter, -0.75rem side margins) in
+   2vw padding; below ~600px the margin is wider than the padding and the page
+   scrolls sideways. Cap the gutter so the margin never exceeds the padding. */
+.row.g-4 { --bs-gutter-x: min(1.5rem, 4vw); }
