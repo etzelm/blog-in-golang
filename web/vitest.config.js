@@ -8,7 +8,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "json-summary"],
-      include: ["../blog/public/js/site.js", "../blog/public/js/theme-init.js"],
+      include: ["../blog/public/js/site.js", "../blog/public/js/theme-init.js", "../blog/public/js/fx.js"],
       allowExternal: true,
     },
   },
