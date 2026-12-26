@@ -3,7 +3,7 @@
 ![Go](https://img.shields.io/badge/Go-1.26.3+-00ADD8.svg?style=flat&logo=go)
 ![React](https://img.shields.io/badge/React-19.2+-61DAFB.svg?style=flat&logo=react)
 ![Vite](https://img.shields.io/badge/Vite-7.1+-646CFF.svg?style=flat&logo=vite)
-![Testing](https://img.shields.io/badge/Testing-Vitest-green.svg?style=flat&logo=vitest)
+![Testing](https://img.shields.io/badge/Testing-Vitest%20%7C%20Playwright-green.svg?style=flat&logo=vitest)
 ![Code Coverage](https://img.shields.io/badge/Code%20Coverage-%3E90%25-green.svg?style=flat&logo=vitest)
 ![AWS](https://img.shields.io/badge/AWS-ACM%20%7C%20CloudFront%20%7C%20DynamoDB%20%7C%20Route53%20%7C%20S3-FF9900.svg?style=flat&logo=amazonaws)
 ![GCP Compute Engine](https://img.shields.io/badge/GCP-Compute%20Engine-4285F4.svg?style=flat&logo=google-cloud)
@@ -180,6 +180,45 @@ yarn test --coverage
 # Run tests in watch mode
 yarn test:watch
 ```
+
+### Blog Browser JS Tests (Vitest)
+
+Unit tests for `blog/public/js` (theme, command palette, table of contents,
+reading progress, copy buttons, sliders, mobile menu) run with vitest + jsdom
+from `web/`, which sits outside `blog/` so the Go module never sees
+`node_modules`.
+
+```bash
+cd web
+yarn install
+yarn test --coverage
+```
+
+### End-to-end Tests (Playwright)
+
+`web/e2e` holds a Playwright suite (desktop Chromium, Firefox and WebKit, plus
+Pixel and iPhone emulation). `web/e2e/run.sh` builds one image with the blog
+binary, the built realtor app and fixture data, then runs it with
+`--network none`, so no AWS credentials or network are needed. CI runs it in
+`studio-build`. See `web/e2e/README.md`.
+
+```bash
+bash web/e2e/run.sh
+```
+
+### Local Preview Without AWS
+
+Two dev-only environment variables replace DynamoDB with local data:
+
+```bash
+cd blog
+go run ./dev/cmd/fixture -articles ../daemon/articles -out /tmp/articles.json
+ARTICLES_FIXTURE=/tmp/articles.json LISTINGS_FIXTURE_DIR=../realtor/test-data go run .
+```
+
+The site CSS is `blog/public/css/site.css`; after editing it, regenerate
+`site-min.css` and its map with `blog/src/scripts/minify-css.sh` (uses
+lightningcss from `realtor/node_modules`).
 
 ### Docker Testing
 
