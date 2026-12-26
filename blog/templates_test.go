@@ -378,3 +378,51 @@ func TestTemplatesNoRemovedDecorations(t *testing.T) {
 		}
 	}
 }
+
+func TestTemplatesTerrainMotifs(t *testing.T) {
+	resume, err := models.LoadResume()
+	if err != nil {
+		t.Fatal(err)
+	}
+	article := &models.Article{PostID: 4, PostTitle: "T", PostType: "standard"}
+	pages := map[string]string{
+		"about":   renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume"}),
+		"posts":   renderPage(t, "index.html", gin.H{"title": "Blog Posts", "payload": []models.Article{}}),
+		"article": renderPage(t, "article.html", gin.H{"title": "T", "payload": article, "nav": "posts"}),
+		"contact": renderPage(t, "contact.html", gin.H{"title": "Contact Me", "RandomOne": 1, "RandomTwo": 2}),
+		"error":   renderPage(t, "error.html", gin.H{"title": "404 (Not Found)", "error": "x"}),
+	}
+	for name, body := range pages {
+		if !strings.Contains(body, `<div class="container footer-skyline" aria-hidden="true"><span class="profile"></span></div>`) {
+			t.Errorf("%s: footer skyline missing", name)
+		}
+		if !strings.Contains(body, `--profile-url: url(/public/terrain/skyline.svg?v=`) && !strings.Contains(body, `--profile-url: url(&#39;/public/terrain/skyline.svg?v=`) && !strings.Contains(body, `--profile-url: url(&#34;/public/terrain/skyline.svg?v=`) {
+			t.Errorf("%s: skyline url must carry the content hash", name)
+		}
+		if !strings.Contains(body, `<a href="/public/terrain/NOTICE.md?v=`) || !strings.Contains(body, "Terrain: USGS 3DEP 1 arc-second DEM. Names: USGS GNIS. Public domain.") {
+			t.Errorf("%s: footer attribution link missing", name)
+		}
+	}
+	if n := countOf(pages["about"], `<span class="profile" aria-hidden="true"></span>`); n != 5 {
+		t.Errorf("home: want a divider profile on each of 5 sections, got %d", n)
+	}
+	for _, name := range []string{"posts", "article", "contact"} {
+		if !strings.Contains(pages[name], `<div class="divider" aria-hidden="true"><span class="profile"></span></div>`) {
+			t.Errorf("%s: divider missing", name)
+		}
+	}
+	for _, name := range []string{"posts", "article", "contact", "error"} {
+		if strings.Contains(pages[name], "/public/js/terrain") || strings.Contains(pages[name], "data-hero") {
+			t.Errorf("%s: must not load the WebGL terrain", name)
+		}
+	}
+	for _, w := range []string{`class="off-trail-map" aria-hidden="true"`, "contours.svg?v=", "Off trail", "This page is not on the map.", `href="/">Back to the résumé</a>`, `href="/posts">Browse posts</a>`, "<h1>Uh oh, something went wrong!</h1>", `class="status-code">404 (Not Found)`} {
+		if !strings.Contains(pages["error"], w) {
+			t.Errorf("404 page missing %q", w)
+		}
+	}
+	other := renderPage(t, "error.html", gin.H{"title": "500 (Server Error)", "error": "x"})
+	if strings.Contains(other, "off-trail") || !strings.Contains(other, "/public/images/error.png") {
+		t.Error("only 404 gets the off trail map")
+	}
+}

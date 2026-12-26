@@ -415,12 +415,12 @@ a.chip:hover { color: var(--heading); background: var(--hover); }
 
 /* ---------- experience: ruled entries on a scroll-filled line ---------- */
 .timeline-wrap { position: relative; }
-.tl-line { position: absolute; left: 5px; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.tl-line { position: absolute; left: 5px; top: 0; bottom: 0; width: 1px; background: repeating-linear-gradient(to bottom, var(--muted) 0 3px, transparent 3px 8px); opacity: 0.55; }
 .tl-line-fill { position: absolute; inset: 0; transform-origin: 50% 0; transform: scaleY(var(--tl-p, 1)); background: var(--accent); }
 .timeline { list-style: none; padding: 0; }
 .tl-item { position: relative; padding-left: var(--space-7); }
 .tl-item::before { /* node */
-  content: ""; position: absolute; left: 0; top: calc(var(--space-6) + 0.45rem); width: 11px; height: 11px;
+  content: ""; position: absolute; left: 0; top: calc(var(--space-6) + 0.45rem); width: 11px; height: 11px; border-radius: 50%;
   background: var(--accent); border: 1px solid var(--accent);
   transition: background-color var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease);
 }
@@ -846,7 +846,7 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
   html { font-size: 9.6pt; }
   body { background: #fff; color: #000; display: block; }
   .bg, .frame-lines, .site-header, .site-footer, .skip-link, .cta-row, .hero-photo, .no-print, .palette, .progress, .toc, .pager, .terrain,
-  .copy-btn, .filter-chips, .live-demo, .stats, .tl-line, #writing { display: none !important; }
+  .copy-btn, .filter-chips, .live-demo, .stats, .tl-line, #writing, .profile, .divider, .footer-skyline, .off-trail-map { display: none !important; }
   .container, .container-narrow { width: 100%; padding-inline: 0; }
   .section, .ruled { border-top: 0; }
   .section::before, .section::after, .ruled::before, .ruled::after, .corners::after, .hero::before, .tl-item::before { display: none !important; }
@@ -896,3 +896,35 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
   .palette-item { min-height: 44px; }
   .check { min-height: 48px; }
 }
+
+/* ---------- terrain motifs ----------
+   Quiet supporting marks drawn from the committed USGS data in /public/terrain.
+   The horizon seen from Bend (skyline.svg) is used as a mask so it takes the
+   border colour in both themes; every box has a fixed size (no layout shift). */
+.profile {
+  display: block; width: 7.5rem; height: 1rem; pointer-events: none; background: var(--muted); opacity: 0.55;
+  -webkit-mask: var(--profile-url, url(/public/terrain/skyline.svg)) 0 0 / 100% 100% no-repeat;
+  mask: var(--profile-url, url(/public/terrain/skyline.svg)) 0 0 / 100% 100% no-repeat;
+}
+.section > .profile { position: absolute; top: calc(-1rem - 1px); left: var(--gutter); }
+.divider { position: relative; height: 1px; margin-block: var(--space-6); background: var(--border); }
+.divider .profile { position: absolute; bottom: 1px; left: 0; }
+.page-head + .container > .divider { margin-block: 0 var(--space-6); }
+.article > .divider { margin-block: 0 var(--space-6); }
+.form-intro .divider { margin-block: var(--space-6); }
+.footer-skyline { position: relative; height: 2.5rem; margin-bottom: -1px; }
+.footer-skyline .profile { position: absolute; left: var(--gutter); right: var(--gutter); bottom: 0; width: auto; height: 100%; opacity: 0.45; }
+.footer-bottom .footer-credit { flex: 1 0 100%; margin: 0; }
+.footer-bottom .footer-credit a { text-decoration: none; }
+.footer-bottom .footer-credit a:hover { text-decoration: underline; }
+/* 404: off trail, contour lines of the Three Sisters area */
+.status { position: relative; }
+.status > * { position: relative; z-index: 1; }
+.off-trail-map {
+  position: absolute; z-index: 0; top: var(--space-6); right: var(--gutter); width: min(30rem, 46%); aspect-ratio: 1590 / 1650;
+  pointer-events: none; background: var(--border); opacity: 0.9;
+  -webkit-mask: var(--contours-url) center / contain no-repeat; mask: var(--contours-url) center / contain no-repeat;
+}
+.off-trail { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-2); }
+.off-trail-mark { margin-right: var(--space-2); padding: 1px var(--space-2); border: 1px solid var(--border-strong, var(--border)); color: var(--heading); text-transform: uppercase; font-size: var(--text-xs); letter-spacing: 0.06em; }
+@media (max-width: 760px) { .off-trail-map { position: relative; z-index: 0; top: 0; right: 0; width: 100%; max-height: 14rem; aspect-ratio: auto; height: 14rem; order: 5; -webkit-mask-position: left center; mask-position: left center; } .profile { width: 6rem; } }
