@@ -41,11 +41,12 @@ export function glowAt(sec) {
   return 0.85 * smooth(0, 0.9, sec) * (1 - smooth(1.6, 6, sec));
 }
 
-// scrollProgress: 0 while the band is fully on screen, 1 when its floor
-// reaches the sticky header, so the fly and the hand-off happen as it leaves.
-export const HEADER_PX = 64;
+// scrollProgress: 0 while the band floor is at the bottom of the viewport,
+// 1 when it has risen to 35% from the top, so the fly and the flatten into
+// the section rule finish while the rule is still in clear view.
+export const HANDOFF_AT = 0.35;
 export function scrollProgress(rect, vh) {
-  return clamp01((vh - rect.bottom) / Math.max(1, vh - HEADER_PX));
+  return clamp01((vh - rect.bottom) / Math.max(1, vh * (1 - HANDOFF_AT)));
 }
 
 // compose turns a moment (scroll, time, pointer, glow) into the camera frame,

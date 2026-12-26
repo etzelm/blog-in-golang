@@ -42,6 +42,7 @@ uniform float uSnow;
 uniform vec2 uFog;
 uniform vec2 uNear;
 uniform float uFade;
+uniform float uGamma;
 varying vec3 vPos;
 varying vec3 vNor;
 varying float vDist;
@@ -52,7 +53,7 @@ vec4 tone(float line) {
   k *= 1.0 - 0.75 * smoothstep(uFog.x, uFog.y, vDist);
   k *= mix(0.1, 1.0, smoothstep(uNear.x, uNear.y, vDist));
   k *= mix(0.55, 1.0, smoothstep(1.4, 2.4, vPos.y));
-  k *= uFade;
+  k = pow(clamp(k, 0.0, 1.0), uGamma) * uFade;
   vec3 ink = mix(uInk, uWarm, uGlow * lit * smoothstep(uSnow - 0.3, uSnow + 0.2, vPos.y));
   return vec4(mix(uBg, ink, clamp(k, 0.0, 1.0)), 1.0);
 }`;

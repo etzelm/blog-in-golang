@@ -4,8 +4,8 @@
 import { source } from "./shaders.js";
 
 export const THEMES = {
-  dark: { bg: [0, 0, 0], ink: [0.95, 0.96, 0.98], warm: [1.0, 0.6, 0.38], haze: [0.075, 0.085, 0.11], hazeK: 1, stars: 0.85 },
-  light: { bg: [1, 1, 1], ink: [0.07, 0.07, 0.08], warm: [0.8, 0.32, 0.16], haze: [0.93, 0.94, 0.955], hazeK: 1, stars: 0 },
+  dark: { bg: [0, 0, 0], ink: [0.95, 0.96, 0.98], warm: [1.0, 0.6, 0.38], haze: [0.075, 0.085, 0.11], hazeK: 1, stars: 0.85, gamma: 1 },
+  light: { bg: [1, 1, 1], ink: [0.07, 0.07, 0.08], warm: [0.8, 0.32, 0.16], haze: [0.93, 0.94, 0.955], hazeK: 1, stars: 0, gamma: 0.72 },
 };
 
 export function probe(canvas) {
@@ -86,6 +86,7 @@ export function createRenderer(gl, gl2, geo) {
     gl.uniform2fv(u.uFog, f.fog);
     gl.uniform2fv(u.uNear, f.near);
     gl.uniform1f(u.uFade, f.fade);
+    gl.uniform1f(u.uGamma, th.gamma);
   }
 
   // f: frame uniforms; style: "ridge" | "contour" | "points"

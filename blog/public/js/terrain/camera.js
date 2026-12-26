@@ -26,17 +26,20 @@ export function frame(scene, size, { s = 0, load = 1, time = 0, px = 0, py = 0, 
   const [ax, an] = scene.aim;
   const dx = ax - ex, dn = an - en;
   const dist = Math.hypot(dx, dn);
-  // fly toward the range along the line of sight, up to 45% of the way
-  const k = 0.45 * fly;
+  // fly toward the range along the line of sight, a quarter of the way,
+  // climbing as it goes so the eye stays well above the foothills
+  const k = 0.25 * fly;
   const drift = Math.sin(time * 0.05) * 0.012 + px * 0.02;
   const ux = dx / dist, un = dn / dist;
   // drift and parallax swing the eye sideways (perpendicular to sight)
   const sx = -un * drift * dist, sn = ux * drift * dist;
-  // the eye sinks with the terrain so the flattened range ends as a thin line
-  const eyeY = ((ee - scene.base) * exag + scene.eyeAbove * (1 + fly * 0.8)) * (0.15 + 0.85 * flat);
+  // the eye glides down to just above the flattened plane, so the range ends
+  // as a thin ridgeline on the band floor (the next section's top rule)
+  const up = (ee - scene.base) * scene.exag * rise + scene.eyeAbove * (1 + fly * 2.5);
+  const eyeY = 0.04 + (up - 0.04) * flat;
   const eye = [ex + dx * k + sx, eyeY, -(en + dn * k + sn)];
   const target = [ax, eyeY + py * 0.004 * dist - 0.012 * dist * fly, -an];
   // horizon sinks to the bottom edge as the terrain flattens (hand-off line)
-  const hb = horizon * flat;
+  const hb = 0.015 + (horizon - 0.015) * flat;
   return { eye, target, fovY, aspect, shiftY: hb - 0.5, exag, fade: rise, flat };
 }
