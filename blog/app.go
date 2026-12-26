@@ -177,6 +177,8 @@ func LoadServerRoutes(server *gin.Engine) {
 	server.POST("/listings/add/:key", handlers.ListingPOSTAPI)
 	server.POST("/upload/image/:user", handlers.UploadImagePOSTAPI)
 
+	server.NoRoute(handlers.NotFoundPage)
+
 	// Liveness probe — used by the container healthcheck and any external
 	// uptime monitors. Deliberately cheap: no DynamoDB / S3 / external calls.
 	// Just confirms the process is alive and the HTTP server is responding.

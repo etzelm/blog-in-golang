@@ -304,6 +304,11 @@ func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 	return gin.HandlerFunc(fn)
 }
 
+// NotFoundPage renders the styled 404 page for unmatched routes.
+func NotFoundPage(c *gin.Context) {
+	renderErrorPage(c, http.StatusNotFound, "404 (Not Found)", "There is no page at this address.")
+}
+
 func renderErrorPage(c *gin.Context, statusCode int, title, message string) {
 	c.HTML(
 		statusCode,

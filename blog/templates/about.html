@@ -103,6 +103,7 @@
 
         {{- if .Terrain }}{{ template "vista" (dict "S" "education" "P" (index .Terrain.Places "Pilot Butte")) }}{{ end }}
         <section class="container section" id="education" aria-labelledby="education-title" data-shot="education">
+            <span class="profile" aria-hidden="true"></span>
             <div class="section-head">
                 <h2 id="education-title"><span class="section-index">01</span>My Education</h2>
             </div>
@@ -119,6 +120,7 @@
 
         {{- if .Terrain }}{{ template "vista" (dict "S" "about" "P" (index .Terrain.Places "Broken Top")) }}{{ end }}
         <section class="container section" id="about" aria-labelledby="about-title" data-shot="about">
+            <span class="profile" aria-hidden="true"></span>
             <h2 class="label about-label" id="about-title"><span class="section-index">02</span>About</h2>
             <div class="about-body">
                 <figure class="about-photo corners">
@@ -141,6 +143,7 @@
 
         {{- if .Terrain }}{{ template "vista" (dict "S" "experience" "P" (index .Terrain.Places "South Sister")) }}{{ end }}
         <section class="container section" id="experience" aria-labelledby="experience-title">
+            <span class="profile" aria-hidden="true"></span>
             <div class="section-head">
                 <h2 id="experience-title"><span class="section-index">03</span>Relevant Work History</h2>
                 <a class="link-arrow no-print" href="https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf" target="_blank" rel="noopener noreferrer">PDF <span aria-hidden="true">→</span></a>
@@ -197,6 +200,7 @@
         {{- if .Resume.Skills }}
         {{- if .Terrain }}{{ template "vista" (dict "S" "skills" "P" (index .Terrain.Places "Mount Bachelor")) }}{{ end }}
         <section class="container section" id="skills" aria-labelledby="skills-title" data-shot="skills">
+            <span class="profile" aria-hidden="true"></span>
             <div class="section-head">
                 <h2 id="skills-title"><span class="section-index">04</span>Skills</h2>
             </div>
@@ -213,6 +217,7 @@
 
         {{- if .Terrain }}{{ template "vista" (dict "S" "writing" "P" (index .Terrain.Places "Bend")) }}{{ end }}
         <section class="container section" id="writing" aria-labelledby="writing-title" data-shot="writing">
+            <span class="profile" aria-hidden="true"></span>
             <div class="section-head">
                 <h2 id="writing-title"><span class="section-index">05</span>Writing &amp; projects</h2>
                 <a class="link-arrow" href="/posts">All posts <span aria-hidden="true">→</span></a>

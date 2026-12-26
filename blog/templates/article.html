@@ -21,6 +21,7 @@
                     {{- with .readingMinutes }}<li><b>{{ . }} min read</b></li>{{ end }}
                 </ul>
             </header>
+            <div class="divider" aria-hidden="true"><span class="profile"></span></div>
 
             <div class="article-hero">{{ .payload.ArticlePicture }}</div>
             {{- with .liveDemo }}
