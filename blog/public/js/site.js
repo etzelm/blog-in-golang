@@ -19,8 +19,18 @@ export function setTheme(doc, win, theme) {
     const toggle = $("[data-theme-toggle]", doc);
     if (toggle) toggle.setAttribute("aria-label", "Switch to " + (theme === "dark" ? "light" : "dark") + " theme");
   };
-  if (doc.startViewTransition && !prefersReducedMotion(win)) doc.startViewTransition(apply);
-  else apply();
+  if (!doc.startViewTransition || prefersReducedMotion(win)) return apply();
+  let t;
+  try {
+    t = doc.startViewTransition(apply);
+  } catch (e) {
+    return apply();
+  }
+  // A skipped or aborted transition (hidden tab, rapid toggles) rejects these
+  // promises; the theme is applied either way, so the rejection is expected.
+  [t && t.ready, t && t.finished, t && t.updateCallbackDone].forEach((p) => {
+    if (p && typeof p.catch === "function") p.catch(() => {});
+  });
 }
 
 export function toggleTheme(doc, win) {

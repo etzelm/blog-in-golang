@@ -88,6 +88,24 @@ describe("theme", () => {
     expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
   });
 
+  it("setTheme swallows rejected transition promises", async () => {
+    const doc = makeDoc();
+    const rejected = () => { const p = Promise.reject(new Error("skipped")); return p; };
+    doc.startViewTransition = vi.fn((fn) => { fn(); return { ready: rejected(), finished: rejected(), updateCallbackDone: "not a promise" }; });
+    const win = makeWin({ localStorage: { setItem: vi.fn() }, matchMedia: media({ [REDUCE]: false }) });
+    setTheme(doc, win, "light");
+    await Promise.resolve();
+    expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
+  });
+
+  it("setTheme applies directly when startViewTransition throws", () => {
+    const doc = makeDoc();
+    doc.startViewTransition = vi.fn(() => { throw new Error("invalid state"); });
+    const win = makeWin({ localStorage: { setItem: vi.fn() }, matchMedia: media({ [REDUCE]: false }) });
+    setTheme(doc, win, "light");
+    expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
+  });
+
   it("setTheme skips startViewTransition for reduced motion", () => {
     const doc = makeDoc();
     doc.startViewTransition = vi.fn();
