@@ -1,43 +1,49 @@
 <!--article.html-->
-
-<!--Embed the header.html template at this location-->
 {{ template "header.html" .}}
 
-        <!-- site content
-        ================================================== -->
-        <div class="s-content content">
-            <main class="row content__page">
-                
-                <article class="column large-full entry format-standard">
+        <div class="progress js-only" aria-hidden="true"><span data-progress></span></div>
 
-                    {{.payload.ArticlePicture}}
+        <article class="container article" data-article>
+            <header class="article-head">
+                <nav class="crumbs" aria-label="Breadcrumb">
+                    <a href="/posts">Posts</a><span aria-hidden="true">/</span><span aria-current="page">{{ .payload.ShortTitle }}</span>
+                </nav>
+                <ul class="chips" aria-label="Categories">
+                    {{- range .payload.Categories }}
+                    <li><a class="chip" href="/category/{{ .Category }}">{{ .Category }}</a></li>
+                    {{- end }}
+                </ul>
+                <h1 class="article-title">{{ .payload.PostTitle }}</h1>
+                <ul class="article-meta">
+                    <li><span>Author</span> <b>{{ .payload.Author }}</b></li>
+                    <li><span>First posted</span> <b>{{ .payload.CreatedDate }}</b></li>
+                    <li><span>Last modified</span> <b>{{ .payload.ModifiedDate }}</b></li>
+                    {{- with .readingMinutes }}<li><b>{{ . }} min read</b></li>{{ end }}
+                </ul>
+            </header>
 
-                    <div class="content__page-header entry__header">
-                        <h1 class="display-1 entry__title">
-                        {{.payload.PostTitle}}
-                        </h1>
-                        <ul class="entry__header-meta">
-                            <li class="author">Author: {{.payload.Author}}</li>
-                            <li class="date">First Posted: {{.payload.CreatedDate}}</li>
-                            <li class="date">Last Modified: {{.payload.ModifiedDate}}</li>
-                            <li class="cat-links">
-                                {{range .payload.Categories }}
+            <div class="article-hero">{{ .payload.ArticlePicture }}</div>
 
-                                <a style="color:#9C6708;" href="/category/{{.Category}}">{{.Category}}</a>
+            <div class="article-layout">
+                <div class="prose" id="article-body">
+                    {{ lazy .payload.HTMLHold }}
+                </div>
+                <aside class="toc" aria-labelledby="toc-title" hidden data-toc>
+                    <p class="label" id="toc-title">On this page</p>
+                    <ol></ol>
+                </aside>
+            </div>
 
-                                {{end}}
-                            </li>
-                        </ul>
-                    </div> <!-- end entry__header -->
+            {{- if or .newer .older }}
+            <nav class="pager" aria-label="More posts">
+                {{- with .older }}
+                <a class="card pager-prev" href="/article/{{ .PostID }}" rel="prev"><span class="label">← Older</span><strong>{{ .PostTitle }}</strong></a>
+                {{- end }}
+                {{- with .newer }}
+                <a class="card pager-next" href="/article/{{ .PostID }}" rel="next"><span class="label">Newer →</span><strong>{{ .PostTitle }}</strong></a>
+                {{- end }}
+            </nav>
+            {{- end }}
+        </article>
 
-                    {{.payload.HTMLHold}}
-
-                </article> <!-- end column large-full entry-->
-
-            </main>
-
-        </div> <!-- end s-content -->
-
-
-<!--Embed the footer.html template at this location-->
 {{ template "footer.html" .}}

@@ -1,26 +1,14 @@
 <!--error.html-->
-
-<!--Embed the header.html template at this location-->
 {{ template "header.html" .}}
 
-        <!-- site content
-        ================================================== -->
-        <div class="s-content content">
-            <main class="row content__page">
-                
-                <section class="column large-full entry format-standard">
+        <section class="container status">
+            <span class="status-code">{{.title}}</span>
+            <img src="/public/images/error.png" alt="error" height="300" width="300">
+            <h1>Uh oh, something went wrong!</h1>
+            {{- with .error }}
+            <p class="status-detail">{{.}}</p>
+            {{- end }}
+            <div class="cta-row"><a class="btn btn-primary" href="/">Back to the résumé</a><a class="btn" href="/posts">Browse posts</a></div>
+        </section>
 
-                    <div align="center">
-                        <img src="https://files.mitchelletzel.com/public/images/error.png" alt="error" height="300" width="300">
-                        <h2>Uh oh, something went wrong!</h2>
-                        {{.error}}
-                    </div>
-
-                </section>
-
-            </main>
-
-        </div> <!-- end s-content -->
-
-<!--Embed the footer.html template at this location-->
 {{ template "footer.html" .}}

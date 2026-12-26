@@ -1,85 +1,54 @@
 <!--index.html-->
-
-<!--Embed the header.html template at this location-->
 {{ template "header.html" .}}
 
-            <div class="s-content">
+        <section class="container page-head">
+            <p class="eyebrow">{{ if .IsCategory }}Category{{ else }}Blog{{ end }}</p>
+            <h1>{{ if .IsCategory }}{{ .category }}{{ else }}Posts{{ end }}</h1>
+            <p class="lede">{{ if .IsCategory }}Posts filed under {{ .category }}.{{ else }}Writing on distributed systems, cloud infrastructure and the projects behind this site.{{ end }}</p>
+            {{- if .categories }}
+            <nav class="filter-chips" aria-label="Filter by category">
+                <a class="chip" href="/posts"{{ if not .IsCategory }} aria-current="page"{{ end }}>All</a>
+                {{- $current := print .category }}
+                {{- range .categories }}
+                <a class="chip" href="/category/{{ . }}"{{ if eq . $current }} aria-current="page"{{ end }}>{{ . }}</a>
+                {{- end }}
+            </nav>
+            {{- end }}
+        </section>
 
-            {{ if .IsCategory }}
+        <div class="container">
+            {{- if .payload }}
+            <div class="post-grid">
+                {{- range .payload }}
+                {{- if eq .PostType "standard" }}
+                <article class="card post-card reveal">
+                    <div class="post-thumb">{{ lazy .PanelPicture }}</div>
+                    <div class="post-body">
+                        <p class="post-meta mono"><span class="visually-hidden">Last modified </span>{{ .ModifiedDate }}</p>
+                        <h2 class="post-title"><a href="/article/{{ .PostID }}">{{ .PostTitle }}</a></h2>
+                        <p class="post-excerpt">{{ .Excerpt }}</p>
+                        <ul class="chips" aria-label="Categories">
+                            {{- range .Categories }}
+                            <li><a class="chip" href="/category/{{ .Category }}">{{ .Category }}</a></li>
+                            {{- end }}
+                        </ul>
+                    </div>
+                </article>
+                {{- else if eq .PostType "quote" }}
+                <article class="card post-card reveal">
+                    <div class="post-body">
+                        <blockquote>
+                            <p>{{ .Excerpt }}</p>
+                            <cite>{{ .Author }}</cite>
+                        </blockquote>
+                    </div>
+                </article>
+                {{- end }}
+                {{- end }}
+            </div>
+            {{- else }}
+            <p class="card empty-state">No posts to show right now.</p>
+            {{- end }}
+        </div>
 
-            <header class="listing-header">
-                <h1 class="h2">Category: {{.category}}</h1>
-            </header>
-
-            {{end}}
-            
-            <div class="masonry-wrap">
-
-                <div class="masonry">
-    
-                    <div class="grid-sizer"></div>
-    
-                    {{range .payload }}
-
-                    {{ if eq .PostType "standard" }}
-
-                    <article class="masonry__brick entry format-{{.PostType}} animate-this">
-                            
-                        {{.PanelPicture}}
-        
-                        <div class="entry__text">
-                            <div class="entry__header">
-    
-                                <h2 class="entry__title"><a href="/article/{{.PostID}}">{{.PostTitle}}</a></h2>
-                                <div class="entry__meta">
-                                    <span class="entry__meta">
-                                        Author: {{.Author}}
-                                    </span><br>
-                                    <span class="entry__meta-date">
-                                        Last Modified: {{.ModifiedDate}}
-                                    </span><br>
-                                    <span class="entry__meta-cat">
-                                        {{range .Categories }}
-
-                                        <a style="color:#9C6708;" href="/category/{{.Category}}">{{.Category}}</a>
-
-                                        {{end}}
-                                    </span>
-                                </div>
-                                
-                            </div>
-                            <div class="entry__excerpt">
-                                <p>
-                                {{.Excerpt}}
-                                </p>
-                            </div>
-                        </div>
-        
-                    </article> <!-- end article -->
-
-                    {{ else if eq .PostType "quote" }}
-
-                    <article class="masonry__brick entry format-{{.PostType}} animate-this">
-                            
-                        <div class="entry__thumb">
-                            <blockquote>
-                                <p>{{.Excerpt}}</p>
-    
-                                <cite>{{.Author}}</cite>
-                            </blockquote>
-                        </div>   
-        
-                    </article> <!-- end article -->
-                    
-                    {{end}}
-
-                    {{end}}
-    
-                </div> <!-- end masonry -->
-
-            </div> <!-- end masonry-wrap -->
-
-        </div> <!-- end s-content -->
-
-<!--Embed the footer.html template at this location-->
 {{ template "footer.html" .}}

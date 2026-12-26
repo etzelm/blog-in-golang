@@ -1,68 +1,61 @@
 <!--contact.html-->
-
-<!--Embed the header.html template at this location-->
 {{ template "header.html" .}}
 
-        <!-- site content
-        ================================================== -->
-        <div class="s-content content">
-            <main class="row content__page">
-                
-                <section class="column large-full entry format-standard">
+        <section class="container form-page">
+            <div class="form-intro">
+                <p class="eyebrow">Contact</p>
+                <h1>Please Get In Touch.</h1>
+                <p>Send a message below, or reach me on <a class="text-link" href="https://www.linkedin.com/in/etzelm/" target="_blank" rel="noopener noreferrer">LinkedIn</a> or by <a class="text-link" href="mailto:etzelm@live.com">email</a>.</p>
+                <img width="1000" height="667" alt="" loading="lazy" decoding="async"
+                    src="https://files.mitchelletzel.com/contact/contact-1000.jpg"
+                    srcset="https://files.mitchelletzel.com/contact/contact-2000.jpg 2000w,
+                            https://files.mitchelletzel.com/contact/contact-1000.jpg 1000w,
+                            https://files.mitchelletzel.com/contact/contact-500.jpg 500w"
+                    sizes="(max-width: 860px) 100vw, 34rem">
+            </div>
 
-                    <div class="media-wrap">
-                        <div>
-                            <img src="https://files.mitchelletzel.com/contact/contact-1000.jpg" srcset="https://files.mitchelletzel.com/contact/contact-2000.jpg 2000w, 
-                                      https://files.mitchelletzel.com/contact/contact-1000.jpg 1000w, 
-                                      https://files.mitchelletzel.com/contact/contact-500.jpg 500w" sizes="(max-width: 2000px) 100vw, 2000px" alt="">
-                        </div>
+            <form class="card form-card" name="contactForm" id="contactForm" method="post" action="/contact" autocomplete="off">
+                <fieldset>
+                    <legend class="visually-hidden">Contact form</legend>
+
+                    <div class="field">
+                        <label for="cName">Name <span class="hint">(required)</span></label>
+                        <input name="name" id="cName" class="input" placeholder="Jane Doe" value="" type="text" maxlength="40" required pattern="[ a-zA-Z0-9]+" aria-describedby="cName-error">
+                        <p class="field-error" id="cName-error">Use letters, numbers and spaces only.</p>
                     </div>
 
-                    <div class="content__page-header">
-                        <h1 class="display-1">
-                        Please Get In Touch.
-                        </h1>
-                    </div> <!-- end content__page-header -->
-        
-                    <form name="contactForm" id="contactForm" method="post" action="/contact" autocomplete="off">
-                        <fieldset>
-    
-                            <div class="form-field">
-                                <input name="name" id="cName" class="full-width" placeholder="Name (required)" value="" type="text" maxlength="40" required>
-                            </div>
-    
-                            <div class="form-field">
-                                <input name="email" id="cEmail" class="full-width" placeholder="Email (required)" value="" type="text" maxlength="40" required>
-                            </div>
-    
-                            <div class="form-field">
-                                <input name="website" id="cWebsite" class="full-width" placeholder="Website (optional)" value="" type="text">
-                            </div>
-    
-                            <div class="message form-field">
-                                <textarea name="message" id="cMessage" class="full-width" placeholder="Message (required)" required></textarea>
-                            </div>
+                    <div class="field">
+                        <label for="cEmail">Email <span class="hint">(required)</span></label>
+                        <input name="email" id="cEmail" class="input" placeholder="you@example.com" value="" type="email" maxlength="40" required aria-describedby="cEmail-error">
+                        <p class="field-error" id="cEmail-error">Enter a valid email address.</p>
+                    </div>
 
-                            <div class="display-flex">
-                                <input name="number" id="cRobotNum" class="quarter-width" placeholder="{{.RandomOne}} + {{.RandomTwo}} = ? (required)" value="" type="text">
-                                <div class="margin-checkbox">
-                                    <input type="checkbox" name="robot" value="1">
-                                </div>
-                                <div class="margin-text">
-                                    I'm Not A Robot
-                                </div>
-                            </div>
-    
-                            <input name="submit" id="submit" class="btn btn--primary btn-wide btn--large full-width" value="Submit" type="submit">
-    
-                        </fieldset>
-                    </form> <!-- end form -->
+                    <div class="field">
+                        <label for="cWebsite">Website <span class="hint">(optional)</span></label>
+                        <input name="website" id="cWebsite" class="input" placeholder="https://" value="" type="text">
+                    </div>
 
-                </section>
+                    <div class="field">
+                        <label for="cMessage">Message <span class="hint">(required)</span></label>
+                        <textarea name="message" id="cMessage" class="input" placeholder="What would you like to talk about?" required aria-describedby="cMessage-error"></textarea>
+                        <p class="field-error" id="cMessage-error">Please write a message.</p>
+                    </div>
 
-            </main>
+                    <div class="captcha">
+                        <div class="field">
+                            <label for="cRobotNum">{{.RandomOne}} + {{.RandomTwo}} = ? <span class="hint">(required)</span></label>
+                            <input name="number" id="cRobotNum" class="input" placeholder="Answer" value="" type="text" inputmode="numeric" pattern="[0-9]+" required aria-describedby="cRobotNum-error">
+                            <p class="field-error" id="cRobotNum-error">Enter the sum as a number.</p>
+                        </div>
+                        <label class="check">
+                            <input type="checkbox" name="robot" value="1" required>
+                            I'm Not A Robot
+                        </label>
+                    </div>
 
-        </div> <!-- end s-content -->
+                    <input name="submit" id="submit" class="btn btn-accent btn-block" value="Submit" type="submit">
+                </fieldset>
+            </form>
+        </section>
 
-<!--Embed the footer.html template at this location-->
 {{ template "footer.html" .}}
