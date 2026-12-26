@@ -21,7 +21,19 @@ image="blog-e2e:${tag}"
 out="${1:-${E2E_OUT:-}}"
 
 echo "run.sh: building ${image} (playwright ${pw_version})"
-docker build --build-arg "PW_VERSION=${pw_version}" -t "$image" -f web/e2e/Dockerfile .
+# The build pulls images and packages, so retry it on transient network
+# errors. The test run itself is never retried: a failing test fails CI.
+for attempt in 1 2 3; do
+  if docker build --build-arg "PW_VERSION=${pw_version}" -t "$image" -f web/e2e/Dockerfile .; then
+    break
+  fi
+  if [ "$attempt" -eq 3 ]; then
+    echo "run.sh: docker build failed 3 times" >&2
+    exit 1
+  fi
+  echo "run.sh: docker build failed (attempt ${attempt}), retrying in $((attempt * 15))s" >&2
+  sleep $((attempt * 15))
+done
 
 args=(--network none --ipc=host -e "SHOTS=${SHOTS:-}")
 cmd=()
