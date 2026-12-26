@@ -32,6 +32,26 @@ export function fmtFt(ft) {
   return Math.round(ft).toLocaleString("en-US");
 }
 
+// the CSS draw-in of the static image runs this long; the live view takes
+// over only after it, at the same settled frame, so nothing jumps
+export const TAKEOVER_MS = 1300;
+
+// glow: warm light on the high faces that swells after takeover and settles
+export function glowAt(sec) {
+  return 0.85 * smooth(0, 0.9, sec) * (1 - smooth(1.6, 6, sec));
+}
+
+// compose turns a moment (scroll, time, pointer, glow) into the camera frame,
+// the MVP matrix and the draw uniforms. Shared by the live view and the
+// static-image snapshot (dev/terrain-demo/snap.js).
+export function compose(sc, size, p, dpr, lightDir) {
+  const narrow = size.w / Math.max(1, size.h) < 2;
+  const f = frame(sc, size, { s: p.s || 0, load: p.load ?? 1, time: p.time || 0, px: p.px || 0, py: p.py || 0, hfov: narrow ? 30 : 42, horizon: narrow ? 0.26 : 0.2 });
+  const mvp = multiply(perspective(f.fovY, f.aspect, 0.05, 140, f.shiftY), lookAt(f.eye, f.target));
+  const u = { mvp, eye: f.eye, exag: f.exag, base: sc.base, fade: f.fade, glow: p.glow || 0, light: lightDir, snowKm: sc.snowKm, fog: [40, 90], near: [8, 30], horizon: 0.5 + f.shiftY, point: 2.2 * dpr, dpr, contour: 50 };
+  return { f, mvp, u };
+}
+
 export async function start(root, win = window) {
   const doc = root.ownerDocument;
   const wrap = root.querySelector(".terrain");
@@ -47,6 +67,7 @@ export async function start(root, win = window) {
     return null;
   }
   const small = env.coarse || wrap.clientWidth < 700;
+  const perf = win.performance;
   const style = root.dataset.terrainStyle || "ridge";
   const [buf, peaksDoc] = await Promise.all([
     win.fetch(small ? root.dataset.terrainGridSmall : root.dataset.terrainGrid, { priority: "low" }).then((r) => r.arrayBuffer()),
@@ -89,21 +110,14 @@ export async function start(root, win = window) {
 
   function draw(now) {
     const sec = (now - st.t0) / 1000;
-    const p = freeze || { s: st.s, load: sec / 1.2, time: sec };
+    const p = freeze || { s: st.s, load: 1, time: sec };
     if (!freeze) {
       st.px += (st.tx - st.px) * 0.06;
       st.py += (st.ty - st.py) * 0.06;
     }
-    const hfov = st.w < 700 ? 30 : 42;
-    const f = frame(sc, { w: st.w, h: st.h }, { s: p.s, load: p.load, time: p.time, px: freeze ? 0 : st.px, py: freeze ? 0 : st.py, hfov, horizon: st.w < 700 ? 0.3 : 0.24 });
-    const proj = perspective(f.fovY, f.aspect, 0.05, 140, f.shiftY);
-    const mvp = multiply(proj, lookAt(f.eye, f.target));
-    const glow = (1 - smooth(1.4, 6, freeze ? (p.glow ?? 9) : sec)) * 0.9;
-    renderer.draw(
-      { mvp, eye: f.eye, exag: f.exag, base: sc.base, fade: f.fade, glow, light: lightDir, snowKm: sc.snowKm, fog: [40, 90], near: [8, 30], horizon: 0.5 + f.shiftY, point: 2.2 * st.dpr, dpr: st.dpr, contour: 50 },
-      themeOf(doc),
-      style,
-    );
+    const c = compose(sc, { w: st.w, h: st.h }, { ...p, px: freeze ? 0 : st.px, py: freeze ? 0 : st.py, glow: glowAt(freeze ? (p.glow ?? 9) : sec) }, st.dpr, lightDir);
+    const f = c.f, mvp = c.mvp;
+    renderer.draw(c.u, themeOf(doc), style);
     const labels = place(named, mvp, f.eye, { w: st.w, h: st.h }, (x, n) => heightAt(t, x, n), sc.base, f.exag);
     for (const l of labels) {
       const el = labelEls.get(l.id);
@@ -111,7 +125,7 @@ export async function start(root, win = window) {
       const show = l.visible && f.fade > 0.85 && f.flat > 0.5;
       if (show) {
         el.style.transform = `translate(${l.x.toFixed(1)}px, ${l.ly.toFixed(1)}px)`;
-        el.style.setProperty("--lead", `${Math.max(0, l.y - l.ly - 22).toFixed(1)}px`);
+        el.style.setProperty("--lead", `${Math.max(0, l.y - l.ly - 34).toFixed(1)}px`);
       }
       if (el.classList.contains("is-on") !== show) el.classList.toggle("is-on", show);
     }
@@ -119,14 +133,15 @@ export async function start(root, win = window) {
 
   function tick(now) {
     st.raf = 0;
+    if (!freeze && perf.now() < TAKEOVER_MS) return loop();
     if (!st.t0) st.t0 = now;
-    const a = performance.now();
+    const a = perf.now();
     draw(now);
     const n = st.probe.length;
     if (n < PROBE_FRAMES) {
       // probe frames: wait for the GPU so the cost is real, not queued
       renderer.sync();
-      st.probe.push(performance.now() - a);
+      st.probe.push(perf.now() - a);
       if (n === 0) root.dataset.terrain = "live";
       if (n + 1 === PROBE_FRAMES) {
         const m = st.probe.slice(WARM);
@@ -135,7 +150,7 @@ export async function start(root, win = window) {
         if (slowFirstFrame(avg) && !freeze) return stop("slow-first-frame");
       }
     }
-    root.dataset.terrainDrawMs = (performance.now() - a).toFixed(2);
+    root.dataset.terrainDrawMs = (perf.now() - a).toFixed(2);
     loop();
   }
 

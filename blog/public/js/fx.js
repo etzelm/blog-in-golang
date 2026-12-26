@@ -212,6 +212,35 @@ export function initCardTransitions(doc, win) {
   return cards;
 }
 
+/* ---------- terrain: theme-matched static image, lazy live view ---------- */
+// The static picture picks light or dark by prefers-color-scheme (works with
+// no JS); this follows a manual theme choice instead.
+export function syncTerrainTheme(doc) {
+  const theme = doc.documentElement.dataset.theme === "light" ? "light" : "dark";
+  $$(".terrain-static source[data-theme]", doc).forEach((s) => {
+    s.media = s.dataset.theme === theme ? s.dataset.media : "not all";
+  });
+  return theme;
+}
+
+// initTerrain loads the WebGL module only on pages with a terrain hero, after
+// load and when the browser is idle, so it never competes with first paint.
+export function initTerrain(doc, win, load = (src) => import(src)) {
+  const root = doc.querySelector("[data-terrain-src]");
+  if (!root) return null;
+  syncTerrainTheme(doc);
+  const mo = new win.MutationObserver(() => syncTerrainTheme(doc));
+  mo.observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const go = () => load(root.dataset.terrainSrc).then((m) => m.start(root, win)).catch(() => {
+    root.dataset.terrain = "static";
+    root.dataset.terrainReason = "error";
+  });
+  const idle = () => (win.requestIdleCallback ? win.requestIdleCallback(go, { timeout: 2000 }) : win.setTimeout(go, 200));
+  if (doc.readyState === "complete") idle();
+  else win.addEventListener("load", idle, { once: true });
+  return { root, observer: mo };
+}
+
 /* ---------- boot ---------- */
 export function init(doc, win) {
   return {
@@ -222,6 +251,7 @@ export function init(doc, win) {
     timeline: initTimeline(doc, win),
     spotlight: initSpotlight(doc, win),
     cards: initCardTransitions(doc, win),
+    terrain: initTerrain(doc, win),
   };
 }
 

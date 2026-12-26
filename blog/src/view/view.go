@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"html/template"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -21,6 +23,9 @@ func Funcs() template.FuncMap {
 		"trimColon": TrimColon,
 		"splitStat": SplitStat,
 		"sliders":   FocusableSliders,
+		"commas":    Commas,
+		"coord":     Coord,
+		"pct":       Pct,
 	}
 }
 
@@ -109,4 +114,39 @@ func FocusableSliders(h template.HTML) template.HTML {
 		s = s[i+len(tag):]
 	}
 	return template.HTML(b.String())
+}
+
+// Commas formats an integer with thousands separators: 10351 -> "10,351".
+func Commas(n int) string {
+	s := strconv.Itoa(n)
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	if neg {
+		return "-" + b.String()
+	}
+	return b.String()
+}
+
+// Coord formats a latitude/longitude pair as "44.0582° N 121.3153° W".
+func Coord(lat, lon float64) string {
+	ns, ew := "N", "E"
+	if lat < 0 {
+		ns = "S"
+	}
+	if lon < 0 {
+		ew = "W"
+	}
+	return fmt.Sprintf("%.4f° %s %.4f° %s", math.Abs(lat), ns, math.Abs(lon), ew)
+}
+
+// Pct formats a percentage for inline CSS custom properties: 12.345 -> "12.35%".
+func Pct(v float64) string {
+	return strconv.FormatFloat(v, 'f', 2, 64) + "%"
 }

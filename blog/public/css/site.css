@@ -760,6 +760,44 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .palette-empty { padding: var(--space-6); text-align: center; color: var(--text-2); font-size: var(--text-sm); }
 .palette-foot { display: flex; gap: var(--space-4); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); font-size: var(--text-xs); color: var(--muted); }
 
+/* ---------- home: terrain (USGS 3DEP, the Cascades seen from Bend) ---------- */
+/* the band sits on the hero floor between the frame lines; the hero pads its
+   bottom so the summits stay below the actions. Canvas and static image share
+   one box, so the live view and the fallback line up to the pixel. */
+.hero.has-terrain { --terrain-ratio: 3.2; padding-bottom: calc((min(100vw - 2 * var(--edge), var(--container))) / var(--terrain-ratio) * 0.8); }
+.terrain { position: absolute; left: 0; right: 0; bottom: 0; aspect-ratio: var(--terrain-ratio); z-index: -1; pointer-events: none; }
+.terrain-static, .terrain-static img, .terrain-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.terrain-static img { object-fit: fill; }
+.terrain-canvas { opacity: 0; transition: opacity 400ms var(--ease); }
+[data-terrain="live"] .terrain-canvas { opacity: 1; }
+[data-terrain="live"] .terrain-static { visibility: hidden; transition: visibility 0s 400ms; }
+.terrain-labels { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.peak {
+  --x: var(--wx, -999px); --y: var(--wy, 0px); --ly: var(--wly, 0px);
+  position: absolute; left: 0; top: 0; transform: translate(var(--x), var(--ly));
+  font: 500 0.6875rem/1.35 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; color: var(--heading);
+}
+.peak > span { display: block; width: max-content; transform: translateX(-50%); padding: 0 0.3rem; background: var(--bg); text-align: center; }
+.peak .peak-elev { color: var(--text-2); }
+.peak::after { content: ""; position: absolute; left: 0; top: calc(2 * 1.35 * 0.6875rem + 0.2rem); width: 1px; height: var(--lead, calc(var(--y) - var(--ly) - 2.2rem)); background: var(--border); }
+/* live view: hero.js positions labels in px and shows only those in view */
+[data-terrain="live"] .peak { opacity: 0; transition: opacity 300ms var(--ease); }
+[data-terrain="live"] .peak.is-on { opacity: 1; }
+.terrain-readout {
+  position: absolute; right: var(--gutter); bottom: var(--space-3); margin: 0; display: flex; gap: var(--space-3);
+  font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted);
+  background: var(--bg); padding: 0.25rem 0.4rem;
+}
+@media (max-width: 700px) {
+  .hero.has-terrain { --terrain-ratio: 1.33; }
+  .peak { --x: var(--nx, -999px); --y: var(--ny, 0px); --ly: var(--nly, 0px); }
+  .terrain-readout { left: var(--gutter); right: auto; gap: var(--space-2); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .terrain-static { animation: draw-up 1200ms var(--ease) both; }
+}
+@keyframes draw-up { from { clip-path: inset(100% 0 0 0); } }
+
 /* ---------- motion: few, short, one easing ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 @keyframes draw-y { from { clip-path: inset(0 0 100% 0); } }
@@ -807,12 +845,12 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
   }
   html { font-size: 9.6pt; }
   body { background: #fff; color: #000; display: block; }
-  .bg, .frame-lines, .site-header, .site-footer, .skip-link, .cta-row, .hero-photo, .no-print, .palette, .progress, .toc, .pager,
+  .bg, .frame-lines, .site-header, .site-footer, .skip-link, .cta-row, .hero-photo, .no-print, .palette, .progress, .toc, .pager, .terrain,
   .copy-btn, .filter-chips, .live-demo, .stats, .tl-line, #writing { display: none !important; }
   .container, .container-narrow { width: 100%; padding-inline: 0; }
   .section, .ruled { border-top: 0; }
   .section::before, .section::after, .ruled::before, .ruled::after, .corners::after, .hero::before, .tl-item::before { display: none !important; }
-  .hero { padding: 0 0 4mm; border-bottom: 1px solid #000; }
+  .hero, .hero.has-terrain { padding: 0 0 4mm; border-bottom: 1px solid #000; }
   .hero-inner { display: block; }
   .hero-title { font-size: 22pt; white-space: normal; letter-spacing: -0.02em; }
   .hero-role { font-size: 12pt; margin-top: 1mm; }

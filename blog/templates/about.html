@@ -28,7 +28,8 @@
 
 {{ template "header.html" .}}
 
-        <section class="container hero" aria-labelledby="hero-name" data-hero>
+        <section class="container hero{{ if .Terrain }} has-terrain{{ end }}" aria-labelledby="hero-name" data-hero
+            {{- with .Terrain }} data-terrain-src="{{ asset "/public/js/terrain/hero.js" }}" data-terrain-grid="{{ asset "/public/terrain/terrain-main.bin" }}" data-terrain-grid-small="{{ asset "/public/terrain/terrain-small.bin" }}" data-terrain-peaks="{{ asset "/public/terrain/peaks.json" }}"{{ end }}>
             <div class="hero-inner">
                 <h1 class="hero-title rise" style="--i:0" id="hero-name">{{ with .Resume.Basics.Name }}{{ . }}{{ else }}Mitchell Etzel{{ end }}</h1>
                 <div class="hero-text">
@@ -66,6 +67,23 @@
                         sizes="(max-width: 860px) 96px, 240px">
                 </figure>
             </div>
+            {{- with .Terrain }}
+            <div class="terrain">
+                <picture class="terrain-static" aria-hidden="true">
+                    <source data-theme="light" data-media="(max-width: 700px)" media="(max-width: 700px) and (prefers-color-scheme: light)" type="image/avif" srcset="{{ asset "/public/terrain/static-light-narrow.avif" }}">
+                    <source data-theme="dark" data-media="(max-width: 700px)" media="(max-width: 700px)" type="image/avif" srcset="{{ asset "/public/terrain/static-dark-narrow.avif" }}">
+                    <source data-theme="light" data-media="all" media="(prefers-color-scheme: light)" type="image/avif" srcset="{{ asset "/public/terrain/static-light-wide.avif" }}">
+                    <source data-theme="dark" data-media="all" media="all" type="image/avif" srcset="{{ asset "/public/terrain/static-dark-wide.avif" }}">
+                    <img src="{{ asset "/public/terrain/static-dark-wide.webp" }}" width="2304" height="720" alt="" decoding="async" fetchpriority="low">
+                </picture>
+                <ol class="terrain-labels" aria-label="Peaks on the skyline west of Bend, Oregon">
+                    {{- range .Peaks }}
+                    <li class="peak" data-peak="{{ .ID }}" style="{{ with .Static.wide }}--wx:{{ pct .X }};--wy:{{ pct .Y }};--wly:{{ pct .LY }};{{ end }}{{ with .Static.narrow }}--nx:{{ pct .X }};--ny:{{ pct .Y }};--nly:{{ pct .LY }}{{ end }}"><span class="peak-name">{{ .Name }}</span> <span class="peak-elev">{{ commas .ElevFt }} ft</span></li>
+                    {{- end }}
+                </ol>
+                <p class="terrain-readout"><span>Bend, Oregon</span> <span>{{ coord .Bend.GnisLat .Bend.GnisLon }}</span> <span>{{ commas .Bend.ElevFt }} ft</span></p>
+            </div>
+            {{- end }}
         </section>
 
         <section class="container section" id="education" aria-labelledby="education-title">

@@ -191,6 +191,13 @@ func AboutPage(c *gin.Context) {
 		log.WithError(err).Error("AboutPage: failed to load resume data; rendering without work history")
 		resume = &models.Resume{}
 	}
+	// The hero terrain is decoration: without its data the page renders the
+	// plain round 2 hero.
+	terrain, err := models.LoadTerrain(models.TerrainDir)
+	if err != nil {
+		log.WithError(err).Warn("AboutPage: no terrain data; rendering the hero without it")
+		terrain = nil
+	}
 	// Call the HTML method of the Context to render a template
 	c.HTML(
 		// Set the HTTP status to 200 (OK)
@@ -201,6 +208,7 @@ func AboutPage(c *gin.Context) {
 		gin.H{
 			"title":       "Mitchell Etzel",
 			"Resume":      resume,
+			"Terrain":     terrain,
 			"nav":         "resume",
 			"posts":       models.GetArticlePanels(),
 			"description": resume.Summary,

@@ -25,8 +25,8 @@ import (
 // Prometheus metrics. Labels:
 //   - method:   HTTP method (GET, POST, …)
 //   - route:    c.FullPath() — the route TEMPLATE (e.g. /article/:article_id),
-//               never the raw path. Keeps label cardinality bounded and prevents
-//               path parameters / query values from leaking into Prometheus.
+//     never the raw path. Keeps label cardinality bounded and prevents
+//     path parameters / query values from leaking into Prometheus.
 //   - status:   HTTP status code as string.
 var (
 	httpRequestsTotal = prometheus.NewCounterVec(
@@ -48,7 +48,7 @@ var (
 
 type envHook struct{ env string }
 
-func (h *envHook) Levels() []log.Level { return log.AllLevels }
+func (h *envHook) Levels() []log.Level     { return log.AllLevels }
 func (h *envHook) Fire(e *log.Entry) error { e.Data["env"] = h.env; return nil }
 
 func init() {
@@ -293,8 +293,14 @@ func staticCacheMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		for _, prefix := range staticPrefixes {
 			if strings.HasPrefix(c.Request.URL.Path, prefix) {
-				// Enhanced caching with ETag support
-				c.Header("Cache-Control", "public, max-age=31536000, immutable")
+				// Enhanced caching with ETag support. The terrain modules import
+				// each other by relative path, so only the entry carries the ?v=
+				// content hash; unversioned requests there must revalidate.
+				if strings.HasPrefix(c.Request.URL.Path, "/public/js/terrain/") && c.Query("v") == "" {
+					c.Header("Cache-Control", "no-cache")
+				} else {
+					c.Header("Cache-Control", "public, max-age=31536000, immutable")
+				}
 				c.Header("Vary", "Accept-Encoding")
 				// Add security headers for static assets
 				c.Header("X-Content-Type-Options", "nosniff")
