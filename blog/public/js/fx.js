@@ -213,11 +213,11 @@ export function initCardTransitions(doc, win) {
 }
 
 /* ---------- terrain: theme-matched static image, lazy live view ---------- */
-// The static picture picks light or dark by prefers-color-scheme (works with
+// The static stills pick light or dark by prefers-color-scheme (works with
 // no JS); this follows a manual theme choice instead.
 export function syncTerrainTheme(doc) {
   const theme = doc.documentElement.dataset.theme === "light" ? "light" : "dark";
-  $$(".terrain-static source[data-theme]", doc).forEach((s) => {
+  $$(".still source[data-theme]", doc).forEach((s) => {
     s.media = s.dataset.theme === theme ? s.dataset.media : "not all";
   });
   return theme;

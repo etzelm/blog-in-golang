@@ -26,6 +26,27 @@
 {{- end }}
 {{- end -}}
 
+{{- define "still" -}}
+{{- /* a pre-rendered still of a section's shot: the page for visitors without
+   WebGL, scripts or with reduced motion. Dict: .S section, .Eager */ -}}
+<picture class="still" aria-hidden="true">
+    <source data-theme="light" data-media="(max-width: 760px)" media="(max-width: 760px) and (prefers-color-scheme: light)" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-narrow-light.avif" .S) }}">
+    <source data-theme="dark" data-media="(max-width: 760px)" media="(max-width: 760px)" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-narrow-dark.avif" .S) }}">
+    <source data-theme="light" data-media="all" media="(prefers-color-scheme: light)" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-wide-light.avif" .S) }}">
+    <source data-theme="dark" data-media="all" media="all" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-wide-dark.avif" .S) }}">
+    <img src="{{ asset "/public/terrain/stills/hero-wide-dark.webp" }}" width="1600" height="900" alt="" decoding="async"{{ if .Eager }} fetchpriority="high"{{ else }} loading="lazy"{{ end }}>
+</picture>
+{{- end -}}
+
+{{- define "vista" -}}
+{{- /* the open gap before a section: the live world shows through; without it,
+   the still of the next shot. Dict: .S section, .P place */ -}}
+<div class="vista" aria-hidden="true">
+    {{ template "still" (dict "S" .S) }}
+    {{- with .P }}<p class="vista-caption"><span>{{ .Name }}</span> <span>{{ commas .ElevFt }} ft</span></p>{{ end }}
+</div>
+{{- end -}}
+
 {{ template "header.html" .}}
 
         {{- with .Terrain }}
@@ -75,10 +96,12 @@
                 </div>
             </div>
             {{- with .Terrain }}
+            {{ template "still" (dict "S" "hero" "Eager" true) }}
             <p class="terrain-readout"><span>Bend, Oregon</span> <span>{{ coord .Bend.GnisLat .Bend.GnisLon }}</span> <span>{{ commas .Bend.ElevFt }} ft</span></p>
             {{- end }}
         </section>
 
+        {{- if .Terrain }}{{ template "vista" (dict "S" "education" "P" (index .Terrain.Places "Pilot Butte")) }}{{ end }}
         <section class="container section" id="education" aria-labelledby="education-title" data-shot="education">
             <div class="section-head">
                 <h2 id="education-title"><span class="section-index">01</span>My Education</h2>
@@ -94,6 +117,7 @@
             </div>
         </section>
 
+        {{- if .Terrain }}{{ template "vista" (dict "S" "about" "P" (index .Terrain.Places "Broken Top")) }}{{ end }}
         <section class="container section" id="about" aria-labelledby="about-title" data-shot="about">
             <h2 class="label about-label" id="about-title"><span class="section-index">02</span>About</h2>
             <div class="about-body">
@@ -115,6 +139,7 @@
             </div>
         </section>
 
+        {{- if .Terrain }}{{ template "vista" (dict "S" "experience" "P" (index .Terrain.Places "South Sister")) }}{{ end }}
         <section class="container section" id="experience" aria-labelledby="experience-title">
             <div class="section-head">
                 <h2 id="experience-title"><span class="section-index">03</span>Relevant Work History</h2>
@@ -170,6 +195,7 @@
         </section>
 
         {{- if .Resume.Skills }}
+        {{- if .Terrain }}{{ template "vista" (dict "S" "skills" "P" (index .Terrain.Places "Mount Bachelor")) }}{{ end }}
         <section class="container section" id="skills" aria-labelledby="skills-title" data-shot="skills">
             <div class="section-head">
                 <h2 id="skills-title"><span class="section-index">04</span>Skills</h2>
@@ -185,6 +211,7 @@
         </section>
         {{- end }}
 
+        {{- if .Terrain }}{{ template "vista" (dict "S" "writing" "P" (index .Terrain.Places "Bend")) }}{{ end }}
         <section class="container section" id="writing" aria-labelledby="writing-title" data-shot="writing">
             <div class="section-head">
                 <h2 id="writing-title"><span class="section-index">05</span>Writing &amp; projects</h2>

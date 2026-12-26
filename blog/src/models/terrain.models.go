@@ -39,6 +39,8 @@ type LabelPos struct {
 type Terrain struct {
 	Peaks []TerrainPeak
 	Bend  TerrainPeak
+	// Places holds every entry of peaks.json by name (vista captions).
+	Places map[string]TerrainPeak
 }
 
 // TerrainDir is public/terrain relative to the working directory (blog/ in
@@ -68,11 +70,12 @@ func LoadTerrain(dir string) (*Terrain, error) {
 			return nil, err
 		}
 	}
-	t := &Terrain{}
+	t := &Terrain{Places: map[string]TerrainPeak{}}
 	for _, p := range doc.Peaks {
 		if p.Kind == "place" {
 			t.Bend = p
 		}
+		t.Places[p.Name] = p
 	}
 	for _, p := range doc.Peaks {
 		if p.Kind != "summit" || p.X > t.Bend.X-skylineMinWestM {

@@ -26,6 +26,7 @@ func Funcs() template.FuncMap {
 		"commas":    Commas,
 		"coord":     Coord,
 		"pct":       Pct,
+		"dict":      Dict,
 	}
 }
 
@@ -149,4 +150,21 @@ func Coord(lat, lon float64) string {
 // Pct formats a percentage for inline CSS custom properties: 12.345 -> "12.35%".
 func Pct(v float64) string {
 	return strconv.FormatFloat(v, 'f', 2, 64) + "%"
+}
+
+// Dict builds a map from key/value pairs so a template can pass several
+// values to a sub-template: {{ template "x" (dict "S" "hero" "Eager" true) }}.
+func Dict(kv ...any) (map[string]any, error) {
+	if len(kv)%2 != 0 {
+		return nil, fmt.Errorf("dict: odd number of arguments")
+	}
+	m := make(map[string]any, len(kv)/2)
+	for i := 0; i < len(kv); i += 2 {
+		k, ok := kv[i].(string)
+		if !ok {
+			return nil, fmt.Errorf("dict: key %v is not a string", kv[i])
+		}
+		m[k] = kv[i+1]
+	}
+	return m, nil
 }
