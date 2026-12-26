@@ -261,13 +261,13 @@ test("the featured post card opens its article @smoke", async ({ page }) => {
 // ---------- j. the black and white frame ----------
 test("home sections follow the production page order @smoke", async ({ page }) => {
   await page.goto("/");
-  const sels = ["#hero-name", "#education", "#about", "#experience", "#experience .stats", "#skills", "#writing"];
+  const sels = ["#hero-name", "#featured", "#education", "#about", "#experience", "#experience .stats", "#skills", "#writing"];
   const tops = await page.evaluate((list) => list.map((q) => document.querySelector(q).getBoundingClientRect().top + window.scrollY), sels);
   for (let i = 1; i < tops.length; i++) {
     expect(tops[i], `${sels[i]} must sit below ${sels[i - 1]}`).toBeGreaterThan(tops[i - 1]);
   }
   await expect(page.locator(".section-index")).toHaveText(["01", "02", "03", "04", "05"]);
-  await expect(page.locator("main h2")).toHaveText([/My Education/, /About/, /Relevant Work History/, /Skills/, /Writing/]);
+  await expect(page.locator("main h2")).toHaveText([resume.featured.title, /My Education/, /About/, /Relevant Work History/, /Skills/, /Writing/]);
   // the highlights strip is the lead-in of the work history section
   await expect(page.locator("#experience .stats")).toHaveCount(1);
 });
