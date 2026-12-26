@@ -956,12 +956,12 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .status { position: relative; display: grid; justify-items: center; text-align: center; gap: var(--space-4); padding-top: var(--space-9); max-width: 44rem; }
 .status::before { left: 50%; transform: translateX(-50%); top: 0; }
 .status-code { font-family: var(--font-mono); font-size: var(--step--2); letter-spacing: 0.08em; padding: 0.35rem 0.9rem; border-radius: var(--radius-pill); border: 1px solid var(--accent-line); color: var(--text); background: var(--accent-soft); }
-.status-big {
+.status .status-big {
   position: relative; font-size: clamp(7rem, 4rem + 18vw, 15rem); font-weight: 800; letter-spacing: -0.07em; line-height: 0.85;
   color: var(--accent); user-select: none;
 }
 @supports ((background-clip: text) or (-webkit-background-clip: text)) {
-  .status-big { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .status .status-big { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 }
 .status-big::before, .status-big::after {
   content: attr(data-text); position: absolute; inset: 0; background: inherit; -webkit-background-clip: text; background-clip: text; color: transparent;
