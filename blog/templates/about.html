@@ -28,8 +28,18 @@
 
 {{ template "header.html" .}}
 
-        <section class="container hero{{ if .Terrain }} has-terrain{{ end }}" aria-labelledby="hero-name" data-hero
-            {{- with .Terrain }} data-terrain-src="{{ asset "/public/js/terrain/hero.js" }}" data-terrain-grid="{{ asset "/public/terrain/terrain-main.bin" }}" data-terrain-grid-small="{{ asset "/public/terrain/terrain-small.bin" }}" data-terrain-peaks="{{ asset "/public/terrain/peaks.json" }}"{{ end }}>
+        {{- with .Terrain }}
+        <div class="world" aria-hidden="true">
+            <ol class="world-peaks">
+                {{- range .Peaks }}
+                <li class="peak" data-peak="{{ .ID }}"><span class="peak-dot"></span><span class="peak-label"><span class="peak-name">{{ .Name }}</span> <span class="peak-elev">{{ commas .ElevFt }} ft</span></span></li>
+                {{- end }}
+            </ol>
+            <ol class="world-wps"></ol>
+        </div>
+        {{- end }}
+        <section class="container hero{{ if .Terrain }} has-world{{ end }}" aria-labelledby="hero-name" data-hero data-shot="hero"
+            {{- with .Terrain }} data-terrain-src="{{ asset "/public/js/terrain/world.js" }}" data-world-wide="{{ asset "/public/terrain/terrain-wide.bin" }}" data-world-wide-small="{{ asset "/public/terrain/terrain-wide-small.bin" }}" data-world-core="{{ asset "/public/terrain/terrain-core.bin" }}" data-world-core-small="{{ asset "/public/terrain/terrain-core-small.bin" }}" data-world-peaks="{{ asset "/public/terrain/peaks.json" }}"{{ end }}>
             <div class="hero-inner">
                 <h1 class="hero-title rise" style="--i:0" id="hero-name">{{ with .Resume.Basics.Name }}{{ . }}{{ else }}Mitchell Etzel{{ end }}</h1>
                 <div class="hero-text">
@@ -58,35 +68,13 @@
                         </a>
                     </div>
                 </div>
-                <figure class="hero-photo corners rise" style="--i:2">
-                    <span class="photo-frame"><img width="1000" height="755" alt="Portrait of Mitchell Etzel" fetchpriority="high"
-                        src="https://files.mitchelletzel.com/about/about-1000.webp"
-                        srcset="https://files.mitchelletzel.com/about/about-2000.webp 2030w,
-                        https://files.mitchelletzel.com/about/about-1000.webp 1000w,
-                        https://files.mitchelletzel.com/about/about-500.webp 500w"
-                        sizes="(max-width: 860px) 8.5rem, 21.5rem"></span>
-                </figure>
             </div>
             {{- with .Terrain }}
-            <div class="terrain">
-                <picture class="terrain-static" aria-hidden="true">
-                    <source data-theme="light" data-media="(max-width: 700px)" media="(max-width: 700px) and (prefers-color-scheme: light)" type="image/avif" srcset="{{ asset "/public/terrain/static-light-narrow.avif" }}">
-                    <source data-theme="dark" data-media="(max-width: 700px)" media="(max-width: 700px)" type="image/avif" srcset="{{ asset "/public/terrain/static-dark-narrow.avif" }}">
-                    <source data-theme="light" data-media="all" media="(prefers-color-scheme: light)" type="image/avif" srcset="{{ asset "/public/terrain/static-light-wide.avif" }}">
-                    <source data-theme="dark" data-media="all" media="all" type="image/avif" srcset="{{ asset "/public/terrain/static-dark-wide.avif" }}">
-                    <img src="{{ asset "/public/terrain/static-dark-wide.webp" }}" width="2304" height="720" alt="" decoding="async" fetchpriority="low">
-                </picture>
-                <ol class="terrain-labels" aria-label="Peaks on the skyline west of Bend, Oregon">
-                    {{- range .Peaks }}
-                    <li class="peak" data-peak="{{ .ID }}" style="{{ with .Static.wide }}--wx:{{ pct .X }};--wy:{{ pct .Y }};--wly:{{ pct .LY }};{{ end }}{{ with .Static.narrow }}--nx:{{ pct .X }};--ny:{{ pct .Y }};--nly:{{ pct .LY }}{{ end }}"><span class="peak-name">{{ .Name }}</span> <span class="peak-elev">{{ commas .ElevFt }} ft</span></li>
-                    {{- end }}
-                </ol>
-                <p class="terrain-readout"><span>Bend, Oregon</span> <span>{{ coord .Bend.GnisLat .Bend.GnisLon }}</span> <span>{{ commas .Bend.ElevFt }} ft</span></p>
-            </div>
+            <p class="terrain-readout"><span>Bend, Oregon</span> <span>{{ coord .Bend.GnisLat .Bend.GnisLon }}</span> <span>{{ commas .Bend.ElevFt }} ft</span></p>
             {{- end }}
         </section>
 
-        <section class="container section" id="education" aria-labelledby="education-title">
+        <section class="container section" id="education" aria-labelledby="education-title" data-shot="education">
             <div class="section-head">
                 <h2 id="education-title"><span class="section-index">01</span>My Education</h2>
             </div>
@@ -101,8 +89,17 @@
             </div>
         </section>
 
-        <section class="container section" id="about" aria-labelledby="about-title">
+        <section class="container section" id="about" aria-labelledby="about-title" data-shot="about">
             <h2 class="label about-label" id="about-title"><span class="section-index">02</span>About</h2>
+            <div class="about-body">
+                <figure class="about-photo corners">
+                    <span class="photo-frame"><img width="1000" height="755" alt="Portrait of Mitchell Etzel" loading="lazy" decoding="async"
+                        src="https://files.mitchelletzel.com/about/about-1000.webp"
+                        srcset="https://files.mitchelletzel.com/about/about-2000.webp 2030w,
+                        https://files.mitchelletzel.com/about/about-1000.webp 1000w,
+                        https://files.mitchelletzel.com/about/about-500.webp 500w"
+                        sizes="(max-width: 760px) 8.5rem, 14rem"></span>
+                </figure>
             <p class="about-text">What a journey it's been building and securing cloud systems
                 across industries for the better part of a decade. My name is Mitchell Etzel and I've decided to maintain
                 this blog to help foster and share some of my experiences, in the hope that others may find them useful.
@@ -110,6 +107,7 @@
                 around us and in most of the web services we use nowadays. As an industry, we are quickly discovering that
                 the web services we use are not as secure as we once imagined them to be. One of the best goals that this
                 blog could hope to achieve is shedding a better light on how to make distributed systems more secure in general.</p>
+            </div>
         </section>
 
         <section class="container section" id="experience" aria-labelledby="experience-title">
@@ -126,11 +124,17 @@
                 {{- end }}{{ end }}{{ end }}
             </div>
 
+            {{- if .Terrain }}
+            <figure class="route-strip" aria-hidden="true">
+                <svg data-route-profile viewBox="0 0 600 64" preserveAspectRatio="none"><path d=""/></svg>
+                <figcaption class="route-caption"><span>Trailhead, Bend</span><span>South Sister summit, {{ range .Terrain.Peaks }}{{ if eq .Name "South Sister" }}{{ commas .ElevFt }} ft{{ end }}{{ end }}</span></figcaption>
+            </figure>
+            {{- end }}
             <div class="timeline-wrap" data-timeline>
                 <span class="tl-line" aria-hidden="true"><span class="tl-line-fill"></span></span>
                 <ol class="timeline">
-                    {{- range .Resume.Work }}
-                    <li class="tl-item">
+                    {{- range $i, $job := .Resume.Work }}
+                    <li class="tl-item" id="job-{{ $i }}" data-waypoint>
                         <article class="tl-card reveal">
                             <header class="tl-head">
                                 <h3 class="tl-title">{{ .Title }}</h3>
@@ -140,8 +144,8 @@
                             {{ template "resumeEntryBody" . }}
                             {{- if .SubEntries }}
                             <ol class="tl-sub">
-                                {{- range .SubEntries }}
-                                <li>
+                                {{- range $j, $sub := .SubEntries }}
+                                <li id="job-{{ $i }}-{{ $j }}" data-waypoint>
                                     <div class="tl-sub-head">
                                         <h4>{{ trimColon .Title }}</h4>
                                         <span class="tl-sub-dates">{{ .Dates }}</span>
@@ -159,7 +163,7 @@
         </section>
 
         {{- if .Resume.Skills }}
-        <section class="container section" id="skills" aria-labelledby="skills-title">
+        <section class="container section" id="skills" aria-labelledby="skills-title" data-shot="skills">
             <div class="section-head">
                 <h2 id="skills-title"><span class="section-index">04</span>Skills</h2>
             </div>
@@ -174,7 +178,7 @@
         </section>
         {{- end }}
 
-        <section class="container section" id="writing" aria-labelledby="writing-title">
+        <section class="container section" id="writing" aria-labelledby="writing-title" data-shot="writing">
             <div class="section-head">
                 <h2 id="writing-title"><span class="section-index">05</span>Writing &amp; projects</h2>
                 <a class="link-arrow" href="/posts">All posts <span aria-hidden="true">→</span></a>

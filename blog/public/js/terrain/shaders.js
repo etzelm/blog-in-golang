@@ -1,124 +1,223 @@
-// GLSL for the terrain. One source per program, written in ESSL 1.00 style;
-// header() turns it into ESSL 3.00 for WebGL2.
+// GLSL for the world. Written once in ESSL 1.00 style; header() turns it into
+// ESSL 3.00 for WebGL2. Heights live in RGBA8 textures (R = high byte, G = low
+// byte of the quantised value); decoding is linear, so LINEAR filtering stays
+// exact.
 
-export function header(gl2, stage) {
+export function header(gl2, stage, defines = "") {
   if (gl2) {
     return stage === "vs"
-      ? "#version 300 es\n#define attribute in\n#define varying out\nprecision highp float;\n"
-      : "#version 300 es\nprecision highp float;\n#define varying in\nout vec4 fragColor;\n#define gl_FragColor fragColor\n";
+      ? "#version 300 es\n#define attribute in\n#define varying out\n#define texture2D texture\nprecision highp float;\n" + defines
+      : "#version 300 es\nprecision highp float;\n#define varying in\n#define texture2D texture\nout vec4 fragColor;\n#define gl_FragColor fragColor\n" + defines;
   }
-  return stage === "vs" ? "precision highp float;\n" : "#extension GL_OES_standard_derivatives : enable\nprecision highp float;\n";
+  return stage === "vs" ? "precision highp float;\n" + defines : "#extension GL_OES_standard_derivatives : enable\nprecision highp float;\n" + defines;
 }
 
-const terrainVS = `
+// one height grid: texture, geo = (x0 km, y0 km north of cell (0,0), cell km),
+// size = (w, h), range = (min km, step km)
+const grid = (n) => `
+uniform sampler2D u${n};
+uniform vec3 u${n}Geo;
+uniform vec2 u${n}Size;
+uniform vec2 u${n}Range;
+vec2 uv${n}(vec2 xn) {
+  vec2 cr = vec2((xn.x - u${n}Geo.x) / u${n}Geo.z, (u${n}Geo.y - xn.y) / u${n}Geo.z);
+  return (cr + 0.5) / u${n}Size;
+}
+float h${n}(vec2 xn) {
+  vec4 c = texture2D(u${n}, uv${n}(xn));
+  return u${n}Range.x + (c.r * 65280.0 + c.g * 255.0) * u${n}Range.y;
+}
+bool in${n}(vec2 xn, float m) {
+  vec2 uv = uv${n}(xn);
+  vec2 e = m / u${n}Size;
+  return uv.x > e.x && uv.y > e.y && uv.x < 1.0 - e.x && uv.y < 1.0 - e.y;
+}`;
+
+const surfaceVS = `
 attribute vec3 aPos;
-attribute vec3 aNor;
 uniform mat4 uMVP;
 uniform float uExag;
-uniform float uBase;
-uniform float uPoint;
+uniform float uLower;
 uniform vec3 uEye;
+${grid("W")}
+${grid("C")}
+uniform float uHasCore;
 varying vec3 vPos;
-varying vec3 vNor;
 varying float vDist;
 void main() {
-  vec3 p = vec3(aPos.x, (aPos.y - uBase) * uExag, aPos.z);
-  vPos = aPos;
-  vNor = normalize(vec3(aNor.x * uExag, aNor.y, aNor.z * uExag));
+  vec2 xn = vec2(aPos.x, -aPos.z);
+  float h = aPos.y;
+  // the wide mesh dips under the core grid so the finer mesh wins the depth test
+  float lower = uLower > 0.0 && uHasCore > 0.5 && inC(xn, 2.0) ? uLower : 0.0;
+  vec3 p = vec3(aPos.x, h * uExag - lower, aPos.z);
+  vPos = vec3(aPos.x, h, aPos.z);
   vDist = distance(p, uEye);
   gl_Position = uMVP * vec4(p, 1.0);
-  gl_PointSize = clamp(uPoint * 18.0 / vDist, 1.0, uPoint);
 }`;
 
-// shared lighting: one low light, depth haze, snow above a fixed elevation,
-// a warm alpenglow on the high faces that fades out after load.
-const shade = `
-uniform vec3 uInk;
-uniform vec3 uBg;
-uniform vec3 uWarm;
+const surfaceFS = `
+uniform float uExag;
 uniform vec3 uLight;
+uniform vec3 uSun;
+uniform vec3 uAmb;
+uniform vec3 uFog;
+uniform vec2 uFogK;
+uniform vec3 uInk;
+uniform float uInkK;
+uniform float uSnowKm;
 uniform float uGlow;
-uniform float uSnow;
-uniform vec2 uFog;
-uniform vec2 uNear;
-uniform float uFade;
-uniform float uGamma;
-varying vec3 vPos;
-varying vec3 vNor;
-varying float vDist;
-vec4 tone(float line) {
-  float lit = clamp(dot(normalize(vNor), uLight), 0.0, 1.0);
-  float snow = smoothstep(uSnow - 0.06, uSnow + 0.04, vPos.y);
-  float k = line * mix(0.38, 1.0, lit) * mix(0.62, 1.0, snow);
-  k *= 1.0 - 0.75 * smoothstep(uFog.x, uFog.y, vDist);
-  k *= mix(0.1, 1.0, smoothstep(uNear.x, uNear.y, vDist));
-  k *= mix(0.55, 1.0, smoothstep(1.4, 2.4, vPos.y));
-  k = pow(clamp(k, 0.0, 1.0), uGamma) * uFade;
-  vec3 ink = mix(uInk, uWarm, uGlow * lit * smoothstep(uSnow - 0.3, uSnow + 0.2, vPos.y));
-  return vec4(mix(uBg, ink, clamp(k, 0.0, 1.0)), 1.0);
-}`;
-
-const fillFS = `
+uniform vec3 uGlowCol;
 uniform float uContour;
-${shade}
+${grid("W")}
+${grid("C")}
+uniform float uHasCore;
+uniform sampler2D uSW;
+uniform sampler2D uSC;
+uniform vec3 uShadowW;
+varying vec3 vPos;
+varying float vDist;
+float hAt(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
 void main() {
-  if (uContour <= 0.0) { gl_FragColor = vec4(uBg, 1.0); return; }
-  float v = vPos.y * 1000.0 / uContour;
+  vec2 xn = vec2(vPos.x, -vPos.z);
+  bool core = uHasCore > 0.5 && inC(xn, 1.0);
+  float e = core ? uCGeo.z : uWGeo.z;
+  float hx = hAt(xn + vec2(e, 0.0)) - hAt(xn - vec2(e, 0.0));
+  float hn = hAt(xn + vec2(0.0, e)) - hAt(xn - vec2(0.0, e));
+  // normal in exaggerated world space (x east, y up, z south)
+  vec3 n = normalize(vec3(-hx * uExag, 2.0 * e, hn * uExag));
+  float h = vPos.y;
+  float slope = 1.0 - n.y;
+  // tone bands: high desert, forest, rock, snow (kept low in chroma)
+  vec3 desert = vec3(0.4, 0.38, 0.34);
+  vec3 forest = vec3(0.15, 0.18, 0.16);
+  vec3 rock = vec3(0.4, 0.39, 0.38);
+  vec3 snow = vec3(0.93, 0.95, 0.98);
+  vec3 alb = mix(desert, forest, smoothstep(1.2, 1.45, h));
+  alb = mix(alb, rock, smoothstep(1.95, 2.25, h) * 0.85 + smoothstep(0.35, 0.6, slope) * 0.4);
+  float sn = smoothstep(uSnowKm - 0.12, uSnowKm + 0.08, h + (0.5 - slope) * 0.25);
+  alb = mix(alb, snow, clamp(sn, 0.0, 1.0));
+  // baked cast shadows for the night, day and dusk lights, blended by theme
+  vec3 shs = core ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb;
+  float lam = max(dot(n, normalize(uLight)), 0.0) * dot(shs, uShadowW);
+  float sky = 0.55 + 0.45 * n.y;
+  vec3 col = alb * (uSun * lam + uAmb * sky);
+  // alpenglow: warm light on the high snow faces
+  col += uGlowCol * uGlow * 0.55 * sn * lam * smoothstep(2.55, 2.9, h);
+  // the drawn signature: thin contour strokes on the surface
+  float v = h * 1000.0 / uContour;
   float d = fwidth(v);
   float f = abs(fract(v - 0.5) - 0.5) / max(d, 1e-4);
   float major = step(abs(mod(floor(v + 0.5), 5.0)), 0.5);
-  float line = (1.0 - clamp(f / (1.0 + major * 0.6), 0.0, 1.0));
-  line *= mix(0.72, 1.0, major) * (1.0 - smoothstep(0.35, 0.9, d));
-  gl_FragColor = tone(line);
+  float line = (1.0 - clamp(f, 0.0, 1.0)) * mix(0.55, 1.0, major) * (1.0 - smoothstep(0.25, 0.8, d));
+  // strokes belong to the mountains: faded near the eye and on the plateau
+  line *= smoothstep(3.0, 9.0, vDist) * mix(0.25, 1.0, smoothstep(1.45, 1.9, h)) * smoothstep(0.015, 0.06, slope);
+  col = mix(col, uInk, line * uInkK);
+  // aerial perspective
+  float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
+  col = mix(col, uFog, clamp(fog, 0.0, 1.0));
+  gl_FragColor = vec4(col, 1.0);
 }`;
 
-const lineFS = `
-uniform float uAlpha;
-${shade}
-void main() { gl_FragColor = tone(uAlpha); }`;
-
-const pointFS = `
-uniform float uAlpha;
-${shade}
-void main() { gl_FragColor = tone(uAlpha); }`;
-
-// Sky: full-screen triangle; a horizon haze band and nothing else.
+// sky: full-screen triangle; ray direction from the inverse view-projection
 const skyVS = `
 attribute vec2 aPos;
-varying vec2 vUv;
-void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.999, 1.0); }`;
+varying vec2 vNdc;
+void main() { vNdc = aPos; gl_Position = vec4(aPos, 0.9999, 1.0); }`;
 
 const skyFS = `
-uniform vec3 uBg;
-uniform vec3 uHaze;
-uniform float uHorizon;
-uniform float uHazeK;
-varying vec2 vUv;
+uniform mat4 uInvVP;
+uniform vec3 uZenith;
+uniform vec3 uHorizon;
+uniform vec3 uLight;
+uniform vec3 uSunCol;
+uniform float uSunK;
+uniform float uStars;
+uniform vec3 uGlowCol;
+uniform float uGlow;
+varying vec2 vNdc;
+float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main() {
-  float d = abs(vUv.y - uHorizon);
-  float h = exp(-d * 9.0) * uHazeK;
-  gl_FragColor = vec4(mix(uBg, uHaze, h), 1.0);
+  vec4 a = uInvVP * vec4(vNdc, -1.0, 1.0);
+  vec4 b = uInvVP * vec4(vNdc, 1.0, 1.0);
+  vec3 dir = normalize(b.xyz / b.w - a.xyz / a.w);
+  float up = clamp(dir.y, -0.2, 1.0);
+  vec3 col = mix(uHorizon, uZenith, pow(smoothstep(-0.02, 0.6, up), 0.6));
+  float s = max(dot(dir, normalize(uLight)), 0.0);
+  col += uSunCol * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.25) * uSunK;
+  // first-light band along the eastern horizon
+  col += uGlowCol * uGlow * exp(-abs(up) * 14.0) * smoothstep(0.0, 1.0, dir.x * 0.5 + 0.5);
+  if (uStars > 0.0) {
+    vec3 g = dir * 900.0;
+    vec3 c = floor(g);
+    float r = hash(c);
+    float core = 1.0 - smoothstep(0.08, 0.32, length(fract(g) - 0.5));
+    float star = step(0.9965, r) * core * smoothstep(0.02, 0.2, up) * (0.35 + 0.65 * hash(c + 7.0));
+    col += vec3(star) * uStars;
+  }
+  gl_FragColor = vec4(col, 1.0);
 }`;
 
-const starVS = `
-attribute vec3 aStar;
-uniform float uScale;
-varying float vB;
-void main() { vB = aStar.z; gl_Position = vec4(aStar.xy, 0.998, 1.0); gl_PointSize = uScale * (0.8 + aStar.z); }`;
+// the route: a ribbon draped on the terrain, drawn after it
+const routeVS = `
+attribute vec3 aPos;
+attribute float aK;
+uniform mat4 uMVP;
+uniform float uExag;
+varying float vK;
+void main() { vK = aK; gl_Position = uMVP * vec4(aPos.x, aPos.y * uExag + 0.012, aPos.z, 1.0); }`;
 
-const starFS = `
-uniform vec3 uInk;
-uniform vec3 uBg;
-uniform float uStars;
-varying float vB;
-void main() { gl_FragColor = vec4(mix(uBg, uInk, vB * uStars), 1.0); }`;
+const routeFS = `
+uniform vec3 uRouteCol;
+uniform float uProgress;
+varying float vK;
+void main() {
+  float done = step(vK, uProgress);
+  gl_FragColor = vec4(uRouteCol * mix(0.55, 1.0, done), 1.0);
+}`;
+
+
+// bake: one texel per grid cell; marches toward three lights (night, day,
+// dusk) over the wide grid and stores soft shadow factors in RGB
+const bakeVS = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+const bakeFS = `
+uniform float uExag;
+uniform vec3 uL0;
+uniform vec3 uL1;
+uniform vec3 uL2;
+uniform vec3 uTGeo;
+uniform vec2 uTSize;
+${grid("W")}
+varying vec2 vUv;
+float march(vec3 p, vec3 L) {
+  if (L.y <= 0.0) return 0.0;
+  vec3 l = normalize(vec3(L.x, L.y / uExag, L.z));
+  float sh = 1.0;
+  float t = 0.1;
+  for (int i = 0; i < 28; i++) {
+    vec3 q = p + l * t;
+    float g = hW(vec2(q.x, -q.z));
+    sh = min(sh, clamp(8.0 * (q.y - g) / t + 0.5, 0.0, 1.0));
+    t *= 1.24;
+  }
+  return sh;
+}
+void main() {
+  // texel centre of the target grid -> local km (texture row 0 = north row)
+  vec2 cr = vUv * uTSize - 0.5;
+  vec2 xn = vec2(uTGeo.x + cr.x * uTGeo.z, uTGeo.y - cr.y * uTGeo.z);
+  vec3 p = vec3(xn.x, hW(xn) + 0.005, -xn.y);
+  gl_FragColor = vec4(march(p, uL0), march(p, uL1), march(p, uL2), 1.0);
+}`;
 
 export const programs = {
-  fill: { vs: terrainVS, fs: fillFS },
-  line: { vs: terrainVS, fs: lineFS },
-  point: { vs: terrainVS, fs: pointFS },
+  surface: { vs: surfaceVS, fs: surfaceFS },
   sky: { vs: skyVS, fs: skyFS },
-  star: { vs: starVS, fs: starFS },
+  route: { vs: routeVS, fs: routeFS },
+  bake: { vs: bakeVS, fs: bakeFS },
 };
 
 export function source(name, gl2) {

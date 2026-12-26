@@ -1,20 +1,32 @@
-// Thin WebGL shell: context, programs, buffers, one draw per frame. All the
-// maths lives in the pure modules; this file only talks to the GPU.
+// Thin WebGL2 shell for the world: height textures, meshes, sky, route.
+// All maths lives in the pure modules; this file only talks to the GPU.
 
 import { source } from "./shaders.js";
-
-export const THEMES = {
-  dark: { bg: [0, 0, 0], ink: [0.95, 0.96, 0.98], warm: [1.0, 0.6, 0.38], haze: [0.075, 0.085, 0.11], hazeK: 1, stars: 0.85, gamma: 1 },
-  light: { bg: [1, 1, 1], ink: [0.07, 0.07, 0.08], warm: [0.8, 0.32, 0.16], haze: [0.93, 0.94, 0.955], hazeK: 1, stars: 0, gamma: 0.72 },
-};
+import { PRESETS, dirFrom } from "./light.js";
 
 export function probe(canvas) {
-  const attrs = { antialias: true, alpha: false, depth: true, powerPreference: "default", preserveDrawingBuffer: false };
-  let gl = canvas.getContext("webgl2", attrs);
-  if (gl) return { gl, gl2: true, gl1: false, uint: true, deriv: true };
-  gl = canvas.getContext("webgl", attrs);
-  if (!gl) return { gl: null, gl2: false, gl1: false, uint: false, deriv: false };
-  return { gl, gl2: false, gl1: true, uint: !!gl.getExtension("OES_element_index_uint"), deriv: !!gl.getExtension("OES_standard_derivatives") };
+  const attrs = { antialias: true, alpha: false, depth: true, powerPreference: "high-performance", preserveDrawingBuffer: false };
+  const gl = canvas.getContext("webgl2", attrs);
+  if (gl) return { gl, gl2: true, gl1: false, uint: true, deriv: true, vtf: gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) > 1 };
+  const g1 = canvas.getContext("webgl", attrs);
+  return { gl: null, gl2: false, gl1: !!g1, uint: false, deriv: false, vtf: false };
+}
+
+// packHeights turns a decoded grid into RGBA8 texels (R high byte, G low byte
+// of the quantised height), rows north to south like the grid.
+export function packHeights(t) {
+  const out = new Uint8Array(t.w * t.h * 4);
+  for (let i = 0; i < t.w * t.h; i++) {
+    const q = Math.round((t.heights[i] - t.minM) / t.stepM);
+    out[i * 4] = q >> 8;
+    out[i * 4 + 1] = q & 255;
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+export function gridUniforms(t) {
+  return { geo: [t.x0 / 1000, t.y0 / 1000, t.cell / 1000], size: [t.w, t.h], range: [t.minM / 1000, t.stepM / 1000] };
 }
 
 function compile(gl, type, src) {
@@ -24,10 +36,8 @@ function compile(gl, type, src) {
   return s;
 }
 
-// link starts compiling and linking without asking for the result, so the
-// driver can work in parallel; check() reads the status later.
-function link(gl, name, gl2) {
-  const { vs, fs } = source(name, gl2);
+function link(gl, name) {
+  const { vs, fs } = source(name, true);
   const p = gl.createProgram();
   const shaders = [compile(gl, gl.VERTEX_SHADER, vs), compile(gl, gl.FRAGMENT_SHADER, fs)];
   shaders.forEach((s) => gl.attachShader(p, s));
@@ -37,28 +47,25 @@ function link(gl, name, gl2) {
 
 function check(gl, l) {
   if (!gl.getProgramParameter(l.p, gl.LINK_STATUS)) {
-    const log = l.shaders.map((s) => gl.getShaderInfoLog(s)).join(" ") + " " + gl.getProgramInfoLog(l.p);
-    throw new Error("link: " + log);
+    throw new Error("link: " + l.shaders.map((s) => gl.getShaderInfoLog(s)).join(" ") + " " + gl.getProgramInfoLog(l.p));
   }
-  const p = l.p;
   const u = {};
-  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  const n = gl.getProgramParameter(l.p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) {
-    const info = gl.getActiveUniform(p, i);
-    u[info.name] = gl.getUniformLocation(p, info.name);
+    const info = gl.getActiveUniform(l.p, i);
+    u[info.name] = gl.getUniformLocation(l.p, info.name);
   }
-  return { p, u, a: { aPos: gl.getAttribLocation(p, "aPos"), aNor: gl.getAttribLocation(p, "aNor"), aStar: gl.getAttribLocation(p, "aStar") } };
+  return { p: l.p, u, a: { aPos: gl.getAttribLocation(l.p, "aPos"), aK: gl.getAttribLocation(l.p, "aK") } };
 }
 
-export const PROGRAMS = ["fill", "line", "point", "sky", "star"];
+export const PROGRAMS = ["surface", "sky", "route", "bake"];
 
-// prepare compiles every program. ready() turns true once the driver is done
-// (KHR_parallel_shader_compile; immediately without it); finish() returns the
-// linked programs and throws on a compile or link error.
-export function prepare(gl, gl2) {
+// prepare compiles every program; ready() is true once the driver is done
+// (KHR_parallel_shader_compile, immediately without it); finish() links.
+export function prepare(gl) {
   const ext = gl.getExtension("KHR_parallel_shader_compile");
   const links = {};
-  for (const n of PROGRAMS) links[n] = link(gl, n, gl2);
+  for (const n of PROGRAMS) links[n] = link(gl, n);
   return {
     ready: () => !ext || PROGRAMS.every((n) => gl.getProgramParameter(links[n].p, ext.COMPLETION_STATUS_KHR)),
     finish: () => {
@@ -69,6 +76,18 @@ export function prepare(gl, gl2) {
   };
 }
 
+function texture(gl, t) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.w, t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, packHeights(t));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+
 function buffer(gl, target, data) {
   const b = gl.createBuffer();
   gl.bindBuffer(target, b);
@@ -76,116 +95,198 @@ function buffer(gl, target, data) {
   return b;
 }
 
-// geo: { verts, tris, lines, points, stars }; progs from prepare().finish()
-// (compiled here when omitted, e.g. after a context restore).
-export function createRenderer(gl, gl2, geo, progs = prepare(gl, gl2).finish()) {
-  const bufs = {
-    verts: buffer(gl, gl.ARRAY_BUFFER, geo.verts),
-    sky: buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3])),
-    stars: buffer(gl, gl.ARRAY_BUFFER, geo.stars),
-    tris: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, geo.tris),
-    lines: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, geo.lines),
-    points: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, geo.points),
-  };
-  const counts = { tris: geo.tris.length, lines: geo.lines.length, points: geo.points.length, stars: geo.stars.length / 3 };
+// a mesh: grid t plus its vertex and index arrays from mesh.js
+function mesh(gl, t, verts, tris) {
+  return { t, g: gridUniforms(t), tex: texture(gl, t), vbo: buffer(gl, gl.ARRAY_BUFFER, verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, tris), count: tris.length, shadow: null };
+}
 
-  function terrainAttribs(pr) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.verts);
-    gl.enableVertexAttribArray(pr.a.aPos);
-    gl.vertexAttribPointer(pr.a.aPos, 3, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(pr.a.aNor);
-    gl.vertexAttribPointer(pr.a.aNor, 3, gl.FLOAT, false, 24, 12);
-  }
+export const LIGHTS = ["night", "day", "dusk"].map((k) => dirFrom(PRESETS[k].az, PRESETS[k].alt));
 
-  function common(pr, f, th) {
-    const u = pr.u;
-    gl.useProgram(pr.p);
-    gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
-    gl.uniform1f(u.uExag, Math.max(f.exag, 1e-4));
-    gl.uniform1f(u.uBase, f.base);
-    gl.uniform3fv(u.uEye, f.eye);
-    gl.uniform1f(u.uPoint, f.point);
-    gl.uniform3fv(u.uInk, th.ink);
-    gl.uniform3fv(u.uBg, th.bg);
-    gl.uniform3fv(u.uWarm, th.warm);
-    gl.uniform3fv(u.uLight, f.light);
-    gl.uniform1f(u.uGlow, f.glow);
-    gl.uniform1f(u.uSnow, f.snowKm);
-    gl.uniform2fv(u.uFog, f.fog);
-    gl.uniform2fv(u.uNear, f.near);
-    gl.uniform1f(u.uFade, f.fade);
-    gl.uniform1f(u.uGamma, th.gamma);
-  }
+export function createRenderer(gl, progs = prepare(gl).finish()) {
+  const sky = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]));
+  let wide = null;
+  let core = null;
+  let route = null;
+  const dead = [];
 
-  // f: frame uniforms; style: "ridge" | "contour" | "points"
-  function draw(f, theme, style) {
-    const th = THEMES[theme] || THEMES.dark;
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    gl.clearColor(th.bg[0], th.bg[1], th.bg[2], 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  // bake renders the cast shadows of the three preset lights into an RGB
+  // texture with one texel per cell of grid m, marching over the wide grid
+  function bake(m, exag) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, m.t.w, m.t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.viewport(0, 0, m.t.w, m.t.h);
     gl.disable(gl.DEPTH_TEST);
-
-    const sky = progs.sky;
-    gl.useProgram(sky.p);
-    gl.uniform3fv(sky.u.uBg, th.bg);
-    gl.uniform3fv(sky.u.uHaze, th.haze);
-    gl.uniform1f(sky.u.uHorizon, f.horizon);
-    gl.uniform1f(sky.u.uHazeK, th.hazeK * f.fade);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.sky);
-    gl.enableVertexAttribArray(sky.a.aPos);
-    gl.vertexAttribPointer(sky.a.aPos, 2, gl.FLOAT, false, 0, 0);
+    const b = progs.bake;
+    gl.useProgram(b.p);
+    gl.uniform1f(b.u.uExag, exag);
+    gl.uniform3fv(b.u.uL0, LIGHTS[0]);
+    gl.uniform3fv(b.u.uL1, LIGHTS[1]);
+    gl.uniform3fv(b.u.uL2, LIGHTS[2]);
+    gl.uniform3fv(b.u.uTGeo, m.g.geo);
+    gl.uniform2fv(b.u.uTSize, m.g.size);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, wide.tex);
+    gl.uniform1i(b.u.uW, 0);
+    gl.uniform3fv(b.u.uWGeo, wide.g.geo);
+    gl.uniform2fv(b.u.uWSize, wide.g.size);
+    gl.uniform2fv(b.u.uWRange, wide.g.range);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sky);
+    gl.enableVertexAttribArray(b.a.aPos);
+    gl.vertexAttribPointer(b.a.aPos, 2, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disableVertexAttribArray(sky.a.aPos);
+    gl.disableVertexAttribArray(b.a.aPos);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    m.shadow = tex;
+  }
 
-    if (th.stars > 0) {
-      const st = progs.star;
-      gl.useProgram(st.p);
-      gl.uniform3fv(st.u.uInk, th.ink);
-      gl.uniform3fv(st.u.uBg, th.bg);
-      gl.uniform1f(st.u.uStars, th.stars * f.fade);
-      gl.uniform1f(st.u.uScale, f.dpr);
-      gl.bindBuffer(gl.ARRAY_BUFFER, bufs.stars);
-      gl.enableVertexAttribArray(st.a.aStar);
-      gl.vertexAttribPointer(st.a.aStar, 3, gl.FLOAT, false, 0, 0);
-      gl.drawArrays(gl.POINTS, 0, counts.stars);
-      gl.disableVertexAttribArray(st.a.aStar);
+  function setGrid(which, t, verts, tris, exag) {
+    const m = mesh(gl, t, verts, tris);
+    if (which === "core") {
+      if (core) dead.push(core);
+      core = m;
+    } else {
+      if (wide) dead.push(wide);
+      wide = m;
     }
+    bake(m, exag);
+    if (which !== "core" && core) bake(core, exag);
+    free();
+  }
 
+  function setRoute(data) {
+    if (route) gl.deleteBuffer(route.vbo);
+    route = { vbo: buffer(gl, gl.ARRAY_BUFFER, data), count: data.length / 4 };
+  }
+
+  function free() {
+    while (dead.length) {
+      const m = dead.pop();
+      gl.deleteTexture(m.tex);
+      if (m.shadow) gl.deleteTexture(m.shadow);
+      gl.deleteBuffer(m.vbo);
+      gl.deleteBuffer(m.ibo);
+    }
+  }
+
+  function bindGrids(pr) {
+    const u = pr.u;
+    const set = (n, m, unit) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, m.tex);
+      gl.uniform1i(u["u" + n], unit);
+      gl.uniform3fv(u["u" + n + "Geo"], m.g.geo);
+      gl.uniform2fv(u["u" + n + "Size"], m.g.size);
+      gl.uniform2fv(u["u" + n + "Range"], m.g.range);
+    };
+    set("W", wide, 0);
+    set("C", core || wide, 1);
+    gl.uniform1f(u.uHasCore, core ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, wide.shadow);
+    gl.uniform1i(u.uSW, 2);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, (core || wide).shadow);
+    gl.uniform1i(u.uSC, 3);
+  }
+
+  // f: frame from compose(); L: light from light.js
+  function draw(f, L) {
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.clearColor(L.horizon[0], L.horizon[1], L.horizon[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const s = progs.sky;
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(s.p);
+    gl.uniformMatrix4fv(s.u.uInvVP, false, f.inv);
+    gl.uniform3fv(s.u.uZenith, L.zenith);
+    gl.uniform3fv(s.u.uHorizon, L.horizon);
+    gl.uniform3fv(s.u.uLight, L.dir);
+    gl.uniform3fv(s.u.uSunCol, L.sunDisc);
+    gl.uniform1f(s.u.uSunK, L.sunK);
+    gl.uniform1f(s.u.uStars, L.stars);
+    gl.uniform3fv(s.u.uGlowCol, L.glowCol);
+    gl.uniform1f(s.u.uGlow, L.glow);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sky);
+    gl.enableVertexAttribArray(s.a.aPos);
+    gl.vertexAttribPointer(s.a.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(s.a.aPos);
+
+    if (!wide) return;
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(true);
-    const fill = progs.fill;
-    common(fill, f, th);
-    gl.uniform1f(fill.u.uContour, style === "contour" ? f.contour : 0);
-    terrainAttribs(fill);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(1, 1);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.tris);
-    gl.drawElements(gl.TRIANGLES, counts.tris, gl.UNSIGNED_INT, 0);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
+    const p = progs.surface;
+    const u = p.u;
+    gl.useProgram(p.p);
+    gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
+    gl.uniform3fv(u.uEye, f.eye);
+    gl.uniform1f(u.uExag, f.exag);
+    gl.uniform3fv(u.uLight, L.dir);
+    gl.uniform3fv(u.uShadowW, L.shadowW);
+    gl.uniform3fv(u.uSun, L.sun);
+    gl.uniform3fv(u.uAmb, L.amb);
+    gl.uniform3fv(u.uFog, L.fog);
+    gl.uniform2fv(u.uFogK, f.fogK);
+    gl.uniform3fv(u.uInk, L.ink);
+    gl.uniform1f(u.uInkK, L.inkK);
+    gl.uniform1f(u.uSnowKm, f.snowKm);
+    gl.uniform1f(u.uGlow, L.glow);
+    gl.uniform3fv(u.uGlowCol, L.glowCol);
+    gl.uniform1f(u.uContour, f.contour);
+    bindGrids(p);
+    for (const m of core ? [wide, core] : [wide]) {
+      gl.uniform1f(u.uLower, m === wide && core ? 0.09 : 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
+      gl.enableVertexAttribArray(p.a.aPos);
+      gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 24, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ibo);
+      gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+    }
+    gl.disableVertexAttribArray(p.a.aPos);
 
-    if (style === "ridge" || style === "points") {
-      const pr = style === "ridge" ? progs.line : progs.point;
-      gl.depthMask(false);
-      common(pr, f, th);
-      gl.uniform1f(pr.u.uAlpha, 1);
-      terrainAttribs(pr);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, style === "ridge" ? bufs.lines : bufs.points);
-      gl.drawElements(style === "ridge" ? gl.LINES : gl.POINTS, style === "ridge" ? counts.lines : counts.points, gl.UNSIGNED_INT, 0);
-      gl.depthMask(true);
+    if (route && f.route > 0) {
+      const r = progs.route;
+      gl.useProgram(r.p);
+      gl.uniformMatrix4fv(r.u.uMVP, false, f.mvp);
+      gl.uniform1f(r.u.uExag, f.exag);
+      gl.uniform3fv(r.u.uRouteCol, L.route);
+      gl.uniform1f(r.u.uProgress, f.routeProgress);
+      gl.bindBuffer(gl.ARRAY_BUFFER, route.vbo);
+      gl.enableVertexAttribArray(r.a.aPos);
+      gl.vertexAttribPointer(r.a.aPos, 3, gl.FLOAT, false, 16, 0);
+      gl.enableVertexAttribArray(r.a.aK);
+      gl.vertexAttribPointer(r.a.aK, 1, gl.FLOAT, false, 16, 12);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, route.count);
+      gl.disableVertexAttribArray(r.a.aPos);
+      gl.disableVertexAttribArray(r.a.aK);
     }
   }
 
-  // sync waits for the GPU to finish the frame (probe frames only).
   const px = new Uint8Array(4);
   function sync() {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   }
 
   function dispose() {
-    for (const k in bufs) gl.deleteBuffer(bufs[k]);
+    if (wide) dead.push(wide);
+    if (core) dead.push(core);
+    wide = core = null;
+    free();
+    if (route) gl.deleteBuffer(route.vbo);
+    route = null;
+    gl.deleteBuffer(sky);
     for (const k in progs) gl.deleteProgram(progs[k].p);
   }
 
-  return { draw, sync, dispose };
+  return { setGrid, setRoute, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route }) };
 }
