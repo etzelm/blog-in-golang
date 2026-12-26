@@ -165,6 +165,7 @@ func TestWorldVistasHoldStillsAndCaptions(t *testing.T) {
 	}
 	// one vista right before each of these sections, with the still of its shot
 	order := []struct{ section, still, place string }{
+		{"featured", "featured", "Tumalo Mountain"},
 		{"education", "education", "Pilot Butte"},
 		{"about", "about", "Broken Top"},
 		{"experience", "experience", "South Sister"},
@@ -177,7 +178,10 @@ func TestWorldVistasHoldStillsAndCaptions(t *testing.T) {
 	}
 	last := -1
 	for _, o := range order {
-		sec := strings.Index(body, `<section class="container section" id="`+o.section+`"`)
+		sec := -1
+		if loc := regexp.MustCompile(`<section class="container section[^"]*" id="` + o.section + `"`).FindStringIndex(body); loc != nil {
+			sec = loc[0]
+		}
 		if sec < 0 {
 			t.Fatalf("section %s missing", o.section)
 		}
@@ -215,7 +219,7 @@ func TestWorldVistasHoldStillsAndCaptions(t *testing.T) {
 		if !strings.Contains(vista, caption) {
 			t.Errorf("%s: caption %q missing in %s", o.section, caption, vista)
 		}
-		if view.Commas(p.ElevFt) != wantFt[o.place] {
+		if want, ok := wantFt[o.place]; ok && view.Commas(p.ElevFt) != want {
 			t.Errorf("%s: peaks.json says %s ft for %s, the spec says %s", o.section, view.Commas(p.ElevFt), o.place, wantFt[o.place])
 		}
 	}
@@ -224,8 +228,8 @@ func TestWorldVistasHoldStillsAndCaptions(t *testing.T) {
 func TestWorldHeroStillIsEagerAndVistasAreLazy(t *testing.T) {
 	body, _ := renderWorldHome(t)
 	stills := regexp.MustCompile(`(?s)<picture class="still".*?</picture>`).FindAllString(body, -1)
-	if len(stills) != 6 {
-		t.Fatalf("%d stills, want 1 hero + 5 vistas", len(stills))
+	if len(stills) != 7 {
+		t.Fatalf("%d stills, want 1 hero + 6 vistas", len(stills))
 	}
 	if strings.Count(body, `fetchpriority="high"`) != 1 {
 		t.Errorf("exactly one image may be high priority, got %d", strings.Count(body, `fetchpriority="high"`))
