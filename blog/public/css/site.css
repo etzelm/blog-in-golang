@@ -213,7 +213,8 @@ html:not(.js) .js-only { display: none !important; }
 /* ---------- layout ---------- */
 .container { width: min(100% - 2.5rem, var(--container)); margin-inline: auto; }
 .container-narrow { width: min(100% - 2.5rem, var(--container-narrow)); margin-inline: auto; }
-main { flex: 1; outline: none; }
+/* The page glows (::before) reach past the container edge; clip them so narrow screens never scroll sideways. */
+main { flex: 1; outline: none; overflow-x: clip; }
 .section { padding-block: var(--space-10) 0; position: relative; }
 .section-head { display: grid; gap: var(--space-3); margin-bottom: var(--space-7); max-width: 52rem; }
 .section-head h2 { font-size: var(--step-5); letter-spacing: -0.045em; line-height: 1.02; font-weight: 650; }
