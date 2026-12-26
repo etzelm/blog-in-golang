@@ -37,25 +37,3 @@ export function triangles(w, h) {
   }
   return out;
 }
-
-// ridgeLines returns LINES index pairs along grid columns (north-south
-// profiles, which face a camera looking west) every `every` columns.
-export function ridgeLines(w, h, every) {
-  const cols = Math.floor((w - 1) / every) + 1;
-  const out = new Uint32Array(cols * (h - 1) * 2);
-  let o = 0;
-  for (let c = 0; c < w; c += every) {
-    for (let r = 0; r < h - 1; r++) {
-      out[o++] = r * w + c;
-      out[o++] = (r + 1) * w + c;
-    }
-  }
-  return out;
-}
-
-// pointIndices picks every `every`-th vertex in both directions.
-export function pointIndices(w, h, every) {
-  const out = [];
-  for (let r = 0; r < h; r += every) for (let c = 0; c < w; c += every) out.push(r * w + c);
-  return Uint32Array.from(out);
-}

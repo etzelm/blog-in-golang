@@ -21,17 +21,6 @@ type TerrainPeak struct {
 	ElevFt  int     `json:"elevFt"`
 	X       float64 `json:"x"`
 	Y       float64 `json:"y"`
-	// Static is where the label sits on the pre-rendered image, in percent of
-	// the image box, per layout (from static-labels.json).
-	Static map[string]LabelPos `json:"-"`
-}
-
-// LabelPos is a label anchor on the static image: X and Y of the summit and
-// LY of the label top, all in percent of the image width/height.
-type LabelPos struct {
-	X  float64 `json:"x"`
-	Y  float64 `json:"y"`
-	LY float64 `json:"ly"`
 }
 
 // Terrain is what the home hero needs: the skyline peaks west of town,
@@ -51,8 +40,7 @@ const TerrainDir = "public/terrain"
 // not the buttes in town.
 const skylineMinWestM = 10000
 
-// LoadTerrain reads peaks.json and static-labels.json from dir. A missing
-// static-labels.json is not an error (labels then wait for the live view).
+// LoadTerrain reads peaks.json from dir.
 func LoadTerrain(dir string) (*Terrain, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, "peaks.json"))
 	if err != nil {
@@ -64,12 +52,6 @@ func LoadTerrain(dir string) (*Terrain, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, err
 	}
-	static := map[string]map[string]LabelPos{}
-	if b, err := os.ReadFile(filepath.Join(dir, "static-labels.json")); err == nil {
-		if err := json.Unmarshal(b, &static); err != nil {
-			return nil, err
-		}
-	}
 	t := &Terrain{Places: map[string]TerrainPeak{}}
 	for _, p := range doc.Peaks {
 		if p.Kind == "place" {
@@ -80,12 +62,6 @@ func LoadTerrain(dir string) (*Terrain, error) {
 	for _, p := range doc.Peaks {
 		if p.Kind != "summit" || p.X > t.Bend.X-skylineMinWestM {
 			continue
-		}
-		p.Static = map[string]LabelPos{}
-		for layout, m := range static {
-			if pos, ok := m[p.ID]; ok {
-				p.Static[layout] = pos
-			}
 		}
 		t.Peaks = append(t.Peaks, p)
 	}

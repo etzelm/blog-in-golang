@@ -25,7 +25,6 @@ func Funcs() template.FuncMap {
 		"sliders":   FocusableSliders,
 		"commas":    Commas,
 		"coord":     Coord,
-		"pct":       Pct,
 		"dict":      Dict,
 	}
 }
@@ -145,11 +144,6 @@ func Coord(lat, lon float64) string {
 		ew = "W"
 	}
 	return fmt.Sprintf("%.4f° %s %.4f° %s", math.Abs(lat), ns, math.Abs(lon), ew)
-}
-
-// Pct formats a percentage for inline CSS custom properties: 12.345 -> "12.35%".
-func Pct(v float64) string {
-	return strconv.FormatFloat(v, 'f', 2, 64) + "%"
 }
 
 // Dict builds a map from key/value pairs so a template can pass several

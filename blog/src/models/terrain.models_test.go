@@ -12,23 +12,17 @@ const peaksFixture = `{"peaks":[
 {"id":"3","name":"Bend","kind":"place","gnisLat":44.0581728,"gnisLon":-121.3153096,"elevM":1104.9,"elevFt":3625,"x":24342,"y":-1315},
 {"id":"4","name":"Mount Bachelor","kind":"summit","elevFt":9066,"x":-5514,"y":-10084}]}`
 
-func writeTerrain(t *testing.T, peaks, static string) string {
+func writeTerrain(t *testing.T, peaks string) string {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "peaks.json"), []byte(peaks), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if static != "" {
-		if err := os.WriteFile(filepath.Join(dir, "static-labels.json"), []byte(static), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
 	return dir
 }
 
 func TestLoadTerrainOrdersSkylineSouthToNorth(t *testing.T) {
-	dir := writeTerrain(t, peaksFixture, `{"desktop":{"4":{"x":10,"y":60,"ly":40}},"mobile":{}}`)
-	tr, err := LoadTerrain(dir)
+	tr, err := LoadTerrain(writeTerrain(t, peaksFixture))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,18 +32,9 @@ func TestLoadTerrainOrdersSkylineSouthToNorth(t *testing.T) {
 	if len(tr.Peaks) != 2 || tr.Peaks[0].Name != "Mount Bachelor" || tr.Peaks[1].Name != "North Sister" {
 		t.Fatalf("peaks %+v", tr.Peaks)
 	}
-	if got := tr.Peaks[0].Static["desktop"]; got.X != 10 || got.LY != 40 {
-		t.Fatalf("static %+v", got)
-	}
-	if _, ok := tr.Peaks[1].Static["desktop"]; ok {
-		t.Fatal("unexpected static position")
-	}
-}
-
-func TestLoadTerrainWithoutStaticLabels(t *testing.T) {
-	tr, err := LoadTerrain(writeTerrain(t, peaksFixture, ""))
-	if err != nil || len(tr.Peaks) != 2 {
-		t.Fatalf("%v %+v", err, tr)
+	// Places keeps every entry, including the butte in town and Bend itself
+	if len(tr.Places) != 4 || tr.Places["Pilot Butte"].ElevFt != 4140 || tr.Places["Bend"].Kind != "place" {
+		t.Fatalf("places %+v", tr.Places)
 	}
 }
 
@@ -57,11 +42,8 @@ func TestLoadTerrainErrors(t *testing.T) {
 	if _, err := LoadTerrain(t.TempDir()); err == nil {
 		t.Fatal("missing peaks.json should fail")
 	}
-	if _, err := LoadTerrain(writeTerrain(t, "{", "")); err == nil {
+	if _, err := LoadTerrain(writeTerrain(t, "{")); err == nil {
 		t.Fatal("bad peaks.json should fail")
-	}
-	if _, err := LoadTerrain(writeTerrain(t, peaksFixture, "{")); err == nil {
-		t.Fatal("bad static-labels.json should fail")
 	}
 }
 
