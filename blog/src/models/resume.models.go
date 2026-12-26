@@ -16,6 +16,9 @@ type Resume struct {
 	Skills    []ResumeSkill     `json:"skills"`
 	Work      []ResumeWorkEntry `json:"work"`
 	Summary   string            `json:"summary"`
+	// Featured is an optional lead section shown first after the hero (and
+	// after the summary in the PDF). Nil when resume.json has no "featured".
+	Featured *ResumeFeatured `json:"featured"`
 }
 
 // ResumeBasics holds name + contact details. Used by the PDF header; the web
@@ -112,6 +115,22 @@ type ResumePDF struct {
 // the process working directory — the same convention LoadHTMLGlob("templates/*")
 // and ./public use (blog/ in dev and tests, /app in the container).
 const ResumeDataPath = "data/resume.json"
+
+// ResumeFeatured is the optional lead section: a title, an optional intro
+// and a short list of items, each with a title, meta (role), detail and link.
+type ResumeFeatured struct {
+	Title string               `json:"title"`
+	Intro string               `json:"intro"`
+	Items []ResumeFeaturedItem `json:"items"`
+}
+
+// ResumeFeaturedItem is one entry of the lead section.
+type ResumeFeaturedItem struct {
+	Title  string `json:"title"`
+	Meta   string `json:"meta"`
+	Detail string `json:"detail"`
+	Link   string `json:"link"`
+}
 
 // LoadResume reads and parses the résumé data file from ResumeDataPath.
 func LoadResume() (*Resume, error) {

@@ -15,13 +15,15 @@ import path from "node:path";
 
 const [base = "http://127.0.0.1:8140", out = "../blog/public/terrain/stills"] = process.argv.slice(2);
 // shot name per section; the work section uses the summit (newest job) shot
-const shots = { hero: "hero", education: "education", about: "about", experience: "climb-8", skills: "skills", writing: "writing" };
+const shots = { hero: "hero", featured: "featured", education: "education", about: "about", experience: "climb-8", skills: "skills", writing: "writing" };
 const sizes = { wide: { w: 1600, h: 900, crf: 36 }, narrow: { w: 720, h: 1280, crf: 38 } };
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "world-snap-"));
 try {
+  const only = process.env.ONLY ? process.env.ONLY.split(",") : null;
   for (const [section, shot] of Object.entries(shots)) {
+    if (only && !only.includes(section)) continue;
     for (const [size, s] of Object.entries(sizes)) {
       for (const theme of ["dark", "light"]) {
         const page = await browser.newPage({ viewport: { width: 1700, height: 1400 } });

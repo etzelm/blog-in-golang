@@ -51,6 +51,32 @@
 #v(4pt)
 #text(size: 9.5pt, style: "italic", fill: rgb("#333333"))[#data.summary]
 
+// ── Featured (optional) ──────────────────────────────────────────────────
+// The lead block from resume.json "featured" (the website shows the same
+// block first after the hero). Absent key: nothing is printed. Links print
+// without scheme and query string to stay short; the target is the full URL.
+#let compact(url) = url.replace("https://", "").split("?").at(0)
+#if "featured" in data {
+  let f = data.featured
+  section(f.title)
+  if "intro" in f and f.intro != "" {
+    text(size: 9.5pt)[#f.intro]
+    v(2pt)
+  }
+  for it in f.items {
+    block(breakable: false, width: 100%)[
+      #grid(
+        columns: (1fr, auto),
+        [#text(weight: "bold")[#it.title]#if "meta" in it and it.meta != "" [ #h(4pt) #text(size: 9pt, fill: rgb("#555555"))[#it.meta]]],
+        text(size: 8.5pt)[#link(it.link)[#compact(it.link)]],
+      )
+      #v(-3pt)
+      #text(size: 9.5pt)[#it.detail]
+    ]
+    v(3pt)
+  }
+}
+
 // ── Experience ───────────────────────────────────────────────────────────
 #section("Experience")
 #for job in data.work {

@@ -824,6 +824,18 @@ html:not([data-world="live"]) .vista .still { display: block; position: absolute
 html:not([data-world="live"]) .hero.has-world .still { display: block; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); z-index: -1; }
 html:not([data-world="live"]) .route-strip { display: none; }
 .vista-caption { position: absolute; left: max(var(--edge), (100vw - var(--container)) / 2 + var(--gutter)); bottom: var(--space-4); margin: 0; display: flex; gap: var(--space-3); font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.35rem 0.5rem; }
+/* the lead section: a short list of linked cards */
+.featured-intro { color: var(--text-2); margin-bottom: var(--space-5); }
+.featured-list { list-style: none; margin: var(--space-5) 0 0; padding: 0; display: grid; gap: var(--space-3); }
+.featured-link { position: relative; display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-8) var(--space-4) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-sm); color: inherit; text-decoration: none; min-height: 2.75rem; transition: border-color 150ms var(--ease), background-color 150ms var(--ease); }
+.featured-link:hover { border-color: var(--text-2); background: color-mix(in srgb, var(--heading) 4%, transparent); }
+.featured-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.featured-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
+.featured-title { font-weight: 600; color: var(--heading); font-size: var(--text-lg); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.featured-meta { font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.2rem 0.35rem; }
+.featured-detail { color: var(--text-2); line-height: 1.55; }
+.featured-go { position: absolute; right: var(--space-4); top: var(--space-4); color: var(--text-2); font-size: var(--text-lg); line-height: 1; }
+.featured-link:hover .featured-go { color: var(--heading); }
 /* hero: the name in the sky above the skyline */
 .hero.has-world { min-height: calc(100svh - 3.5rem); padding-top: var(--space-8); padding-bottom: 36svh; }
 .hero.has-world .hero-inner { gap: var(--space-5); }

@@ -101,6 +101,26 @@
             {{- end }}
         </section>
 
+        {{- with .Resume.Featured }}
+        {{- if $.Terrain }}{{ template "vista" (dict "S" "featured" "P" (index $.Terrain.Places "Tumalo Mountain")) }}{{ end }}
+        <section class="container section featured" id="featured" aria-labelledby="featured-title" data-shot="featured">
+            <div class="section-head">
+                <h2 id="featured-title">{{ .Title }}</h2>
+            </div>
+            {{- with .Intro }}<p class="featured-intro">{{ . }}</p>{{ end }}
+            <ul class="featured-list">
+                {{- range .Items }}
+                <li class="featured-item">
+                    <a class="featured-link" href="{{ .Link }}" target="_blank" rel="noopener noreferrer">
+                        <span class="featured-head"><span class="featured-title">{{ .Title }}</span>{{ with .Meta }}<span class="featured-meta">{{ . }}</span>{{ end }}</span>
+                        <span class="featured-detail">{{ .Detail }}</span>
+                        <span class="featured-go" aria-hidden="true">↗</span>
+                    </a>
+                </li>
+                {{- end }}
+            </ul>
+        </section>
+        {{- end }}
         {{- if .Terrain }}{{ template "vista" (dict "S" "education" "P" (index .Terrain.Places "Pilot Butte")) }}{{ end }}
         <section class="container section" id="education" aria-labelledby="education-title" data-shot="education">
             <span class="profile" aria-hidden="true"></span>
