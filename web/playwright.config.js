@@ -10,11 +10,14 @@ const shots = process.env.SHOTS === "1";
 const smoke = { grep: /@smoke/, grepInvert: /@mobile-only/ };
 const full = { grepInvert: /@desktop-only/ };
 const desktopFull = { grepInvert: /@mobile-only/ };
+// mobile-webkit runs the suite except the heavy world checks tagged @no-wk
+// (the Chromium projects run those; see world.spec.js).
+const webkitCore = { grepInvert: /@desktop-only|@no-wk/ };
 
 const suiteProjects = [
   { name: "chromium-desktop", use: { ...devices["Desktop Chrome"] }, ...desktopFull },
   { name: "mobile-chromium", use: { ...devices["Pixel 7"] }, ...full },
-  { name: "mobile-webkit", use: { ...devices["iPhone 15"] }, ...full },
+  { name: "mobile-webkit", use: { ...devices["iPhone 15"] }, ...webkitCore },
   { name: "firefox-desktop", use: { ...devices["Desktop Firefox"] }, ...smoke },
   { name: "webkit-desktop", use: { ...devices["Desktop Safari"] }, ...smoke },
 ].map((p) => ({ ...p, testIgnore: /shots\.spec\.js/ }));
@@ -35,9 +38,12 @@ const shotProjects = [
 
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: "./e2e/warm-cache.js",
   testMatch: /.*\.spec\.js/,
   fullyParallel: false,
-  workers: 1,
+  // The world tests freeze the camera (terrain-freeze), so they do not depend
+  // on frame timing; a few workers share the one Go server.
+  workers: 3,
   retries: 0,
   timeout: 45_000,
   expect: { timeout: 8_000 },

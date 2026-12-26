@@ -282,3 +282,26 @@ func TestIntegrationLiveDemoOnlyOnReactRealtorArticle(t *testing.T) {
 		}
 	}
 }
+
+// Cached HTML pages revalidate in the browser and cache at the CDN, on the
+// first (rendered) hit and on the second (served by the cache store) hit.
+// The query string keeps each URL out of the store until its first request.
+func TestIntegrationCachedPagesSendHTMLCacheControl(t *testing.T) {
+	r, _ := integrationServer(t)
+	for _, path := range []string{"/", "/posts", "/article/4", "/category/Disciplines"} {
+		url := path + "?cachehdr=1"
+		for _, hit := range []string{"first", "second"} {
+			w := get(r, http.MethodGet, url, "")
+			if w.Code != http.StatusOK {
+				t.Fatalf("GET %s (%s hit) = %d", url, hit, w.Code)
+			}
+			if got := w.Header().Get("Cache-Control"); got != handlers.HTMLCacheControl {
+				t.Errorf("GET %s (%s hit): Cache-Control %q, want %q", url, hit, got, handlers.HTMLCacheControl)
+			}
+		}
+	}
+	const immutable = "public, max-age=31536000, immutable"
+	if got := get(r, http.MethodGet, "/public/site.webmanifest", "").Header().Get("Cache-Control"); got != immutable {
+		t.Errorf("/public Cache-Control %q, want %q", got, immutable)
+	}
+}

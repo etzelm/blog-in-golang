@@ -242,7 +242,7 @@ func TestPostPage_Simple(t *testing.T) {
 		t.Errorf("Expected 'No Posts' or post content, but found neither. Body: %s", recorder.Body.String())
 	}
 
-	expectedCacheControl := "public, max-age=31536000"
+	expectedCacheControl := HTMLCacheControl
 	actualCacheControl := recorder.Header().Get("Cache-Control")
 	if actualCacheControl != expectedCacheControl {
 		t.Errorf("Expected Cache-Control header %q, got %q", expectedCacheControl, actualCacheControl)
@@ -571,7 +571,7 @@ func TestAboutPage_Simple(t *testing.T) {
 		t.Errorf("Expected body to contain %q, got %q", expectedBodySubstring, recorder.Body.String())
 	}
 
-	expectedCacheControl := "public, max-age=31536000"
+	expectedCacheControl := HTMLCacheControl
 	actualCacheControl := recorder.Header().Get("Cache-Control")
 	if actualCacheControl != expectedCacheControl {
 		t.Errorf("Expected Cache-Control header %q, got %q", expectedCacheControl, actualCacheControl)

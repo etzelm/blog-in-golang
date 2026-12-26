@@ -327,8 +327,9 @@ func TestTemplatesHomeStatsKeepExactSourceText(t *testing.T) {
 }
 
 // Home sections follow the résumé PDF: hero, highlights, experience,
-// production order (Mitchell 12-26): hero, education, about, work history
-// with the highlights strip as its lead-in, skills, writing.
+// production order (Mitchell 12-26): hero, featured lead section, education,
+// about, work history with the highlights strip as its lead-in, skills,
+// writing.
 func TestTemplatesHomeSectionOrder(t *testing.T) {
 	resume, err := models.LoadResume()
 	if err != nil {
@@ -336,7 +337,7 @@ func TestTemplatesHomeSectionOrder(t *testing.T) {
 	}
 	body := renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume"})
 	last := -1
-	for _, marker := range []string{`id="hero-name"`, `id="education"`, `id="about"`, `id="experience"`, `aria-label="Highlights"`, `id="skills"`, `id="writing"`} {
+	for _, marker := range []string{`id="hero-name"`, `id="featured"`, `id="education"`, `id="about"`, `id="experience"`, `aria-label="Highlights"`, `id="skills"`, `id="writing"`} {
 		i := strings.Index(body, marker)
 		if i < 0 {
 			t.Fatalf("home page missing %s", marker)
@@ -427,5 +428,103 @@ func TestTemplatesTerrainMotifs(t *testing.T) {
 	other := renderPage(t, "error.html", gin.H{"title": "500 (Server Error)", "error": "x"})
 	if strings.Contains(other, "off-trail") || !strings.Contains(other, "/public/images/error.png") {
 		t.Error("only 404 gets the off trail map")
+	}
+}
+
+// The header brand is the "ME" mark only; the accessible name carries the
+// full name. The footer brand keeps its text.
+func TestTemplatesHeaderBrandIsTheMarkOnly(t *testing.T) {
+	resume, err := models.LoadResume()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume"})
+	h0 := strings.Index(body, `<header class="site-header">`)
+	h1 := strings.Index(body, `</header>`)
+	f0 := strings.Index(body, `<footer class="site-footer">`)
+	if h0 < 0 || h1 < h0 || f0 < 0 {
+		t.Fatal("header or footer missing")
+	}
+	header, footer := body[h0:h1], body[f0:]
+	brand := regexp.MustCompile(`(?s)<a class="brand"[^>]*>.*?</a>`).FindString(header)
+	if !strings.Contains(brand, `href="/"`) || !strings.Contains(brand, `aria-label="Mitchell Etzel, home"`) {
+		t.Errorf("header brand needs href / and aria-label: %s", brand)
+	}
+	if !strings.Contains(brand, `<span class="brand-mark" aria-hidden="true">ME</span>`) {
+		t.Errorf("header brand must show the ME mark: %s", brand)
+	}
+	if strings.Contains(brand, "brand-name") || strings.Contains(brand, ">Mitchell Etzel<") {
+		t.Errorf("header brand must not show the name text: %s", brand)
+	}
+	if !strings.Contains(footer, `<span class="brand-name">Mitchell Etzel</span>`) {
+		t.Error("footer brand must keep its text")
+	}
+}
+
+// The featured lead section renders from resume.json, first after the hero.
+func TestTemplatesFeaturedRendersFromResume(t *testing.T) {
+	resume, err := models.LoadResume()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resume.Featured == nil || resume.Featured.Title == "" || len(resume.Featured.Items) == 0 {
+		t.Fatalf("resume.json must carry a featured block: %+v", resume.Featured)
+	}
+	body := renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume"})
+	sec := regexp.MustCompile(`(?s)<section class="container section featured" id="featured"[^>]*data-shot="featured">.*?</section>`).FindString(body)
+	if sec == "" {
+		t.Fatal("section#featured (class featured, data-shot featured) missing")
+	}
+	if strings.Count(body, `id="featured"`) != 1 {
+		t.Error("exactly one #featured section expected")
+	}
+	text := html.UnescapeString(sec)
+	for _, w := range []string{resume.Featured.Title, resume.Featured.Intro} {
+		if w != "" && !strings.Contains(text, w) {
+			t.Errorf("featured missing %q", w)
+		}
+	}
+	if n := strings.Count(sec, `<li class="featured-item">`); n != len(resume.Featured.Items) {
+		t.Errorf("%d featured items, want %d", n, len(resume.Featured.Items))
+	}
+	for _, it := range resume.Featured.Items {
+		for _, w := range []string{it.Title, it.Meta, it.Detail} {
+			if w != "" && !strings.Contains(text, w) {
+				t.Errorf("featured item missing %q", w)
+			}
+		}
+		if !strings.Contains(text, `<a class="featured-link" href="`+it.Link+`" target="_blank" rel="noopener noreferrer">`) {
+			t.Errorf("featured link for %q must open in a new tab with rel noopener noreferrer", it.Title)
+		}
+	}
+	if !regexp.MustCompile(`<ul class="featured-list">\s*<li class="featured-item">\s*<a class="featured-link"`).MatchString(sec) {
+		t.Error("expected .featured-list > .featured-item > a.featured-link")
+	}
+}
+
+// Without a featured key the page has no #featured section and no extra
+// vista (with terrain: one vista per remaining section).
+func TestTemplatesAbsentFeaturedRendersNothing(t *testing.T) {
+	resume, err := models.LoadResume()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := *resume
+	fixture.Featured = nil
+	terrain, err := models.LoadTerrain(models.TerrainDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withKey := renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "Terrain": terrain, "nav": "resume"})
+	body := renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": &fixture, "Terrain": terrain, "nav": "resume"})
+	if strings.Contains(body, "featured") {
+		t.Error("no featured key must render nothing featured")
+	}
+	const vista = `<div class="vista" aria-hidden="true">`
+	if got, want := strings.Count(body, vista), strings.Count(withKey, vista)-1; got != want {
+		t.Errorf("%d vistas without featured, want %d (one less than with it)", got, want)
+	}
+	if !strings.Contains(body, `id="education"`) || !strings.Contains(body, `id="hero-name"`) {
+		t.Error("the rest of the page must still render")
 	}
 }

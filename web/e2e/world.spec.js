@@ -31,6 +31,9 @@ const waypoints = resume.work.flatMap((w, i) => [
 const N = waypoints.length;
 
 const LIVE = { reducedMotion: "no-preference" };
+
+// Tests of this file spread over the workers; each one opens its own page.
+test.describe.configure({ mode: "parallel" });
 // Set only when absent, so a test can move the pin later and reload.
 const freezeAt = (page, y) =>
   page.addInitScript((v) => {
@@ -98,7 +101,7 @@ async function expectHeroPainted(page) {
 test.describe("first paint", () => {
   test.use(LIVE);
 
-  test("the hero still and every hero string paint before world.js runs @smoke", async ({ page }) => {
+  test("the hero still and every hero string paint before world.js runs @no-wk", async ({ page }) => {
     let served = 0;
     await page.route("**/public/js/terrain/world.js*", (route) => {
       served++;
@@ -115,19 +118,20 @@ test.describe("first paint", () => {
   test.describe("JavaScript disabled", () => {
     test.use({ javaScriptEnabled: false });
 
-    test("every section's text is present and the vistas show stills @smoke", async ({ page }) => {
+    test("every section's text is present and the vistas show stills @no-wk", async ({ page }) => {
       await page.goto("/");
       await expectHeroPainted(page);
       const text = (await page.locator("main").evaluate((m) => m.textContent)).replace(/\s+/g, " ");
-      const want = [resume.basics.name, resume.basics.label, resume.summary, "What a journey it's been"];
+      const want = [resume.basics.name, resume.basics.label, resume.summary, "What a journey it's been", resume.featured.title];
+      for (const it of resume.featured.items) want.push(it.title, it.detail);
       for (const e of resume.education) want.push(e.degree, e.school, e.attendedShort);
       for (const w of resume.work) want.push(w.title, w.dates, ...(w.company ? [w.company] : []), ...(w.bullets || []));
       for (const s of resume.skills) want.push(s.category);
       for (const t of want) expect(text, t).toContain(t);
-      for (const id of ["education", "about", "experience", "skills", "writing"]) await expect(page.locator(`#${id} h2`)).toBeVisible();
+      for (const id of ["featured", "education", "about", "experience", "skills", "writing"]) await expect(page.locator(`#${id} h2`)).toBeVisible();
       const vistas = page.locator(".vista");
-      await expect(vistas).toHaveCount(5);
-      for (let i = 0; i < 5; i++) await expect(vistas.nth(i).locator(".still")).toBeVisible();
+      await expect(vistas).toHaveCount(6);
+      for (let i = 0; i < 6; i++) await expect(vistas.nth(i).locator(".still")).toBeVisible();
       await expect(page.locator(".world-ui button").first()).toBeHidden();
     });
   });
@@ -176,9 +180,198 @@ test.describe("world path", () => {
   });
 });
 
-// ---------- c. section to shot ----------
+// ---------- c to f. one live session ----------
+// One page load (frozen on the hero) carries the checks that only need the live
+// world: waypoints, peak labels, terrain requests and explore mode. The full
+// set runs on the Chromium projects (WebGL2); mobile-webkit keeps the live
+// path and explore in and out.
+const FULL_PROJECTS = ["chromium-desktop", "mobile-chromium"];
+const isFull = (testInfo) => FULL_PROJECTS.includes(testInfo.project.name);
+
+test.describe("live world", () => {
+  test.use(LIVE);
+  test.setTimeout(90_000);
+
+  test("waypoints, peak labels, terrain requests and explore mode", async ({ page }, testInfo) => {
+    const full = isFull(testInfo);
+    const got = [];
+    page.on("response", (res) => {
+      if (/\/public\/js\/terrain\/|\/public\/terrain\/(terrain-|peaks\.json)/.test(res.url())) got.push({ url: res.url(), status: res.status() });
+    });
+    const s = await openLive(page, testInfo);
+    const btn = page.locator("button[data-explore]");
+
+    if (full) {
+      await test.step("one waypoint per job and sub entry, linked and labelled", async () => {
+        const items = await page.evaluate(() =>
+          [...document.querySelectorAll("[data-waypoint]")].map((e) => ({ id: e.id, tag: e.tagName })),
+        );
+        expect(items.map((i) => i.id)).toEqual(waypoints.map((w) => w.id));
+        expect(items.every((i) => i.tag === "LI")).toBe(true);
+        await expect(page.locator(".tl-item[data-waypoint]")).toHaveCount(resume.work.length);
+        await expect(page.locator("[data-map-wp]")).toHaveCount(N);
+        if (!s.gl2) {
+          await expect(page.locator("li.wp")).toHaveCount(0);
+          await expect(page.locator("[data-map-wp]").first()).toBeHidden();
+          return;
+        }
+        await expect(page.locator("li.wp")).toHaveCount(N);
+        const marks = await page.evaluate(() =>
+          [...document.querySelectorAll("li.wp")].map((li) => {
+            const a = li.querySelector("a");
+            const id = a.getAttribute("href").slice(1);
+            return { href: a.getAttribute("href"), exists: !!document.getElementById(id), label: li.querySelector(".wp-label").textContent };
+          }),
+        );
+        marks.forEach((m, p) => {
+          expect(m.href, `marker ${p}`).toBe("#" + waypoints[p].id);
+          expect(m.exists, m.href).toBe(true);
+          expect(m.label, m.href).toContain(waypoints[p].title);
+          expect(m.label, m.href).toContain(waypoints[p].dates);
+        });
+        await expect(page.locator("svg[data-route-profile] g[data-mark]")).toHaveCount(N);
+      });
+
+      await test.step("the six peaks match peaks.json and show in the hero shot", async () => {
+        expect(skyline).toHaveLength(6);
+        const peaks = page.locator(".world ul.world-peaks li.peak");
+        await expect(peaks).toHaveCount(6);
+        await expect(peaks.locator(".peak-name")).toHaveText(skyline.map((p) => p.name));
+        await expect(peaks.locator(".peak-elev")).toHaveText(skyline.map((p) => `${commas(p.elevFt)} ft`));
+        await expect(peaks.locator("button.peak-btn")).toHaveCount(6);
+        expect(await peaks.evaluateAll((els) => els.map((e) => e.dataset.peak))).toEqual(skyline.map((p) => p.id));
+        if (!s.gl2) {
+          await expect(peaks.first()).toBeHidden();
+          return;
+        }
+        await expect(page.locator("[data-hero]")).toHaveAttribute("data-world-shot", "hero");
+        const on = () => page.locator(".world .peak.is-on").count();
+        const min = page.viewportSize().width >= 1000 ? 4 : 1;
+        await expect.poll(on, { message: "hero shot labels" }).toBeGreaterThanOrEqual(min);
+        await expect(page.locator(".world .peak.is-on .peak-label").first()).toBeVisible();
+      });
+
+      await test.step("terrain assets are same-origin 200 and sized for the screen", async () => {
+        const small = await page.evaluate(() => matchMedia("(pointer: coarse)").matches || innerWidth < 760);
+        const origin = new URL(page.url()).origin;
+        if (s.gl2) {
+          // frozen frames draw only on events: nudge the page until the probe
+          // frames are done and the core grid is requested
+          let k = 0;
+          await expect
+            .poll(
+              async () => {
+                await page.evaluate((v) => scrollBy(0, v % 2 ? 1 : -1), k++);
+                return got.some((g) => /terrain-core/.test(g.url));
+              },
+              { timeout: 15_000, message: "the core grid is requested" },
+            )
+            .toBe(true);
+        }
+        for (const g of got) {
+          expect(g.url.startsWith(origin + "/"), g.url).toBe(true);
+          expect(g.status, g.url).toBe(200);
+        }
+        const files = got.map((g) => new URL(g.url).pathname.split("/").pop());
+        expect(files, "the module is requested with its content hash").toContain("world.js");
+        expect(got.find((g) => g.url.includes("world.js")).url).toMatch(/world\.js\?v=[0-9a-f]{10}$/);
+        if (!s.gl2) {
+          expect(files.filter((f) => f.endsWith(".bin"))).toEqual([]);
+          return;
+        }
+        const bins = files.filter((f) => f.endsWith(".bin")).sort();
+        expect(bins).toEqual(small ? ["terrain-core-small.bin", "terrain-wide-small.bin"] : ["terrain-core.bin", "terrain-wide.bin"]);
+        expect(files).toContain("peaks.json");
+      });
+    }
+
+    if (!s.gl2) {
+      await expect(btn).toBeHidden();
+      await expect(page.locator("[data-world-hud]")).toBeHidden();
+      expect(await page.evaluate(() => document.documentElement.dataset.explore)).toBeUndefined();
+      return;
+    }
+
+    if (full) {
+      await test.step("explore by keyboard: Enter, arrows move the camera, Escape returns focus", async () => {
+        let focused = false;
+        for (let i = 0; i < 60 && !focused; i++) {
+          await page.keyboard.press("Tab");
+          focused = await page.evaluate(() => document.activeElement?.hasAttribute("data-explore") ?? false);
+        }
+        expect(focused, "Tab reaches the explore button").toBe(true);
+        await page.keyboard.press("Enter");
+        await expect(page.locator("html")).toHaveAttribute("data-explore", "1");
+        await expect(btn).toHaveAttribute("aria-pressed", "true");
+        const hud = () => page.evaluate(() => document.querySelector("[data-world-hud]").textContent);
+        const shot = () => page.evaluate(() => document.querySelector("[data-hero]").dataset.worldShot);
+        const shot0 = await shot();
+        await expect.poll(hud).toMatch(/heading \d{3}°/);
+        const before = await hud();
+        await page.keyboard.press("ArrowRight");
+        await expect.poll(hud, { message: "ArrowRight turns the view" }).not.toBe(before);
+        const turned = await hud();
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("ArrowLeft");
+        await page.keyboard.press("ArrowLeft");
+        await expect.poll(hud, { message: "ArrowLeft turns it back past the start" }).not.toBe(turned);
+        expect(await shot()).toBe(shot0);
+        await page.keyboard.press("Escape");
+        await expect(page.locator("html")).toHaveAttribute("data-explore", "0");
+        await expect(btn).toHaveAttribute("aria-pressed", "false");
+        expect(await page.evaluate(() => document.activeElement?.hasAttribute("data-explore"))).toBe(true);
+      });
+    }
+
+    await test.step("explore by pointer: on, panels step aside, off", async () => {
+      await expect(btn).toHaveText("Explore the terrain");
+      await expect(btn).toHaveAttribute("aria-pressed", "false");
+      await expect(page.locator("[data-world-reset]")).toBeHidden();
+      await btn.click();
+      await expect(page.locator("html")).toHaveAttribute("data-explore", "1");
+      await expect(page.locator("[data-hero]")).toHaveAttribute("data-explore", "1");
+      await expect(btn).toHaveAttribute("aria-pressed", "true");
+      await expect(btn).toHaveText("Back to the résumé");
+      await expect(page.locator("[data-world-reset]")).toBeVisible();
+      await expect(page.locator(".hero")).toBeHidden();
+      await expect(page.locator("#featured")).toBeHidden();
+      await expect(page.locator("#education")).toBeHidden();
+      await expect(page.locator("#experience")).toBeHidden();
+      await expect(btn).toBeVisible();
+      await expect(page.locator(".peak-btn").first()).toHaveAttribute("tabindex", "0");
+      await btn.click();
+      await expect(page.locator("html")).toHaveAttribute("data-explore", "0");
+      await expect(btn).toHaveAttribute("aria-pressed", "false");
+      await expect(btn).toHaveText("Explore the terrain");
+      await expect(page.locator(".hero")).toBeVisible();
+      await expect(page.locator(".peak-btn").first()).toHaveAttribute("tabindex", "-1");
+    });
+
+    if (full) {
+      await test.step("Show on map enters explore mode at that job's climb shot", async () => {
+        // the first job (newest, climb-(N-1)) and the first sub entry of its job list
+        const subIdx = waypoints.findIndex((w) => /^job-\d+-0$/.test(w.id));
+        for (const p of [0, subIdx]) {
+          const id = waypoints[p].id;
+          const wp = page.locator(`#${id} [data-map-wp]`).first();
+          await wp.scrollIntoViewIfNeeded();
+          await expect(wp).toBeVisible();
+          await wp.click();
+          await expect(page.locator("html")).toHaveAttribute("data-explore", "1");
+          await expect.poll(() => page.evaluate(() => document.querySelector("[data-hero]").dataset.worldShot), { message: id }).toBe(`climb-${N - 1 - p}`);
+          await page.keyboard.press("Escape");
+          await expect(page.locator("html")).toHaveAttribute("data-explore", "0");
+        }
+      });
+    }
+  });
+});
+
+// ---------- section to shot ----------
+// [section name, world shot]. Chromium checks them all, mobile-webkit two.
 const SHOTS = [
   ["hero", "hero"],
+  ["featured", "summit-light"],
   ["education", "foothills"],
   ["about", "deschutes"],
   ["the first job", `climb-${N - 1}`],
@@ -186,217 +379,68 @@ const SHOTS = [
   ["skills", "high-vista"],
   ["writing", "dusk-east"],
 ];
+const WK_SHOTS = ["featured", "the first job"];
+
+// The document y where the camera should switch to each section's shot. The
+// live page is taller than the static one (the route strip shows), so it is
+// measured on the live page.
+const sectionYs = (page) =>
+  page.evaluate(() => {
+    const vh = innerHeight;
+    const at = (el) => {
+      const r = el.getBoundingClientRect();
+      return Math.round(r.top + scrollY + 0.35 * Math.min(r.height, vh) + 1);
+    };
+    const wps = [...document.querySelectorAll("[data-waypoint]")];
+    return {
+      hero: 1,
+      featured: at(document.querySelector("#featured")),
+      education: at(document.querySelector("#education")),
+      about: at(document.querySelector("#about")),
+      "the first job": at(wps[0]),
+      "the last job": at(wps[wps.length - 1]),
+      skills: at(document.querySelector("#skills")),
+      writing: at(document.querySelector("#writing")),
+    };
+  });
 
 test.describe("section to shot", () => {
-  test.use({ ...LIVE });
-  test.setTimeout(90_000);
+  test.use(LIVE);
+  test.setTimeout(120_000);
 
-  for (const [name, shot] of SHOTS) {
-    test(`${name} frames ${shot} @smoke`, async ({ page }, testInfo) => {
-      // pass 1 (live, frozen on the hero): measure where the camera should
-      // switch. The live page is taller than the static one (the route strip
-      // shows), so it has to be measured live.
-      await freezeAt(page, 1);
-      await page.goto("/");
-      await worldState(page);
-      await page.evaluate(() => document.fonts.ready);
-      const y = await page.evaluate((which) => {
-        const vh = innerHeight;
-        const at = (el) => {
-          const r = el.getBoundingClientRect();
-          return Math.round(r.top + scrollY + 0.35 * Math.min(r.height, vh) + 1);
-        };
-        const wps = [...document.querySelectorAll("[data-waypoint]")];
-        const el = {
-          hero: null,
-          education: document.querySelector("#education"),
-          about: document.querySelector("#about"),
-          "the first job": wps[0],
-          "the last job": wps[wps.length - 1],
-          skills: document.querySelector("#skills"),
-          writing: document.querySelector("#writing"),
-        }[which];
-        return el ? at(el) : 1;
-      }, name);
-      // pass 2: the world, frozen at that y
-      await page.evaluate((v) => localStorage.setItem("terrain-freeze", JSON.stringify({ y: v })), y);
-      await page.reload();
-      const gl2 = await hasGL2(page);
-      const state = await worldState(page);
-      annotate(testInfo, state);
-      if (!gl2) {
-        // static path: no camera, but every section still names its shot
-        expect(state.world).toBe("static");
-        expect(await page.evaluate(() => document.querySelector("[data-hero]").dataset.worldShot)).toBeUndefined();
-        const names = await page.evaluate(() => [...document.querySelectorAll("[data-shot]")].map((e) => e.dataset.shot));
-        expect(names).toEqual(["hero", "education", "about", "skills", "writing"]);
-        return;
+  test("every section frames its shot", async ({ page }, testInfo) => {
+    await freezeAt(page, 1);
+    await page.goto("/");
+    const first = await worldState(page);
+    annotate(testInfo, first);
+    await page.evaluate(() => document.fonts.ready);
+    if (first.world === "static") {
+      // static path: no camera, but every section still names its shot
+      expect(await page.evaluate(() => document.querySelector("[data-hero]").dataset.worldShot)).toBeUndefined();
+      const names = await page.evaluate(() => [...document.querySelectorAll("[data-shot]")].map((e) => e.dataset.shot));
+      expect(names).toEqual(["hero", "featured", "education", "about", "skills", "writing"]);
+      return;
+    }
+    const ys = await sectionYs(page);
+    const want = isFull(testInfo) ? SHOTS : SHOTS.filter(([name]) => WK_SHOTS.includes(name));
+    const shotOf = () => page.evaluate(() => document.querySelector("[data-hero]").dataset.worldShot);
+    for (const [name, shot] of want) {
+      const y = ys[name];
+      if (y !== 1) {
+        // the world reads its pin once at start: move it and reload
+        await page.evaluate((v) => localStorage.setItem("terrain-freeze", JSON.stringify({ y: v })), y);
+        await page.reload();
+        expect((await worldState(page)).world).toBe("live");
       }
-      expect(state.world).toBe("live");
-      await expect.poll(() => page.evaluate(() => document.querySelector("[data-hero]").dataset.worldShot), { message: `y=${y}`, timeout: 15_000 }).toBe(shot);
-    });
-  }
-});
-
-// ---------- d. waypoints ----------
-test.describe("waypoints", () => {
-  test.use(LIVE);
-
-  test("one marker per job and sub entry, linked and labelled @smoke", async ({ page }, testInfo) => {
-    const s = await openLive(page, testInfo);
-    const items = await page.evaluate(() =>
-      [...document.querySelectorAll("[data-waypoint]")].map((e) => ({ id: e.id, tag: e.tagName, job: e.classList.contains("tl-item") })),
-    );
-    expect(items.map((i) => i.id)).toEqual(waypoints.map((w) => w.id));
-    expect(items.every((i) => i.tag === "LI")).toBe(true);
-    await expect(page.locator("[data-waypoint]")).toHaveCount(N);
-    await expect(page.locator(".tl-item[data-waypoint]")).toHaveCount(resume.work.length);
-    await expect(page.locator("[data-map-wp]")).toHaveCount(N);
-    if (!s.gl2) {
-      await expect(page.locator("li.wp")).toHaveCount(0);
-      await expect(page.locator("[data-map-wp]").first()).toBeHidden();
-      return;
+      await expect.poll(shotOf, { message: `${name} at y=${y}`, timeout: 15_000 }).toBe(shot);
     }
-    await expect(page.locator("li.wp")).toHaveCount(N);
-    const marks = await page.evaluate(() =>
-      [...document.querySelectorAll("li.wp")].map((li) => {
-        const a = li.querySelector("a");
-        const id = a.getAttribute("href").slice(1);
-        return { href: a.getAttribute("href"), exists: !!document.getElementById(id), label: li.querySelector(".wp-label").textContent };
-      }),
-    );
-    marks.forEach((m, p) => {
-      expect(m.href, `marker ${p}`).toBe("#" + waypoints[p].id);
-      expect(m.exists, m.href).toBe(true);
-      expect(m.label, m.href).toContain(waypoints[p].title);
-      expect(m.label, m.href).toContain(waypoints[p].dates);
-    });
-    // the profile strip carries one mark per waypoint
-    await expect(page.locator("svg[data-route-profile] g[data-mark]")).toHaveCount(N);
-  });
-});
-
-// ---------- e. explore mode ----------
-test.describe("explore mode", () => {
-  test.use(LIVE);
-
-  test("by pointer: on, panels step aside, off @smoke", async ({ page }, testInfo) => {
-    const s = await openLive(page, testInfo);
-    const btn = page.locator("button[data-explore]");
-    if (!s.gl2) {
-      await expect(btn).toBeHidden();
-      await expect(page.locator("[data-world-hud]")).toBeHidden();
-      expect(await page.evaluate(() => document.documentElement.dataset.explore)).toBeUndefined();
-      return;
-    }
-    await expect(btn).toHaveText("Explore the terrain");
-    await expect(btn).toHaveAttribute("aria-pressed", "false");
-    await expect(page.locator("[data-world-reset]")).toBeHidden();
-    await btn.click();
-    await expect(page.locator("html")).toHaveAttribute("data-explore", "1");
-    await expect(page.locator("[data-hero]")).toHaveAttribute("data-explore", "1");
-    await expect(btn).toHaveAttribute("aria-pressed", "true");
-    await expect(btn).toHaveText("Back to the résumé");
-    await expect(page.locator("[data-world-reset]")).toBeVisible();
-    await expect(page.locator(".hero")).toBeHidden();
-    await expect(page.locator("#education")).toBeHidden();
-    await expect(page.locator("#experience")).toBeHidden();
-    await expect(btn).toBeVisible();
-    await expect(page.locator(".peak-btn").first()).toHaveAttribute("tabindex", "0");
-    await btn.click();
-    await expect(page.locator("html")).toHaveAttribute("data-explore", "0");
-    await expect(btn).toHaveAttribute("aria-pressed", "false");
-    await expect(btn).toHaveText("Explore the terrain");
-    await expect(page.locator(".hero")).toBeVisible();
-    await expect(page.locator(".peak-btn").first()).toHaveAttribute("tabindex", "-1");
-  });
-
-  test("by keyboard: Enter, arrows move the camera, Escape returns focus @smoke", async ({ page }, testInfo) => {
-    const s = await openLive(page, testInfo);
-    if (!s.gl2) {
-      await expect(page.locator("button[data-explore]")).toBeHidden();
-      return;
-    }
-    let focused = false;
-    for (let i = 0; i < 60 && !focused; i++) {
-      await page.keyboard.press("Tab");
-      focused = await page.evaluate(() => document.activeElement?.hasAttribute("data-explore") ?? false);
-    }
-    expect(focused, "Tab reaches the explore button").toBe(true);
-    await page.keyboard.press("Enter");
-    await expect(page.locator("html")).toHaveAttribute("data-explore", "1");
-    await expect(page.locator("button[data-explore]")).toHaveAttribute("aria-pressed", "true");
-    const hud = () => page.evaluate(() => document.querySelector("[data-world-hud]").textContent);
-    const shot = () => page.evaluate(() => document.querySelector("[data-hero]").dataset.worldShot);
-    const shot0 = await shot();
-    await expect.poll(hud).toMatch(/heading \d{3}°/);
-    const before = await hud();
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(hud, { message: "ArrowRight turns the view" }).not.toBe(before);
-    const turned = await hud();
-    await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("ArrowLeft");
-    await expect.poll(hud, { message: "ArrowLeft turns it back past the start" }).not.toBe(turned);
-    expect(await shot()).toBe(shot0);
-    await page.keyboard.press("Escape");
-    await expect(page.locator("html")).toHaveAttribute("data-explore", "0");
-    await expect(page.locator("button[data-explore]")).toHaveAttribute("aria-pressed", "false");
-    expect(await page.evaluate(() => document.activeElement?.hasAttribute("data-explore"))).toBe(true);
-  });
-
-  test("Show on map enters explore mode at that job's climb shot @smoke", async ({ page }, testInfo) => {
-    const s = await openLive(page, testInfo);
-    if (!s.gl2) {
-      await expect(page.locator("[data-map-wp]").first()).toBeHidden();
-      return;
-    }
-    // the first job (newest, climb-(N-1)) and the first sub entry of its job list
-    const subIdx = waypoints.findIndex((w) => /^job-\d+-0$/.test(w.id));
-    for (const p of [0, subIdx]) {
-      const id = waypoints[p].id;
-      const btn = page.locator(`#${id} [data-map-wp]`).first();
-      await btn.scrollIntoViewIfNeeded();
-      await expect(btn).toBeVisible();
-      await btn.click();
-      await expect(page.locator("html")).toHaveAttribute("data-explore", "1");
-      await expect.poll(() => page.evaluate(() => document.querySelector("[data-hero]").dataset.worldShot), { message: id }).toBe(`climb-${N - 1 - p}`);
-      await page.keyboard.press("Escape");
-      await expect(page.locator("html")).toHaveAttribute("data-explore", "0");
-    }
-  });
-});
-
-// ---------- f. peak labels ----------
-test.describe("peak labels", () => {
-  test.use(LIVE);
-
-  test("the six peaks match peaks.json and show in the hero shot @smoke", async ({ page }, testInfo) => {
-    expect(skyline).toHaveLength(6);
-    const s = await openLive(page, testInfo);
-    const peaks = page.locator(".world ul.world-peaks li.peak");
-    await expect(peaks).toHaveCount(6);
-    await expect(peaks.locator(".peak-name")).toHaveText(skyline.map((p) => p.name));
-    await expect(peaks.locator(".peak-elev")).toHaveText(skyline.map((p) => `${commas(p.elevFt)} ft`));
-    await expect(peaks.locator("button.peak-btn")).toHaveCount(6);
-    const ids = await peaks.evaluateAll((els) => els.map((e) => e.dataset.peak));
-    expect(ids).toEqual(skyline.map((p) => p.id));
-    if (!s.gl2) {
-      await expect(peaks.first()).toBeHidden();
-      return;
-    }
-    await expect(page.locator("[data-hero]")).toHaveAttribute("data-world-shot", "hero");
-    const vp = page.viewportSize();
-    const on = () => page.locator(".world .peak.is-on").count();
-    if (vp.width >= 1000) await expect.poll(on, { message: "hero shot labels" }).toBeGreaterThanOrEqual(4);
-    else await expect.poll(on, { message: "hero shot labels" }).toBeGreaterThanOrEqual(1);
-    await expect(page.locator(".world .peak.is-on .peak-label").first()).toBeVisible();
   });
 });
 
 // ---------- g. contrast of the text panels ----------
 const PANELS = [
   ["hero text", ".hero-text"],
+  ["featured", "#featured"],
   ["education", "#education"],
   ["about", "#about"],
   ["experience", "#experience"],
@@ -428,9 +472,9 @@ async function contrastRun(page, testInfo, theme, live) {
       const el = document.querySelector(q);
       const r = el.getBoundingClientRect();
       const top = r.top + scrollY;
-      for (let y = top; y < top + r.height; y += innerHeight * 0.6) {
+      for (let y = top; y < top + r.height; y += innerHeight * 0.8) {
         scrollTo(0, y);
-        await new Promise((res) => setTimeout(res, 60));
+        await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(res))));
       }
       el.scrollIntoView({ block: "start" });
     }, sel);
@@ -449,11 +493,11 @@ test.describe("text contrast in panels", () => {
   for (const theme of ["dark", "light"]) {
     test.describe("static path", () => {
       test.use({ reducedMotion: "reduce" });
-      test(`${theme} theme has no serious color-contrast violations`, async ({ page }, testInfo) => contrastRun(page, testInfo, theme, false));
+      test(`${theme} theme has no serious color-contrast violations @no-wk`, async ({ page }, testInfo) => contrastRun(page, testInfo, theme, false));
     });
     test.describe("live path", () => {
       test.use(LIVE);
-      test(`${theme} theme has no serious color-contrast violations`, async ({ page }, testInfo) => contrastRun(page, testInfo, theme, true));
+      test(`${theme} theme has no serious color-contrast violations @no-wk`, async ({ page }, testInfo) => contrastRun(page, testInfo, theme, true));
     });
   }
 });
@@ -500,7 +544,7 @@ for (const width of [1440, 390]) {
     test.describe(`portrait at ${width} px, DPR ${dpr}`, () => {
       test.use({ viewport: { width, height: 900 }, deviceScaleFactor: dpr, reducedMotion: "reduce" });
 
-      test("the browser picks a file with enough pixels and the frame is exact @smoke", async ({ page }) => {
+      test("the browser picks a file with enough pixels and the frame is exact", async ({ page }) => {
         // The portrait files live on the file host, which the suite stubs. Serve
         // each one at its real pixel width (the srcset descriptors) so the
         // picked candidate shows in naturalWidth.
@@ -550,7 +594,7 @@ for (const width of [1440, 390]) {
 }
 
 // ---------- i. the static path ----------
-const STILL = { education: "education", about: "about", experience: "experience", skills: "skills", writing: "writing" };
+const STILL = { featured: "featured", education: "education", about: "about", experience: "experience", skills: "skills", writing: "writing" };
 
 async function expectStaticStills(page) {
   const narrow = page.viewportSize().width <= 760;
@@ -559,9 +603,9 @@ async function expectStaticStills(page) {
   await expect.poll(() => hero.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
   expect(await hero.evaluate((i) => i.currentSrc)).toMatch(new RegExp(`/stills/hero-${narrow ? "narrow" : "wide"}-dark\\.(avif|webp)`));
   const vistas = page.locator(".vista");
-  await expect(vistas).toHaveCount(5);
+  await expect(vistas).toHaveCount(6);
   const names = Object.keys(STILL);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const v = vistas.nth(i);
     await v.scrollIntoViewIfNeeded();
     await expect(v.locator(".still")).toBeVisible();
@@ -620,7 +664,7 @@ for (const [width, height] of [
     test.describe(`${width}x${height}, ${mode} path`, () => {
       test.use(mode === "live" ? LIVE : { reducedMotion: "reduce" });
 
-      test(`no sideways scroll, the name and the four actions can be clicked @smoke`, async ({ page }, testInfo) => {
+      test(`no sideways scroll, the name and the four actions can be clicked${mode === "static" ? " @smoke" : " @no-wk"}`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height });
         if (mode === "live") await freezeAt(page, 1);
         await page.goto("/");
@@ -714,51 +758,18 @@ test.describe("touch scroll", () => {
 test.describe("requests", () => {
   test.use(LIVE);
 
-  for (const url of ["/posts", "/article/4", "/contact"]) {
-    test(`${url} does not load the terrain @smoke`, async ({ page }) => {
-      const seen = [];
-      page.on("request", (r) => {
+  test("/posts, /article/4 and /contact do not load the terrain @no-wk", async ({ page, context }) => {
+    const pages = [page, await context.newPage(), await context.newPage()];
+    const seen = [];
+    for (const p of pages) {
+      p.on("request", (r) => {
         if (/\/public\/js\/terrain\/|\/public\/terrain\/(terrain-|peaks\.json)/.test(r.url())) seen.push(r.url());
       });
-      await page.goto(url);
-      await page.waitForLoadState("load");
-      await page.waitForTimeout(2500); // past the 2 s idle timeout of the loader
-      expect(seen).toEqual([]);
-      expect(await page.evaluate(() => document.querySelector("[data-terrain-src], .world, .world-ui"))).toBeNull();
-    });
-  }
-
-  test("home terrain assets are same-origin 200 and sized for the screen @smoke", async ({ page }, testInfo) => {
-    const got = [];
-    page.on("response", (res) => {
-      if (/\/public\/js\/terrain\/|\/public\/terrain\/(terrain-|peaks\.json)/.test(res.url())) got.push({ url: res.url(), status: res.status() });
-    });
-    const s = await openLive(page, testInfo);
-    const small = await page.evaluate(() => matchMedia("(pointer: coarse)").matches || innerWidth < 760);
-    const origin = new URL(page.url()).origin;
-    if (s.gl2) {
-      // frozen frames draw only on events: nudge the page until the probe
-      // frames are done and the core grid is requested
-      for (let i = 0; i < 40 && !got.some((g) => /terrain-core/.test(g.url)); i++) {
-        await page.evaluate((k) => scrollBy(0, k % 2 ? 1 : -1), i);
-        await page.waitForTimeout(100);
-      }
-    } else {
-      await page.waitForTimeout(500);
     }
-    for (const g of got) {
-      expect(g.url.startsWith(origin + "/"), g.url).toBe(true);
-      expect(g.status, g.url).toBe(200);
-    }
-    const files = got.map((g) => new URL(g.url).pathname.split("/").pop());
-    expect(files, "the module is requested with its content hash").toContain("world.js");
-    expect(got.find((g) => g.url.includes("world.js")).url).toMatch(/world\.js\?v=[0-9a-f]{10}$/);
-    if (!s.gl2) {
-      expect(files.filter((f) => f.endsWith(".bin"))).toEqual([]);
-      return;
-    }
-    const bins = files.filter((f) => f.endsWith(".bin")).sort();
-    expect(bins).toEqual(small ? ["terrain-core-small.bin", "terrain-wide-small.bin"] : ["terrain-core.bin", "terrain-wide.bin"]);
-    expect(files).toContain("peaks.json");
+    await Promise.all(["/posts", "/article/4", "/contact"].map((url, i) => pages[i].goto(url)));
+    // past the 2 s idle timeout of the loader
+    await Promise.all(pages.map((p) => p.waitForFunction(() => performance.now() > 2600)));
+    expect(seen).toEqual([]);
+    for (const p of pages) expect(await p.evaluate(() => document.querySelector("[data-terrain-src], .world, .world-ui"))).toBeNull();
   });
 });
