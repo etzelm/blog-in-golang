@@ -21,17 +21,26 @@ function compile(gl, type, src) {
   const s = gl.createShader(type);
   gl.shaderSource(s, src);
   gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error("shader: " + gl.getShaderInfoLog(s));
   return s;
 }
 
-function program(gl, name, gl2) {
+// link starts compiling and linking without asking for the result, so the
+// driver can work in parallel; check() reads the status later.
+function link(gl, name, gl2) {
   const { vs, fs } = source(name, gl2);
   const p = gl.createProgram();
-  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs));
-  gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs));
+  const shaders = [compile(gl, gl.VERTEX_SHADER, vs), compile(gl, gl.FRAGMENT_SHADER, fs)];
+  shaders.forEach((s) => gl.attachShader(p, s));
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("link: " + gl.getProgramInfoLog(p));
+  return { p, shaders };
+}
+
+function check(gl, l) {
+  if (!gl.getProgramParameter(l.p, gl.LINK_STATUS)) {
+    const log = l.shaders.map((s) => gl.getShaderInfoLog(s)).join(" ") + " " + gl.getProgramInfoLog(l.p);
+    throw new Error("link: " + log);
+  }
+  const p = l.p;
   const u = {};
   const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) {
@@ -41,6 +50,25 @@ function program(gl, name, gl2) {
   return { p, u, a: { aPos: gl.getAttribLocation(p, "aPos"), aNor: gl.getAttribLocation(p, "aNor"), aStar: gl.getAttribLocation(p, "aStar") } };
 }
 
+export const PROGRAMS = ["fill", "line", "point", "sky", "star"];
+
+// prepare compiles every program. ready() turns true once the driver is done
+// (KHR_parallel_shader_compile; immediately without it); finish() returns the
+// linked programs and throws on a compile or link error.
+export function prepare(gl, gl2) {
+  const ext = gl.getExtension("KHR_parallel_shader_compile");
+  const links = {};
+  for (const n of PROGRAMS) links[n] = link(gl, n, gl2);
+  return {
+    ready: () => !ext || PROGRAMS.every((n) => gl.getProgramParameter(links[n].p, ext.COMPLETION_STATUS_KHR)),
+    finish: () => {
+      const out = {};
+      for (const n of PROGRAMS) out[n] = check(gl, links[n]);
+      return out;
+    },
+  };
+}
+
 function buffer(gl, target, data) {
   const b = gl.createBuffer();
   gl.bindBuffer(target, b);
@@ -48,9 +76,9 @@ function buffer(gl, target, data) {
   return b;
 }
 
-// geo: { verts, tris, lines, points, stars }
-export function createRenderer(gl, gl2, geo) {
-  const progs = { fill: program(gl, "fill", gl2), line: program(gl, "line", gl2), point: program(gl, "point", gl2), sky: program(gl, "sky", gl2), star: program(gl, "star", gl2) };
+// geo: { verts, tris, lines, points, stars }; progs from prepare().finish()
+// (compiled here when omitted, e.g. after a context restore).
+export function createRenderer(gl, gl2, geo, progs = prepare(gl, gl2).finish()) {
   const bufs = {
     verts: buffer(gl, gl.ARRAY_BUFFER, geo.verts),
     sky: buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3])),

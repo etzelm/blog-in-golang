@@ -1,12 +1,13 @@
 // Builds GPU-ready arrays from a decoded terrain grid. Units are kilometres:
 // x east, y up (metres / 1000, exaggerated in the shader), z south.
 
-export function vertices(t) {
+// vertices fills rows r0..r1 of `out` (all rows by default), so callers can
+// build a large grid in slices between other work.
+export function vertices(t, out = new Float32Array(t.w * t.h * 6), r0 = 0, r1 = t.h) {
   const { w, h, cell, heights, x0, y0 } = t;
-  const out = new Float32Array(w * h * 6);
   const k = cell / 1000;
   const at = (c, r) => heights[Math.min(h - 1, Math.max(0, r)) * w + Math.min(w - 1, Math.max(0, c))];
-  for (let r = 0; r < h; r++) {
+  for (let r = r0; r < r1; r++) {
     for (let c = 0; c < w; c++) {
       const i = (r * w + c) * 6;
       out[i] = (x0 + c * cell) / 1000;

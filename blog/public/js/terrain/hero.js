@@ -9,10 +9,12 @@ import { place } from "./labels.js";
 import { decide, readEnv, pixelRatio, slowFirstFrame } from "./caps.js";
 import { stars } from "./stars.js";
 import { scene as makeScene, labelPeaks, light } from "./scene.js";
-import { probe, createRenderer } from "./gl.js";
+import { probe, prepare, createRenderer } from "./gl.js";
 
 // frames 0-3 warm up (shader compile, uploads); 4..12 are measured
 const WARM = 4;
+// rows of the height grid built per task (about 3 ms on a 4x slowed CPU)
+const SLICE_ROWS = 24;
 const PROBE_FRAMES = 12;
 
 export function themeOf(doc) {
@@ -81,19 +83,27 @@ export async function start(root, win = window) {
     win.fetch(small ? root.dataset.terrainGridSmall : root.dataset.terrainGrid, { priority: "low" }).then((r) => r.arrayBuffer()),
     win.fetch(root.dataset.terrainPeaks, { priority: "low" }).then((r) => r.json()),
   ]);
+  // build in slices with a yield between them so no task runs long on a
+  // slow phone; shaders compile in parallel meanwhile
+  const pause = () => new Promise((r) => win.setTimeout(r, 0));
+  const gl = ctx.gl;
+  const prep = prepare(gl, ctx.gl2);
   const t = decode(buf);
   const peaks = peaksDoc.peaks;
   const sc = makeScene(peaks);
   const named = labelPeaks(peaks);
-  const geo = {
-    verts: vertices(t),
-    tris: triangles(t.w, t.h),
-    lines: ridgeLines(t.w, t.h, small ? 1 : 2),
-    points: pointIndices(t.w, t.h, 1),
-    stars: stars(small ? 160 : 320),
-  };
-  const gl = ctx.gl;
-  let renderer = createRenderer(gl, ctx.gl2, geo);
+  await pause();
+  const verts = new Float32Array(t.w * t.h * 6);
+  for (let r = 0; r < t.h; r += SLICE_ROWS) {
+    vertices(t, verts, r, Math.min(t.h, r + SLICE_ROWS));
+    await pause();
+  }
+  const tris = triangles(t.w, t.h);
+  await pause();
+  const geo = { verts, tris, lines: ridgeLines(t.w, t.h, small ? 1 : 2), points: pointIndices(t.w, t.h, 1), stars: stars(small ? 160 : 320) };
+  await pause();
+  while (!prep.ready()) await new Promise((r) => win.setTimeout(r, 16));
+  let renderer = createRenderer(gl, ctx.gl2, geo, prep.finish());
   wrap.insertBefore(canvas, wrap.firstChild);
 
   const labelEls = new Map();
