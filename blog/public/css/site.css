@@ -242,7 +242,7 @@ main { flex: 1; outline: none; overflow-x: clip; }
 .site-header .nav::before { left: -6px; }
 .site-header .nav::after { right: -6px; }
 .nav { position: relative; height: var(--nav-h); display: flex; align-items: center; gap: var(--space-6); view-transition-name: site-header; }
-.brand { display: inline-flex; align-items: center; gap: var(--space-3); font-weight: 600; font-size: var(--text-sm); letter-spacing: -0.01em; white-space: nowrap; color: var(--heading); }
+.brand { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; margin-left: -0.625rem; gap: var(--space-3); font-weight: 600; font-size: var(--text-sm); letter-spacing: -0.01em; white-space: nowrap; color: var(--heading); }
 .brand-mark {
   display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); font-family: var(--font-mono); font-size: 0.625rem; font-weight: 600; color: var(--heading);

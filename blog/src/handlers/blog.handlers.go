@@ -19,6 +19,13 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+// HTMLCacheControl is sent with the cached HTML pages. Browsers revalidate
+// every time (max-age=0), so a deploy shows up on the next visit; the CDN may
+// keep a copy until the deploy's CloudFront invalidation (/*), which is also
+// how long the server's own cache.CachePage store keeps a page. Static files
+// under /public keep their one-year immutable caching (content-hashed URLs).
+const HTMLCacheControl = "public, max-age=0, s-maxage=31536000, must-revalidate"
+
 // createAWSConfig creates AWS configuration with proper credentials
 func createAWSConfig(ctx context.Context) (aws.Config, error) {
 	aid := os.Getenv("AWS_ACCESS_KEY_ID")
@@ -52,7 +59,7 @@ func createDynamoDBClient(ctx context.Context) (*dynamodb.Client, error) {
 
 // PostPage : Gets All Article Panels and Dynamically Displays index.html Template
 func PostPage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HTMLCacheControl)
 	panels := models.GetArticlePanels()
 
 	// Call the HTML method of the Context to render a template
@@ -75,7 +82,7 @@ func PostPage(c *gin.Context) {
 
 // CategoryPage : Gets Category Article Panels and Dynamically Displays index.html Template
 func CategoryPage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HTMLCacheControl)
 	if category := c.Param("category"); category != "" {
 		panels := models.GetCategoryPageArticlePanels(category)
 
@@ -138,7 +145,7 @@ func liveDemoFor(postID int) *LiveDemo {
 
 // ArticlePage : Queries DynamoDB for a Specific Article and Dynamically Displays article.html
 func ArticlePage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HTMLCacheControl)
 	// Check if the article ID is valid
 	if articleID, err := strconv.Atoi(c.Param("article_id")); err == nil {
 		// Check if the article exists
@@ -182,7 +189,7 @@ func ArticlePage(c *gin.Context) {
 // AboutPage : Renders the about.html résumé page from the resume.json single
 // source of truth (shared with the distributed PDF — see blog/data/resume.json).
 func AboutPage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HTMLCacheControl)
 	// Load the résumé data. On failure, log and fall back to an empty Resume so
 	// the home page still renders (degraded) rather than 500-ing — the static
 	// intro/photo/headers come from the template, not the data file.
