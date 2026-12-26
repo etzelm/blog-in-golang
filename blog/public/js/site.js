@@ -121,18 +121,33 @@
       pre.parentNode.insertBefore(wrap, pre);
       wrap.appendChild(pre);
       pre.setAttribute("tabindex", "0");
-      if (!navigator.clipboard) return;
       var btn = doc.createElement("button");
       btn.type = "button";
       btn.className = "copy-btn";
       btn.textContent = "Copy";
       btn.setAttribute("aria-label", "Copy code to clipboard");
+      var done = function () {
+        btn.textContent = "Copied";
+        btn.classList.add("is-done");
+        setTimeout(function () { btn.textContent = "Copy"; btn.classList.remove("is-done"); }, 1600);
+      };
+      // Clipboard API needs a secure context; fall back to execCommand on plain http.
+      var fallback = function (text) {
+        var ta = doc.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        doc.body.appendChild(ta);
+        ta.select();
+        try { if (doc.execCommand("copy")) done(); } catch (e) {}
+        doc.body.removeChild(ta);
+        btn.focus();
+      };
       btn.addEventListener("click", function () {
-        navigator.clipboard.writeText(pre.innerText.replace(/^\n+|\n+$/g, "")).then(function () {
-          btn.textContent = "Copied";
-          btn.classList.add("is-done");
-          setTimeout(function () { btn.textContent = "Copy"; btn.classList.remove("is-done"); }, 1600);
-        });
+        var text = pre.innerText.replace(/^\n+|\n+$/g, "");
+        if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, function () { fallback(text); });
+        else fallback(text);
       });
       wrap.appendChild(btn);
     });
@@ -203,13 +218,11 @@
       render();
     }).catch(function () {});
   }
+  // Every word of the query must appear in the title, hint or group.
   function score(item, q) {
     if (!q) return 1;
     var t = (item.title + " " + (item.hint || "") + " " + item.group).toLowerCase();
-    if (t.indexOf(q) !== -1) return 3 - (t.indexOf(q) === 0 ? 0 : 1);
-    var i = 0;
-    for (var c = 0; c < t.length && i < q.length; c++) if (t[c] === q[i]) i++;
-    return i === q.length ? 1 : 0;
+    return q.split(/\s+/).every(function (w) { return t.indexOf(w) !== -1; }) ? 1 : 0;
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function render() {
