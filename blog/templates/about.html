@@ -59,13 +59,16 @@
             <ol class="world-wps" aria-label="Work history waypoints on the map"></ol>
         </div>
         <div class="world-ui">
+            <p class="world-time" data-world-time></p>
             <p class="world-hud" data-world-hud></p>
+            <button type="button" class="btn world-timebtn" data-world-time-mode hidden>Now</button>
+            <button type="button" class="btn world-pause" data-world-pause aria-pressed="false" hidden>Pause</button>
             <button type="button" class="btn world-reset" data-world-reset hidden>Reset view</button>
             <button type="button" class="btn world-explore" data-explore aria-pressed="false">Explore the terrain</button>
         </div>
         {{- end }}
         <section class="container hero{{ if .Terrain }} has-world{{ end }}" aria-labelledby="hero-name" data-hero data-shot="hero"
-            {{- with .Terrain }} data-terrain-src="{{ asset "/public/js/terrain/world.js" }}" data-world-wide="{{ asset "/public/terrain/terrain-wide.bin" }}" data-world-wide-small="{{ asset "/public/terrain/terrain-wide-small.bin" }}" data-world-core="{{ asset "/public/terrain/terrain-core.bin" }}" data-world-core-small="{{ asset "/public/terrain/terrain-core-small.bin" }}" data-world-peaks="{{ asset "/public/terrain/peaks.json" }}"{{ end }}>
+            {{- with .Terrain }} data-world-animate="1" data-terrain-src="{{ asset "/public/js/terrain/world.js" }}" data-world-wide="{{ asset "/public/terrain/terrain-wide.bin" }}" data-world-wide-small="{{ asset "/public/terrain/terrain-wide-small.bin" }}" data-world-core="{{ asset "/public/terrain/terrain-core.bin" }}" data-world-core-small="{{ asset "/public/terrain/terrain-core-small.bin" }}" data-world-peaks="{{ asset "/public/terrain/peaks.json" }}"{{ end }}>
             <div class="hero-inner">
                 <h1 class="hero-title rise" style="--i:0" id="hero-name">{{ with .Resume.Basics.Name }}{{ . }}{{ else }}Mitchell Etzel{{ end }}</h1>
                 <div class="hero-text">

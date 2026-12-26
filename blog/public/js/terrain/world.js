@@ -8,7 +8,9 @@ import { perspective, lookAt, multiply, invert, project } from "./mat.js";
 import { decide, readEnv, pixelRatio, slowFirstFrame } from "./caps.js";
 import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
-import { resolve, themeBlend, firstLight } from "./light.js";
+import { resolve, resolveSky, themeBlend, firstLight } from "./light.js";
+import { skyState } from "./astro.js";
+import { animPlan, sceneMs, readout, starRotation, effects, angle, WIND, TIME_MODES } from "./anim.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer } from "./gl.js";
@@ -20,14 +22,29 @@ const WARM = 3;
 const PROBE_FRAMES = 10;
 const SLICE_ROWS = 24;
 // what peak labels must stay clear of; in explore the panels are gone
-const KEEP_OUT = ".site-header, .hero-title, .hero-text, .terrain-readout, .world-ui, main > .section, .vista-caption";
-const KEEP_OUT_EXPLORE = ".site-header, .world-ui";
+const KEEP_OUT = ".site-header, .hero-title, .hero-text, .terrain-readout, .world-ui, .world-time, main > .section, .vista-caption";
+const KEEP_OUT_EXPLORE = ".site-header, .world-ui, .world-time";
 const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
+// re-bake shadows once the sun or moon has moved this far (degrees), and not
+// more often than every BAKE_MS
+const BAKE_DEG = 1.5;
+const BAKE_MS = 250;
+const TIME_EASE_MS = 1500;
+const TIME_LABEL = { now: "Now", day: "Midday", golden: "Golden hour", night: "Night" };
 // space the hero framing keeps above the summits besides the label height:
 // leader, the solver gap and its hysteresis margin, and a little air
 const LABEL_ROOM = 14 + 8 + 6 + 12;
 
 export const themeK = (doc) => (doc.documentElement.dataset.theme === "light" ? 1 : 0);
+
+// the visitor's choice to pause the animation, remembered across visits
+export function pausedPref(win) {
+  try {
+    return win.localStorage.getItem("terrain-anim") === "paused";
+  } catch (e) {
+    return false;
+  }
+}
 
 export function freezeOf(win) {
   try {
@@ -189,9 +206,14 @@ export async function start(root, win = window) {
   const peakEls = new Map();
   doc.querySelectorAll("[data-peak]").forEach((el) => peakEls.set(el.dataset.peak, el));
   const freeze = freezeOf(win);
+  // the wall clock: the real time, or the fixed time a test pins with
+  // terrain-freeze {"time": ISO}
+  const wallNow = () => (freeze && freeze.time ? Date.parse(freeze.time) : (win.Date || Date).now());
   const fine = !!(win.matchMedia && win.matchMedia("(pointer: fine)").matches);
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
-    day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null };
+    day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
+    // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "" };
   root.__world = st;
 
   function measure() {
@@ -276,18 +298,42 @@ export async function start(root, win = window) {
       const drop = frameDrop(summitTop(c), panelBottom, st.h, LABEL_ROOM + (lh || 38), 90, shot.frame);
       if (drop > 0.5) c = compose(shot, { w: st.w, h: st.h }, { ...opts, drop });
     }
-    const glow = freeze ? 0 : firstLight(sec) * (1 - st.day);
-    const L = resolve(st.day, shot.dusk, glow);
     const climbing = shot.waypoint !== undefined;
-    return { shot, c, L, climbing, sec };
+    if (!st.anim) {
+      const glow = freeze ? 0 : firstLight(sec) * (1 - st.day);
+      return { shot, c, L: resolve(st.day, shot.dusk, glow), climbing, sec };
+    }
+    // the real sky over Bend for the time control's moment (eased when it changes)
+    const target = sceneMs(st.timeMode, wallNow());
+    const k = Math.min(1, Math.max(0, (now - st.timeAt) / TIME_EASE_MS));
+    const ms = st.timeFrom + (target - st.timeFrom) * k * k * (3 - 2 * k);
+    if (!(Math.abs(ms - st.skyMs) < 10000)) {
+      st.sky = skyState(ms);
+      st.skyMs = ms;
+    }
+    const glow = freeze ? 0 : firstLight(sec) * (1 - st.sky.dayK);
+    const L = { ...resolveSky(st.sky, shot.dusk, glow), ...effects(st.sky) };
+    if (!st.baked || (now - st.bakedAt > BAKE_MS && L.bake.some((d, i) => angle(d, st.baked[i]) > BAKE_DEG))) {
+      renderer.setLights(L.bake);
+      st.baked = L.bake;
+      st.bakedAt = now;
+    }
+    c.time = freeze ? 0 : sec;
+    c.starRot = starRotation(ms);
+    return { shot, c, L, climbing, sec, ms };
   }
 
   function draw(now) {
     // layout reads first, before this frame writes anything
     const avoid = keepOut();
-    const { shot, c, L, climbing, sec } = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
-    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0 }, L);
+    const { shot, c, L, climbing, sec, ms } = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
+    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: WIND, starRot: c.starRot }, L);
     root.dataset.worldShot = shot.name;
+    if (st.anim) {
+      if (root.dataset.worldSky !== st.sky.state) set("worldSky", st.sky.state);
+      const text = readout(ms, st.sky);
+      if (timeEl && text !== st.clock) timeEl.textContent = st.clock = text;
+    }
     if (hudEl) {
       const [lon, lat] = lonLat(c.eyeR[0], c.eyeR[1], wideT.lon0, wideT.lat0);
       const g = hAt(c.eyeR[0], c.eyeR[1]);
@@ -380,9 +426,22 @@ export async function start(root, win = window) {
         }
       }
     }
-    // keep animating while something moves; otherwise wait for an event
-    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging;
+    // keep animating while something moves; otherwise wait for an event, or
+    // for the animation budget's next frame
+    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging;
     loop(moving && !freeze);
+    schedule(perf.now() - a, n >= PROBE_FRAMES);
+  }
+
+  // the animation loop: a frame every plan.every ms while it runs
+  function schedule(spent, armed) {
+    const plan = animPlan({ enabled: st.anim && !freeze, paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, coarse: env.coarse });
+    if (plan.mode !== st.plan) set("worldAnim", (st.plan = plan.mode));
+    if (!armed || st.raf || st.timer || plan.mode === "stop") return;
+    st.timer = win.setTimeout(() => {
+      st.timer = 0;
+      kick();
+    }, Math.max(0, plan.every - spent));
   }
 
   function loop(again = true) {
@@ -396,6 +455,8 @@ export async function start(root, win = window) {
 
   function stop(reason) {
     if (st.raf) win.cancelAnimationFrame(st.raf);
+    if (st.timer) win.clearTimeout(st.timer);
+    st.timer = 0;
     st.raf = 0;
     st.lost = true;
     renderer.dispose();
@@ -403,6 +464,9 @@ export async function start(root, win = window) {
     set("worldReason", reason);
     canvas.remove();
     win.removeEventListener("scroll", kick);
+    for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.removeEventListener(type, onInput);
+    win.removeEventListener("focus", onFocus);
+    win.removeEventListener("blur", onFocus);
     win.removeEventListener("resize", onResize);
     win.removeEventListener("pointermove", onPointer);
     doc.removeEventListener("visibilitychange", onVis);
@@ -412,8 +476,11 @@ export async function start(root, win = window) {
   }
 
   const onResize = () => { resize(); loop(); };
-  const onPointer = (e) => { st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; kick(); };
-  const onVis = () => { st.visible = doc.visibilityState !== "hidden"; kick(); };
+  const onPointer = (e) => { st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; st.lastInput = perf.now(); kick(); };
+  const onVis = () => { st.visible = doc.visibilityState !== "hidden"; schedule(0, false); kick(); };
+  // any input restarts the full frame rate; focus and blur pick the budget
+  const onInput = () => { st.lastInput = perf.now(); };
+  const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
   const mo = new win.MutationObserver(() => {
     const k = themeK(doc);
     if (k !== st.dayTo) { st.dayFrom = st.day; st.dayTo = k; st.themeAt = perf.now(); kick(); }
@@ -424,6 +491,9 @@ export async function start(root, win = window) {
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop("context-lost"); });
   win.addEventListener("pagehide", () => stop("pagehide"), { once: true });
   win.addEventListener("scroll", kick, { passive: true });
+  for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.addEventListener(type, onInput, { passive: true });
+  win.addEventListener("focus", onFocus);
+  win.addEventListener("blur", onFocus);
   win.addEventListener("resize", onResize);
   // web fonts change label widths: measure again once they are in
   if (doc.fonts) doc.fonts.ready.then(() => { measureLabels(); kick(); });
@@ -433,6 +503,7 @@ export async function start(root, win = window) {
   // interaction: drag in the open gaps (or anywhere in explore mode), keyboard,
   // explore mode with pan and zoom, peak and waypoint controls
   const hudEl = doc.querySelector("[data-world-hud]");
+  const timeEl = doc.querySelector("[data-world-time]");
   const exploreBtn = doc.querySelector("[data-explore]");
   const resetBtn = doc.querySelector("[data-world-reset]");
   const blocked = (t) => !!(t && t.closest && t.closest(".section, .hero-text, .hero-title, a, button, input, textarea, select, label, .site-header, .site-footer, .palette, .terrain-readout, .world-ui"));
@@ -531,6 +602,43 @@ export async function start(root, win = window) {
     b.addEventListener("click", () => setMode("explore", climb[i]));
   });
   doc.querySelectorAll(".peak-btn").forEach((b) => b.addEventListener("click", () => b.parentElement.classList.toggle("is-pinned")));
+  // animation controls: pause (remembered) and the scene's time of day
+  const pauseBtn = doc.querySelector("[data-world-pause]");
+  const timeBtn = doc.querySelector("[data-world-time-mode]");
+  const showPause = () => {
+    pauseBtn.setAttribute("aria-pressed", String(st.paused));
+    pauseBtn.textContent = st.paused ? "Play" : "Pause";
+    pauseBtn.setAttribute("aria-label", st.paused ? "Play animation" : "Pause animation");
+  };
+  const showTime = () => {
+    timeBtn.textContent = TIME_LABEL[st.timeMode];
+    timeBtn.setAttribute("aria-label", `Scene time: ${TIME_LABEL[st.timeMode]}`);
+    set("worldClock", st.timeMode);
+  };
+  if (st.anim) {
+    if (pauseBtn) {
+      pauseBtn.hidden = false;
+      showPause();
+      pauseBtn.addEventListener("click", () => {
+        st.paused = !st.paused;
+        try { win.localStorage.setItem("terrain-anim", st.paused ? "paused" : "on"); } catch (e) { /* storage blocked */ }
+        showPause();
+        kick();
+      });
+    }
+    if (timeBtn) {
+      timeBtn.hidden = false;
+      showTime();
+      timeBtn.addEventListener("click", () => {
+        const now = perf.now();
+        st.timeFrom = st.skyMs;
+        st.timeAt = freeze ? -1e9 : now;
+        st.timeMode = TIME_MODES[(TIME_MODES.indexOf(st.timeMode) + 1) % TIME_MODES.length];
+        showTime();
+        kick();
+      });
+    }
+  }
   st.setMode = setMode;
   resize();
   loop();

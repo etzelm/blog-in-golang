@@ -148,6 +148,48 @@ describe("createRenderer", () => {
     expect(called(gl, "deleteTexture")).toHaveLength(2);
   });
 
+  it("bakes the shadows again for new light directions, and does nothing without grids", () => {
+    const { gl, r, t, v, tri } = setup();
+    r.setLights([[0, 1, 0], [1, 0, 0], [0, 0, 1]]);
+    expect(called(gl, "framebufferTexture2D")).toHaveLength(0);
+    r.setGrid("wide", t, v, tri, 1.25);
+    r.setGrid("core", t, v, tri, 1.25);
+    gl.calls.length = 0;
+    const dirs = [[0, 1, 0], [0.6, 0.8, 0], [0, 0.8, 0.6]];
+    r.setLights(dirs);
+    expect(called(gl, "deleteTexture")).toHaveLength(2);
+    expect(called(gl, "framebufferTexture2D")).toHaveLength(2);
+    const l1 = called(gl, "uniform3fv").filter((c) => c[1].name === "uL1").map((c) => c[2]);
+    expect(l1).toEqual([dirs[1], dirs[1]]);
+    expect(called(gl, "uniform1f").filter((c) => c[1].name === "uExag").map((c) => c[2])).toEqual([1.25, 1.25]);
+    // a new core grid bakes with the current directions too
+    gl.calls.length = 0;
+    r.setGrid("core", t, v, tri, 1.25);
+    expect(called(gl, "uniform3fv").filter((c) => c[1].name === "uL1").map((c) => c[2])).toEqual([dirs[1]]);
+  });
+
+  it("passes the animation inputs, with still defaults", () => {
+    const { gl, r, t, v, tri } = setup();
+    r.setGrid("wide", t, v, tri, 1.25);
+    gl.calls.length = 0;
+    r.draw(frame(), L);
+    const u = (fn, name) => called(gl, fn).filter((c) => c[1].name === name).map((c) => (c[2] instanceof Float32Array || Array.isArray(c[2]) ? Array.from(c[2]) : c[2]));
+    const rotOf = () => called(gl, "uniformMatrix3fv").filter((c) => c[1].name === "uStarRot").map((c) => c[3]);
+    expect(rotOf().map((m) => Array.from(m))).toEqual([[1, 0, 0, 0, 1, 0, 0, 0, 1]]);
+    expect(u("uniform1f", "uTime")).toEqual([0]);
+    expect(u("uniform2fv", "uWind")).toEqual([[0, 0]]);
+    expect(u("uniform1f", "uCloud")).toEqual([0]);
+    expect(u("uniform1f", "uValley")).toEqual([0]);
+    gl.calls.length = 0;
+    const rot = new Float32Array([0, 1, 0, -1, 0, 0, 0, 0, 1]);
+    r.draw(frame({ time: 12, wind: [0.03, 0.01], starRot: rot }), { ...L, cloud: 0.8, valley: 0.4 });
+    expect(rotOf()).toEqual([rot]);
+    expect(u("uniform1f", "uTime")).toEqual([12]);
+    expect(u("uniform2fv", "uWind")).toEqual([[0.03, 0.01]]);
+    expect(u("uniform1f", "uCloud")).toEqual([0.8]);
+    expect(u("uniform1f", "uValley")).toEqual([0.4]);
+  });
+
   it("syncs with a one pixel read", () => {
     const { gl, r } = setup();
     r.sync();

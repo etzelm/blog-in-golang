@@ -805,6 +805,9 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .world-ui { position: fixed; z-index: 30; right: max(var(--edge), (100vw - var(--container)) / 2); bottom: var(--space-4); display: none; align-items: center; gap: var(--space-2); pointer-events: auto; }
 [data-world="live"] .world-ui { display: flex; }
 .world-hud { margin: 0 var(--space-2) 0 0; font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
+/* the scene clock sits above the control row, right aligned */
+.world-time { position: absolute; right: 0; bottom: calc(100% + var(--space-2)); margin: 0; font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
+.world-time:empty { display: none; }
 .world-ui .btn { background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .world-explore[aria-pressed="true"] { background: var(--heading); color: var(--bg); border-color: var(--heading); }
 /* explore mode: the panels step aside and the world takes pointer input */
@@ -879,7 +882,7 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   .terrain-readout { left: var(--gutter); right: auto; gap: var(--space-2); }
   .route-caption { display: none; }
   .world-ui { left: var(--edge); right: var(--edge); justify-content: flex-end; flex-wrap: wrap; }
-  .world-hud { display: none; }
+  .world-hud, .world-time { display: none; }
 }
 
 /* ---------- motion: few, short, one easing ---------- */

@@ -46,6 +46,39 @@ export function resolve(dayK, duskK = 0, glow = 0) {
   return { ...p, dir: dirFrom(p.az, p.alt), glow, shadowW };
 }
 
+// resolveSky: the light for the real sky (astro.js skyState) instead of the
+// theme: day and night presets by the sun's altitude, warm colours near the
+// horizon, moonlight scaled by the moon's phase and height. dir points at the
+// sun by day and the moon by night; bake holds the directions the shadows are
+// baked for (night = moon, day = sun, dusk = the preset).
+const smooth = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const unit = (v) => {
+  const l = Math.hypot(v[0], v[1], v[2]);
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+export function resolveSky(sky, duskK = 0, glow = 0) {
+  const dayK = sky.dayK;
+  const golden = smooth(8, 1, sky.sun.alt) * smooth(-6, -1, sky.sun.alt);
+  const dk = Math.max(golden, duskK * dayK);
+  let p = mixPreset(PRESETS.night, PRESETS.day, dayK);
+  if (dk > 0) p = mixPreset(p, PRESETS.dusk, dk);
+  const moonUp = sky.moon.alt > 0;
+  const moonK = moonUp ? (0.3 + 0.7 * sky.moon.frac) * smooth(-2, 10, sky.moon.alt) : 0;
+  const nightLight = 0.35 + 0.65 * moonK;
+  p.sun = p.sun.map((c) => c * (dayK + (1 - dayK) * nightLight));
+  p.sunK = p.sunK * (dayK + (1 - dayK) * moonK);
+  const day = dirFrom(sky.sun.az, Math.max(2, sky.sun.alt));
+  const night = moonUp ? dirFrom(sky.moon.az, Math.max(8, sky.moon.alt)) : dirFrom(PRESETS.night.az, PRESETS.night.alt);
+  const duskDir = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
+  let dir = unit(lerp3(night, day, dayK));
+  if (duskK > 0) dir = unit(lerp3(dir, duskDir, duskK * dayK));
+  const shadowW = [1 - dayK, dayK * (1 - duskK), dayK * duskK];
+  return { ...p, dir, glow, shadowW, bake: [night, day, duskDir] };
+}
+
 // the theme toggle animates the light over `ms`
 export const THEME_MS = 1100;
 export function themeBlend(from, to, elapsed, ms = THEME_MS) {

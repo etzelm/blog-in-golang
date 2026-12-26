@@ -6,7 +6,7 @@ import { test, expect } from "./fixtures.js";
 
 test.use({ reducedMotion: "no-preference" });
 
-const KEEP_OUT = [".site-header", ".hero-title", ".hero-text", ".terrain-readout", ".world-ui"];
+const KEEP_OUT = [".site-header", ".hero-title", ".hero-text", ".terrain-readout", ".world-ui", ".world-time"];
 
 async function heroLive(page) {
   await page.addInitScript(() => localStorage.setItem("terrain-freeze", JSON.stringify({ y: 1 })));

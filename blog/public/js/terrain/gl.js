@@ -101,6 +101,8 @@ function mesh(gl, t, verts, tris) {
 }
 
 export const LIGHTS = ["night", "day", "dusk"].map((k) => dirFrom(PRESETS[k].az, PRESETS[k].alt));
+const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const ZERO2 = new Float32Array(2);
 
 export function createRenderer(gl, progs = prepare(gl).finish()) {
   const sky = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]));
@@ -108,10 +110,13 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let core = null;
   let route = null;
   const dead = [];
+  let lights = LIGHTS;
+  let exagNow = 1;
 
   // bake renders the cast shadows of the three preset lights into an RGB
   // texture with one texel per cell of grid m, marching over the wide grid
   function bake(m, exag) {
+    exagNow = exag;
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, m.t.w, m.t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -127,9 +132,9 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     const b = progs.bake;
     gl.useProgram(b.p);
     gl.uniform1f(b.u.uExag, exag);
-    gl.uniform3fv(b.u.uL0, LIGHTS[0]);
-    gl.uniform3fv(b.u.uL1, LIGHTS[1]);
-    gl.uniform3fv(b.u.uL2, LIGHTS[2]);
+    gl.uniform3fv(b.u.uL0, lights[0]);
+    gl.uniform3fv(b.u.uL1, lights[1]);
+    gl.uniform3fv(b.u.uL2, lights[2]);
     gl.uniform3fv(b.u.uTGeo, m.g.geo);
     gl.uniform2fv(b.u.uTSize, m.g.size);
     gl.activeTexture(gl.TEXTURE0);
@@ -160,6 +165,17 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     bake(m, exag);
     if (which !== "core" && core) bake(core, exag);
     free();
+  }
+
+  // setLights bakes the shadows again for new night, day and dusk directions
+  // (the real moon and sun); one GPU pass per grid, no CPU work to speak of
+  function setLights(dirs) {
+    lights = dirs;
+    for (const m of [wide, core]) {
+      if (!m) continue;
+      gl.deleteTexture(m.shadow);
+      bake(m, exagNow);
+    }
   }
 
   function setRoute(data) {
@@ -216,6 +232,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(s.u.uStars, L.stars);
     gl.uniform3fv(s.u.uGlowCol, L.glowCol);
     gl.uniform1f(s.u.uGlow, L.glow);
+    gl.uniformMatrix3fv(s.u.uStarRot, false, f.starRot || IDENTITY3);
     gl.bindBuffer(gl.ARRAY_BUFFER, sky);
     gl.enableVertexAttribArray(s.a.aPos);
     gl.vertexAttribPointer(s.a.aPos, 2, gl.FLOAT, false, 0, 0);
@@ -243,6 +260,10 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uGlow, L.glow);
     gl.uniform3fv(u.uGlowCol, L.glowCol);
     gl.uniform1f(u.uContour, f.contour);
+    gl.uniform1f(u.uTime, f.time || 0);
+    gl.uniform2fv(u.uWind, f.wind || ZERO2);
+    gl.uniform1f(u.uCloud, L.cloud || 0);
+    gl.uniform1f(u.uValley, L.valley || 0);
     bindGrids(p);
     for (const m of core ? [wide, core] : [wide]) {
       gl.uniform1f(u.uLower, m === wide && core ? 0.09 : 0);
@@ -288,5 +309,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     for (const k in progs) gl.deleteProgram(progs[k].p);
   }
 
-  return { setGrid, setRoute, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route }) };
+  return { setGrid, setLights, setRoute, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route }) };
 }

@@ -74,8 +74,19 @@ uniform float uHasCore;
 uniform sampler2D uSW;
 uniform sampler2D uSC;
 uniform vec3 uShadowW;
+uniform float uTime;
+uniform vec2 uWind;
+uniform float uCloud;
+uniform float uValley;
 varying vec3 vPos;
 varying float vDist;
+float vhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 s = f * f * (3.0 - 2.0 * f);
+  return mix(mix(vhash(i), vhash(i + vec2(1.0, 0.0)), s.x), mix(vhash(i + vec2(0.0, 1.0)), vhash(i + vec2(1.0, 1.0)), s.x), s.y);
+}
 float hAt(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
 void main() {
   vec2 xn = vec2(vPos.x, -vPos.z);
@@ -99,6 +110,12 @@ void main() {
   // baked cast shadows for the night, day and dusk lights, blended by theme
   vec3 shs = core ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb;
   float lam = max(dot(n, normalize(uLight)), 0.0) * dot(shs, uShadowW);
+  // drifting cloud shadows (procedural, not weather data)
+  if (uCloud > 0.0) {
+    vec2 q = xn * 0.12 - uWind * uTime;
+    float cl = vnoise(q) * 0.65 + vnoise(q * 2.3 + 7.1) * 0.35;
+    lam *= 1.0 - uCloud * 0.5 * smoothstep(0.5, 0.72, cl);
+  }
   float sky = 0.55 + 0.45 * n.y;
   vec3 col = alb * (uSun * lam + uAmb * sky);
   // alpenglow: warm light on the high snow faces
@@ -112,6 +129,12 @@ void main() {
   // strokes belong to the mountains: faded near the eye and on the plateau
   line *= smoothstep(3.0, 9.0, vDist) * mix(0.25, 1.0, smoothstep(1.45, 1.9, h)) * smoothstep(0.015, 0.06, slope);
   col = mix(col, uInk, line * uInkK);
+  // valley fog: low in the basins, thinning with height, drifting slowly
+  if (uValley > 0.0) {
+    float dn = vnoise(xn * 0.35 + uWind * uTime * 0.6);
+    float vf = uValley * smoothstep(1.32, 1.08, h + (dn - 0.5) * 0.12);
+    col = mix(col, uFog * 1.15 + 0.03, clamp(vf, 0.0, 0.85));
+  }
   // aerial perspective
   float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
   col = mix(col, uFog, clamp(fog, 0.0, 1.0));
@@ -134,6 +157,7 @@ uniform float uSunK;
 uniform float uStars;
 uniform vec3 uGlowCol;
 uniform float uGlow;
+uniform mat3 uStarRot;
 varying vec2 vNdc;
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main() {
@@ -147,7 +171,7 @@ void main() {
   // first-light band along the eastern horizon
   col += uGlowCol * uGlow * exp(-abs(up) * 14.0) * smoothstep(0.0, 1.0, dir.x * 0.5 + 0.5);
   if (uStars > 0.0) {
-    vec3 g = dir * 900.0;
+    vec3 g = (uStarRot * dir) * 900.0;
     vec3 c = floor(g);
     float r = hash(c);
     float core = 1.0 - smoothstep(0.08, 0.32, length(fract(g) - 0.5));

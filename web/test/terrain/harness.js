@@ -14,7 +14,7 @@ export const MARKUP = `
   <button data-world-reset hidden>Reset view</button>
 </div>
 <header class="site-header"><a href="#top">home</a></header>
-<section data-hero data-shot="hero" data-world-wide="/t/wide.bin" data-world-wide-small="/t/wide-small.bin" data-world-core="/t/core.bin" data-world-core-small="/t/core-small.bin" data-world-peaks="/t/peaks.json"><h1 class="hero-title">Hi</h1><div id="gap">open</div></section>
+<section data-hero data-shot="hero" data-world-animate="0" data-world-wide="/t/wide.bin" data-world-wide-small="/t/wide-small.bin" data-world-core="/t/core.bin" data-world-core-small="/t/core-small.bin" data-world-peaks="/t/peaks.json"><h1 class="hero-title">Hi</h1><div id="gap">open</div></section>
 <section class="section" data-shot="education"><p>edu</p></section>
 <section class="section" data-shot="about"><p>about</p></section>
 <section class="section" data-shot="skills"><p>skills</p></section>

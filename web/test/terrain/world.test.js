@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { themeK, freezeOf, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS } from "../../../blog/public/js/terrain/world.js";
+import { themeK, freezeOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS } from "../../../blog/public/js/terrain/world.js";
 import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { project } from "../../../blog/public/js/terrain/mat.js";
 import { bin } from "./data.js";
@@ -870,5 +870,146 @@ describe("peak label layout", () => {
     await Promise.resolve();
     const id = PEAKS.find((p) => p.kind === "summit").id;
     expect(w.state.labelSize.get(id)).toEqual({ w: 130, h: 38, cw: 80, ch: 20 });
+  });
+});
+
+describe("animation", () => {
+  // the live markup with the switch on and the controls the template ships
+  const ANIM = MARKUP.replace('data-world-animate="0"', 'data-world-animate="1"').replace(
+    "<p data-world-hud></p>",
+    '<p data-world-time></p><p data-world-hud></p><button data-world-time-mode hidden>Now</button><button data-world-pause aria-pressed="false" hidden>Pause</button>',
+  );
+  const pin = (time) => ({ "terrain-freeze": JSON.stringify({ y: 1, time }) });
+  const q = (t, sel) => t.doc.querySelector(sel);
+
+  it("reads the remembered pause choice", () => {
+    expect(pausedPref({ localStorage: { getItem: (k) => (k === "terrain-anim" ? "paused" : null) } })).toBe(true);
+    expect(pausedPref({ localStorage: { getItem: () => "on" } })).toBe(false);
+    expect(pausedPref({})).toBe(false);
+  });
+
+  it("lights the scene from the real sky over Bend at a pinned time and stays still", async () => {
+    const t = await boot({ html: ANIM, store: pin("2026-12-26T20:06:00Z") });
+    warm(t);
+    expect(t.root.dataset.worldSky).toBe("day");
+    expect(t.doc.documentElement.dataset.worldSky).toBe("day");
+    expect(t.root.dataset.worldAnim).toBe("stop");
+    expect(t.root.dataset.worldClock).toBe("now");
+    expect(q(t, "p[data-world-time]").textContent).toBe("Bend 12:06 PM, sun 23° above the horizon");
+    expect(q(t, "[data-world-pause]").hidden).toBe(false);
+    expect(q(t, "[data-world-time-mode]").hidden).toBe(false);
+    // shadows baked for the real sun once, then only when it moves
+    const bakes = t.calls("framebufferTexture2D").length;
+    t.fire("scroll");
+    t.run(2);
+    expect(t.calls("framebufferTexture2D").length).toBe(bakes);
+    expect(t.calls("uniform1f").filter((c) => c[1].name === "uTime").every((c) => c[2] === 0)).toBe(true);
+    const night = await boot({ html: ANIM, store: pin("2026-12-27T06:00:00Z") });
+    warm(night);
+    expect(night.root.dataset.worldSky).toBe("night");
+    expect(q(night, "p[data-world-time]").textContent).toMatch(/^Bend 10:00 PM, sun \d+° below the horizon, moon \d+% lit$/);
+  });
+
+  it("steps the time control through midday, golden hour and night, easing the light and baking again", async () => {
+    const t = await boot({ html: ANIM, store: pin("2026-12-26T22:14:00Z") });
+    warm(t);
+    const btn = q(t, "[data-world-time-mode]");
+    expect([btn.textContent, btn.getAttribute("aria-label")]).toEqual(["Now", "Scene time: Now"]);
+    const bakes = t.calls("framebufferTexture2D").length;
+    const step = (label, mode, sky) => {
+      btn.click();
+      expect([btn.textContent, btn.getAttribute("aria-label"), t.root.dataset.worldClock]).toEqual([label, `Scene time: ${label}`, mode]);
+      // frozen: the new time applies at once; re-baking waits 250 ms between bakes
+      t.at.now += 400;
+      t.fire("scroll");
+      t.run(1);
+      expect(t.root.dataset.worldSky).toBe(sky);
+    };
+    step("Midday", "day", "day");
+    step("Golden hour", "golden", "golden");
+    step("Night", "night", "night");
+    expect(t.calls("framebufferTexture2D").length).toBeGreaterThan(bakes + 2);
+    step("Now", "now", "day");
+  });
+
+  it("runs on a frame budget: full rate in use, a slow tick when idle or unfocused, nothing when hidden or paused", async () => {
+    const t = await boot({ html: ANIM });
+    warm(t);
+    t.run(600);
+    t.fire("focus", { type: "focus" });
+    t.fire("wheel", {});
+    t.delays.length = 0;
+    t.run(3);
+    expect(t.root.dataset.worldAnim).toBe("run");
+    expect(t.delays.some((d) => d > 0 && d <= 1000 / 30)).toBe(true);
+    expect(t.calls("uniform1f").filter((c) => c[1].name === "uTime").pop()[2]).toBeGreaterThan(0);
+    // twenty seconds without input
+    t.at.now += 21000;
+    t.delays.length = 0;
+    t.run(2);
+    expect(t.root.dataset.worldAnim).toBe("slow");
+    expect(t.delays).toContain(3000 - 0);
+    t.fire("blur", { type: "blur" });
+    t.run(1);
+    expect(t.st.focused).toBe(false);
+    // hidden: the frame already requested runs, then the plan stops and
+    // nothing more is scheduled
+    t.visible("hidden");
+    t.doc.dispatchEvent(new Event("visibilitychange"));
+    t.run(1);
+    expect(t.root.dataset.worldAnim).toBe("stop");
+    expect(t.frame()).toBe(false);
+    t.visible("visible");
+    t.doc.dispatchEvent(new Event("visibilitychange"));
+    t.run(1);
+    // pause: remembered, labelled, stops the loop
+    const pauseBtn = q(t, "[data-world-pause]");
+    t.win.localStorage.setItem = vi.fn();
+    pauseBtn.click();
+    expect([pauseBtn.textContent, pauseBtn.getAttribute("aria-pressed"), pauseBtn.getAttribute("aria-label")]).toEqual(["Play", "true", "Play animation"]);
+    expect(t.win.localStorage.setItem).toHaveBeenCalledWith("terrain-anim", "paused");
+    t.run(1);
+    expect(t.root.dataset.worldAnim).toBe("stop");
+    delete t.win.localStorage.setItem;
+    pauseBtn.click();
+    expect([pauseBtn.textContent, pauseBtn.getAttribute("aria-pressed"), pauseBtn.getAttribute("aria-label")]).toEqual(["Pause", "false", "Pause animation"]);
+    // live: a new scene time eases in over 1.5 s, drawing every frame meanwhile
+    q(t, "[data-world-time-mode]").click();
+    expect(t.st.timeAt).toBe(t.clock.t);
+    expect(t.run(10)).toBe(10);
+    t.run(200);
+    expect(t.root.dataset.worldClock).toBe("day");
+  });
+
+  it("starts paused when the visitor paused it before, and uses the window clock", async () => {
+    const t = build({ html: ANIM, store: { "terrain-anim": "paused" } });
+    t.win.Date = { now: () => Date.parse("2026-12-27T06:00:00Z") };
+    const w = await start(t.root, t.win);
+    warm(t);
+    expect(w.state.paused).toBe(true);
+    expect(t.root.dataset.worldAnim).toBe("stop");
+    expect(t.root.dataset.worldSky).toBe("night");
+  });
+
+  it("clears a pending frame timer when the world stops", async () => {
+    const t = await boot({ html: ANIM });
+    warm(t);
+    t.win.setTimeout = vi.fn(() => 7);
+    t.win.clearTimeout = vi.fn();
+    t.st.timer = 0;
+    t.fire("focus", { type: "focus" });
+    t.run(1);
+    t.run(600);
+    expect(t.st.timer).toBe(7);
+    t.w.stop("pagehide");
+    expect(t.win.clearTimeout).toHaveBeenCalledWith(7);
+    expect(t.st.timer).toBe(0);
+  });
+
+  it("works without the controls in the page", async () => {
+    const bare = ANIM.replace(/<p data-world-time><\/p>/, "").replace(/<button data-world-time-mode[^]*?<\/button>/, "").replace(/<button data-world-pause[^]*?<\/button>/, "");
+    const t = await boot({ html: bare, store: pin("2026-12-26T20:06:00Z") });
+    warm(t);
+    expect(t.root.dataset.worldSky).toBe("day");
   });
 });
