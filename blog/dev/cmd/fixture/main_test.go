@@ -31,3 +31,28 @@ func TestRunErrors(t *testing.T) {
 		t.Error("missing articles dir must error")
 	}
 }
+
+func TestMainWritesFile(t *testing.T) {
+	dir := "../../../../daemon/articles"
+	if _, err := os.Stat(dir); err != nil {
+		t.Skip("daemon/articles not available")
+	}
+	out := filepath.Join(t.TempDir(), "a.json")
+	oldArgs := os.Args
+	t.Cleanup(func() { os.Args = oldArgs })
+	os.Args = []string{"fixture", "-articles", dir, "-out", out}
+	main()
+	if _, err := os.Stat(out); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunUnwritableOutput(t *testing.T) {
+	dir := "../../../../daemon/articles"
+	if _, err := os.Stat(dir); err != nil {
+		t.Skip("daemon/articles not available")
+	}
+	if err := run(dir, filepath.Join(t.TempDir(), "no", "such", "dir", "a.json")); err == nil {
+		t.Error("unwritable output must error")
+	}
+}
