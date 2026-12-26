@@ -212,8 +212,8 @@ func expectCounts(t *testing.T, what, body string, want map[string]int) {
 	}
 }
 
-// The visible home content (the aria-hidden marquee and head excluded) shows
-// every résumé string exactly as many times as the data holds it.
+// The home content shows every résumé string exactly as many times as the
+// data holds it.
 func TestTemplatesHomeRendersEveryResumeStringOnce(t *testing.T) {
 	resume, err := models.LoadResume()
 	if err != nil {
@@ -223,24 +223,18 @@ func TestTemplatesHomeRendersEveryResumeStringOnce(t *testing.T) {
 	body := html.UnescapeString(raw)
 	body = body[strings.Index(body, `<main id="main"`):]
 
-	m0 := strings.Index(body, `<div class="marquee"`)
-	m1 := strings.Index(body, `<div class="container skills-grid">`)
-	if m0 < 0 || m1 < m0 {
-		t.Fatal("marquee or skills grid missing")
+	g0 := strings.Index(body, `<div class="skills-grid bleed ruled">`)
+	g1 := strings.Index(body, `id="about"`)
+	if g0 < 0 || g1 < g0 {
+		t.Fatal("skills grid missing")
 	}
-	marquee, grid := body[m0:m1], body[m1:]
-	visible := body[:m0] + body[m1:]
-	if !regexp.MustCompile(`<div class="marquee"[^>]*aria-hidden="true"`).MatchString(marquee) {
-		t.Error("the marquee must be aria-hidden")
-	}
-	if !strings.Contains(raw, `<p class="footer-wordmark" aria-hidden="true">`) {
-		t.Error("the footer wordmark must be aria-hidden")
-	}
+	grid := body[g0:g1]
+	visible := body
 
 	expectCounts(t, "hero", visible, map[string]int{
 		`id="hero-name">` + resume.Basics.Name + `</h1>`:                          1,
-		`<p class="hero-role rise" style="--i:2">` + resume.Basics.Label + `</p>`: 1,
-		`<p class="hero-summary rise" style="--i:3">` + resume.Summary + `</p>`:   1,
+		`<p class="hero-role rise" style="--i:1">` + resume.Basics.Label + `</p>`: 1,
+		`<p class="hero-summary rise" style="--i:2">` + resume.Summary + `</p>`:   1,
 	})
 
 	titles, companies, dates, subDates := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
@@ -261,7 +255,6 @@ func TestTemplatesHomeRendersEveryResumeStringOnce(t *testing.T) {
 		if w.Company != "" {
 			companies[`<p class="tl-company">`+w.Company+`</p>`]++
 		}
-		dates[`<p class="tl-dates-inline">`+w.Dates+`</p>`]++
 		dates[`<p class="tl-dates">`+w.Dates+`</p>`]++
 		addBody(w.Intro, w.Meta, w.Bullets)
 		for _, s := range w.SubEntries {
@@ -281,39 +274,106 @@ func TestTemplatesHomeRendersEveryResumeStringOnce(t *testing.T) {
 		}
 	}
 
-	// Every skill item shows once per occurrence in the plain grouped list,
-	// and the marquee only repeats the same words for the eye.
+	// Every skill item shows once per occurrence in the grouped list.
 	skills := map[string]int{}
 	for _, s := range resume.Skills {
 		expectCounts(t, "skill category", grid, map[string]int{`<h3 class="label">` + s.Category + `</h3>`: 1})
 		for _, item := range s.List() {
 			skills[`<li class="chip">`+item+`</li>`]++
-			if !strings.Contains(marquee, `<li class="marquee-item">`+item+`</li>`) {
-				t.Errorf("marquee missing %q", item)
-			}
 		}
 	}
-	expectCounts(t, "skills grid", grid[:strings.Index(grid, `id="education"`)], skills)
+	expectCounts(t, "skills grid", grid, skills)
 }
 
+// stripTags returns the text of an HTML fragment without its tags.
+func stripTags(s string) string { return regexp.MustCompile(`<[^>]*>`).ReplaceAllString(s, "") }
+
+// Each highlight keeps the résumé value exactly: the figure and the unit are
+// split by view.SplitStat and, read as text, join back to the source string.
 func TestTemplatesHomeStatsKeepExactSourceText(t *testing.T) {
 	resume, err := models.LoadResume()
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := html.UnescapeString(renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume"}))
-	n := 0
+	values := regexp.MustCompile(`(?s)<p class="stat-value">(.*?)</p>`).FindAllStringSubmatch(body, -1)
+	var want []string
 	for _, w := range resume.Work {
 		for _, m := range w.Meta {
 			if m.Label == "Operating Costs Reduced" {
-				n++
-				if !strings.Contains(body, `<span class="stat-value" data-countup>`+m.Value+`</span>`) {
-					t.Errorf("stat value %q missing or altered", m.Value)
-				}
+				want = append(want, m.Value)
 			}
 		}
 	}
-	if n < 2 {
-		t.Errorf("expected at least 2 cost stats, got %d", n)
+	if len(want) < 2 {
+		t.Fatalf("expected at least 2 cost stats, got %d", len(want))
+	}
+	if len(values) != len(want) {
+		t.Fatalf("rendered %d .stat-value, want %d", len(values), len(want))
+	}
+	for i, v := range want {
+		if got := stripTags(values[i][1]); got != v {
+			t.Errorf("stat value text %q, want exactly %q", got, v)
+		}
+		s := view.SplitStat(v)
+		wantHTML := `<span class="stat-figure" data-countup>` + s.Figure + `</span>`
+		if s.Rest != "" {
+			wantHTML += ` <span class="stat-unit">` + s.Rest + `</span>`
+		}
+		if values[i][1] != wantHTML {
+			t.Errorf("stat markup %q, want %q", values[i][1], wantHTML)
+		}
+	}
+}
+
+// Home sections follow the résumé PDF: hero, highlights, experience,
+// education, skills, about, writing.
+func TestTemplatesHomeSectionOrder(t *testing.T) {
+	resume, err := models.LoadResume()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume"})
+	last := -1
+	for _, marker := range []string{`id="hero-name"`, `aria-label="Highlights"`, `id="experience"`, `id="education"`, `id="skills"`, `id="about"`, `id="writing"`} {
+		i := strings.Index(body, marker)
+		if i < 0 {
+			t.Fatalf("home page missing %s", marker)
+		}
+		if i <= last {
+			t.Errorf("%s appears out of order", marker)
+		}
+		last = i
+	}
+	for _, idx := range []string{"01", "02", "03", "04", "05"} {
+		if !strings.Contains(body, `<span class="section-index">`+idx+`</span>`) {
+			t.Errorf("section index %s missing", idx)
+		}
+	}
+}
+
+// The removed decorations must not come back in any page.
+func TestTemplatesNoRemovedDecorations(t *testing.T) {
+	resume, err := models.LoadResume()
+	if err != nil {
+		t.Fatal(err)
+	}
+	article := &models.Article{PostID: 4, PostTitle: "T", PostType: "standard"}
+	pages := map[string]string{
+		"about":   renderPage(t, "about.html", gin.H{"title": "Mitchell Etzel", "Resume": resume, "nav": "resume"}),
+		"posts":   renderPage(t, "index.html", gin.H{"title": "Blog Posts", "payload": []models.Article{}}),
+		"article": renderPage(t, "article.html", gin.H{"title": "T", "payload": article, "nav": "posts"}),
+		"contact": renderPage(t, "contact.html", gin.H{"title": "Contact Me", "RandomOne": 1, "RandomTwo": 2}),
+		"error":   renderPage(t, "error.html", gin.H{"title": "404", "error": "x"}),
+	}
+	for name, body := range pages {
+		for _, banned := range []string{"marquee", "hero-fx", "aurora", "hero-badge", "footer-wordmark", "hero-links", "tl-rail", "tl-dates-inline", "magnetic", "data-tilt"} {
+			if strings.Contains(body, banned) {
+				t.Errorf("%s page still contains %q", name, banned)
+			}
+		}
+		if !strings.Contains(body, `class="frame-lines"`) {
+			t.Errorf("%s page missing the frame lines", name)
+		}
 	}
 }
