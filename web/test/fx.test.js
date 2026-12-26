@@ -660,7 +660,7 @@ describe("auto init on import", () => {
 });
 
 describe("syncTerrainTheme", () => {
-  const html = `<picture class="terrain-static">
+  const html = `<picture class="still">
     <source data-theme="dark" data-media="(prefers-color-scheme: dark)" media="not all">
     <source data-theme="light" data-media="(prefers-color-scheme: light)" media="not all">
     <img alt=""></picture><source data-theme="dark" data-media="x">`;
@@ -668,7 +668,7 @@ describe("syncTerrainTheme", () => {
   it("enables the sources for the dark theme by default", () => {
     const doc = makeDoc(html);
     expect(syncTerrainTheme(doc)).toBe("dark");
-    const [d, l] = doc.querySelectorAll(".terrain-static source");
+    const [d, l] = doc.querySelectorAll(".still source");
     expect(d.media).toBe("(prefers-color-scheme: dark)");
     expect(l.media).toBe("not all");
   });
@@ -677,7 +677,7 @@ describe("syncTerrainTheme", () => {
     const doc = makeDoc(html);
     doc.documentElement.dataset.theme = "light";
     expect(syncTerrainTheme(doc)).toBe("light");
-    const [d, l] = doc.querySelectorAll(".terrain-static source");
+    const [d, l] = doc.querySelectorAll(".still source");
     expect(d.media).toBe("not all");
     expect(l.media).toBe("(prefers-color-scheme: light)");
     expect(doc.body.lastElementChild.getAttribute("media")).toBeNull();
@@ -689,7 +689,7 @@ describe("initTerrain", () => {
     constructor(cb) { this.cb = cb; this.observed = []; FakeMO.last = this; }
     observe(node, opts) { this.observed.push([node, opts]); }
   }
-  const html = '<div data-terrain-src="/js/terrain/hero.js"></div><picture class="terrain-static"><source data-theme="light" data-media="m" media="not all"></picture>';
+  const html = '<div data-terrain-src="/js/terrain/hero.js"></div><picture class="still"><source data-theme="light" data-media="m" media="not all"></picture>';
   const settle = () => new Promise((r) => setTimeout(r, 0));
   const setReady = (doc, v) => Object.defineProperty(doc, "readyState", { value: v, configurable: true });
 
