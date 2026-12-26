@@ -214,8 +214,8 @@ export async function start(root, win = window) {
   const freeze = freezeOf(win);
   // the wall clock: the real time, or the fixed time a test pins with
   // terrain-freeze {"time": ISO}
-  const frozenAt = freeze ? Date.parse(freeze.time || FREEZE_TIMES[themeK(doc) ? "light" : "dark"]) : 0;
-  const wallNow = () => (freeze ? frozenAt : (win.Date || Date).now());
+  const frozenAt = freeze && !freeze.animate ? Date.parse(freeze.time || FREEZE_TIMES[themeK(doc) ? "light" : "dark"]) : 0;
+  const wallNow = () => (freeze && !freeze.animate ? frozenAt : (win.Date || Date).now());
   const fine = !!(win.matchMedia && win.matchMedia("(pointer: fine)").matches);
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
@@ -454,7 +454,8 @@ export async function start(root, win = window) {
 
   // the animation loop: a frame every plan.every ms while it runs
   function schedule(spent, armed) {
-    const plan = animPlan({ enabled: st.anim && !freeze, paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, coarse: env.coarse });
+    // terrain-freeze {"animate": true} keeps the camera pinned but lets the loop run (e2e)
+    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, coarse: env.coarse });
     if (plan.mode !== st.plan) set("worldAnim", (st.plan = plan.mode));
     if (!armed || st.raf || st.timer || plan.mode === "stop") return;
     st.timer = win.setTimeout(() => {

@@ -1016,6 +1016,16 @@ describe("animation", () => {
     expect(light.root.dataset.worldSky).toBe("day");
   });
 
+  it("lets a pinned camera animate when the freeze asks for it (e2e)", async () => {
+    const t = await boot({ html: ANIM, store: { "terrain-freeze": JSON.stringify({ y: 1, animate: true }) } });
+    t.win.Date = { now: () => Date.parse("2026-12-26T20:00:00Z") };
+    warm(t);
+    t.fire("focus", { type: "focus" });
+    t.run(3);
+    expect(t.root.dataset.worldAnim).toBe("run");
+    expect(t.root.dataset.worldSky).toBe("day");
+  });
+
   it("works without the controls in the page", async () => {
     const bare = ANIM.replace(/<p data-world-time><\/p>/, "").replace(/<button data-world-time-mode[^]*?<\/button>/, "").replace(/<button data-world-pause[^]*?<\/button>/, "");
     const t = await boot({ html: bare, store: pin("2026-12-26T20:06:00Z") });
