@@ -85,14 +85,18 @@ COPY --from=react-builder /app/realtor/coverage/ /app/react-coverage/
 # Stage 3: Final Runtime Image
 FROM alpine:3.25 AS runtime
 
+# Create a non-root user and group for security. This runs before the package
+# upgrade on purpose: on alpine 3.25 `apk upgrade` pulls a busybox update that
+# adds a `klogd` group, which takes the first free system gid. Run after the
+# upgrade, `addgroup -g 101` fails with "gid '101' in use". The host volumes
+# are owned by 101:101, so the ids stay fixed.
+RUN addgroup -g 101 -S blog && adduser -u 101 -S blog -G blog
+
 # Update package index and upgrade all packages to latest versions for security
 # Combine RUN commands to reduce layers and improve build cache efficiency
 RUN apk update && apk upgrade && \
     apk --no-cache add ca-certificates tzdata && \
     rm -rf /var/cache/apk/*
-
-# Create a non-root user and group for security
-RUN addgroup -g 101 -S blog && adduser -u 101 -S blog -G blog
 
 # Create and configure the certmagic directory for the blog user
 # Ensure the non-root user owns the directory where certmagic stores data
