@@ -39,7 +39,7 @@ test.describe("mobile navigation", () => {
     for (const name of ["Résumé", "Posts", "Contact"]) {
       await expect(menuLinks(page).getByRole("link", { name, exact: true })).toBeVisible();
     }
-    await expect(menuLinks(page).getByRole("link")).toHaveCount(3);
+    await expect(menuLinks(page).locator('a[href^="/"]')).toHaveCount(3); // the fourth link is the external GitHub one
     await expect(menuLinks(page).locator('a[href^="/realtor"]')).toHaveCount(0);
     await expect(page.locator('footer a[href^="/realtor"]')).toHaveCount(0);
     await menuLinks(page).getByRole("link", { name: "Posts", exact: true }).tap();
