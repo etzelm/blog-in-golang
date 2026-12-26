@@ -468,7 +468,6 @@ a.chip:hover { border-color: var(--accent-line); color: var(--accent); backgroun
 .post-excerpt a { position: relative; z-index: 1; text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; }
 .post-excerpt [style*="color"] { color: var(--accent) !important; }
 .post-card .chips { margin-top: auto; padding-top: var(--space-2); }
-.post-card .entry__thumb-link { position: relative; z-index: 1; }
 .empty-state { padding: var(--space-7); text-align: center; color: var(--muted); }
 
 /* ---------- footer ---------- */

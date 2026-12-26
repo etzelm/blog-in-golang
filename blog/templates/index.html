@@ -22,7 +22,7 @@
                 {{- range .payload }}
                 {{- if eq .PostType "standard" }}
                 <article class="card post-card reveal">
-                    <div class="post-thumb">{{ lazy .PanelPicture }}</div>
+                    <div class="post-thumb" inert>{{ lazy .PanelPicture }}</div>
                     <div class="post-body">
                         <p class="post-meta mono"><span class="visually-hidden">Last modified </span>{{ .ModifiedDate }}</p>
                         <h2 class="post-title"><a href="/article/{{ .PostID }}">{{ .PostTitle }}</a></h2>

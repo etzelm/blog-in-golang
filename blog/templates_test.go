@@ -124,7 +124,7 @@ func TestTemplatesPostsAndCategory(t *testing.T) {
 	panels := []models.Article{{PostID: 5, PostTitle: "IAC", PostType: "standard", Excerpt: "<i>ex</i>", ModifiedDate: "March 20th, 2022", PanelPicture: `<div class="entry__thumb"><img src="x.png" alt=""></div>`, Categories: []models.Category{{Category: "Distributed Systems"}}}}
 	body := renderPage(t, "index.html", gin.H{"title": "Blog Posts", "payload": panels, "nav": "posts", "categories": []string{"Distributed Systems"}})
 	assertShell(t, "index.html", body)
-	for _, w := range []string{`href="/article/5"`, "<i>ex</i>", `href="/category/Distributed%20Systems"`, `<img loading="lazy" decoding="async" src="x.png"`, `href="/posts" aria-current="page">All`} {
+	for _, w := range []string{`href="/article/5"`, "<i>ex</i>", `href="/category/Distributed%20Systems"`, `<img loading="lazy" decoding="async" src="x.png"`, `<div class="post-thumb" inert>`, `href="/posts" aria-current="page">All`} {
 		if !strings.Contains(body, w) {
 			t.Errorf("posts page missing %q", w)
 		}
