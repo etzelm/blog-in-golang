@@ -37,6 +37,9 @@ type Listing struct {
 
 // GetRealtorListings Get a list of all the current realtor listings
 func GetRealtorListings() []Listing {
+	if listings, ok := fixtureListings(); ok {
+		return listings
+	}
 	ctx := context.TODO()
 
 	dbSvc, err := createDynamoDBClient(ctx)
@@ -99,6 +102,15 @@ func GetRealtorListings() []Listing {
 
 // GetRealtorListing Get a current realtor listing
 func GetRealtorListing(listing string) []Listing {
+	if listings, ok := fixtureListings(); ok {
+		out := []Listing{}
+		for _, l := range listings {
+			if l.MLS == listing {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
 	ctx := context.TODO()
 
 	dbSvc, err := createDynamoDBClient(ctx)
