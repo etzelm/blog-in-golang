@@ -168,7 +168,7 @@ hr { border-color: var(--border); opacity: 1; }
 [style*="background-color: gray" i] { background-color: var(--surface-2) !important; }
 [style*="background-color: white" i] { background-color: var(--surface) !important; color: var(--text); }
 
-/* The tile deck wraps a g-4 row (1.5rem gutter, -0.75rem side margins) in
-   2vw padding; below ~600px the margin is wider than the padding and the page
-   scrolls sideways. Cap the gutter so the margin never exceeds the padding. */
-.row.g-4 { --bs-gutter-x: min(1.5rem, 4vw); }
+/* The tile deck wraps its row in 2vw padding, but the bundled Bootstrap 4
+   .row has fixed -15px side margins, so below ~750px the page scrolls
+   sideways. Clamp the margins so they never exceed the padding. */
+.row.g-4 { margin-left: max(-15px, -2vw); margin-right: max(-15px, -2vw); }
