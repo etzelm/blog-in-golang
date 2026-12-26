@@ -161,12 +161,6 @@
                 <a class="link-arrow" href="/posts">All posts <span aria-hidden="true">→</span></a>
             </div>
             <div class="strip">
-                <a class="card strip-card strip-card--app reveal" href="/realtor">
-                    <span class="label">Live demo</span>
-                    <h3>Realtor web app</h3>
-                    <p class="post-excerpt">React and Vite front end served by this site's Go server.</p>
-                    <span class="strip-date">/realtor <span aria-hidden="true">→</span></span>
-                </a>
                 {{- range .posts }}{{ if eq .PostType "standard" }}
                 <a class="card strip-card reveal" href="/article/{{ .PostID }}">
                     <span class="label">{{ range $i, $c := .Categories }}{{ if eq $i 0 }}{{ $c.Category }}{{ end }}{{ end }}</span>

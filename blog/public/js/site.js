@@ -248,7 +248,6 @@ export const PALETTE_ITEMS = [
   { group: "Pages", title: "Résumé", hint: "/", href: "/", icon: "page" },
   { group: "Pages", title: "Experience", hint: "/#experience", href: "/#experience", icon: "page" },
   { group: "Pages", title: "Posts", hint: "/posts", href: "/posts", icon: "page" },
-  { group: "Pages", title: "Realtor demo", hint: "/realtor", href: "/realtor", icon: "page" },
   { group: "Pages", title: "Contact", hint: "/contact", href: "/contact", icon: "page" },
   { group: "Links", title: "Download résumé (PDF)", hint: "PDF", href: "https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf", icon: "link", external: true },
   { group: "Links", title: "GitHub", hint: "github.com/etzelm", href: "https://github.com/etzelm", icon: "link", external: true },
