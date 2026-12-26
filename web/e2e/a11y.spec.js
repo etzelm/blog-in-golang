@@ -6,7 +6,7 @@ const PAGES = ["/", "/posts", "/article/4"];
 // Known app bug, tracked for a fix in blog/templates/header.html: the search
 // button's aria-label ("Search pages and posts") does not start with its visible
 // text ("Search"), WCAG 2.5.3. Remove the entry once the template is fixed.
-const KNOWN = new Set(["label-content-name-mismatch"]);
+const KNOWN = new Set();
 
 test.describe("accessibility (axe)", () => {
   // Reduced motion: .reveal sections are shown at once, so contrast is not
