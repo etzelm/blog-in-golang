@@ -8,7 +8,8 @@ import { test, expect } from "./fixtures.js";
 test.use({ reducedMotion: "no-preference" });
 
 async function open(page, freeze) {
-  if (freeze) await page.addInitScript((f) => localStorage.setItem("terrain-freeze", f), JSON.stringify(freeze));
+  // set only when absent, so a test can move the pin and reload
+  if (freeze) await page.addInitScript((f) => { if (!localStorage.getItem("terrain-freeze")) localStorage.setItem("terrain-freeze", f); }, JSON.stringify(freeze));
   await page.goto("/");
   await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
   return page.evaluate(() => document.documentElement.dataset.world);

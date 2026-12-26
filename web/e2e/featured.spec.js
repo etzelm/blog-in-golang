@@ -10,7 +10,8 @@ test("the header brand is the ME mark with an accessible name and a 44 px target
   await expect(brand).toHaveCount(1);
   await expect(brand).toHaveAttribute("href", "/");
   await expect(brand.locator(".brand-mark")).toHaveText("ME");
-  await expect(brand).toHaveText("ME");
+  // the name is hidden text next to the decorative mark (no aria-label)
+  await expect(brand.locator(".visually-hidden")).toHaveText("Mitchell Etzel, home");
   const box = await brand.boundingBox();
   expect(box.width, JSON.stringify(box)).toBeGreaterThanOrEqual(44);
   expect(box.height, JSON.stringify(box)).toBeGreaterThanOrEqual(44);
@@ -95,8 +96,10 @@ for (const [width, height] of [
             },
             [label ?? current, summary],
           );
-          // two frames: layout settles and the world places its labels again
+          // two frames: layout settles and the world places its labels again;
+          // then the labels' easing (220 ms) and fades (250 ms) finish
           await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          await page.waitForFunction(() => document.getAnimations().filter((a) => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".world")).every((a) => a.playState !== "running"));
           expect.soft(await noHorizontalOverflow(page), `${what}: no sideways scroll`).toBe(true);
           const m = await page.evaluate(() => {
             const h1 = document.querySelector("h1#hero-name");

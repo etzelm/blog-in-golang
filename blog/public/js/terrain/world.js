@@ -508,6 +508,9 @@ export async function start(root, win = window) {
   mo.observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   const ro = new win.ResizeObserver(() => { measure(); kick(); });
   ro.observe(doc.body);
+  // the hero card can change size without the page changing height; labels
+  // and the hero framing follow it
+  if (heroCard) ro.observe(heroCard);
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop("context-lost"); });
   win.addEventListener("pagehide", () => stop("pagehide"), { once: true });
   win.addEventListener("scroll", kick, { passive: true });

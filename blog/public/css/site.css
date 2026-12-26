@@ -808,7 +808,7 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 /* the scene clock sits above the control row, right aligned */
 .world-time { position: absolute; right: 0; bottom: calc(100% + var(--space-2)); margin: 0; font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
 .world-time:empty { display: none; }
-.world-ui .btn { background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.world-ui .btn { min-height: 2.75rem; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .world-explore[aria-pressed="true"] { background: var(--heading); color: var(--bg); border-color: var(--heading); }
 /* explore mode: the panels step aside and the world takes pointer input */
 html[data-explore="1"] main > :not(.world):not(.world-ui) { opacity: 0; visibility: hidden; transition: opacity 300ms var(--ease), visibility 0s 300ms; }

@@ -816,6 +816,7 @@ describe("peak label layout", () => {
     sizes(110, 70);
     const t = await boot({ html: HTML });
     warm(t);
+    expect(t.ros[0].observed).toEqual([t.doc.body, t.doc.querySelector(".hero-text")]);
     const free = Math.min(...dotsY(t));
     const undo = rectsFor([[".hero-text", { top: 100, left: 0, width: 600, height: free - 50, right: 600, bottom: free + 50 }]]);
     t.fire("scroll");

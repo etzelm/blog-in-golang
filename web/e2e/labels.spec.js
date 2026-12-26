@@ -17,7 +17,9 @@ async function heroLive(page) {
 
 // shown label boxes and keep-out boxes once the label easing has settled
 async function layout(page) {
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // only the world's own transitions: the page frame has a looping animation
+  await page.waitForFunction(() => document.getAnimations().filter((a) => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".world")).every((a) => a.playState !== "running"));
   return page.evaluate((keep) => {
     const box = (el) => {
       const r = el.getBoundingClientRect();
