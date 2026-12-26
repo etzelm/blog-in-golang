@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 
 	"github.com/etzelm/blog-in-golang/dev/terrain"
@@ -18,6 +19,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("terrain", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dem := fs.String("dem", "", "comma separated list of USGS 1 arc-second GeoTIFF tiles")
+	gridDEM := fs.String("grid-dem", "", "comma separated extra tiles used only by -grid grids")
+	lon0 := fs.Float64("lon0", math.NaN(), "projection centre longitude (default: box centre)")
+	lat0 := fs.Float64("lat0", math.NaN(), "projection centre latitude (default: box centre)")
+	fs.Func("grid", "extra grid name:west,south,east,north:cellM[:stepM] written as terrain-<name>.bin (repeatable)", func(v string) error {
+		gs, err := terrain.ParseGridSpec(v)
+		if err == nil {
+			o.Grids = append(o.Grids, gs)
+		}
+		return err
+	})
 	fs.StringVar(&o.GNISPath, "gnis", "", "GNIS DomesticNames_OR.txt")
 	fs.StringVar(&o.OutDir, "out", o.OutDir, "output directory")
 	fs.Float64Var(&o.Box.West, "west", o.Box.West, "box west longitude")
@@ -39,6 +50,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(o.DEMPaths) == 0 || o.GNISPath == "" {
 		fmt.Fprintln(stderr, "terrain: -dem and -gnis are required")
 		return 2
+	}
+	o.GridDEMs = terrain.ParseDEMList(*gridDEM)
+	if math.IsNaN(*lon0) != math.IsNaN(*lat0) {
+		fmt.Fprintln(stderr, "terrain: -lon0 and -lat0 must be given together")
+		return 2
+	}
+	if !math.IsNaN(*lon0) {
+		o.Centre = &terrain.Proj{Lon0: *lon0, Lat0: *lat0}
 	}
 	o.Log = stdout
 	if err := terrain.Run(o); err != nil {

@@ -120,3 +120,55 @@ func TestRunUsage(t *testing.T) {
 		t.Fatalf("missing files: %d %q", code, stderr.String())
 	}
 }
+
+func TestRunGridFlags(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"-dem", "a", "-gnis", "b", "-grid", "bad"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("bad grid: %d", code)
+	}
+	stderr.Reset()
+	if code := run([]string{"-dem", "a", "-gnis", "b", "-lon0", "-121.6"}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "together") {
+		t.Fatalf("lone lon0: %d %q", code, stderr.String())
+	}
+}
+
+func TestRunMultiGrid(t *testing.T) {
+	dir := t.TempDir()
+	dem := filepath.Join(dir, "dem.tif")
+	f := func(lat, lon float64) float64 {
+		return 1000 + 800*(lon+122) + 300*math.Exp(-math.Hypot(lat-44.1, lon+121.7)*20)
+	}
+	writeTIFF(t, dem, 820, 400, -122.01, 44.26, 0.001, f)
+	extra := filepath.Join(dir, "extra.tif")
+	writeTIFF(t, extra, 300, 400, -122.31, 44.26, 0.001, f)
+	var rows strings.Builder
+	rows.WriteString(gnisHeader)
+	for i, p := range []struct {
+		name, class string
+		lat, lon    float64
+	}{
+		{"South Sister", "Summit", 44.10, -121.77}, {"Middle Sister", "Summit", 44.15, -121.78},
+		{"North Sister", "Summit", 44.17, -121.77}, {"Broken Top", "Summit", 44.08, -121.70},
+		{"Mount Bachelor", "Summit", 43.98, -121.69}, {"Tumalo Mountain", "Summit", 44.005, -121.64},
+		{"Pilot Butte", "Summit", 44.06, -121.28}, {"Bend", "Populated Place", 44.058, -121.315},
+	} {
+		rows.WriteString(strings.Join([]string{string(rune('1' + i)), p.name, p.class, "Oregon", "41", "Deschutes", ff(p.lat), ff(p.lon)}, "|") + "\n")
+	}
+	gnis := filepath.Join(dir, "names.txt")
+	os.WriteFile(gnis, []byte(rows.String()), 0o644)
+	var stdout, stderr bytes.Buffer
+	out := filepath.Join(dir, "out")
+	args := []string{"-dem", dem, "-grid-dem", extra, "-gnis", gnis, "-out", out, "-cell", "300", "-small-cell", "600",
+		"-lon0", "-121.62", "-lat0", "44.07", "-grid", "wide:-122.2,43.95,-121.3,44.2:500", "-grid", "core:-121.8,44.05,-121.6,44.15:100:2"}
+	if code := run(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	for _, n := range []string{"terrain-wide.bin", "terrain-core.bin"} {
+		if st, err := os.Stat(filepath.Join(out, n)); err != nil || st.Size() == 0 {
+			t.Errorf("%s missing", n)
+		}
+	}
+	if !strings.Contains(stdout.String(), "step 2 m") {
+		t.Errorf("log: %s", stdout.String())
+	}
+}
