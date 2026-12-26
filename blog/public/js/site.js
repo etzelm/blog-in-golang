@@ -12,7 +12,12 @@ export function currentTheme(doc) {
   return doc.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 }
 
-export function setTheme(doc, win, theme) {
+// circle radius that covers the viewport from (x, y)
+export function revealRadius(x, y, w, h) {
+  return Math.hypot(Math.max(x, w - x), Math.max(y, h - y));
+}
+
+export function setTheme(doc, win, theme, origin) {
   const apply = () => {
     doc.documentElement.setAttribute("data-theme", theme);
     try { win.localStorage.setItem("theme", theme); } catch (e) { /* storage blocked */ }
@@ -20,10 +25,14 @@ export function setTheme(doc, win, theme) {
     if (toggle) toggle.setAttribute("aria-label", "Switch to " + (theme === "dark" ? "light" : "dark") + " theme");
   };
   if (!doc.startViewTransition || prefersReducedMotion(win)) return apply();
+  const root = doc.documentElement;
+  const circle = !!(origin && typeof root.animate === "function");
+  if (circle) root.classList.add("theme-vt");
   let t;
   try {
     t = doc.startViewTransition(apply);
   } catch (e) {
+    root.classList.remove("theme-vt");
     return apply();
   }
   // A skipped or aborted transition (hidden tab, rapid toggles) rejects these
@@ -31,10 +40,29 @@ export function setTheme(doc, win, theme) {
   [t && t.ready, t && t.finished, t && t.updateCallbackDone].forEach((p) => {
     if (p && typeof p.catch === "function") p.catch(() => {});
   });
+  if (!circle || !t) return;
+  const done = () => root.classList.remove("theme-vt");
+  if (t.finished && typeof t.finished.then === "function") t.finished.then(done, done);
+  if (t.ready && typeof t.ready.then === "function") {
+    t.ready.then(() => {
+      const r = revealRadius(origin.x, origin.y, win.innerWidth, win.innerHeight);
+      root.animate(
+        { clipPath: ["circle(0px at " + origin.x + "px " + origin.y + "px)", "circle(" + r + "px at " + origin.x + "px " + origin.y + "px)"] },
+        { duration: 560, easing: "cubic-bezier(0.16, 1, 0.3, 1)", pseudoElement: "::view-transition-new(root)" }
+      );
+    }, () => {});
+  }
 }
 
-export function toggleTheme(doc, win) {
-  setTheme(doc, win, currentTheme(doc) === "dark" ? "light" : "dark");
+export function toggleTheme(doc, win, origin) {
+  setTheme(doc, win, currentTheme(doc) === "dark" ? "light" : "dark", origin);
+}
+
+// center of an element, the origin of the circular theme reveal
+export function centerOf(el) {
+  if (!el || typeof el.getBoundingClientRect !== "function") return undefined;
+  const r = el.getBoundingClientRect();
+  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
 }
 
 export function initTheme(doc, win) {
@@ -42,7 +70,7 @@ export function initTheme(doc, win) {
   if (!toggle) return null;
   const next = currentTheme(doc) === "dark" ? "light" : "dark";
   toggle.setAttribute("aria-label", "Switch to " + next + " theme");
-  toggle.addEventListener("click", () => toggleTheme(doc, win));
+  toggle.addEventListener("click", () => toggleTheme(doc, win, centerOf(toggle)));
   return toggle;
 }
 
@@ -66,6 +94,8 @@ export function initReveal(doc, win) {
   if (prefersReducedMotion(win) || !("IntersectionObserver" in win)) {
     showAll();
   } else {
+    // armed here, not by theme-init.js, so the content stays visible when this module never runs
+    doc.documentElement.classList.add("reveal-armed");
     const io = new win.IntersectionObserver((entries) => {
       entries.forEach((en) => {
         if (en.isIntersecting) { en.target.classList.add("is-visible"); io.unobserve(en.target); }

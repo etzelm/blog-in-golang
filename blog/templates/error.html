@@ -2,6 +2,9 @@
 {{ template "header.html" .}}
 
         <section class="container status">
+            {{- with .title }}{{ if ge (len (print .)) 3 }}
+            <p class="status-big" aria-hidden="true" data-text="{{ slice (print .) 0 3 }}">{{ slice (print .) 0 3 }}</p>
+            {{- end }}{{ end }}
             <span class="status-code">{{.title}}</span>
             <img src="/public/images/error.png" alt="error" height="300" width="300">
             <h1>Uh oh, something went wrong!</h1>

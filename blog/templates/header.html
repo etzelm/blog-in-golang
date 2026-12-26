@@ -29,6 +29,7 @@
     <link rel="preload" href="/public/fonts/geist-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{asset "/public/css/site-min.css"}}">
     <script type="module" src="{{asset "/public/js/site.js"}}"></script>
+    <script type="module" src="{{asset "/public/js/fx.js"}}"></script>
 
     <link rel="apple-touch-icon" sizes="180x180" href="/public/images/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/public/images/favicon-32x32.png">
@@ -36,7 +37,7 @@
     <link rel="manifest" href="/public/site.webmanifest">
 </head>
 
-<body>
+<body class="page-{{with .nav}}{{.}}{{else}}other{{end}}">
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="bg" aria-hidden="true"></div>
 
@@ -47,7 +48,8 @@
                 <span class="brand-name">Mitchell Etzel</span>
             </a>
 
-            <nav class="nav-links" aria-label="Primary">
+            <nav class="nav-links" aria-label="Primary" data-slide-group>
+                <span class="nav-indicator" aria-hidden="true"></span>
                 <a href="/"{{if eq (print .nav) "resume"}} aria-current="page"{{end}}>Résumé</a>
                 <a href="/posts"{{if eq (print .nav) "posts"}} aria-current="page"{{end}}>Posts</a>
                 <a href="/contact"{{if eq (print .nav) "contact"}} aria-current="page"{{end}}>Contact</a>
