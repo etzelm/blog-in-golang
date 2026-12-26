@@ -447,8 +447,10 @@ func TestTemplatesHeaderBrandIsTheMarkOnly(t *testing.T) {
 	}
 	header, footer := body[h0:h1], body[f0:]
 	brand := regexp.MustCompile(`(?s)<a class="brand"[^>]*>.*?</a>`).FindString(header)
-	if !strings.Contains(brand, `href="/"`) || !strings.Contains(brand, `aria-label="Mitchell Etzel, home"`) {
-		t.Errorf("header brand needs href / and aria-label: %s", brand)
+	// the accessible name comes from hidden text, not aria-label, so the
+	// decorative mark cannot mismatch it (WCAG 2.5.3, axe label-content-name-mismatch)
+	if !strings.Contains(brand, `href="/"`) || strings.Contains(brand, "aria-label") || !strings.Contains(brand, `<span class="visually-hidden">Mitchell Etzel, home</span>`) {
+		t.Errorf("header brand needs href / and the hidden name text, no aria-label: %s", brand)
 	}
 	if !strings.Contains(brand, `<span class="brand-mark" aria-hidden="true">ME</span>`) {
 		t.Errorf("header brand must show the ME mark: %s", brand)
