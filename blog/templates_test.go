@@ -224,7 +224,7 @@ func TestTemplatesHomeRendersEveryResumeStringOnce(t *testing.T) {
 	body = body[strings.Index(body, `<main id="main"`):]
 
 	g0 := strings.Index(body, `<div class="skills-grid bleed ruled">`)
-	g1 := strings.Index(body, `id="about"`)
+	g1 := strings.Index(body, `id="writing"`) // skills is followed by writing
 	if g0 < 0 || g1 < g0 {
 		t.Fatal("skills grid missing")
 	}
