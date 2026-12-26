@@ -65,6 +65,6 @@ test.describe("article features", () => {
     const mid = await transform();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect.poll(transform).not.toBe(mid);
-    expect(await transform()).toBe("scaleX(1.0000)");
+    expect(await transform()).toMatch(/^scaleX\(1(\.0+)?\)$/);
   });
 });

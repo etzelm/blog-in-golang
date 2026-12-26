@@ -55,7 +55,10 @@ test.describe("posts", () => {
       await expect(page).toHaveURL((url) => decodeURIComponent(url.pathname) === `/category/${category}`);
       await expect(page.locator("h1")).toHaveText(category);
       await expect(page.locator(".post-title a")).toHaveCount(count);
-      await expect(page.locator(".post-title a")).toHaveText(expected);
+      // Order differs between /posts and /category/*: compare as sets.
+      await expect
+        .poll(async () => (await page.locator(".post-title a").allTextContents()).map((t) => t.trim()).sort())
+        .toEqual([...expected].sort());
       // Every listed post carries the chip.
       for (const card of await cards(page).all()) {
         await expect(card.locator(".chips a", { hasText: category })).toHaveCount(1);

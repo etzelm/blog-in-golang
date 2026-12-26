@@ -63,6 +63,13 @@ async function makePng(r, g, b, a) {
 export const TRANSPARENT_PNG = await makePng(0, 0, 0, 0);
 export const GRAY_PNG = await makePng(120, 120, 130, 255);
 
+// The pages carry <link rel="preconnect" href="https://files.mitchelletzel.com">.
+// A preconnect hint is not a request, so it cannot be routed or fulfilled, and
+// the sandbox has no DNS (--network none): the browser reports the failed hint
+// as a console error. That one message is the only one ignored besides the
+// expected "Failed to load resource" of the 404/401 document tests.
+const PRECONNECT_HINT = /^Failed to preconnect to https:\/\/files\.mitchelletzel\.com\//;
+
 const isLocal = (url) => url.hostname === "127.0.0.1" || url.hostname === "localhost";
 
 export const test = base.extend({
@@ -118,6 +125,7 @@ export const test = base.extend({
       if (msg.type() !== "error") return;
       const loc = msg.location().url;
       if (/^Failed to load resource/.test(msg.text()) && allowed(loc)) return;
+      if (PRECONNECT_HINT.test(msg.text())) return;
       problems.push(`console.error: ${msg.text()} (${loc})`);
     });
     page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));

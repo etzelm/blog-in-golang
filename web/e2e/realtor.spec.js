@@ -4,7 +4,7 @@ test.describe("realtor demo", () => {
   test("lists the 5 test-data listings @smoke", async ({ page }) => {
     expect(listings).toHaveLength(5);
     await page.goto("/realtor");
-    await expect(page.locator('[data-testid^="tile-"]')).toHaveCount(listings.length);
+    await expect(page.locator('a[data-testid^="tile-"]')).toHaveCount(listings.length);
     for (const l of listings) {
       const tile = page.getByTestId(`tile-${l.MLS}`);
       await expect(tile).toContainText(l.Street1);

@@ -46,6 +46,11 @@ export default defineConfig({
   use: {
     baseURL,
     colorScheme: "dark",
+    // The CSS opts into cross-document view transitions and the theme toggle uses
+    // startViewTransition, both only when motion is allowed. Headless browsers
+    // abort them with uncaught "Transition was aborted" / "Skipped ViewTransition"
+    // errors on navigation, so the suite runs with reduced motion (deterministic).
+    reducedMotion: "reduce",
     trace: "off",
     screenshot: "only-on-failure",
   },

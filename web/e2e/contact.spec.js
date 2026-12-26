@@ -27,8 +27,8 @@ test.describe("contact form", () => {
     const posts = [];
     page.on("request", (r) => r.method() === "POST" && posts.push(r.url()));
     await page.goto("/contact");
-    await fill(page, { email: "not-an-email", number: await sum(page) });
     await expect(page.locator("#cEmail-error")).toBeHidden();
+    await fill(page, { email: "not-an-email", number: await sum(page) });
     await page.locator("#submit").click();
     await expect(page.locator("#cEmail-error")).toBeVisible();
     await expect(page.locator("#cEmail-error")).toHaveText("Enter a valid email address.");

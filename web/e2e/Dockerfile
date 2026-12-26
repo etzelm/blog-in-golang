@@ -37,7 +37,8 @@ COPY --from=realtor /src/realtor/build ./realtor/build
 COPY realtor/test-data ./realtor-test-data
 
 WORKDIR /e2e
-RUN corepack enable
+# This image's node no longer bundles corepack.
+RUN npm install -g --force corepack@latest && corepack enable
 COPY web/package.json web/yarn.lock web/.yarnrc.yml ./
 RUN yarn install --immutable
 COPY web/playwright.config.js ./
