@@ -5,7 +5,7 @@ const fx = await import("../../blog/public/js/fx.js");
 const {
   reducedMotion, finePointer, rafThrottle, parseCount, formatNumber, countText, easeOutExpo,
   initCountUp, initOffscreen, timelineProgress, initTimeline, initSpotlight,
-  initNavScroll, initSlideGroups, initCardTransitions, init,
+  initNavScroll, initSlideGroups, initCardTransitions, init, syncTerrainTheme, initTerrain,
 } = fx;
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -269,20 +269,20 @@ describe("initOffscreen", () => {
   });
 
   it("returns the elements without IntersectionObserver and observes nothing", () => {
-    const doc = makeDoc('<div data-hero></div><div data-marquee></div>');
+    const doc = makeDoc('<div data-hero></div><div data-hero></div>');
     const els = initOffscreen(doc, makeWin());
     expect(els).toHaveLength(2);
     expect(els[0].classList.contains("is-offscreen")).toBe(false);
   });
 
   it("toggles is-offscreen from intersection entries", () => {
-    const doc = makeDoc('<div data-hero></div><div data-marquee></div>');
-    const [hero, marquee] = initOffscreen(doc, makeWin({ IntersectionObserver: FakeIO }));
+    const doc = makeDoc('<div data-hero></div><div data-hero></div>');
+    const [hero, second] = initOffscreen(doc, makeWin({ IntersectionObserver: FakeIO }));
     const io = FakeIO.instances[0];
-    expect(io.observed).toEqual([hero, marquee]);
-    io.cb([{ isIntersecting: false, target: hero }, { isIntersecting: true, target: marquee }]);
+    expect(io.observed).toEqual([hero, second]);
+    io.cb([{ isIntersecting: false, target: hero }, { isIntersecting: true, target: second }]);
     expect(hero.classList.contains("is-offscreen")).toBe(true);
-    expect(marquee.classList.contains("is-offscreen")).toBe(false);
+    expect(second.classList.contains("is-offscreen")).toBe(false);
     io.cb([{ isIntersecting: true, target: hero }]);
     expect(hero.classList.contains("is-offscreen")).toBe(false);
   });
@@ -590,7 +590,7 @@ describe("init", () => {
   it("is safe on an empty page", () => {
     const r = init(makeDoc(), makeWin({ matchMedia: media({}) }));
     expect(Object.keys(r).sort()).toEqual(
-      ["cards", "countUp", "nav", "offscreen", "slide", "spotlight", "timeline"],
+      ["cards", "countUp", "nav", "offscreen", "slide", "spotlight", "terrain", "timeline"],
     );
     expect(typeof r.nav).toBe("function");
     expect(r.slide).toEqual([]);
@@ -656,5 +656,117 @@ describe("auto init on import", () => {
     await expect(load()).resolves.toBeTruthy();
     vi.unstubAllGlobals();
     expect(document.documentElement.classList.contains("fx")).toBe(false);
+  });
+});
+
+describe("syncTerrainTheme", () => {
+  const html = `<picture class="terrain-static">
+    <source data-theme="dark" data-media="(prefers-color-scheme: dark)" media="not all">
+    <source data-theme="light" data-media="(prefers-color-scheme: light)" media="not all">
+    <img alt=""></picture><source data-theme="dark" data-media="x">`;
+
+  it("enables the sources for the dark theme by default", () => {
+    const doc = makeDoc(html);
+    expect(syncTerrainTheme(doc)).toBe("dark");
+    const [d, l] = doc.querySelectorAll(".terrain-static source");
+    expect(d.media).toBe("(prefers-color-scheme: dark)");
+    expect(l.media).toBe("not all");
+  });
+
+  it("switches to the light sources and leaves sources outside the picture alone", () => {
+    const doc = makeDoc(html);
+    doc.documentElement.dataset.theme = "light";
+    expect(syncTerrainTheme(doc)).toBe("light");
+    const [d, l] = doc.querySelectorAll(".terrain-static source");
+    expect(d.media).toBe("not all");
+    expect(l.media).toBe("(prefers-color-scheme: light)");
+    expect(doc.body.lastElementChild.getAttribute("media")).toBeNull();
+  });
+});
+
+describe("initTerrain", () => {
+  class FakeMO {
+    constructor(cb) { this.cb = cb; this.observed = []; FakeMO.last = this; }
+    observe(node, opts) { this.observed.push([node, opts]); }
+  }
+  const html = '<div data-terrain-src="/js/terrain/hero.js"></div><picture class="terrain-static"><source data-theme="light" data-media="m" media="not all"></picture>';
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const setReady = (doc, v) => Object.defineProperty(doc, "readyState", { value: v, configurable: true });
+
+  it("returns null without a terrain root", () => {
+    expect(initTerrain(makeDoc(), makeWin())).toBeNull();
+  });
+
+  it("syncs the theme on data-theme changes", () => {
+    const doc = makeDoc(html);
+    setReady(doc, "loading");
+    const win = makeWin({ MutationObserver: FakeMO });
+    const r = initTerrain(doc, win, () => new Promise(() => {}));
+    expect(r.root).toBe(doc.querySelector("[data-terrain-src]"));
+    expect(FakeMO.last.observed).toEqual([[doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] }]]);
+    const src = doc.querySelector("source");
+    expect(src.media).toBe("not all");
+    doc.documentElement.dataset.theme = "light";
+    FakeMO.last.cb();
+    expect(src.media).toBe("m");
+  });
+
+  it("loads the module with requestIdleCallback once the page is complete", async () => {
+    const doc = makeDoc(html);
+    setReady(doc, "complete");
+    const start = vi.fn();
+    const load = vi.fn(() => Promise.resolve({ start }));
+    const ric = vi.fn((cb) => cb());
+    const win = makeWin({ MutationObserver: FakeMO, requestIdleCallback: ric });
+    const { root } = initTerrain(doc, win, load);
+    await settle();
+    expect(ric).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 });
+    expect(load).toHaveBeenCalledWith("/js/terrain/hero.js");
+    expect(start).toHaveBeenCalledWith(root, win);
+  });
+
+  it("waits for the load event while the page is loading, and falls back to setTimeout", async () => {
+    const doc = makeDoc(html);
+    setReady(doc, "loading");
+    const start = vi.fn();
+    const load = vi.fn(() => Promise.resolve({ start }));
+    const setTimeoutFn = vi.fn((cb) => cb());
+    const win = makeWin({ MutationObserver: FakeMO, setTimeout: setTimeoutFn });
+    initTerrain(doc, win, load);
+    expect(load).not.toHaveBeenCalled();
+    win.dispatchEvent(new Event("load"));
+    await settle();
+    expect(setTimeoutFn).toHaveBeenCalledWith(expect.any(Function), 200);
+    expect(start).toHaveBeenCalledTimes(1);
+    win.dispatchEvent(new Event("load"));
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the hero static when the loader rejects", async () => {
+    const doc = makeDoc(html);
+    setReady(doc, "complete");
+    const win = makeWin({ MutationObserver: FakeMO, requestIdleCallback: (cb) => cb() });
+    const { root } = initTerrain(doc, win, () => Promise.reject(new Error("x")));
+    await settle();
+    expect(root.dataset.terrain).toBe("static");
+    expect(root.dataset.terrainReason).toBe("error");
+  });
+
+  it("marks the hero static when start throws", async () => {
+    const doc = makeDoc(html);
+    setReady(doc, "complete");
+    const win = makeWin({ MutationObserver: FakeMO, requestIdleCallback: (cb) => cb() });
+    const { root } = initTerrain(doc, win, () => Promise.resolve({ start: () => { throw new Error("y"); } }));
+    await settle();
+    expect(root.dataset.terrainReason).toBe("error");
+  });
+
+  it("uses a dynamic import by default", async () => {
+    const doc = makeDoc(html.replace("/js/terrain/hero.js", "/missing/never.js"));
+    setReady(doc, "complete");
+    const win = makeWin({ MutationObserver: FakeMO, requestIdleCallback: (cb) => cb() });
+    const { root } = initTerrain(doc, win);
+    await vi.waitFor(() => expect(root.dataset.terrain).toBe("static"));
+    expect(root.dataset.terrainReason).toBe("error");
   });
 });
