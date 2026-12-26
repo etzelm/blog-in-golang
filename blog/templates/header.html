@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <title>{{.title}}</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="description" content="{{with .description}}{{.}}{{else}}Sour Beer & Distributed Systems{{end}}">
     <meta name="author" content="Mitchell Etzel">
     <meta name="color-scheme" content="dark light">
@@ -28,7 +28,7 @@
     <link rel="preload" href="/public/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/public/fonts/geist-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{asset "/public/css/site-min.css"}}">
-    <script defer src="{{asset "/public/js/site.js"}}"></script>
+    <script type="module" src="{{asset "/public/js/site.js"}}"></script>
 
     <link rel="apple-touch-icon" sizes="180x180" href="/public/images/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/public/images/favicon-32x32.png">
