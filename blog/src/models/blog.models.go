@@ -316,6 +316,7 @@ func GetArticleByID(id int) (*Article, error) {
 	article.Author = template.HTML(item.Author)
 	article.Categories = categories
 	article.CreatedDate = item.CreatedDate
+	article.Excerpt = template.HTML(item.Excerpt)
 	article.HTMLHold = template.HTML(item.HTMLHold)
 	article.ModifiedDate = item.ModifiedDate
 	article.PostID = item.PostID

@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -62,8 +63,11 @@ func PostPage(c *gin.Context) {
 		"index.html",
 		// Pass the data that the page uses
 		gin.H{
-			"title":   "Blog Posts",
-			"payload": panels,
+			"title":       "Blog Posts",
+			"payload":     panels,
+			"nav":         "posts",
+			"categories":  uniqueCategories(panels),
+			"description": "Writing by Mitchell Etzel on distributed systems, cloud infrastructure and the projects behind this site.",
 		},
 	)
 
@@ -89,10 +93,13 @@ func CategoryPage(c *gin.Context) {
 			"index.html",
 			// Pass the data that the page uses
 			gin.H{
-				"payload":    panels,
-				"category":   category,
-				"title":      category,
-				"IsCategory": true,
+				"payload":     panels,
+				"category":    category,
+				"title":       category,
+				"IsCategory":  true,
+				"nav":         "posts",
+				"categories":  uniqueCategories(models.GetArticlePanels()),
+				"description": "Posts by Mitchell Etzel in the " + category + " category.",
 			},
 		)
 
@@ -112,6 +119,7 @@ func ArticlePage(c *gin.Context) {
 		if article, err := models.GetArticleByID(articleID); err == nil {
 			// Check the post type for appropriateness
 			if article.PostType != "quote" && article.PostType != "" {
+				newer, older := neighbors(models.GetArticlePanels(), article.PostID)
 				// Call the HTML method of the Context to render a template
 				c.HTML(
 					// Set the HTTP status to 200 (OK)
@@ -120,8 +128,14 @@ func ArticlePage(c *gin.Context) {
 					"article.html",
 					// Pass the data that the page uses
 					gin.H{
-						"title":   article.ShortTitle,
-						"payload": article,
+						"title":          article.ShortTitle,
+						"payload":        article,
+						"nav":            "posts",
+						"ogType":         "article",
+						"description":    article.Excerpt,
+						"readingMinutes": readingMinutes(string(article.HTMLHold)),
+						"newer":          newer,
+						"older":          older,
 					},
 				)
 			} else {
@@ -158,8 +172,11 @@ func AboutPage(c *gin.Context) {
 		"about.html",
 		// Pass the data that the page uses
 		gin.H{
-			"title":  "Mitchell Etzel",
-			"Resume": resume,
+			"title":       "Mitchell Etzel",
+			"Resume":      resume,
+			"nav":         "resume",
+			"posts":       models.GetArticlePanels(),
+			"description": resume.Summary,
 		},
 	)
 }
@@ -179,6 +196,7 @@ func ContactPage(numOne *int, numTwo *int) gin.HandlerFunc {
 				"title":     "Contact Me",
 				"RandomOne": *numOne,
 				"RandomTwo": *numTwo,
+				"nav":       "contact",
 			},
 		)
 	}
@@ -260,4 +278,49 @@ func renderErrorPage(c *gin.Context, statusCode int, title, message string) {
 			"error": message,
 		},
 	)
+}
+
+// uniqueCategories lists each category once, in first-seen order.
+func uniqueCategories(panels []models.Article) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, p := range panels {
+		for _, c := range p.Categories {
+			name := strings.TrimSpace(c.Category)
+			if name != "" && !seen[name] {
+				seen[name] = true
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+var tagPattern = regexp.MustCompile(`<[^>]*>`)
+
+// readingMinutes estimates reading time at 220 words a minute, at least 1.
+func readingMinutes(body string) int {
+	words := len(strings.Fields(tagPattern.ReplaceAllString(body, " ")))
+	if m := (words + 219) / 220; m > 1 {
+		return m
+	}
+	return 1
+}
+
+// neighbors returns the standard posts with the next higher (newer) and next
+// lower (older) PostID around id; either may be nil.
+func neighbors(panels []models.Article, id int) (newer, older *models.Article) {
+	for i := range panels {
+		p := &panels[i]
+		if p.PostType != "standard" || p.PostID == id {
+			continue
+		}
+		if p.PostID > id && (newer == nil || p.PostID < newer.PostID) {
+			newer = p
+		}
+		if p.PostID < id && (older == nil || p.PostID > older.PostID) {
+			older = p
+		}
+	}
+	return newer, older
 }

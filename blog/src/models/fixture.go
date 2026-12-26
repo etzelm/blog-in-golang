@@ -84,6 +84,7 @@ func fixtureArticle(items []Item, id int) (*Article, error) {
 			Author:         template.HTML(item.Author),
 			Categories:     splitCategories(item.Categories),
 			CreatedDate:    item.CreatedDate,
+			Excerpt:        template.HTML(item.Excerpt),
 			HTMLHold:       template.HTML(item.HTMLHold),
 			ModifiedDate:   item.ModifiedDate,
 			PostID:         item.PostID,

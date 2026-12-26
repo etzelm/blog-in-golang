@@ -3,6 +3,7 @@ package models
 import (
 	"encoding/json"
 	"os"
+	"strings"
 )
 
 // Resume is the single source of truth for both the public "about" page
@@ -14,6 +15,7 @@ type Resume struct {
 	Education []ResumeEducation `json:"education"`
 	Skills    []ResumeSkill     `json:"skills"`
 	Work      []ResumeWorkEntry `json:"work"`
+	Summary   string            `json:"summary"`
 }
 
 // ResumeBasics holds name + contact details. Used by the PDF header; the web
@@ -45,6 +47,17 @@ type ResumeSkill struct {
 
 // ResumeMeta is one right-aligned "Label: Value" row under a work entry on the
 // web page (Department, Main Languages, Operating Costs Reduced, …).
+// List splits Items ("Go, Python, ...") into trimmed entries.
+func (s ResumeSkill) List() []string {
+	out := []string{}
+	for _, item := range strings.Split(s.Items, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
 type ResumeMeta struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
