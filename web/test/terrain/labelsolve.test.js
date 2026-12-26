@@ -172,6 +172,16 @@ describe("label solver", () => {
       expect(solve(items, { ...input, prev: wasCompact }).compact).toBe(true);
     });
 
+    it("sets aside a label with no room of its own before hiding one by priority", () => {
+      // "edge" (top priority) sits on the screen edge; "mid" fits next to "near"
+      const items = [item("near", 200, 200, { prio: 2 }), item("mid", 330, 200, { prio: 4 }), item("edge", 398, 200, { prio: 0 })];
+      const input = { items, view: { w: 400, h: 300 } };
+      const res = solve(items, input);
+      expect(res.labels.map((l) => [l.id, l.shown])).toEqual([["near", true], ["mid", true], ["edge", false]]);
+      expect(res.compact).toBe(false);
+      expectClean(res, input);
+    });
+
     it("orders labels at the same distance left to right", () => {
       const items = [item("b", 300, 200, { depth: 5 }), item("a", 100, 200, { depth: 5 })];
       const input = { items, view: { w: 400, h: 300 } };

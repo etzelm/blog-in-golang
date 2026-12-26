@@ -74,8 +74,11 @@ export const covered = (it, rects) => rects.some((r) => it.x >= r.x && it.x <= r
 
 // nearest first gives the farther peak of a pair the taller leader; when that
 // greedy order paints itself into a corner, priority order gets a second go
+const BY_DEPTH = (a, b) => a.depth - b.depth || a.x - b.x;
+const BY_PRIO = (a, b) => a.prio - b.prio;
+
 function attempt(set, compact, o, prev, pad) {
-  return place(set, compact, o, prev, pad, (a, b) => a.depth - b.depth || a.x - b.x) || place(set, compact, o, prev, pad, (a, b) => a.prio - b.prio);
+  return place(set, compact, o, prev, pad, BY_DEPTH) || place(set, compact, o, prev, pad, BY_PRIO);
 }
 
 function place(set, compact, o, prev, pad, by) {
@@ -112,7 +115,9 @@ export function solve(items, opts) {
   const prevList = (o.prev && o.prev.labels) || [];
   const prev = new Map(prevList.map((l) => [l.id, l]));
   const prevCompact = !!(o.prev && o.prev.compact);
-  let active = [...items].sort((a, b) => a.prio - b.prio);
+  // a label with no room even on its own (a dot at the screen edge) is out
+  // first, so it cannot cost a label that fits its place
+  let active = items.filter((it) => place([it], true, o, prev, o.gap, BY_PRIO)).sort(BY_PRIO);
   let placed = null;
   let compact = false;
   while (active.length) {
