@@ -160,3 +160,10 @@ a:hover { color: var(--accent-strong); }
 .pagination .active > .page-link { background-color: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
 .alert { border-radius: var(--radius-control); }
 hr { border-color: var(--border); opacity: 1; }
+
+/* Page areas set inline background colors in the components (LightGray,
+   Gray, White). Map them to theme surfaces so dark mode is dark everywhere.
+   Browsers serialize React's style objects in lowercase; "i" covers both. */
+[style*="background-color: lightgray" i] { background-color: var(--bg) !important; }
+[style*="background-color: gray" i] { background-color: var(--surface-2) !important; }
+[style*="background-color: white" i] { background-color: var(--surface) !important; color: var(--text); }
