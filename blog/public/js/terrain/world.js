@@ -30,6 +30,9 @@ const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
 const BAKE_DEG = 1.5;
 const BAKE_MS = 250;
 const TIME_EASE_MS = 1500;
+// the camera's slow sway runs through the intro, then holds, so animated
+// frames that only move the light leave the page layout alone
+const SWAY_S = 7;
 const TIME_LABEL = { now: "Now", day: "Midday", golden: "Golden hour", night: "Night" };
 // space the hero framing keeps above the summits besides the label height:
 // leader, the solver gap and its hysteresis margin, and a little air
@@ -213,10 +216,11 @@ export async function start(root, win = window) {
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "" };
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "" };
   root.__world = st;
 
   function measure() {
+    st.domKey = "";
     const items = [];
     doc.querySelectorAll("[data-shot]").forEach((el) => {
       const r = el.getBoundingClientRect();
@@ -232,6 +236,7 @@ export async function start(root, win = window) {
   // label boxes measured once per layout: full (name over elevation) and
   // compact (name only)
   function measureLabels() {
+    st.domKey = "";
     peakEls.forEach((el, id) => {
       const lab = el.querySelector(".peak-label");
       if (!lab) return st.labelSize.set(id, NO_SIZE);
@@ -289,7 +294,7 @@ export async function start(root, win = window) {
     st.orbitMoving = step(st.orbit, dt, st.mode, st.mode === "story" && now < st.homeUntil);
     st.day = themeBlend(st.dayFrom, st.dayTo, now - st.themeAt);
     const o = st.orbit;
-    const opts = { px: st.mode === "story" ? st.px : 0, py: st.mode === "story" ? st.py : 0, time: freeze || st.mode === "explore" ? 0 : sec, yaw: o.yaw, pitch: o.pitch, zoom: o.zoom, panX: o.panX, panN: o.panN, free: st.mode === "explore" };
+    const opts = { px: st.mode === "story" ? st.px : 0, py: st.mode === "story" ? st.py : 0, time: freeze || st.mode === "explore" ? 0 : Math.min(sec, SWAY_S), yaw: o.yaw, pitch: o.pitch, zoom: o.zoom, panX: o.panX, panN: o.panN, free: st.mode === "explore" };
     let c = compose(shot, { w: st.w, h: st.h }, opts);
     // hero: keep the summits (and their labels) below the panel
     if (st.mode === "story" && shot.frame > 0) {
@@ -324,15 +329,20 @@ export async function start(root, win = window) {
   }
 
   function draw(now) {
+    st.draws++;
     // layout reads first, before this frame writes anything
     const avoid = keepOut();
     const { shot, c, L, climbing, sec, ms } = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
     renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: WIND, starRot: c.starRot }, L);
-    root.dataset.worldShot = shot.name;
+    if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     if (st.anim) {
       if (root.dataset.worldSky !== st.sky.state) set("worldSky", st.sky.state);
-      const text = readout(ms, st.sky);
-      if (timeEl && text !== st.clock) timeEl.textContent = st.clock = text;
+      // the readout changes once a minute at most
+      const minute = Math.floor(ms / 60000);
+      if (timeEl && minute !== st.minute) {
+        st.minute = minute;
+        timeEl.textContent = st.clock = readout(ms, st.sky);
+      }
     }
     if (hudEl) {
       const [lon, lat] = lonLat(c.eyeR[0], c.eyeR[1], wideT.lon0, wideT.lat0);
@@ -340,6 +350,11 @@ export async function start(root, win = window) {
       const text = hud(lon, lat, (g === null ? 0 : g) / 0.3048, heading(c.eye, c.target));
       if (text !== st.hud) hudEl.textContent = st.hud = text;
     }
+    // DOM work only when the view moved: same camera, scroll and size means
+    // the markers, labels and HUD are already right
+    const key = [st.w, st.h, win.scrollY, st.mode, ...c.mvp].join();
+    if (key === st.domKey) return sec;
+    st.domKey = key;
     if (strip) strip.querySelectorAll("[data-mark]").forEach((g) => g.classList.toggle("is-active", climbing && Number(g.dataset.mark) === shot.waypoint));
     // markers: waypoints and peaks, real DOM positioned from projections
     const size = { w: st.w, h: st.h };

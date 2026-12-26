@@ -80,7 +80,12 @@ uniform float uCloud;
 uniform float uValley;
 varying vec3 vPos;
 varying float vDist;
-float vhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// cheap hash without sin (after Dave Hoskins, "Hash without Sine")
+float vhash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
 float vnoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -130,7 +135,7 @@ void main() {
   line *= smoothstep(3.0, 9.0, vDist) * mix(0.25, 1.0, smoothstep(1.45, 1.9, h)) * smoothstep(0.015, 0.06, slope);
   col = mix(col, uInk, line * uInkK);
   // valley fog: low in the basins, thinning with height, drifting slowly
-  if (uValley > 0.0) {
+  if (uValley > 0.0 && h < 1.4) {
     float dn = vnoise(xn * 0.35 + uWind * uTime * 0.6);
     float vf = uValley * smoothstep(1.32, 1.08, h + (dn - 0.5) * 0.12);
     col = mix(col, uFog * 1.15 + 0.03, clamp(vf, 0.0, 0.85));

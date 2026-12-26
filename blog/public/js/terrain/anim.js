@@ -16,9 +16,17 @@ export function animPlan(s) {
   return { mode: "run", every: 1000 / (s.coarse ? FPS_PHONE : FPS) };
 }
 
+// formatters are costly to build: one per zone and kind, kept
+const formats = new Map();
+const fmt = (zone, kind) => {
+  const key = zone + kind;
+  if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat("en-US", kind === "date" ? { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" } : { timeZone: zone, hour: "numeric", minute: "2-digit" }));
+  return formats.get(key);
+};
+
 // the calendar date in Bend for a moment, as ms of 00:00 UTC of that date
 export function bendDay0(ms, zone = "America/Los_Angeles") {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(ms).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(fmt(zone, "date").formatToParts(ms).map((x) => [x.type, x.value]));
   return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day));
 }
 
@@ -34,7 +42,7 @@ export function sceneMs(mode, now, place = BEND) {
 
 // "Bend 2:14 PM, sun 21° above the horizon"; at night the moon's light too
 export function readout(ms, sky, zone = "America/Los_Angeles") {
-  const time = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(ms);
+  const time = fmt(zone, "time").format(ms);
   const a = Math.round(sky.sun.alt);
   const sun = a >= 0 ? `sun ${a}° above the horizon` : `sun ${-a}° below the horizon`;
   const moon = sky.state === "night" && sky.moon.alt > 0 ? `, moon ${Math.round(sky.moon.frac * 100)}% lit` : "";
