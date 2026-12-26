@@ -94,7 +94,7 @@ export function initCountUp(doc, win, duration = 1600) {
       if (r) r.start();
       io.unobserve(en.target);
     });
-  }, { threshold: 0.4 });
+  }, { threshold: 0.15 });
   runs.forEach((r) => io.observe(r.el));
   win.addEventListener("beforeprint", () => runs.forEach((r) => r.finish()));
   return runs;

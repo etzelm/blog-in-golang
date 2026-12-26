@@ -993,6 +993,8 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .palette-search { position: relative; display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-5); }
 .palette-search::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--accent-line), var(--accent-2), var(--accent-line), transparent); opacity: 0.8; }
 .palette-search svg { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.palette-input:focus-visible { outline: none; box-shadow: none; }
+.palette-search:focus-within::after { opacity: 1; height: 2px; }
 .palette-input { flex: 1; min-width: 0; height: 60px; border: 0; background: transparent; outline: none; font-size: max(16px, 1.05rem); }
 .palette-list { list-style: none; padding: var(--space-2); max-height: min(60vh, 26rem); max-height: min(60dvh, 26rem); overflow: auto; overscroll-behavior: contain; }
 .palette-group { padding: var(--space-4) var(--space-3) var(--space-2); }
