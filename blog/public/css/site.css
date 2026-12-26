@@ -881,7 +881,10 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   .vista { height: 45svh; }
   .terrain-readout { left: var(--gutter); right: auto; gap: var(--space-2); }
   .route-caption { display: none; }
-  .world-ui { left: var(--edge); right: var(--edge); justify-content: flex-end; flex-wrap: wrap; }
+  /* phones: the controls belong to the first screen (over the hero's terrain)
+     and scroll away with it instead of covering panel text; fixed in explore */
+  .world-ui { position: absolute; top: calc(100svh - var(--space-4) - 2.75rem); bottom: auto; left: var(--edge); right: var(--edge); justify-content: flex-end; flex-wrap: wrap; }
+  html[data-explore="1"] .world-ui { position: fixed; top: auto; bottom: var(--space-4); }
   .world-hud, .world-time { display: none; }
 }
 
