@@ -5,7 +5,7 @@ const site = await import("../../blog/public/js/site.js");
 const {
   currentTheme, setTheme, toggleTheme, initTheme, initMenu, initReveal, progressValue, initProgress,
   slugify, initToc, copyText, initCopy, initSliders, matches, escapeHTML, parsePosts, initPalette,
-  PALETTE_ITEMS, init,
+  PALETTE_ITEMS, init, revealRadius, centerOf,
 } = site;
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -143,6 +143,142 @@ describe("theme", () => {
   });
 });
 
+describe("circular theme reveal", () => {
+  const origin = { x: 100, y: 50 };
+  const motionWin = (extra = {}) =>
+    makeWin({ innerWidth: 800, localStorage: { setItem: vi.fn() }, matchMedia: media({ [REDUCE]: false }), ...extra });
+  // doc whose startViewTransition runs the update and returns controllable promises
+  function vtDoc() {
+    const doc = makeDoc();
+    const ctl = {};
+    const ready = new Promise((res, rej) => { ctl.ready = res; ctl.readyFail = rej; });
+    const finished = new Promise((res, rej) => { ctl.finished = res; ctl.finishedFail = rej; });
+    doc.startViewTransition = vi.fn((fn) => { fn(); return { ready, finished, updateCallbackDone: Promise.resolve() }; });
+    doc.documentElement.animate = vi.fn();
+    return { doc, ctl };
+  }
+
+  it("revealRadius reaches the farthest viewport corner", () => {
+    expect(revealRadius(0, 0, 300, 400)).toBe(500);
+    expect(revealRadius(300, 400, 300, 400)).toBe(500);
+    expect(revealRadius(100, 50, 800, 600)).toBeCloseTo(Math.hypot(700, 550), 5);
+    expect(revealRadius(400, 300, 800, 600)).toBeCloseTo(Math.hypot(400, 300), 5);
+  });
+
+  it("centerOf returns the rounded center of an element", () => {
+    const el = { getBoundingClientRect: () => ({ left: 10.4, top: 20, width: 31, height: 10 }) };
+    expect(centerOf(el)).toEqual({ x: 26, y: 25 });
+  });
+
+  it("centerOf is undefined without an element or getBoundingClientRect", () => {
+    expect(centerOf(undefined)).toBeUndefined();
+    expect(centerOf(null)).toBeUndefined();
+    expect(centerOf({})).toBeUndefined();
+  });
+
+  it("adds theme-vt, then animates a growing circle on ready", async () => {
+    const { doc, ctl } = vtDoc();
+    const root = doc.documentElement;
+    setTheme(doc, motionWin(), "light", origin);
+    expect(root.classList.contains("theme-vt")).toBe(true);
+    expect(root.animate).not.toHaveBeenCalled();
+    ctl.ready();
+    await tick();
+    expect(root.animate).toHaveBeenCalledTimes(1);
+    const [keyframes, opts] = root.animate.mock.calls[0];
+    const r = Math.hypot(Math.max(100, 700), Math.max(50, 1000 - 50));
+    expect(keyframes.clipPath).toEqual(["circle(0px at 100px 50px)", "circle(" + r + "px at 100px 50px)"]);
+    expect(opts.pseudoElement).toBe("::view-transition-new(root)");
+    expect(opts.duration).toBe(560);
+    expect(root.classList.contains("theme-vt")).toBe(true);
+    expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
+  });
+
+  it("removes theme-vt when the transition finishes", async () => {
+    const { doc, ctl } = vtDoc();
+    setTheme(doc, motionWin(), "light", origin);
+    ctl.finished();
+    await tick();
+    expect(doc.documentElement.classList.contains("theme-vt")).toBe(false);
+  });
+
+  it("removes theme-vt when the transition is rejected and skips the animation", async () => {
+    const { doc, ctl } = vtDoc();
+    setTheme(doc, motionWin(), "light", origin);
+    ctl.readyFail(new Error("skipped"));
+    ctl.finishedFail(new Error("skipped"));
+    await tick();
+    expect(doc.documentElement.classList.contains("theme-vt")).toBe(false);
+    expect(doc.documentElement.animate).not.toHaveBeenCalled();
+  });
+
+  it("does not add theme-vt or animate without an origin", async () => {
+    const { doc, ctl } = vtDoc();
+    setTheme(doc, motionWin(), "light");
+    expect(doc.documentElement.classList.contains("theme-vt")).toBe(false);
+    ctl.ready();
+    ctl.finished();
+    await tick();
+    expect(doc.documentElement.animate).not.toHaveBeenCalled();
+    expect(doc.startViewTransition).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not add theme-vt when root.animate is unavailable", () => {
+    const { doc } = vtDoc();
+    doc.documentElement.animate = undefined;
+    setTheme(doc, motionWin(), "light", origin);
+    expect(doc.documentElement.classList.contains("theme-vt")).toBe(false);
+    expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
+  });
+
+  it("removes theme-vt and applies directly when startViewTransition throws", () => {
+    const doc = makeDoc();
+    doc.documentElement.animate = vi.fn();
+    doc.startViewTransition = vi.fn(() => { throw new Error("invalid state"); });
+    setTheme(doc, motionWin(), "light", origin);
+    expect(doc.documentElement.classList.contains("theme-vt")).toBe(false);
+    expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
+  });
+
+  it("tolerates a transition object without promises or a null transition", () => {
+    const doc = makeDoc();
+    doc.documentElement.animate = vi.fn();
+    doc.startViewTransition = vi.fn((fn) => { fn(); return {}; });
+    expect(() => setTheme(doc, motionWin(), "light", origin)).not.toThrow();
+    doc.startViewTransition = vi.fn((fn) => { fn(); return null; });
+    expect(() => setTheme(doc, motionWin(), "dark", origin)).not.toThrow();
+    expect(doc.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(doc.documentElement.animate).not.toHaveBeenCalled();
+  });
+
+  it("does not add theme-vt under reduced motion", () => {
+    const { doc } = vtDoc();
+    setTheme(doc, motionWin({ matchMedia: media({ [REDUCE]: true }) }), "light", origin);
+    expect(doc.startViewTransition).not.toHaveBeenCalled();
+    expect(doc.documentElement.classList.contains("theme-vt")).toBe(false);
+  });
+
+  it("toggleTheme passes the origin through", () => {
+    const { doc } = vtDoc();
+    toggleTheme(doc, motionWin(), origin);
+    expect(doc.documentElement.classList.contains("theme-vt")).toBe(true);
+    expect(currentTheme(doc)).toBe("light");
+  });
+
+  it("initTheme click passes the center of the toggle as the origin", async () => {
+    const { doc, ctl } = vtDoc();
+    doc.body.innerHTML = '<button data-theme-toggle></button>';
+    const btn = doc.querySelector("[data-theme-toggle]");
+    btn.getBoundingClientRect = () => ({ left: 700, top: 10, width: 40, height: 20 });
+    initTheme(doc, motionWin());
+    btn.click();
+    ctl.ready();
+    await tick();
+    const [keyframes] = doc.documentElement.animate.mock.calls[0];
+    expect(keyframes.clipPath[0]).toBe("circle(0px at 720px 20px)");
+  });
+});
+
 describe("mobile menu", () => {
   const html = '<details class="mobile-menu"><summary>Menu</summary><nav><a href="/x">X</a><span id="s">s</span></nav></details><p id="out">out</p>';
 
@@ -225,6 +361,18 @@ describe("reveal", () => {
     expect(a.classList.contains("is-visible")).toBe(false);
     expect(b.classList.contains("is-visible")).toBe(true);
     expect(io.unobserved).toEqual([b]);
+  });
+
+  it("arms html.reveal-armed only when it observes", () => {
+    const armedDoc = makeDoc(html);
+    initReveal(armedDoc, makeWin({ matchMedia: media({ [REDUCE]: false }), IntersectionObserver: FakeIO }));
+    expect(armedDoc.documentElement.classList.contains("reveal-armed")).toBe(true);
+    const reduced = makeDoc(html);
+    initReveal(reduced, makeWin({ matchMedia: media({ [REDUCE]: true }), IntersectionObserver: FakeIO }));
+    expect(reduced.documentElement.classList.contains("reveal-armed")).toBe(false);
+    const noIO = makeDoc(html);
+    initReveal(noIO, makeWin({ matchMedia: media({}) }));
+    expect(noIO.documentElement.classList.contains("reveal-armed")).toBe(false);
   });
 
   it("shows everything before print", () => {
