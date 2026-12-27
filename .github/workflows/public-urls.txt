@@ -27,6 +27,7 @@ https://mitchelletzel.com/public/js/fx.js
 https://mitchelletzel.com/public/js/terrain/anim.js
 https://mitchelletzel.com/public/js/terrain/astro.js
 https://mitchelletzel.com/public/js/terrain/caps.js
+https://mitchelletzel.com/public/js/terrain/detail.js
 https://mitchelletzel.com/public/js/terrain/format.js
 https://mitchelletzel.com/public/js/terrain/gl.js
 https://mitchelletzel.com/public/js/terrain/interact.js
@@ -38,9 +39,14 @@ https://mitchelletzel.com/public/js/terrain/mesh.js
 https://mitchelletzel.com/public/js/terrain/route.js
 https://mitchelletzel.com/public/js/terrain/shaders.js
 https://mitchelletzel.com/public/js/terrain/shots.js
+https://mitchelletzel.com/public/js/terrain/tiers.js
 https://mitchelletzel.com/public/js/terrain/world.js
+https://mitchelletzel.com/public/js/terrain/wx.js
 https://mitchelletzel.com/public/terrain/NOTICE.md
 https://mitchelletzel.com/public/terrain/contours.svg
+https://mitchelletzel.com/public/terrain/detail/detail.json
+https://mitchelletzel.com/public/terrain/detail/terrain-detail-t2.jpg
+https://mitchelletzel.com/public/terrain/detail/terrain-detail-t3.jpg
 https://mitchelletzel.com/public/terrain/peaks.json
 https://mitchelletzel.com/public/terrain/skyline.json
 https://mitchelletzel.com/public/terrain/skyline.svg
@@ -74,6 +80,7 @@ https://mitchelletzel.com/public/terrain/stills/writing-narrow-dark.avif
 https://mitchelletzel.com/public/terrain/stills/writing-narrow-light.avif
 https://mitchelletzel.com/public/terrain/stills/writing-wide-dark.avif
 https://mitchelletzel.com/public/terrain/stills/writing-wide-light.avif
+https://mitchelletzel.com/public/terrain/terrain-core-fine.bin
 https://mitchelletzel.com/public/terrain/terrain-core-small.bin
 https://mitchelletzel.com/public/terrain/terrain-core.bin
 https://mitchelletzel.com/public/terrain/terrain-main.bin
