@@ -183,3 +183,6 @@ Modifications and build (`go run ./dev/cmd/water -src <dir> -out public/terrain/
   steps, lake surfaces in whole metres, 36241 bytes (25503 gzipped), SHA-256
   bfc8a78c003fe101d5e348b232ec33cd251a9339f1bd1a026ff1420def261d5c. Derived data: the
   outlines are simplified and the heights are ours, not surveyed values.
+* The stills in stills/ (dark and light, all 28 .avif files) were rendered again on
+  2026-12-27 with the lakes and rivers drawn by the same asset and code
+  (blog/dev/terrain-demo/world-snap.js); hero-wide-dark.webp was not changed.
