@@ -16,7 +16,9 @@ reason. `e2e` tests in `web/e2e/faults.spec.js` carry the `@faults` tag and run
 on the chromium-desktop project in CI; unit tests run in vitest (`web/test`) or
 `go test`.
 
-## Layer 1: Client (browser, GPU, network of the visitor)
+## Layer 1: Client
+
+Scope: the visitor's browser, GPU and network.
 
 | Layer | Failure | Detection | Visitor impact | Mitigation | Recovery | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -60,7 +62,10 @@ on the chromium-desktop project in CI; unit tests run in vitest (`web/test`) or
 | 1 | L1-38 low memory or few cores reported | `caps.decide`, `initialTier` hints | the still or tier 1 | hints only lower the start | n/a | unit `view.test.js` decide; tier table profiles g, g2 |
 | 1 | L1-39 a client fault in production goes unseen | none: no client telemetry (CSP `connect-src 'self'`, no RUM) | n/a | the degraded states above are designed to need no response | n/a | accepted risk: a same-origin error beacon is a layer 6 decision (manager B) |
 
-## Layer 4: Data dependencies, weather (NWS, MRMS, on-disk weather cache)
+## Layer 4b: Weather data
+
+Scope: NWS, MRMS and the on-disk weather cache. The disk running out of space
+is a layer 5 row (the host takes the resource); its handling is in L4W-16.
 
 Bounds for this section (stated in `blog/src/weather/sources.go` and tested):
 `/api/weather` answers within `answerBudget` (1.5 s) plus serialization in every
@@ -94,7 +99,7 @@ test reaches the network.
 | 4 | L4W-13 partial availability: radar down with stations up, stations down with radar up, forecast grid down | per-source state; `blog_upstream_data_age_seconds{source,key}` grows | each source degrades alone: radar stale then gone at 30 min, stations gone after 2 h, forecast after 6 h | independent sources in one snapshot | per source | `TestFaultPartialAvailability` (6 subtests); chaos:radar-down, chaos:nws-grid-down |
 | 4 | L4W-14 recovery after an outage (thundering herd) | breaker half-open probe | none | single flight per key; breaker; one probe | 500 concurrent visitors at recovery cause exactly 1 call per key | `TestFaultRecoveryNoThunderingHerd`, upstream `TestFaultRecoveryNoHerd` |
 | 4 | L4W-15 breaker states (open after 5 failures, 30 min, half-open probe) | `breaker` refusals counted in `blog_upstream_cache_total` | as L4W-01 | breaker | good probe closes and resets | `TestFaultBreaker`, upstream `TestFaultBreakerTimeline` |
-| 4 | L4W-16 disk cache unwritable at start or while running, disk full | write error logged once; store runs memory-only | none (after a restart one refetch per source) | memory fallback; lock-file failure no longer stops fetching (defect fixed) | next restart with a writable dir | `TestFaultDiskCacheUnwritable`, upstream `TestFaultStoreDiskFullAndReadOnly` |
+| 4 | L4W-16 disk cache unwritable at start or while running (including a write failing because the disk is full) | write error logged once; store runs memory-only | none (after a restart one refetch per source) | memory fallback; lock-file failure no longer stops fetching (defect fixed) | next restart with a writable dir | `TestFaultDiskCacheUnwritable`, upstream `TestFaultStoreDiskFullAndReadOnly` |
 | 4 | L4W-17 disk cache corrupt (meta, body, length or SHA-256 mismatch) or from an older or unknown format | entry ignored, logged once | none: treated as cold for that key | `format` field and `body_sha256` in the meta (both added); atomic writes | refetch within the rate rules | `TestFaultDiskCacheCorruptAtStart` (10 variants), upstream `TestFaultStoreDamagedEntries` (12); fuzz `FuzzStoreLoad` |
 | 4 | L4W-18 process restart with a warm cache | entries loaded from disk | none: 0 upstream calls, original data times | disk store shared across processes with a lock file | immediate | `TestFaultRestartWarm`, `TestLiveRestartUsesDiskCache` |
 | 4 | L4W-19 process restart with a cold cache | `reason: "warming"` | clear sky for at most one refresh | 1.5 s answer budget, then warming | first build (one call per key) | `TestFaultRestartCold`, `TestDeadlineColdHangingProviderAnswersWarmingWithinBudget`; chaos:cold-baseline, chaos:cold-all-down |
