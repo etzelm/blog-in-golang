@@ -78,6 +78,7 @@ production.
 | Graceful shutdown inside the stop timeout | done | 8 s drain under Docker's 10 s default (TestRunHandlesSIGHUPAndSIGTERM; CHAOS.md (a)) |
 | Start-up fails fast on bad configuration | done | TestLoadConfig, TestRunFailsFastOnBadConfig, TestNewEngineTemplateFailures |
 | Canary before production | gap | P5 |
+| The PR gate gives a true answer when the runner host is busy | gap | P16. On 2026-12-27 the `studio-build` check of PR #1079 failed twice. The Chromium projects passed, then every mobile WebKit test stalled until the job was killed (exit 137) while the shared host was heavily loaded. A red gate caused by load also blocks Dependabot auto-merges |
 | Unreviewed changes cannot reach production | gap | P7 |
 | Deploys cannot overlap; steps time out | gap | P8 |
 
@@ -147,6 +148,7 @@ rest need Mitchell, a host, or a cloud account.
 | P13 | Handler-level "temporarily unavailable" state: 503 with Retry-After for `/posts`, article and category pages during an outage; 7 existing handler tests made hermetic with the fake endpoint and their assertions updated; the credential leak in `TestAuthResponse_BadPassword` (and the same leak in `TestCreateDynamoDBClient_Success`) fixed with `t.Setenv` | Approved by Mitchell ("go on all", 2026-12-27) | done |
 | P14 | Cache the article list in the models for 60 s (single flight), so 404 floods cost at most one scan a minute | Article edits show up a minute later at the origin | written |
 | P15 | Load `monitoring/alerts/blog-slo.rules.yml` in Prometheus (or as Grafana alert rules); one notification route (page to phone, ticket to email); one external uptime and TLS probe that does not run on the Studio | Changes outside this repository | written |
+| P16 | Keep the e2e gate reliable on the shared self-hosted runner host. Options: (a) per-project timeouts and fewer workers when the host is loaded; (b) WebKit as a smoke set on pull requests, with the full matrix nightly; (c) a `concurrency` group so only one `studio-build` runs at a time (with P8); (d) CPU and memory reservations for the runner container | (a) slower runs; (b) a WebKit-only bug can reach develop and is found the next night; (c) queued pull requests wait longer; (d) less capacity for other work on the host | written; proposal only |
 | E1 | CloudFront origin group: GCP primary, Studio secondary, fail over on 5xx | Two origins can serve different builds for a while | written |
 | E2 | Custom error responses with a short error-caching time; optionally `stale-if-error` on HTML | Distribution change | written |
 | E3 | External probes: public site, origin name, TLS expiry for both names, domain expiry; ACM expiry alarm | New probe or AWS resources | written |
