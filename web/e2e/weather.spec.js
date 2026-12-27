@@ -79,7 +79,8 @@ test.describe("live weather", () => {
     expect(cloud.startsWith("100%"), cloud).toBe(true);
     expect(cloud).toContain("1955 m");
     await expect(readout(page)).toBeVisible();
-    const text = await readout(page).innerText();
+    // textContent: a narrow screen may hide the source line with CSS
+    const text = await readout(page).textContent();
     for (const part of ['Fixture "rain"', "Light Rain", "°F", "radar"]) expect(text, text).toContain(part);
     expectNoExternalWeather(urls, baseURL);
   });
