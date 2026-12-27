@@ -524,7 +524,7 @@ export async function start(root, win = window) {
       frame(now);
     } catch (e) {
       st.raf = 0;
-      if (!st.lost) stop("error");
+      stop("error");
     }
   }
   function frame(now) {
@@ -645,7 +645,7 @@ export async function start(root, win = window) {
     win.removeEventListener("scroll", kick);
     win.removeEventListener("pagehide", onHide);
     win.removeEventListener("pageshow", onShow);
-    if (onOnline) win.removeEventListener("online", onOnline);
+    win.removeEventListener("online", onOnline);
     if (ltObs) ltObs.disconnect();
     for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.removeEventListener(type, onInput);
     win.removeEventListener("focus", onFocus);
@@ -1067,7 +1067,8 @@ export async function start(root, win = window) {
   // back online after a failed request: ask now instead of at the next refresh
   onOnline = () => {
     if (!wxOn || !st.wxStarted || st.lost || !st.visible || wxAbort || !st.wxFailed) return;
-    if (wxTimer) win.clearTimeout(wxTimer);
+    // a failed request always left a refresh timer: ask now instead
+    win.clearTimeout(wxTimer);
     wxFetch();
   };
   win.addEventListener("online", onOnline);

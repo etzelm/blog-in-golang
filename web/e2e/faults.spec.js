@@ -263,7 +263,8 @@ test.describe("@faults /api/weather", () => {
     });
   }
 
-  test("offline mid-session and back online: no error, and the weather is asked again when the network returns", async ({ page, context }) => {
+  test("offline mid-session and back online: no error, and the weather is asked again when the network returns", async ({ page, context, allowFailure }) => {
+    allowFailure("/api/weather");
     let n = 0;
     let fail = true;
     const live = await open(page, (r) => { n++; return fail ? r.abort("internetdisconnected") : r.continue({ url: r.request().url().replace(/\/api\/weather.*/, "/api/weather?state=clear") }); });
@@ -271,9 +272,11 @@ test.describe("@faults /api/weather", () => {
     await expect.poll(() => n).toBeGreaterThan(0);
     await expect.poll(() => wxState(page)).toBe("unavailable");
     await context.setOffline(true);
+    await page.waitForFunction(() => navigator.onLine === false);
     await page.evaluate(() => document.querySelector("#experience").scrollIntoView());
     fail = false;
     await context.setOffline(false);
+    await page.waitForFunction(() => navigator.onLine === true);
     await expect.poll(() => n, { timeout: 10_000 }).toBeGreaterThan(1);
     await expect.poll(() => wxState(page)).toBe("fixture");
     await readable(page);
