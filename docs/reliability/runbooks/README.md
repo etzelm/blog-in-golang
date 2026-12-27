@@ -27,5 +27,23 @@ Useful everywhere:
     docker logs --since 30m blog-in-golang-master 2>&1 | grep '"level":"error"' | tail -20
     # Purge the page cache without a restart:
     docker kill -s HUP blog-in-golang-master
-    # Roll back to the image that ran before the last deploy:
-    .github/scripts/rollback.sh studio-prod      # see .github/docker-compose/ROLLBACK.md
+    # Roll back: see "Rollback" below.
+
+## Rollback
+
+Every runbook's rollback step points here.
+
+Today: the hosts keep only the image that is running (`:latest`, `:develop`
+and `blog:latest` on GCP are overwritten by each deploy), so there is no
+one-command rollback. Revert the bad commit (on develop, then master for
+production) and let CI build and deploy it, or run the workflow by hand
+(`workflow_dispatch`, input "force") on the branch after the revert. Expect a
+full build and deploy. If the bad build reached the CDN, invalidate `/*` once
+the origin is good.
+
+After the deploy PR lands **(deploy PR)**: every deploy also keeps the image
+it replaced as `:previous` and a `sha-<12>` tag per build, and
+`.github/scripts/rollback.sh studio-prod` (or `studio-dev`, or `gcp` on the
+VM) puts the previous image back in one command; see
+`.github/docker-compose/ROLLBACK.md` in that pull request. Revert the bad
+commit afterwards, otherwise the next deploy ships it again.

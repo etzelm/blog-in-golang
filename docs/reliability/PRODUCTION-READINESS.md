@@ -11,6 +11,12 @@ mitchelletzel.com. Every item is marked:
 Nothing is marked done without a test, a drill result or a file reference.
 Failure rows referenced here are in `FAILURE-MODES.md`.
 
+Items marked **(deploy PR)** ship in a separate pull request that changes the
+deploy pipeline and compose files (sha-tagged images, `:previous`,
+`rollback.sh`, `compose up --wait`, log rotation, `GOMEMLIMIT`, the smoke check
+without gzip, the dashboard). Until that pull request is merged they are not in
+production.
+
 ## 1. Ownership
 
 | Item | State | Evidence or proposal |
@@ -37,7 +43,7 @@ Failure rows referenced here are in `FAILURE-MODES.md`.
 | Load test with latency percentiles and resource peaks | done | `CHAOS.md` load section (sustained and burst, p50/p95/p99, goroutines, memory, file descriptors) |
 | Memory bounded by design | done | Page cache 128 pages or 16 MiB (TestManyDistinctPathsStayBounded); log queue 1024 lines (TestAsyncHookNeverBlocksTheCaller); request bodies capped (TestBodyLimits) |
 | Connections bounded | done | Server timeouts (TestNewServerLimits); drain on stop (TestServeDrainsInFlightRequestsOnShutdown) |
-| Container limits | done for GCP, gap for the Studio | GCP `mem_limit: 512m` and `GOMEMLIMIT=400MiB` in `.github/docker-compose/gcp.master.yml` (48 MiB was too small: CHAOS.md (f)); Studio containers have no memory limit (proposal P9 covers host alerting; a limit is a one-line compose change left to Mitchell because the Studio is shared) |
+| Container limits | GCP: `mem_limit` done, `GOMEMLIMIT` **(deploy PR)**; gap for the Studio | GCP `mem_limit: 512m` and `GOMEMLIMIT=400MiB` in `.github/docker-compose/gcp.master.yml` (48 MiB was too small: CHAOS.md (f)); Studio containers have no memory limit (proposal P9 covers host alerting; a limit is a one-line compose change left to Mitchell because the Studio is shared) |
 | Capacity rows | done | Rows tagged [cap] in `FAILURE-MODES.md` layers 3 and 5 |
 
 ## 4. Dependencies
@@ -66,9 +72,9 @@ Failure rows referenced here are in `FAILURE-MODES.md`.
 | Item | State | Evidence or proposal |
 | --- | --- | --- |
 | Every change tested before production | done | PR gate `studio-build` (unit, integration, e2e) in `.github/workflows/studio-workflow.yml` |
-| Post-deploy check that fails the job on a broken page | done | Smoke check without gzip: `/posts` must be complete, uncompressed and list an article (develop and master steps) |
-| Health wait before the deploy is declared done | done (not executed here) | `compose up --wait --wait-timeout 120` on the Studio deploys; GCP checks the container runs |
-| Previous version kept; rollback is one command | done (not executed here) | Sha tags, `:previous`, `.github/scripts/rollback.sh`, `.github/docker-compose/ROLLBACK.md` |
+| Post-deploy check that fails the job on a broken page | **(deploy PR)** | Smoke check without gzip: `/posts` must be complete, uncompressed and list an article (develop and master steps) |
+| Health wait before the deploy is declared done | **(deploy PR)**, not executed against the hosts | `compose up --wait --wait-timeout 120` on the Studio deploys; GCP checks the container runs |
+| Previous version kept; rollback is one command | **(deploy PR)**, not executed against the hosts; today: revert and redeploy (runbooks/README.md) | Sha tags, `:previous`, `.github/scripts/rollback.sh`, `.github/docker-compose/ROLLBACK.md` |
 | Graceful shutdown inside the stop timeout | done | 8 s drain under Docker's 10 s default (TestRunHandlesSIGHUPAndSIGTERM; CHAOS.md (a)) |
 | Start-up fails fast on bad configuration | done | TestLoadConfig, TestRunFailsFastOnBadConfig, TestNewEngineTemplateFailures |
 | Canary before production | gap | P5 |
@@ -81,7 +87,7 @@ Failure rows referenced here are in `FAILURE-MODES.md`.
 | --- | --- | --- |
 | Request rate, errors by route class, latency histogram | done | `blog_http_requests_total`, `blog_http_request_duration_seconds` (route templates, fixed buckets) |
 | Cache, dependency, panic, build and log-delivery metrics | done | `blog_page_cache_*`, `blog_dependency_*`, `blog_panics_total`, `blog_build_info`, `blog_log_entries_dropped_total` (TestPageRoutes_HEADVaryAndMetrics, TestPanicGives500PageAndServerKeepsServing) |
-| Dashboard as code | done | `monitoring/dashboards/blog.json` rows "SLOs", "Page cache and dependencies", "Process resources" |
+| Dashboard as code | **(deploy PR)** (CI provisions Grafana from master, so the JSON ships with the deploy changes) | `monitoring/dashboards/blog.json` rows "SLOs", "Page cache and dependencies", "Process resources" |
 | Structured logs without secrets | done | JSON access log with path (no query), route, status, latency (`blog/app.go`); AWS errors only in logs |
 | Telemetry cannot slow requests | done | TestLokiBlackholeDoesNotSlowLogging |
 | Alert routing | gap | P15 |
@@ -126,10 +132,10 @@ rest need Mitchell, a host, or a cloud account.
 
 | Id | Change | Risk | State |
 | --- | --- | --- | --- |
-| P1 | Sha-tagged images, `:previous` kept, `rollback.sh`, ROLLBACK.md | Low; default behaviour unchanged; not executed against the hosts | in branch |
-| P2 | Smoke check without gzip that requires a complete `/posts` with an article link | False failure if `/posts` ever lists no articles on purpose | in branch |
-| P3 | `compose up --wait` on Studio deploys | Needs Compose 2.1 or later on the runner | in branch |
-| P4 | Container log rotation (3 x 10 MB) | Negligible | in branch |
+| P1 | Sha-tagged images, `:previous` kept, `rollback.sh`, ROLLBACK.md | Low; default behaviour unchanged; not executed against the hosts | deploy PR |
+| P2 | Smoke check without gzip that requires a complete `/posts` with an article link | False failure if `/posts` ever lists no articles on purpose | deploy PR |
+| P3 | `compose up --wait` on Studio deploys | Needs Compose 2.1 or later on the runner | deploy PR |
+| P4 | Container log rotation (3 x 10 MB) | Negligible | deploy PR |
 | P5 | Canary: run the new image on a spare port, smoke it, then recreate prod | Needs a port and runner network access | written |
 | P6 | Build amd64 and deploy GCP before the arm64 registry push | Step reorder in the production path | written |
 | P7 | Stop admin-merging owner PRs (the weekly sync): merge job only for `dependabot[bot]`, or a required reviewer environment | Weekly sync then needs a click | written; touches the Dependabot job and the sync workflow |

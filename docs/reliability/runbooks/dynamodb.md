@@ -58,7 +58,7 @@ scrape configuration).
 ## Rollback
 
 Not usually a rollback case. If it started with a deploy (new table name, new
-code path), `.github/scripts/rollback.sh studio-prod`.
+code path), see [Rollback](README.md#rollback) in the runbook index.
 
 ## Escalation
 

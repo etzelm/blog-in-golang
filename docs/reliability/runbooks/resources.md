@@ -38,7 +38,7 @@ scrape configuration).
 
 ## Rollback
 
-If it started with a deploy: `rollback.sh gcp` on the VM.
+If it started with a deploy: see [Rollback](README.md#rollback) in the runbook index.
 
 ## Escalation
 

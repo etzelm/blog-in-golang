@@ -4,7 +4,8 @@ This file defines what "working" means for mitchelletzel.com, how it is
 measured, and what happens when it is not met. The rules that compute it are in
 `monitoring/alerts/blog-slo.rules.yml` (with unit tests next to them), the
 panels are in `monitoring/dashboards/blog.json` (rows "SLOs" and "Page cache and
-dependencies"), and every alert links a runbook in `runbooks/`.
+dependencies"; the dashboard ships with the deploy PR, because CI provisions
+Grafana from master), and every alert links a runbook in `runbooks/`.
 
 The site is a personal résumé and blog. Nobody is on call. The targets are set
 so that a real problem is noticed within an hour and a quiet night with one
