@@ -2,7 +2,7 @@
 // Loaded with a dynamic import after first paint; static section images stay
 // until the first frame is drawn.
 
-import { decode, heightAt } from "./format.js";
+import { decode, heightAt, parsePeaks } from "./format.js";
 import { vertices, triangles } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
 import { decide, readEnv, pixelRatio, slowFirstFrame, FIRST_FRAME_BUDGET_MS } from "./caps.js";
@@ -17,7 +17,7 @@ import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { TIERS, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
-import { scene as wxScene, dim as wxDim, texGeo, curtains } from "./wx.js";
+import { scene as wxScene, dim as wxDim, texGeo, curtains, validSnapshot } from "./wx.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
 export const SNOW_KM = 2.25;
@@ -167,7 +167,7 @@ export async function start(root, win = window) {
   const gl = ctx.gl;
   const prep = prepare(gl);
   const [wideBuf, peaksDoc] = await Promise.all([get(small ? root.dataset.worldWideSmall : root.dataset.worldWide), get(root.dataset.worldPeaks, "json")]);
-  const peaks = peaksDoc.peaks;
+  const peaks = parsePeaks(peaksDoc);
   const wideT = decode(wideBuf);
   await pause();
   const build = async (t) => {
@@ -961,7 +961,7 @@ export async function start(root, win = window) {
       .then((snap) => {
         wxAbort = null;
         if (st.lost) return;
-        st.snap = snap;
+        st.snap = validSnapshot(snap, wallNow());
         applyWx();
         wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
       })
@@ -983,7 +983,7 @@ export async function start(root, win = window) {
     if (!wxOn || !st.wxStarted) return;
     if (!st.visible) return wxStop();
     if (!wxAbort && !wxTimer) {
-      const age = st.snap ? wallNow() - Date.parse(st.snap.now) : Infinity;
+      const age = st.snap ? wallNow() - st.snap.skewMs - Date.parse(st.snap.now) : Infinity;
       if (age > WX_REFRESH_MS) wxFetch();
       else wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS - age);
     }
