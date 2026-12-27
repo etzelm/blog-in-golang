@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	log "github.com/sirupsen/logrus"
 )
 
 // Ranged fetches read parts of one large object with HTTP range requests
@@ -236,6 +238,7 @@ func (c *Client) fetchRanged(ctx context.Context, src *Source, rawURL string, pr
 	if sameObject {
 		r.prev = prev
 	}
+	start := c.now()
 	stored, err := src.Ranged(r)
 	if errors.Is(err, errChanged) && r.whole != nil {
 		// once more, on the whole new object only: no further request
@@ -243,6 +246,15 @@ func (c *Client) fetchRanged(ctx context.Context, src *Source, rawURL string, pr
 		stored, err = src.Ranged(r)
 	}
 	now := c.now()
+	fields := log.Fields{"source": src.Name, "requests": r.reqs, "bytes": r.bytes, "ms": now.Sub(start).Milliseconds(), "whole": r.whole != nil}
+	switch {
+	case err == nil:
+		log.WithFields(fields).Info("upstream ranged")
+	case errors.Is(err, ErrNotModified):
+		log.WithFields(fields).Info("upstream ranged not modified")
+	default:
+		log.WithFields(fields).WithField("error", err.Error()).Warn("upstream ranged")
+	}
 	if errors.Is(err, ErrNotModified) && r.prev != nil {
 		e := *prev
 		e.Fetched = now
