@@ -44,6 +44,7 @@ https://mitchelletzel.com/public/terrain/contours.svg
 https://mitchelletzel.com/public/terrain/peaks.json
 https://mitchelletzel.com/public/terrain/skyline.json
 https://mitchelletzel.com/public/terrain/skyline.svg
+https://mitchelletzel.com/public/terrain/stars.bin
 https://mitchelletzel.com/public/terrain/stills/about-narrow-dark.avif
 https://mitchelletzel.com/public/terrain/stills/about-narrow-light.avif
 https://mitchelletzel.com/public/terrain/stills/about-wide-dark.avif

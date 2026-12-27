@@ -44,6 +44,7 @@ http://$STUDIO_ADDR:85/public/terrain/contours.svg
 http://$STUDIO_ADDR:85/public/terrain/peaks.json
 http://$STUDIO_ADDR:85/public/terrain/skyline.json
 http://$STUDIO_ADDR:85/public/terrain/skyline.svg
+http://$STUDIO_ADDR:85/public/terrain/stars.bin
 http://$STUDIO_ADDR:85/public/terrain/stills/about-narrow-dark.avif
 http://$STUDIO_ADDR:85/public/terrain/stills/about-narrow-light.avif
 http://$STUDIO_ADDR:85/public/terrain/stills/about-wide-dark.avif

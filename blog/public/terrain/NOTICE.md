@@ -2,6 +2,8 @@
 
 Attribution line: Terrain: USGS 3DEP 1 arc-second DEM. Names: USGS GNIS. Public domain.
 
+Stars attribution line: Stars: Yale Bright Star Catalogue, 5th revised ed. (Hoffleit and Warren, 1991), via NASA HEASARC table BSC5P (CDS V/50).
+
 ## Sources
 
 | Data | Name and URL | Last-Modified | SHA-256 |
@@ -52,3 +54,44 @@ and the changes are not approved by it.
 * The home page draws the terrain with heights scaled 1.25 times (vertical
   exaggeration 1.25x); horizontal distances are true. The footer skyline
   motif is a separate stylised profile drawn with heights scaled 4 times.
+
+## Stars (stars.bin)
+
+| Data | Name and URL | Fetched | SHA-256 |
+| --- | --- | --- | --- |
+| Star positions and magnitudes | Yale Bright Star Catalogue, 5th revised edition, preliminary version (Hoffleit and Warren, 1991; CDS catalogue V/50), as the NASA HEASARC table BSC5P: https://heasarc.gsfc.nasa.gov/FTP/heasarc/dbase/tdat_files/heasarc_bsc5p.tdat.gz (table page: https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html; Last-Modified 2022-02-04) | 2026-12-26 | gz file 122628cde2d8bedf7e16ddf5f888167ac58c04b5592d6155408ce297f3073931; unpacked heasarc_bsc5p.tdat e2b2f8e9d615426f9478f88061235976143d49d8b25c6c15df3f3661c7095b53 |
+
+The CDS copies (cdsarc.cds.unistra.fr ftp paths) answered 404 from the build host on
+2026-12-26, so the HEASARC copy of the same catalogue was used. The HYG database is
+not used (its licence is share-alike).
+
+Licence and terms, honestly stated. The HEASARC page for BSC5P (the source's own page)
+says it provides the catalogue "solely for the purposes of scientific research", does not
+own the copyright and cannot clarify terms of use beyond that, and that Yale University
+Observatory and the authors may still hold rights in the 5th edition. It names no licence.
+What this page ships is the catalogue's factual content (J2000 position, V magnitude and
+B-V colour of about 4100 stars, quantised), not the catalogue's text, notes or layout. If
+the owner wants a clearer position, the way to get one is to ask CDS or the Yale Observatory;
+this notice records the attribution and the uncertainty rather than hiding it.
+
+Modifications and build (blog/dev/cmd/stars, `go run ./dev/cmd/stars -src
+heasarc_bsc5p.tdat.gz -out public/terrain/stars.bin -mag 5.8`):
+
+* Kept the 4103 stars with V magnitude 5.8 or brighter (the catalogue lists 9096 stars with a
+  position and a V magnitude; the 14 non-stellar entries HR 92, 95, 182, 1057, 1841, 2472,
+  2496, 3515, 3671, 6309, 6515, 7189, 7539 and 8296 are dropped).
+* Stored J2000 right ascension (16 bit), declination (16 bit), V magnitude (steps of 0.04)
+  and B-V colour (steps of 0.01), brightest first: 6 bytes a star, 24626 bytes in all
+  (about 24.3 kB gzipped). Format STR1, described in blog/dev/terrain/stars.go.
+* Positions stay at J2000. The browser precesses them to the date shown (IAU 1976
+  angles) and turns them with the local sidereal time of Bend. Proper motion, nutation,
+  aberration and refraction are not applied; checked against the US Naval Observatory
+  celestial navigation service, the altitudes and azimuths agree within 0.03 degrees.
+* Planets are not shown. The Moon and the Sun are drawn by the same code as before, and
+  the sky shows no meteors, no Milky Way and no star that is not in the catalogue.
+
+The dark stills in stills/ (the page for visitors without WebGL, JavaScript or with reduced
+motion) show the real star sky over Bend, Oregon, on 27 December 2026 at 9:00 PM PST
+(2026-12-28 05:00 UTC), drawn by the same catalogue and code as the live page
+(blog/dev/terrain-demo/world-snap.js, web/scripts/terrain-snapshot.mjs). The light stills have
+no stars. Planets are not shown.

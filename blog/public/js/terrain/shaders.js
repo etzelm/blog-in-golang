@@ -159,12 +159,9 @@ uniform vec3 uHorizon;
 uniform vec3 uLight;
 uniform vec3 uSunCol;
 uniform float uSunK;
-uniform float uStars;
 uniform vec3 uGlowCol;
 uniform float uGlow;
-uniform mat3 uStarRot;
 varying vec2 vNdc;
-float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main() {
   vec4 a = uInvVP * vec4(vNdc, -1.0, 1.0);
   vec4 b = uInvVP * vec4(vNdc, 1.0, 1.0);
@@ -175,15 +172,47 @@ void main() {
   col += uSunCol * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.25) * uSunK;
   // first-light band along the eastern horizon
   col += uGlowCol * uGlow * exp(-abs(up) * 14.0) * smoothstep(0.0, 1.0, dir.x * 0.5 + 0.5);
-  if (uStars > 0.0) {
-    vec3 g = (uStarRot * dir) * 900.0;
-    vec3 c = floor(g);
-    float r = hash(c);
-    float core = 1.0 - smoothstep(0.08, 0.32, length(fract(g) - 0.5));
-    float star = step(0.9965, r) * core * smoothstep(0.02, 0.2, up) * (0.35 + 0.65 * hash(c + 7.0));
-    col += vec3(star) * uStars;
-  }
   gl_FragColor = vec4(col, 1.0);
+}`;
+
+// stars: one point sprite per catalogue star. aDir is the J2000 equatorial
+// unit vector; uStarRot turns it into the world frame (stars.js starFrame);
+// the star sits on a sphere of 150 km about the eye. Drawn after the sky and
+// before the terrain, so every mountain pixel covers the stars behind it.
+const starsVS = `
+attribute vec3 aDir;
+attribute float aMag;
+attribute float aBv;
+uniform mat4 uMVP;
+uniform mat3 uStarRot;
+uniform vec3 uEye;
+uniform float uLim;
+uniform float uDim;
+uniform float uScale;
+varying vec3 vCol;
+varying float vA;
+void main() {
+  vec3 w = uStarRot * aDir;
+  gl_Position = uMVP * vec4(uEye + w * 150.0, 1.0);
+  // brightness relative to a magnitude 2 star; the limit fades the faintest out
+  float flux = pow(10.0, -0.4 * (aMag - 2.0));
+  float fade = (1.0 - smoothstep(uLim - 1.0, uLim, aMag)) * smoothstep(0.0, 0.07, w.y);
+  vA = fade * uDim * clamp(0.2 + 0.8 * pow(flux, 0.4), 0.0, 1.0);
+  gl_PointSize = uScale * (1.3 + 0.55 * clamp(2.0 - aMag, 0.0, 3.5));
+  // B-V: blue white below 0.3, white near 0.6, orange above 1.2; a light tint
+  vec3 hot = vec3(0.72, 0.82, 1.0);
+  vec3 warm = vec3(1.0, 0.78, 0.55);
+  vec3 tint = mix(mix(hot, vec3(1.0), smoothstep(-0.1, 0.5, aBv)), warm, smoothstep(0.6, 1.5, aBv));
+  vCol = mix(vec3(1.0), tint, 0.6);
+}`;
+
+const starsFS = `
+varying vec3 vCol;
+varying float vA;
+void main() {
+  float r = length(gl_PointCoord - 0.5) * 2.0;
+  float a = vA * (1.0 - smoothstep(0.1, 1.0, r));
+  gl_FragColor = vec4(vCol * a, 1.0);
 }`;
 
 // the route: a ribbon draped on the terrain, drawn after it
@@ -252,4 +281,10 @@ export const programs = {
 export function source(name, gl2) {
   const p = programs[name];
   return { vs: header(gl2, "vs") + p.vs, fs: header(gl2, "fs") + p.fs };
+}
+
+// the star sprites are compiled only when a night sky needs them (gl.js
+// setStars), so they stay out of `programs`
+export function starsSource(gl2) {
+  return { vs: header(gl2, "vs") + starsVS, fs: header(gl2, "fs") + starsFS };
 }
