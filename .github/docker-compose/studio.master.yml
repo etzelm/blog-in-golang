@@ -20,7 +20,7 @@
 # amd64 image loaded from a tarball, not from the registry.
 services:
   blog-in-golang-master:
-    image: nas.home.arpa:5001/blog:latest
+    image: nas.home.arpa:5001/blog:${BLOG_TAG:-latest}
     container_name: blog-in-golang-master
     security_opt:
       - no-new-privileges:true

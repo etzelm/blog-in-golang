@@ -15,7 +15,7 @@
 # serves plain HTTP on :8080 internally; Traefik terminates TLS.
 services:
   blog-in-golang-develop:
-    image: nas.home.arpa:5001/blog:develop
+    image: nas.home.arpa:5001/blog:${BLOG_TAG:-develop}
     container_name: blog-in-golang-develop
     security_opt:
       - no-new-privileges:true

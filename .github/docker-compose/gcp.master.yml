@@ -14,7 +14,7 @@
 # session's exported environment, set by the deploy job before `up -d`.
 services:
   blog-in-golang:
-    image: blog:latest
+    image: blog:${BLOG_TAG:-latest}
     container_name: blog-in-golang
     restart: unless-stopped
     # Cap memory so a leak/runaway restarts THIS container instead of tripping

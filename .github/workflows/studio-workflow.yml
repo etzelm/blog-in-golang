@@ -203,6 +203,7 @@ jobs:
           set -e
           set -o pipefail
           IMAGE="$REGISTRY/blog:develop"
+          SHA_IMAGE="$REGISTRY/blog:sha-${GITHUB_SHA::12}"
           echo "BUILDING $IMAGE (native arm64)"
           BUILD_OK=false
           for i in 1 2; do
@@ -211,7 +212,7 @@ jobs:
                 --build-arg GAPI="$GAPI" \
                 --secret id=aws_access_key_id,env=AWS_ACCESS_KEY_ID \
                 --secret id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY \
-                -t "$IMAGE" -f blog/Dockerfile .; then
+                -t "$IMAGE" -t "$SHA_IMAGE" -f blog/Dockerfile .; then
               BUILD_OK=true
               break
             fi
@@ -228,6 +229,7 @@ jobs:
           fi
           echo "PUSHING $IMAGE TO THE NAS REGISTRY"
           docker push "$IMAGE"
+          docker push "$SHA_IMAGE"
           docker system prune -f
       - name: Build & Push (master, arm64 for Studio prod + amd64 buildx for GCP tarball)
         if: github.ref == 'refs/heads/master' && (steps.changed-build-files.outputs.any_changed == 'true' || github.event.inputs.force_deploy == 'true')
@@ -236,6 +238,7 @@ jobs:
           set -e
           set -o pipefail
           IMAGE_ARM="$REGISTRY/blog:latest"
+          SHA_ARM="$REGISTRY/blog:sha-${GITHUB_SHA::12}"
           IMAGE_AMD="blog:latest-amd64"
 
           # ── arm64 build → push to NAS registry (Studio prod pulls this) ──
@@ -249,7 +252,7 @@ jobs:
                 --build-arg GAPI="$GAPI" \
                 --secret id=aws_access_key_id,env=AWS_ACCESS_KEY_ID \
                 --secret id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY \
-                -t "$IMAGE_ARM" -f blog/Dockerfile .; then
+                -t "$IMAGE_ARM" -t "$SHA_ARM" -f blog/Dockerfile .; then
               ARM_OK=true
               break
             fi
@@ -260,6 +263,7 @@ jobs:
           $ARM_OK || { echo "arm64 build ultimately failed."; exit 1; }
           echo "PUSHING $IMAGE_ARM TO THE NAS REGISTRY"
           docker push "$IMAGE_ARM"
+          docker push "$SHA_ARM"
 
           # ── amd64 buildx cross-build → local image (deploy job will save it) ──
           # blog/Dockerfile pins the Go + React builder stages to $BUILDPLATFORM
@@ -344,10 +348,16 @@ jobs:
           set -e
           set -o pipefail
           COMPOSE=.github/docker-compose/studio.develop.yml
+          # Registry host as named in the compose file's image.
+          REGISTRY=$(docker compose -f "$COMPOSE" config --images | head -1)
+          REGISTRY=${REGISTRY%/blog:*}
           echo "PULLING blog:develop FROM THE NAS REGISTRY"
           docker compose -p blog-develop -f "$COMPOSE" pull
           echo "DEPLOYING blog:develop ON THE STUDIO"
-          docker compose -p blog-develop -f "$COMPOSE" up -d --force-recreate
+          docker compose -p blog-develop -f "$COMPOSE" up -d --force-recreate --wait --wait-timeout 120
+          # Keep the 5 newest sha-* images for rollback (see .github/scripts/rollback.sh).
+          docker images "$REGISTRY/blog" --format '{{.Tag}}' | grep '^sha-' | tail -n +6 \
+            | xargs -r -I{} docker rmi "$REGISTRY/blog:{}" || true
           docker system prune -f
       - name: Deploy (master -> Studio prod)
         id: deploy-master-studio
@@ -359,10 +369,19 @@ jobs:
           set -e
           set -o pipefail
           COMPOSE=.github/docker-compose/studio.master.yml
+          # Keep the image that is running now as :previous so a bad deploy
+          # can be undone with .github/scripts/rollback.sh studio-prod.
+          PREV_ID=$(docker inspect --format '{{.Image}}' blog-in-golang-master 2>/dev/null || true)
+          if [ -n "$PREV_ID" ]; then
+            docker tag "$PREV_ID" "$REGISTRY/blog:previous"
+          fi
           echo "PULLING $REGISTRY/blog:latest FROM THE NAS REGISTRY"
           docker compose -p blog-master -f "$COMPOSE" pull
           echo "DEPLOYING blog:latest ON STUDIO PROD (port 84)"
-          docker compose -p blog-master -f "$COMPOSE" up -d --force-recreate
+          # --wait fails the step if the container is not healthy in time.
+          docker compose -p blog-master -f "$COMPOSE" up -d --force-recreate --wait --wait-timeout 120
+          docker images "$REGISTRY/blog" --format '{{.Tag}}' | grep '^sha-' | tail -n +6 \
+            | xargs -r -I{} docker rmi "$REGISTRY/blog:{}" || true
           docker system prune -f
       - name: Deploy (master -> GCP)
         id: deploy-master-gcp
@@ -386,6 +405,7 @@ jobs:
           set -e
           set -o pipefail
           IMAGE_AMD="blog:latest-amd64"
+          SHA_TAG="sha-${GITHUB_SHA::12}"
           TARBALL=/tmp/blog-gcp.tar
           # docker save the amd64 image build-push produced, then gzip — the
           # image is ~30-50MB compressed, the bandwidth to GCP is the slow
@@ -413,7 +433,11 @@ jobs:
             cd $GCP_DIR
             gunzip -f blog.tar.gz
             $GCP_BIN/docker load -i blog.tar
+            # Keep the running image as :previous and add a commit tag, so
+            # .github/scripts/rollback.sh gcp can undo this deploy offline.
+            $GCP_BIN/docker tag blog:latest blog:previous 2>/dev/null || true
             $GCP_BIN/docker tag $IMAGE_AMD blog:latest
+            $GCP_BIN/docker tag $IMAGE_AMD blog:$SHA_TAG
             rm -f blog.tar
             # The container_name 'blog-in-golang' (set in gcp.master.yml) is
             # a global identifier in Docker — it can collide across compose
@@ -433,6 +457,10 @@ jobs:
             export LOKI_USERNAME='$LOKI_USERNAME'
             export LOKI_PASSWORD='$LOKI_PASSWORD'
             $GCP_BIN/docker compose -p blog-master -f docker-compose.yml up -d --force-recreate
+            sleep 10
+            $GCP_BIN/docker inspect -f '{{.State.Running}}' blog-in-golang | grep -q true
+            $GCP_BIN/docker images blog --format '{{.Tag}}' | grep '^sha-' | tail -n +6 \
+              | xargs -r -I{} $GCP_BIN/docker rmi blog:{} || true
             $GCP_BIN/docker system prune -f
           "
           rm -f "$TARBALL.gz"
