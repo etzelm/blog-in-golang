@@ -4,7 +4,9 @@
 #   output-dir (or $E2E_OUT): where to copy test-results, playwright-report
 #   and shots after the run. Exit code is the suite result.
 # Env: E2E_TAG (image tag, default "local"), SHOTS=1 (run the screenshot spec
-# instead of the suite), E2E_ARGS (extra args for `playwright test`).
+# instead of the suite), E2E_ARGS (extra args for `playwright test`),
+# E2E_DEADLINE (hard limit for the run inside the container, default 15m),
+# E2E_DOCKER_ARGS (extra docker run flags), E2E_NAME (container name).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -35,24 +37,48 @@ for attempt in 1 2 3; do
   sleep $((attempt * 15))
 done
 
-args=(--network none --ipc=host -e "SHOTS=${SHOTS:-}")
-cmd=()
-if [ -n "${E2E_ARGS:-}" ]; then
-  # shellcheck disable=SC2206
-  cmd=(yarn playwright test ${E2E_ARGS})
+# The container never outlives this script. It is named and labelled with this
+# checkout; the trap removes it on exit, error or signal, and a run that was
+# killed with SIGKILL (no trap runs) leaves one behind that the next run of the
+# same checkout removes before it starts. Inside, `timeout` bounds the whole
+# run (E2E_DEADLINE, default 15m, above Playwright's 12 minute globalTimeout),
+# so even a container whose client died stops by itself instead of keeping
+# browsers busy on the runner.
+deadline="${E2E_DEADLINE:-15m}"
+label="blog-e2e.checkout=$(printf '%s' "$root" | cksum | cut -d' ' -f1)"
+stale="$(docker ps -aq --filter "label=${label}")"
+if [ -n "$stale" ]; then
+  echo "run.sh: removing e2e containers left by an earlier run of this checkout: ${stale//$'\n'/ }" >&2
+  # shellcheck disable=SC2086
+  docker rm -f $stale >/dev/null
 fi
 
-if [ -z "$out" ]; then
-  exec docker run --rm "${args[@]}" "$image" ${cmd[@]+"${cmd[@]}"}
-fi
-
-name="blog-e2e-run-$$"
-cleanup() { docker rm "$name" >/dev/null 2>&1 || true; }
+name="${E2E_NAME:-blog-e2e-run-$$}"
+# shellcheck disable=SC2329 # called by the EXIT trap
+cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
+trap 'echo "run.sh: interrupted, removing ${name}" >&2; exit 130' INT
+trap 'echo "run.sh: terminated, removing ${name}" >&2; exit 143' TERM
+
+args=(--name "$name" --label "$label" --init --network none --ipc=host -e "SHOTS=${SHOTS:-}")
+# E2E_DOCKER_ARGS: extra `docker run` flags, e.g. "--cpus 2 --memory 6g" to
+# reproduce a contended runner.
+# shellcheck disable=SC2206
+args+=(${E2E_DOCKER_ARGS:-})
+# shellcheck disable=SC2206
+cmd=(timeout -k 30s "$deadline" yarn playwright test ${E2E_ARGS:-})
+
 status=0
-docker run --name "$name" "${args[@]}" "$image" ${cmd[@]+"${cmd[@]}"} || status=$?
-mkdir -p "$out"
-for d in test-results playwright-report shots; do
-  docker cp "$name:/e2e/$d" "$out/" >/dev/null 2>&1 || true
-done
+# In the background so the traps run as soon as a signal arrives.
+docker run "${args[@]}" "$image" "${cmd[@]}" &
+wait $! || status=$?
+if [ "$status" -eq 124 ]; then
+  echo "run.sh: the e2e run passed its ${deadline} deadline and was stopped" >&2
+fi
+if [ -n "$out" ]; then
+  mkdir -p "$out"
+  for d in test-results playwright-report shots; do
+    docker cp "$name:/e2e/$d" "$out/" >/dev/null 2>&1 || true
+  done
+fi
 exit "$status"

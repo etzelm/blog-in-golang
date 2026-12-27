@@ -25,6 +25,12 @@ The website uses the rich fields; the PDF uses the tight ones — same entry:
 - `pdf.include` + `pdf.bullets[]` — **PDF** one-pager. `include: false` drops
   the entry from the PDF (e.g. the early internship).
 
+The optional `featured` block (the "AI & Open Source" section) is shown in full
+on the website. The PDF prints each item as one bullet (linked title, role,
+detail); an item's optional `pdf.detail` is a shorter PDF wording of `detail`,
+made only by removing words. The PDF must stay one US Letter page: the
+publish-resume CI job fails if it does not.
+
 ## Preview locally
 
 ```bash

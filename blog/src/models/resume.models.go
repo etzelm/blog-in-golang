@@ -130,6 +130,15 @@ type ResumeFeaturedItem struct {
 	Meta   string `json:"meta"`
 	Detail string `json:"detail"`
 	Link   string `json:"link"`
+	// PDF optionally carries a shorter wording of Detail for the one-page PDF.
+	// The website always shows Detail.
+	PDF *ResumeFeaturedPDF `json:"pdf"`
+}
+
+// ResumeFeaturedPDF is the PDF-only short form of a featured item. Detail must
+// be Detail with words removed, never new wording (see the model tests).
+type ResumeFeaturedPDF struct {
+	Detail string `json:"detail"`
 }
 
 // LoadResume reads and parses the résumé data file from ResumeDataPath.

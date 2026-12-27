@@ -63,14 +63,20 @@ function annotate(testInfo, state) {
   console.log(line);
 }
 
-// Opens / with the camera frozen and the world live. Returns the state.
+// The live world is expected where the browser has WebGL2 on a rasteriser the
+// product accepts. Projects with metadata.softwareGL (WebKit: Mesa's software
+// rasteriser behind a masked renderer name) get the stills, as their visitors do.
+const expectsLive = async (page, testInfo) => (await hasGL2(page)) && !testInfo.project.metadata?.softwareGL;
+
+// Opens / with the camera frozen and the world live where expected. Returns the
+// state; gl2 is true when the live path is expected.
 async function openLive(page, testInfo, y = 1) {
   await freezeAt(page, y);
   await page.goto("/");
-  const gl2 = await hasGL2(page);
+  const gl2 = await expectsLive(page, testInfo);
   const state = await worldState(page);
   annotate(testInfo, state);
-  expect(state.world, `${testInfo.project.name}: WebGL2 ${gl2} reason ${state.reason}`).toBe(gl2 ? "live" : "static");
+  expect(state.world, `${testInfo.project.name}: live expected ${gl2} reason ${state.reason}`).toBe(gl2 ? "live" : "static");
   return { ...state, gl2 };
 }
 
@@ -172,11 +178,31 @@ test.describe("world path", () => {
       await expect(page.locator(".vista .still").first()).toBeHidden();
       await expect(page.locator("button[data-explore]")).toBeVisible();
     } else {
-      expect(s.reason).toMatch(STATIC_REASONS);
+      expect(s.reason).toMatch(testInfo.project.metadata?.softwareGL ? /^software-gl$/ : STATIC_REASONS);
       await expect(page.locator("[data-hero]")).toHaveAttribute("data-world", "static");
       await expect(page.locator(".world-canvas")).toHaveCount(0);
       await expect(page.locator(".hero .still")).toBeVisible();
     }
+  });
+
+  // The browser as a visitor has it: no renderer shim, no freeze. WebKit draws
+  // WebGL on Mesa's software rasteriser here and calls it "Apple GPU", so only
+  // the first-frame probe can catch it; the page must end on the stills.
+  test.describe("software GL behind a masked renderer name", () => {
+    test.use({ glShim: false });
+
+    test("falls back to the stills by frame time @smoke", async ({ page }, testInfo) => {
+      test.skip(!testInfo.project.metadata?.softwareGL, "only projects that render WebGL in software");
+      await page.goto("/");
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.dataset.world), { timeout: 30_000, message: "world settles on the stills" })
+        .toBe("static");
+      const s = await worldState(page);
+      annotate(testInfo, s);
+      expect(s).toEqual({ world: "static", reason: "slow-first-frame", hero: "static" });
+      await expect(page.locator(".world-canvas")).toHaveCount(0);
+      await expect(page.locator(".hero .still")).toBeVisible();
+    });
   });
 });
 
@@ -671,7 +697,7 @@ for (const [width, height] of [
         const s = await worldState(page);
         annotate(testInfo, s);
         if (mode === "static") expect(s.world).toBe("static");
-        else expect(s.world).toBe((await hasGL2(page)) ? "live" : "static");
+        else expect(s.world).toBe((await expectsLive(page, testInfo)) ? "live" : "static");
         await expect.poll(() => noHorizontalOverflow(page)).toBe(true);
         for (const y of [0, 1500, 4000]) {
           await page.evaluate((v) => scrollTo(0, v), y);
