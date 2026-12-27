@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { probe, rendererName, packHeights, gridUniforms, prepare, createRenderer, PROGRAMS, LIGHTS } from "../../../blog/public/js/terrain/gl.js";
+import { probe, rendererName, packHeights, gridUniforms, prepare, createRenderer, PROGRAMS, WX_PROGRAMS, LIGHTS } from "../../../blog/public/js/terrain/gl.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
 import { vertices, triangles } from "../../../blog/public/js/terrain/mesh.js";
 import { resolve, dirFrom, PRESETS } from "../../../blog/public/js/terrain/light.js";
 import { mockGL, called } from "./mockgl.js";
 import { trn } from "./data.js";
 
+const NONE = { wide: false, core: false, route: false, wx: false, detail: false, fine: false };
 const grid = () => decode(trn(3, 2, [100, 5, -2, 3, 1, 1], { x0: -100, y0: 200, cell: 100, minM: 1000, stepM: 0.5 }));
 
 describe("probe", () => {
@@ -47,7 +48,8 @@ describe("prepare", () => {
     expect(Object.keys(out)).toEqual(PROGRAMS);
     expect(out.surface.u.uMVP).toEqual({ name: "uMVP" });
     expect(out.surface.u.uWGeo).toBeTruthy();
-    expect(out.route.a).toEqual({ aPos: 0, aK: 1 });
+    // attribute locations by name; the mock gives -1 to names it does not know
+    expect(out.route.a).toEqual({ aPos: 0, aK: 1, aCorner: -1, aInst: -1 });
     expect(out.bake.u.uL2).toBeTruthy();
   });
   it("is ready at once without the parallel compile extension", () => {
@@ -74,7 +76,7 @@ describe("createRenderer", () => {
 
   it("draws only the sky before a grid is set", () => {
     const { gl, r } = setup();
-    expect(r.has()).toEqual({ wide: false, core: false, route: false });
+    expect(r.has()).toEqual(NONE);
     r.draw(frame(), L);
     expect(called(gl, "drawArrays")).toHaveLength(1);
     expect(called(gl, "drawElements")).toHaveLength(0);
@@ -255,8 +257,8 @@ describe("createRenderer", () => {
       expect(called(gl, "linkProgram")).toHaveLength(0);
       gl.calls.length = 0;
       r.dispose();
-      // sky + stars buffers, five programs
-      expect(called(gl, "deleteBuffer")).toHaveLength(2);
+      // sky, weather quad, weather corners and stars buffers, five programs
+      expect(called(gl, "deleteBuffer")).toHaveLength(4);
       expect(called(gl, "deleteProgram")).toHaveLength(5);
     });
 
@@ -281,14 +283,14 @@ describe("createRenderer", () => {
     r.setRoute(new Float32Array(8));
     gl.calls.length = 0;
     r.dispose();
-    expect(r.has()).toEqual({ wide: false, core: false, route: false });
+    expect(r.has()).toEqual(NONE);
     expect(called(gl, "deleteProgram")).toHaveLength(4);
     expect(called(gl, "deleteTexture")).toHaveLength(4);
-    expect(called(gl, "deleteBuffer")).toHaveLength(3 * 2 + 1 + 1 - 2);
+    expect(called(gl, "deleteBuffer")).toHaveLength(3 * 2 + 1 + 3 - 2);
     const bare = mockGL();
     const empty = createRenderer(bare);
     empty.dispose();
-    expect(called(bare, "deleteBuffer")).toHaveLength(1);
+    expect(called(bare, "deleteBuffer")).toHaveLength(3);
   });
 
   it("frees a grid whose bake failed", () => {
@@ -305,6 +307,271 @@ describe("createRenderer", () => {
     const gl = mockGL();
     createRenderer(gl);
     expect(called(gl, "linkProgram")).toHaveLength(4);
+  });
+});
+
+describe("weather, detail and fine mesh", () => {
+  const frame = (o = {}) => ({ inv: new Float32Array(16), mvp: new Float32Array(16), eye: [0, 3, 0], exag: 1.5, fogK: [8, 0.02], snowKm: 2.25, contour: 100, route: 0, routeProgress: 0, ...o });
+  const L = resolve(0.5);
+  const arr = (v) => (v instanceof Float32Array || Array.isArray(v) ? Array.from(v) : v);
+  const u = (gl, fn, name) => called(gl, fn).filter((c) => c[1] && c[1].name === name).map((c) => arr(c[2]));
+  function setup(core = false) {
+    const gl = mockGL();
+    const r = createRenderer(gl);
+    const t = grid();
+    const v = vertices(t);
+    const tri = triangles(t.w, t.h);
+    r.setGrid("wide", t, v, tri, 1.5);
+    if (core) r.setGrid("core", t, v, tri, 1.5);
+    gl.calls.length = 0;
+    return { gl, r, t, v, tri };
+  }
+  const NONE_OFF = { wide: true, core: false, route: false, wx: false, detail: false, fine: false };
+  // 2 x 2 radar texels over a box 10 km west, 20 km north, 1 km and 2 km a cell
+  const wxData = (o = {}) => ({ tex: { w: 2, h: 2, px: new Uint8Array(16) }, geo: [-10, 20, 1, 2], curtains: [{ x: -9.5, n: 19, d: 0.5, kind: 1 }, { x: -8.5, n: 17, d: 1, kind: 2 }], block: 2, ...o });
+  const W = (o = {}) => ({ cover: 0.6, deckKm: 2.4, topKm: 2.4, slant: [0.1, 0], snowKm: 1.5, ...o });
+
+  it("compiles the weather programs on the first picture only, and links them once", () => {
+    const { gl, r } = setup();
+    expect(WX_PROGRAMS).toEqual(["deck", "rain"]);
+    r.setWeather(null);
+    r.setWeather({});
+    r.setWeather({ tex: null });
+    expect(called(gl, "linkProgram")).toHaveLength(0);
+    r.setWeather(wxData());
+    expect(called(gl, "linkProgram")).toHaveLength(2);
+    expect(r.has()).toEqual({ ...NONE_OFF, wx: true });
+    const px = called(gl, "texImage2D").pop();
+    expect(px.slice(2, 5)).toEqual([0, "RGBA", 2]);
+    expect(called(gl, "bufferData")).toHaveLength(1);
+    // a new picture frees the texture and the curtain buffer and keeps the programs
+    gl.calls.length = 0;
+    r.setWeather(wxData({ curtains: [] }));
+    expect(called(gl, "deleteTexture")).toHaveLength(1);
+    expect(called(gl, "deleteBuffer")).toHaveLength(1);
+    expect(called(gl, "linkProgram")).toHaveLength(0);
+    // no curtains: no buffer at all, and nothing to free next time
+    expect(called(gl, "bufferData")).toHaveLength(0);
+    gl.calls.length = 0;
+    r.setWeather(wxData({ curtains: undefined }));
+    expect(called(gl, "deleteBuffer")).toHaveLength(0);
+    // removing it keeps the programs for the next time, and draws nothing
+    gl.calls.length = 0;
+    r.setWeather(null);
+    expect(called(gl, "deleteTexture")).toHaveLength(1);
+    expect(r.has().wx).toBe(false);
+    r.setWeather(null);
+    expect(called(gl, "deleteTexture")).toHaveLength(1);
+    gl.calls.length = 0;
+    r.setWeather(wxData());
+    expect(called(gl, "linkProgram")).toHaveLength(0);
+    expect(r.has().wx).toBe(true);
+  });
+
+  it("draws the deck then the rain curtains below the sheet, the rain then the deck above it", () => {
+    const { gl, r } = setup();
+    r.setWeather(wxData({ block: undefined }));
+    const order = () => gl.calls.map((c) => (c[0] === "drawArraysInstanced" ? "rain" : c[0] === "drawArrays" && c[1] === "TRIANGLE_STRIP" ? "deck" : null)).filter(Boolean);
+    // eye below the deck (2.4 km * 1.5 exaggeration)
+    gl.calls.length = 0;
+    r.draw(frame({ wx: W() }), L);
+    expect(order()).toEqual(["deck", "rain"]);
+    expect(called(gl, "drawArraysInstanced")[0].slice(1)).toEqual(["TRIANGLE_STRIP", 0, 4, 2]);
+    expect(u(gl, "uniform1f", "uBelow")).toEqual([1]);
+    expect(called(gl, "depthMask").map((c) => c[1])).toEqual([false, true]);
+    expect(called(gl, "blendFunc").pop().slice(1)).toEqual(["SRC_ALPHA", "ONE_MINUS_SRC_ALPHA"]);
+    expect(u(gl, "uniform1f", "uWidth")).toEqual([1.5]);
+    expect(u(gl, "uniform1f", "uTopKm")).toEqual([2.4]);
+    expect(u(gl, "uniform2fv", "uSlant")).toEqual([[0.1, 0]]);
+    // the surface takes the frame's snow level, the rain its own
+    expect(u(gl, "uniform1f", "uSnowKm")).toEqual([2.25, 1.5]);
+    // above it
+    gl.calls.length = 0;
+    r.draw(frame({ eye: [0, 9, 0], wx: W() }), L);
+    expect(order()).toEqual(["rain", "deck"]);
+    expect(u(gl, "uniform1f", "uBelow")).toEqual([0]);
+    // defaults: no time, wind, top, slant or snow level of its own
+    gl.calls.length = 0;
+    r.draw(frame({ wx: { cover: 0.5, deckKm: 2.4 } }), L);
+    expect(u(gl, "uniform1f", "uTopKm")).toEqual([0]);
+    expect(u(gl, "uniform2fv", "uSlant")).toEqual([[0, 0]]);
+    // the surface and the deck both take it
+    expect(u(gl, "uniform2fv", "uWind")).toEqual([[0, 0], [0, 0]]);
+    expect(u(gl, "uniform1f", "uSnowKm").slice(-1)).toEqual([2.25]);
+    gl.calls.length = 0;
+    r.draw(frame({ time: 5, wind: [0.2, 0.1], wx: W() }), L);
+    expect(u(gl, "uniform1f", "uTime").slice(-1)).toEqual([5]);
+    expect(u(gl, "uniform2fv", "uWind").slice(-1)).toEqual([[0.2, 0.1]]);
+  });
+
+  it("leaves out the deck without cover or a base, and the rain when asked or when nothing falls", () => {
+    const { gl, r } = setup();
+    r.setWeather(wxData());
+    const kinds = () => ({ deck: called(gl, "drawArrays").filter((c) => c[1] === "TRIANGLE_STRIP").length, rain: called(gl, "drawArraysInstanced").length });
+    for (const [w, want] of [
+      [W({ cover: 0 }), { deck: 0, rain: 1 }],
+      [W({ deckKm: 0 }), { deck: 0, rain: 1 }],
+      [W({ rain: false }), { deck: 1, rain: 0 }],
+      [W({ rain: true }), { deck: 1, rain: 1 }],
+    ]) {
+      gl.calls.length = 0;
+      r.draw(frame({ wx: w }), L);
+      expect(kinds()).toEqual(want);
+    }
+    // nothing to draw without a frame's weather
+    gl.calls.length = 0;
+    r.draw(frame(), L);
+    expect(called(gl, "depthMask")).toHaveLength(0);
+    // a picture without curtains has no rain
+    r.setWeather(wxData({ curtains: [] }));
+    gl.calls.length = 0;
+    r.draw(frame({ wx: W() }), L);
+    expect(kinds()).toEqual({ deck: 1, rain: 0 });
+    // and switched off it is not drawn even if the frame carries weather
+    r.setWeather(null);
+    gl.calls.length = 0;
+    r.draw(frame({ wx: W() }), L);
+    expect(called(gl, "depthMask")).toHaveLength(0);
+    expect(u(gl, "uniform1f", "uWxOn")).toEqual([0]);
+    expect(u(gl, "uniform1f", "uCover")).toEqual([-1]);
+  });
+
+  it("gives the surface the weather picture, its place and the cover", () => {
+    const { gl, r } = setup();
+    r.setWeather(wxData());
+    gl.calls.length = 0;
+    r.draw(frame({ wx: W() }), L);
+    expect(u(gl, "uniform1f", "uWxOn")).toEqual([1]);
+    expect(u(gl, "uniform1f", "uCover")[0]).toBe(0.6);
+    expect(u(gl, "uniform1f", "uDeckKm")[0]).toBe(2.4);
+    expect(u(gl, "uniform4fv", "uWxGeo")[0]).toEqual([-10, 20, 1, 2]);
+    expect(u(gl, "uniform2fv", "uWxSize")[0]).toEqual([2, 2]);
+    expect(called(gl, "activeTexture").map((c) => c[1])).toContain("TEXTURE4");
+    gl.calls.length = 0;
+    r.draw(frame({ wx: W({ deckKm: 0 }) }), L);
+    expect(u(gl, "uniform1f", "uDeckKm")[0]).toBe(0);
+  });
+
+  it("sizes the curtains by the cell and the block", () => {
+    const { gl, r } = setup();
+    r.setWeather(wxData({ block: 3 }));
+    gl.calls.length = 0;
+    r.draw(frame({ wx: W() }), L);
+    // the larger of the cell's two sides (2 km) times the block, times 0.75
+    expect(u(gl, "uniform1f", "uWidth")).toEqual([4.5]);
+  });
+
+  describe("detail", () => {
+    const d = (o = {}) => ({ img: { bitmap: 1 }, rect: [-23.9, 15.5, 0.04, 0.03], plan: { generateMipmap: true, anisotropy: 4 }, params: { internalFormat: "RGBA8", format: "RGBA", type: "UNSIGNED_BYTE", minFilter: "LINEAR_MIPMAP_LINEAR", magFilter: "LINEAR", wrapS: "CLAMP_TO_EDGE", wrapT: "CLAMP_TO_EDGE", pixelStore: [["UNPACK_FLIP_Y_WEBGL", false], ["UNPACK_COLORSPACE_CONVERSION_WEBGL", "NONE"]] }, ...o });
+
+    it("uploads the image as stored, with mipmaps and anisotropy where the plan and the driver allow", () => {
+      const { gl, r } = setup(true);
+      gl.getExtension = (n) => (n === "EXT_texture_filter_anisotropic" ? { TEXTURE_MAX_ANISOTROPY_EXT: "ANISO" } : null);
+      r.setDetail(d());
+      expect(r.has().detail).toBe(true);
+      expect(called(gl, "pixelStorei").map((c) => c.slice(1))).toEqual([["UNPACK_FLIP_Y_WEBGL", false], ["UNPACK_COLORSPACE_CONVERSION_WEBGL", "NONE"], ["UNPACK_COLORSPACE_CONVERSION_WEBGL", "BROWSER_DEFAULT_WEBGL"]]);
+      expect(called(gl, "texImage2D")[0].slice(1)).toEqual(["TEXTURE_2D", 0, "RGBA8", "RGBA", "UNSIGNED_BYTE", { bitmap: 1 }]);
+      expect(called(gl, "generateMipmap")).toHaveLength(1);
+      expect(called(gl, "texParameterf")[0].slice(1)).toEqual(["TEXTURE_2D", "ANISO", 4]);
+      expect(called(gl, "texParameteri").map((c) => c[3])).toEqual(["LINEAR_MIPMAP_LINEAR", "LINEAR", "CLAMP_TO_EDGE", "CLAMP_TO_EDGE"]);
+      // the surface binds it on unit 5 with the default fade
+      gl.calls.length = 0;
+      r.draw(frame(), L);
+      expect(u(gl, "uniform1f", "uDetailAmt")).toEqual([1]);
+      expect(called(gl, "activeTexture").map((c) => c[1])).toContain("TEXTURE5");
+      expect(u(gl, "uniform1i", "uDetail")).toEqual([5]);
+      expect(u(gl, "uniform4fv", "uDetailRect")).toEqual([[-23.9, 15.5, 0.04, 0.03]]);
+      expect(u(gl, "uniform2fv", "uDetailFade")).toEqual([[20, 70]]);
+    });
+
+    it("skips mipmaps and anisotropy when not planned or not offered, takes its own fade, and frees the old image", () => {
+      const { gl, r } = setup(true);
+      r.setDetail(d({ plan: { generateMipmap: false, anisotropy: 4 }, fade: [5, 9] }));
+      expect(called(gl, "generateMipmap")).toHaveLength(0);
+      expect(called(gl, "texParameterf")).toHaveLength(0);
+      gl.calls.length = 0;
+      r.setDetail(d({ plan: { generateMipmap: true, anisotropy: 0 } }));
+      expect(called(gl, "deleteTexture")).toHaveLength(1);
+      expect(called(gl, "texParameterf")).toHaveLength(0);
+      gl.calls.length = 0;
+      r.draw(frame(), L);
+      expect(u(gl, "uniform2fv", "uDetailFade")).toEqual([[20, 70]]);
+      gl.calls.length = 0;
+      r.setDetail(null);
+      expect(called(gl, "deleteTexture")).toHaveLength(1);
+      expect(r.has().detail).toBe(false);
+      gl.calls.length = 0;
+      r.draw(frame(), L);
+      expect(u(gl, "uniform1f", "uDetailAmt")).toEqual([0]);
+      expect(called(gl, "activeTexture").map((c) => c[1])).not.toContain("TEXTURE5");
+    });
+
+    it("shows no detail without a core grid", () => {
+      const { gl, r } = setup();
+      r.setDetail(d());
+      gl.calls.length = 0;
+      r.draw(frame(), L);
+      expect(u(gl, "uniform1f", "uDetailAmt")).toEqual([0]);
+    });
+  });
+
+  describe("fine core mesh", () => {
+    it("draws instead of the core mesh at tier 3 unless the frame turns it off, and frees its buffers", () => {
+      const { gl, r, t, v, tri } = setup(true);
+      const fv = new Float32Array(18);
+      const ft = new Uint32Array(9);
+      r.setFine(t, fv, ft);
+      expect(r.has().fine).toBe(true);
+      const counts = () => called(gl, "drawElements").map((c) => c[2]);
+      gl.calls.length = 0;
+      r.draw(frame(), L);
+      expect(counts()).toEqual([tri.length, 9]);
+      gl.calls.length = 0;
+      r.draw(frame({ fine: false }), L);
+      expect(counts()).toEqual([tri.length, tri.length]);
+      // a new fine mesh frees the old one; null drops it
+      gl.calls.length = 0;
+      r.setFine(t, fv, ft);
+      expect(called(gl, "deleteBuffer")).toHaveLength(2);
+      gl.calls.length = 0;
+      r.setFine(null);
+      expect(called(gl, "deleteBuffer")).toHaveLength(2);
+      expect(r.has().fine).toBe(false);
+      r.setFine(null);
+      expect(called(gl, "deleteBuffer")).toHaveLength(2);
+      gl.calls.length = 0;
+      r.draw(frame(), L);
+      expect(counts()).toEqual([tri.length, tri.length]);
+    });
+
+    it("is not drawn without a core grid", () => {
+      const { gl, r, t } = setup();
+      r.setFine(t, new Float32Array(18), new Uint32Array(9));
+      gl.calls.length = 0;
+      r.draw(frame(), L);
+      expect(called(gl, "drawElements")).toHaveLength(1);
+    });
+  });
+
+  it("frees the weather, detail, fine mesh and their programs on dispose", () => {
+    const { gl, r, t } = setup(true);
+    r.setWeather(wxData());
+    r.setDetail({ img: {}, rect: [0, 0, 1, 1], plan: { generateMipmap: false, anisotropy: 0 }, params: { pixelStore: [], internalFormat: 1, format: 1, type: 1, minFilter: 1, magFilter: 1, wrapS: 1, wrapT: 1 } });
+    r.setFine(t, new Float32Array(18), new Uint32Array(9));
+    gl.calls.length = 0;
+    r.dispose();
+    // four programs and the two weather ones
+    expect(called(gl, "deleteProgram")).toHaveLength(6);
+    // grids (2 x 2), weather and detail
+    expect(called(gl, "deleteTexture").length).toBeGreaterThanOrEqual(6);
+    expect(r.has()).toEqual(NONE);
+    // switched off, the programs still go
+    const b = setup(true);
+    b.r.setWeather(wxData());
+    b.r.setWeather(null);
+    b.gl.calls.length = 0;
+    b.r.dispose();
+    expect(called(b.gl, "deleteProgram")).toHaveLength(6);
   });
 });
 

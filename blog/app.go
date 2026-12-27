@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/etzelm/blog-in-golang/src/handlers"
+	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/etzelm/blog-in-golang/src/pagecache"
+	"github.com/etzelm/blog-in-golang/src/weather"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-contrib/static"
 	"github.com/gin-gonic/gin"
@@ -202,6 +204,10 @@ func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 	server.POST("/listings/add/:key", handlers.ListingPOSTAPI)
 	server.POST("/upload/image/:user", handlers.UploadImagePOSTAPI)
 
+	// Live weather for the terrain scene. Our own small cache, not
+	// cache.CachePage (see weather.Service); upstream calls only on demand.
+	server.GET("/api/weather", weatherService().Handler)
+
 	server.NoRoute(handlers.NotFoundPage)
 
 	// Liveness probe — used by the container healthcheck and any external
@@ -384,6 +390,17 @@ func securityHeadersMiddleware() gin.HandlerFunc {
 
 		c.Next()
 	}
+}
+
+// weatherService builds the weather endpoint. The User-Agent names the site
+// and its public contact, both read from resume.json (the same data the
+// site prints), so they are not written down twice.
+func weatherService() *weather.Service {
+	ua := ""
+	if r, err := models.LoadResume(); err == nil && r.Basics.Blog != "" && r.Basics.Email != "" {
+		ua = "(" + r.Basics.Blog + ", " + r.Basics.Email + ")"
+	}
+	return weather.FromEnv(ua)
 }
 
 // randRange generates a random integer between min and max, inclusive.

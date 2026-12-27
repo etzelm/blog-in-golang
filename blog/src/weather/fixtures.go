@@ -1,0 +1,144 @@
+package weather
+
+import (
+	"context"
+	"embed"
+	"math"
+	"time"
+)
+
+// Recorded upstream responses (trimmed copies of real api.weather.gov
+// answers from 2026-12-27 00:35Z), parsed by the same strict parsers as live
+// data. Each fixture state starts from them and changes only what the
+// state is about. Used by e2e (WEATHER=fixture:<name> or fixtures) and tests;
+// never shown as real weather: the snapshot status is "fixture", the readout
+// says so, and every timestamp is the recorded one (nothing is shifted to
+// look current).
+//
+//go:embed fixtures/*.json
+var fixtureFS embed.FS
+
+type fixture struct {
+	name string
+	obs  map[string]*Obs
+	grid *Grid
+	// the moment the fixture describes: 12 minutes after the recorded KBDN
+	// observation; snapshots of a fixture are built at this time
+	at time.Time
+}
+
+func loadRecorded() (map[string]*Obs, *Grid, error) {
+	obs := map[string]*Obs{}
+	for _, st := range Stations {
+		b, err := fixtureFS.ReadFile("fixtures/obs-" + st.ID + ".json")
+		if err != nil {
+			return nil, nil, err
+		}
+		o, err := parseObs(b)
+		if err != nil {
+			return nil, nil, err
+		}
+		obs[st.ID] = o
+	}
+	b, err := fixtureFS.ReadFile("fixtures/grid-PDT-35-41.json")
+	if err != nil {
+		return nil, nil, err
+	}
+	g, err := parseGrid(b)
+	if err != nil {
+		return nil, nil, err
+	}
+	return obs, g, nil
+}
+
+func fixtureProvider(name string) (provider, error) {
+	switch name {
+	case "clear", "rain", "overcast", "unavailable":
+	default:
+		return nil, errFixture
+	}
+	obs, g, err := loadRecorded()
+	if err != nil {
+		return nil, err
+	}
+	return &fixture{name: name, obs: obs, grid: g, at: obs["KBDN"].Time.Add(12 * time.Minute)}, nil
+}
+
+func f64(v float64) *float64 { return &v }
+
+func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
+	in := Inputs{Obs: map[string]*Obs{}, ObsStale: map[string]bool{}, Stale: map[string]bool{}}
+	if f.name == "unavailable" {
+		return in
+	}
+	now := f.at
+	for id, o := range f.obs {
+		c := *o
+		c.Clouds = append([]CloudLayer{}, o.Clouds...)
+		c.Present = append([]Present{}, o.Present...)
+		in.Obs[id] = &c
+	}
+	g := *f.grid
+	g.Layers = map[string][]GridVal{}
+	for k, vs := range f.grid.Layers {
+		g.Layers[k] = append([]GridVal{}, vs...)
+	}
+	g.Weather = nil
+	in.Grid = &g
+	radar := &RadarGrid{Product: productRAL, Time: now.Add(-4 * time.Minute), Rows: BoxRows, Cols: BoxCols, North: BoxNorth, West: BoxWest, Step: BoxStep, Cells: make([]byte, BoxRows*BoxCols)}
+	flags := &RadarGrid{Product: productPF, Time: radar.Time, Rows: BoxRows, Cols: BoxCols, North: BoxNorth, West: BoxWest, Step: BoxStep, Cells: make([]byte, BoxRows*BoxCols)}
+	bend := in.Obs["KBDN"]
+	switch f.name {
+	case "clear":
+		bend.Text = "Clear"
+		bend.Clouds = []CloudLayer{{Amount: "CLR"}}
+		bend.CloudsRep = true
+		setLayer(&g, "skyCover", 5)
+	case "rain":
+		// Rain in Bend, snow on the peaks: a band of echo across the scene,
+		// 3 C at Bend, snow level 1,600 m.
+		bend.Text = "Light Rain"
+		bend.TempC, bend.DewC = f64(3), f64(2)
+		bend.Clouds = []CloudLayer{{Amount: "BKN", BaseM: f64(900)}, {Amount: "OVC", BaseM: f64(1500)}}
+		bend.Present = []Present{{Intensity: "light", Weather: "rain", Raw: "-RA"}}
+		bend.VisM = f64(8000)
+		setLayer(&g, "skyCover", 100)
+		setLayer(&g, "snowLevel", 1600)
+		for y := 0; y < BoxRows; y++ {
+			for x := 0; x < BoxCols; x++ {
+				lat := BoxNorth - (float64(y)+0.5)*BoxStep
+				lon := BoxWest + (float64(x)+0.5)*BoxStep
+				// Two cells, over Bend and over the Sisters/Broken Top.
+				d := math.Max(blob(lat, lon, 44.06, -121.31, 0.10, 32), blob(lat, lon, 44.12, -121.72, 0.14, 38))
+				radar.Cells[y*BoxCols+x] = encodeDBZ(float32(d))
+				if radar.Cells[y*BoxCols+x] != 0 {
+					flags.Cells[y*BoxCols+x] = KindRain
+					if lon < -121.55 {
+						flags.Cells[y*BoxCols+x] = KindSnow
+					}
+				}
+			}
+		}
+	case "overcast":
+		// A deck at 1,500 m above Bend (2,555 m above sea level): below the
+		// Sisters (about 3,060 to 3,160 m) and Broken Top (2,790 m).
+		bend.Text = "Overcast"
+		bend.Clouds = []CloudLayer{{Amount: "OVC", BaseM: f64(1500)}}
+		bend.Present = nil
+		setLayer(&g, "skyCover", 100)
+	}
+	in.Radar, in.Flags = radar, flags
+	return in
+}
+
+// blob is a smooth reflectivity cell: peak dBZ at the centre, falling to
+// below 5 dBZ at radius r (degrees).
+func blob(lat, lon, clat, clon, r, peak float64) float64 {
+	d := math.Hypot((lat-clat)/r, (lon-clon)/(r*1.4))
+	return peak * math.Exp(-d*d*2)
+}
+
+func setLayer(g *Grid, name string, v float64) {
+	from := g.Update.Add(-6 * time.Hour)
+	g.Layers[name] = []GridVal{{From: from, To: from.Add(48 * time.Hour), Value: v}}
+}

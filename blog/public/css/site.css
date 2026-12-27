@@ -808,6 +808,10 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 /* the scene clock sits above the control row, right aligned */
 .world-time { position: absolute; right: 0; bottom: calc(100% + var(--space-2)); margin: 0; font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
 .world-time:empty { display: none; }
+/* live weather readout (measured values and their sources), above the time */
+.world-wx { position: absolute; right: 0; bottom: calc(100% + var(--space-2) + 2rem); margin: 0; max-width: min(34rem, calc(100vw - 2rem)); font: 400 0.6875rem/1.5 var(--font-mono); letter-spacing: 0.04em; text-align: right; white-space: pre-line; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.4rem 0.55rem; }
+.world-wx[hidden] { display: none; }
+.world-wx .wx-line { display: block; }
 .world-ui .btn { min-height: 2.75rem; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .world-explore[aria-pressed="true"] { background: var(--heading); color: var(--bg); border-color: var(--heading); }
 /* explore mode: the panels step aside and the world takes pointer input */
@@ -883,6 +887,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   .route-caption { display: none; }
   .world-ui { left: var(--edge); right: var(--edge); justify-content: flex-end; flex-wrap: wrap; }
   .world-hud, .world-time { display: none; }
+  .world-quality, .world-wx .wx-src { display: none; }
+  .world-wx { bottom: calc(100% + var(--space-2)); }
 }
 
 /* phones, tablets and short landscape screens: the world controls belong to
@@ -895,6 +901,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 }
 @media (max-height: 500px) {
   .world-hud, .world-time { display: none; }
+  .world-quality, .world-wx .wx-src { display: none; }
+  .world-wx { bottom: calc(100% + var(--space-2)); }
 }
 /* the hero title stands on the live sky, which follows the real time of day
    in Bend, not the theme: dark ink on a bright sky, light ink on a dark one
@@ -1033,3 +1041,10 @@ html[data-world="live"][data-world-ink="light"] .hero.has-world .hero-title { co
 .off-trail { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-2); }
 .off-trail-mark { margin-right: var(--space-2); padding: 1px var(--space-2); border: 1px solid var(--border-strong, var(--border)); color: var(--heading); text-transform: uppercase; font-size: var(--text-xs); letter-spacing: 0.06em; }
 @media (max-width: 760px) { .off-trail-map { position: relative; z-index: 0; top: 0; right: 0; width: 100%; max-height: 14rem; aspect-ratio: auto; height: 14rem; order: 5; -webkit-mask-position: left center; mask-position: left center; } .profile { width: 6rem; } }
+
+/* forced colours (Windows contrast themes): the system picks text and
+   background colours, so the decorative terrain pictures go away and the
+   text sits on the system background */
+@media (forced-colors: active) {
+  .still, .world-canvas, .footer-skyline .profile { display: none !important; }
+}

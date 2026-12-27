@@ -4,10 +4,16 @@
 // GPU time of one frame (draw + sync) after warm-up; above this a device
 // would miss 60 fps with headroom for the page, so it gets the static image.
 export const FIRST_FRAME_BUDGET_MS = 12;
+// one probe frame this slow (after the first, which pays for first use) ends
+// the probe at once: no need to block the page for ten of them
+export const HARD_FRAME_MS = 4 * FIRST_FRAME_BUDGET_MS;
 
 export function decide(env) {
   if (env.reducedMotion) return { mode: "static", reason: "reduced-motion" };
   if (env.saveData) return { mode: "static", reason: "save-data" };
+  // system colours or a request for more contrast: no moving picture behind text
+  if (env.forcedColors) return { mode: "static", reason: "forced-colors" };
+  if (env.moreContrast) return { mode: "static", reason: "more-contrast" };
   if (env.deviceMemory !== undefined && env.deviceMemory < 4) return { mode: "static", reason: "low-memory" };
   if (env.cores !== undefined && env.cores < 4) return { mode: "static", reason: "few-cores" };
   if (!env.fetch) return { mode: "static", reason: "no-fetch" };
@@ -34,6 +40,8 @@ export function readEnv(win, probe) {
   return {
     reducedMotion: mm("(prefers-reduced-motion: reduce)"),
     saveData: !!conn.saveData,
+    forcedColors: mm("(forced-colors: active)"),
+    moreContrast: mm("(prefers-contrast: more)"),
     deviceMemory: nav.deviceMemory,
     cores: nav.hardwareConcurrency,
     fetch: typeof win.fetch === "function",

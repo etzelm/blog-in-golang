@@ -20,7 +20,10 @@ import (
 type Options struct {
 	DEMPaths   []string
 	GridDEMs   []string // extra tiles used only by Grids
-	Centre     *Proj    // projection centre; nil means the centre of Box
+	FineDEMs   []string // 1/3 arc-second tiles: peaks, skyline, FineGrids and Detail
+	FineGrids  []GridSpec
+	Detail     *DetailOptions
+	Centre     *Proj // projection centre; nil means the centre of Box
 	Grids      []GridSpec
 	GNISPath   string
 	OutDir     string
@@ -72,12 +75,14 @@ func DefaultOptions() Options {
 		ContourInterval: 100, ContourTol: 0.5, ContourUnitM: 10, ContourMaxBytes: 40000,
 		Downloaded: "2026-12-26",
 		LastModified: map[string]string{
-			"USGS_1_n45w122.tif": "2026-02-02",
-			"USGS_1_n44w122.tif": "2026-10-30",
-			"USGS_1_n45w123.tif": "2026-12-01",
-			"USGS_1_n44w123.tif": "2026-12-01",
-			"USGS_1_n45w121.tif": "2026-02-02",
-			"USGS_1_n44w121.tif": "2026-02-02",
+			"USGS_1_n45w122.tif":  "2026-02-02",
+			"USGS_1_n44w122.tif":  "2026-10-30",
+			"USGS_1_n45w123.tif":  "2026-12-01",
+			"USGS_1_n44w123.tif":  "2026-12-01",
+			"USGS_1_n45w121.tif":  "2026-02-02",
+			"USGS_1_n44w121.tif":  "2026-02-02",
+			"USGS_13_n45w122.tif": "2026-02-02",
+			"USGS_13_n44w122.tif": "2026-10-30",
 		},
 		Log: io.Discard,
 	}
@@ -96,6 +101,7 @@ type PeaksFile struct {
 	Source struct {
 		DEM        string       `json:"dem"`
 		Tiles      []TileSource `json:"tiles"`
+		GridTiles  []TileSource `json:"gridTiles,omitempty"`
 		Names      string       `json:"names"`
 		NamesFile  string       `json:"namesFile"`
 		NamesURL   string       `json:"namesUrl"`
@@ -122,7 +128,7 @@ type SkylineFile struct {
 	AnglesDeg []float64 `json:"anglesDeg"`
 }
 
-var tileName = regexp.MustCompile(`^USGS_1_(n\d+w\d+)\.tif$`)
+var tileName = regexp.MustCompile(`^USGS_(1|13)_(n\d+w\d+)\.tif$`)
 
 func sha256File(path string) (string, error) {
 	f, err := os.Open(path)
@@ -151,24 +157,20 @@ func Run(o Options) error {
 		return fmt.Errorf("terrain: no DEM tiles given")
 	}
 	logf := func(f string, a ...any) { fmt.Fprintf(o.Log, f+"\n", a...) }
-	m := &Mosaic{}
 	var pf PeaksFile
-	for _, p := range o.DEMPaths {
-		r, err := ReadTIFF(p)
-		if err != nil {
+	m, tiles, err := loadTiles(o, o.DEMPaths, logf)
+	if err != nil {
+		return err
+	}
+	pf.Source.Tiles = tiles
+	pm := m // the DEM that peaks and the skyline come from
+	var fine *Mosaic
+	if len(o.FineDEMs) > 0 {
+		var ft []TileSource
+		if fine, ft, err = loadTiles(o, o.FineDEMs, logf); err != nil {
 			return err
 		}
-		m.Tiles = append(m.Tiles, r)
-		sum, err := sha256File(p)
-		if err != nil {
-			return err
-		}
-		ts := TileSource{File: filepath.Base(p), SHA256: sum, LastModified: o.LastModified[filepath.Base(p)]}
-		if mm := tileName.FindStringSubmatch(ts.File); mm != nil {
-			ts.URL = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/" + mm[1] + "/" + ts.File
-		}
-		pf.Source.Tiles = append(pf.Source.Tiles, ts)
-		logf("tile %s %dx%d sha256 %s", ts.File, r.W, r.H, sum)
+		pm, pf.Source.GridTiles, pf.Source.Tiles = fine, tiles, ft
 	}
 	gf, err := os.Open(o.GNISPath)
 	if err != nil {
@@ -188,7 +190,11 @@ func Run(o Options) error {
 	}
 	write := func(name string, b []byte) error {
 		logf("%-18s %7d bytes, gzip -9 %7d bytes", name, len(b), gzipSize(b))
-		return os.WriteFile(filepath.Join(o.OutDir, name), b, 0o644)
+		path := filepath.Join(o.OutDir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(path, b, 0o644)
 	}
 
 	centre := Proj{Lon0: (o.Box.West + o.Box.East) / 2, Lat0: (o.Box.South + o.Box.North) / 2}
@@ -222,24 +228,38 @@ func Run(o Options) error {
 		}
 	}
 
-	if err := writeExtraGrids(o, centre, logf, write); err != nil {
+	grids, err := writeExtraGrids(o, centre, fine, logf, write)
+	if err != nil {
 		return err
+	}
+	if o.Detail != nil {
+		if fine == nil {
+			return fmt.Errorf("terrain: detail maps need FineDEMs")
+		}
+		if err := WriteDetail(o, grids[o.Detail.Grid], fine, logf, write); err != nil {
+			return err
+		}
 	}
 
 	proj := main.Proj()
-	peaks, err := BuildPeaks(m, feats, o.Specs, o.Box, proj, o.SnapM)
+	peaks, err := BuildPeaks(pm, feats, o.Specs, o.Box, proj, o.SnapM)
 	if err != nil {
 		return err
 	}
 	pf.Peaks = peaks
 	pf.Source.DEM = "USGS 3D Elevation Program (3DEP) 1 arc-second DEM"
+	peakDEM := "1 arc-second"
+	if fine != nil {
+		pf.Source.DEM = "USGS 3D Elevation Program (3DEP) 1/3 arc-second DEM (peaks, skyline); 1 arc-second DEM (grids, contours)"
+		peakDEM = "1/3 arc-second"
+	}
 	pf.Source.Names = "USGS Geographic Names Information System (GNIS), Domestic Names, Oregon"
 	pf.Source.NamesFile = filepath.Base(o.GNISPath)
 	pf.Source.NamesURL = "https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/DomesticNames/DomesticNames_OR_Text.zip"
 	pf.Source.NamesSHA = namesSum
 	pf.Source.Downloaded = o.Downloaded
 	pf.Source.Methods = []string{
-		fmt.Sprintf("summit position and elevation: highest native DEM pixel centre within %g m of the GNIS point (not a surveyed elevation)", o.SnapM),
+		fmt.Sprintf("summit position and elevation: highest native %s DEM pixel centre within %g m of the GNIS point (a DEM summit, not a surveyed elevation)", peakDEM, o.SnapM),
 		"place elevation: bilinear DEM sample at the GNIS point",
 		"x and y: local equirectangular metres about lon0, lat0 (x east, y north), sphere radius 6371008.8 m",
 		fmt.Sprintf("grids: area mean of native pixels per %g m and %g m cell, quantised to %g m, delta coded", o.MainCellM, o.SmallCellM, o.StepM),
@@ -265,7 +285,7 @@ func Run(o Options) error {
 	if obs == nil {
 		return fmt.Errorf("terrain: observer %q is not among the peaks", o.Observer)
 	}
-	angles, err := Skyline(m, obs.GNISLat, obs.GNISLon, SkylineParams{
+	angles, err := Skyline(pm, obs.GNISLat, obs.GNISLon, SkylineParams{
 		AzFrom: o.AzFrom, AzTo: o.AzTo, AzStep: o.AzStep, EyeM: o.EyeM,
 		MaxDistM: o.MaxDistM, StepM: o.RayStepM, Refraction: o.Refraction,
 	})
@@ -311,47 +331,84 @@ func ParseDEMList(s string) []string {
 	return out
 }
 
-// writeExtraGrids writes every named grid as terrain-<name>.bin. The grids are
-// sampled from the DEM tiles plus GridDEMs and share the projection centre.
-func writeExtraGrids(o Options, centre Proj, logf func(string, ...any), write func(string, []byte) error) error {
-	if len(o.Grids) == 0 {
-		return nil
-	}
+// loadTiles reads the tiles and records their checksums for peaks.json.
+func loadTiles(o Options, paths []string, logf func(string, ...any)) (*Mosaic, []TileSource, error) {
 	m := &Mosaic{}
-	for _, p := range append(append([]string{}, o.DEMPaths...), o.GridDEMs...) {
+	var out []TileSource
+	for _, p := range paths {
 		r, err := ReadTIFF(p)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		m.Tiles = append(m.Tiles, r)
-		if len(o.GridDEMs) > 0 {
-			sum, err := sha256File(p)
+		sum, err := sha256File(p)
+		if err != nil {
+			return nil, nil, err
+		}
+		ts := TileSource{File: filepath.Base(p), SHA256: sum, LastModified: o.LastModified[filepath.Base(p)]}
+		if mm := tileName.FindStringSubmatch(ts.File); mm != nil {
+			ts.URL = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/" + mm[1] + "/TIFF/current/" + mm[2] + "/" + ts.File
+		}
+		out = append(out, ts)
+		logf("tile %s %dx%d sha256 %s", ts.File, r.W, r.H, sum)
+	}
+	return m, out, nil
+}
+
+// writeExtraGrids writes every named grid as terrain-<name>.bin and returns
+// the bytes by name. Grids are sampled from the DEM tiles plus GridDEMs, and
+// FineGrids from the 1/3 arc-second mosaic fine. All share the projection
+// centre.
+func writeExtraGrids(o Options, centre Proj, fine *Mosaic, logf func(string, ...any), write func(string, []byte) error) (map[string][]byte, error) {
+	out := map[string][]byte{}
+	emit := func(m *Mosaic, specs []GridSpec) error {
+		for _, gs := range specs {
+			step := gs.StepM
+			if step == 0 {
+				step = o.StepM
+			}
+			g, err := ResampleAt(m, gs.Box, gs.CellM, centre)
 			if err != nil {
+				return fmt.Errorf("grid %s: %w", gs.Name, err)
+			}
+			lo, hi := g.Range()
+			logf("%s grid %dx%d (%d vertices, %d triangles) cell %g m, step %g m, elevation %.1f..%.1f m", gs.Name, g.W, g.H, g.W*g.H, 2*(g.W-1)*(g.H-1), gs.CellM, step, lo, hi)
+			b, err := g.Encode(step)
+			if err != nil {
+				return fmt.Errorf("grid %s: %w", gs.Name, err)
+			}
+			if err := write("terrain-"+gs.Name+".bin", b); err != nil {
 				return err
 			}
-			logf("grid tile %s sha256 %s", filepath.Base(p), sum)
+			out[gs.Name] = b
+		}
+		return nil
+	}
+	if len(o.Grids) > 0 {
+		m, _, err := loadTiles(o, append(append([]string{}, o.DEMPaths...), o.GridDEMs...), func(f string, a ...any) {
+			if len(o.GridDEMs) > 0 {
+				logf("grid "+f, a...)
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+		if err := emit(m, o.Grids); err != nil {
+			return nil, err
 		}
 	}
-	for _, gs := range o.Grids {
-		step := gs.StepM
-		if step == 0 {
-			step = o.StepM
+	if len(o.FineGrids) > 0 {
+		if fine == nil {
+			return nil, fmt.Errorf("terrain: fine grids need FineDEMs")
 		}
-		g, err := ResampleAt(m, gs.Box, gs.CellM, centre)
-		if err != nil {
-			return fmt.Errorf("grid %s: %w", gs.Name, err)
-		}
-		lo, hi := g.Range()
-		logf("%s grid %dx%d cell %g m, step %g m, elevation %.1f..%.1f m", gs.Name, g.W, g.H, gs.CellM, step, lo, hi)
-		b, err := g.Encode(step)
-		if err != nil {
-			return fmt.Errorf("grid %s: %w", gs.Name, err)
-		}
-		if err := write("terrain-"+gs.Name+".bin", b); err != nil {
-			return err
+		if err := emit(fine, o.FineGrids); err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	if o.Detail != nil && out[o.Detail.Grid] == nil {
+		return nil, fmt.Errorf("terrain: detail grid %q is not among the grids", o.Detail.Grid)
+	}
+	return out, nil
 }
 
 // GridSpec describes one extra named grid.

@@ -1,6 +1,6 @@
 # Terrain data notice
 
-Attribution line: Terrain: USGS 3DEP 1 arc-second DEM. Names: USGS GNIS. Public domain.
+Attribution line: Terrain: USGS 3DEP 1 and 1/3 arc-second DEMs. Names: USGS GNIS. Public domain.
 
 Stars attribution line: Stars: Yale Bright Star Catalogue, 5th revised ed. (Hoffleit and Warren, 1991), via NASA HEASARC table BSC5P (CDS V/50).
 
@@ -14,9 +14,15 @@ Stars attribution line: Stars: Yale Bright Star Catalogue, 5th revised ed. (Hoff
 | Elevation | USGS 3D Elevation Program (3DEP) 1 arc-second DEM, tile n44w123: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n44w123/USGS_1_n44w123.tif | 2026-12-01 | 73d194e2392bee2567b76b20dfc0e887a91ab152d17e2873f117f89d38b72462 |
 | Elevation | USGS 3D Elevation Program (3DEP) 1 arc-second DEM, tile n45w121: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n45w121/USGS_1_n45w121.tif | 2026-02-02 | 1699c4132815b3b71cc1a3eb27d3a1a1f7245d16da534db575d73e3f090fc321 |
 | Elevation | USGS 3D Elevation Program (3DEP) 1 arc-second DEM, tile n44w121: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n44w121/USGS_1_n44w121.tif | 2026-02-02 | 428c9dd2a1c2fa288ea1849fc12284674a27bcf72f2147621d48344110a2fb6b |
+| Elevation | USGS 3D Elevation Program (3DEP) 1/3 arc-second DEM, tile n45w122: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n45w122/USGS_13_n45w122.tif | 2026-02-02 | ebbad0eaf2beb5cde1b1b860bf9bd25f7c127d68ecb7e37463affe7746eed0ef |
+| Elevation | USGS 3D Elevation Program (3DEP) 1/3 arc-second DEM, tile n44w122: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n44w122/USGS_13_n44w122.tif | 2026-10-30 | 7d6fe58c0cb90b938e7ae20c6588e94bba88bce19a5ac2a049a8857a893d912a |
 | Names | USGS Geographic Names Information System (GNIS), Domestic Names, Oregon: https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/DomesticNames/DomesticNames_OR_Text.zip (file DomesticNames_OR.txt) | not recorded | see `source.namesSha256` in peaks.json |
 
 Downloaded on 2026-12-26. Horizontal datum NAD83, elevations in metres (NAVD88).
+Pixel size: 1 arc-second tiles 1/3600 degree (about 30 m north-south, 22 m
+east-west at this latitude); 1/3 arc-second tiles 1/10800 degree (about 10 m
+north-south, 7.4 m east-west). Both are 3DEP bare-earth products. The metadata
+of the 1/3 arc-second tiles carries the same use constraint quoted below.
 
 ## Licence
 
@@ -45,12 +51,47 @@ and the changes are not approved by it.
   cells). The four tiles n45w123, n44w123, n45w121 and n44w121 are used only by
   these grids; peaks, skyline and contours use the first two tiles.
 * Quantised to 1 m steps and stored as 16 bit deltas (format TRN1).
-* Peak elevations are the highest source pixel within 250 m of the GNIS point,
-  not surveyed summit elevations, so they differ from published values. The
-  elevation of Bend is a bilinear sample of the DEM at the GNIS point.
-* The skyline is computed from the source pixels with a curvature and
-  refraction correction (coefficient 0.13). The contour lines are computed from
-  the 150 m grid and simplified.
+* Peak elevations in peaks.json are the highest 1/3 arc-second source pixel
+  within 250 m of the GNIS point (a DEM summit, not a surveyed elevation), so
+  they differ from published values by a few metres (they were taken from the 1
+  arc-second tiles before). The GNIS positions are kept in gnisLat and gnisLon;
+  lat, lon, x and y are the position of that highest pixel. The elevation of
+  Bend is a bilinear sample of the 1/3 arc-second DEM at the GNIS point.
+* The skyline is computed from the 1/3 arc-second source pixels with a
+  curvature and refraction correction (coefficient 0.13), rays every 10 m. It
+  differs from the 1 arc-second skyline by at most 0.07 degrees. The contour
+  lines are computed from the 150 m grid (1 arc-second tiles) and simplified.
+* terrain-core-fine.bin: the core extent (121.92 to 121.58 W, 43.93 to 44.21 N)
+  at 30 m cells from the two 1/3 arc-second tiles, mean of the source pixels per
+  cell, 1 m steps, format TRN1, same projection centre as the other grids.
+* detail/terrain-detail-t3.jpg and detail/terrain-detail-t2.jpg: texture maps
+  over the exact extent of terrain-core.bin (the outer vertices of its 75 m
+  mesh, 27150 m by 31125 m), 12.5 m and 25 m texels, computed from bilinear
+  samples of the 1/3 arc-second DEM at those texel centres. Red and green are
+  the slope that the fine surface has beyond the slope of the 75 m mesh (east
+  and north, range plus or minus 0.6, 8 bits), blue is a cosine weighted sky
+  view from the horizon within 1.5 km (16 directions), all with heights scaled
+  1.25 times. JPEG 4:4:4, lossy: the root mean square error is about 1.8
+  degrees of surface normal for t3 and 2.9 for t2 (see detail.json for the encoding). They are derived data and
+  do not show surveyed values.
+
+## Resolution of each asset
+
+| Asset | Source tiles | Horizontal | Vertical |
+| --- | --- | --- | --- |
+| terrain-main.bin, terrain-small.bin | 1 arc-second | 150 m, 300 m cells (mean) | 1 m steps |
+| terrain-wide.bin, terrain-wide-small.bin | 1 arc-second | 250 m, 500 m cells | 1 m steps |
+| terrain-core.bin, terrain-core-small.bin | 1 arc-second | 75 m, 150 m cells | 1 m steps |
+| terrain-core-fine.bin | 1/3 arc-second | 30 m cells | 1 m steps |
+| detail/terrain-detail-t3.jpg | 1/3 arc-second | 12.5 m texels | slopes in 0.005 steps, sky view 1/255 |
+| detail/terrain-detail-t2.jpg | 1/3 arc-second | 25 m texels | the same |
+| peaks.json | 1/3 arc-second | highest pixel (about 10 m) near the GNIS point | 0.1 m (DEM values) |
+| skyline.json, skyline.svg | 1/3 arc-second | 0.1 degree azimuth, 10 m rays | 0.01 degree |
+| contours.svg | 1 arc-second | 150 m grid | 100 m interval |
+
+Vertical scale: heights are true in every file; the page draws them 1.25 times
+higher (vertical exaggeration 1.25x) and the detail textures are baked at that
+scale, so a different scale needs new textures.
 * The home page draws the terrain with heights scaled 1.25 times (vertical
   exaggeration 1.25x); horizontal distances are true. The footer skyline
   motif is a separate stylised profile drawn with heights scaled 4 times.

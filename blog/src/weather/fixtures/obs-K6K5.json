@@ -1,0 +1,52 @@
+{
+ "type": "Feature",
+ "geometry": {
+  "type": "Point",
+  "coordinates": [
+   -121.54,
+   44.3
+  ]
+ },
+ "properties": {
+  "station": "https://api.weather.gov/stations/K6K5",
+  "timestamp": "2026-12-26T23:55:00+00:00",
+  "textDescription": "",
+  "rawMessage": "",
+  "temperature": {
+   "unitCode": "wmoUnit:degC",
+   "value": 3,
+   "qualityControl": "V"
+  },
+  "dewpoint": {
+   "unitCode": "wmoUnit:degC",
+   "value": -1,
+   "qualityControl": "V"
+  },
+  "windDirection": {
+   "unitCode": "wmoUnit:degree_(angle)",
+   "value": 240,
+   "qualityControl": "V"
+  },
+  "windSpeed": {
+   "unitCode": "wmoUnit:km_h-1",
+   "value": 20.376,
+   "qualityControl": "V"
+  },
+  "windGust": {
+   "unitCode": "wmoUnit:km_h-1",
+   "value": 31.5,
+   "qualityControl": "C"
+  },
+  "visibility": {
+   "unitCode": "wmoUnit:m",
+   "value": null,
+   "qualityControl": "Z"
+  },
+  "cloudLayers": [],
+  "presentWeather": [],
+  "elevation": {
+   "unitCode": "wmoUnit:m",
+   "value": 965.6
+  }
+ }
+}

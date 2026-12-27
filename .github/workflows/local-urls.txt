@@ -27,6 +27,7 @@ http://$STUDIO_ADDR:85/public/js/fx.js
 http://$STUDIO_ADDR:85/public/js/terrain/anim.js
 http://$STUDIO_ADDR:85/public/js/terrain/astro.js
 http://$STUDIO_ADDR:85/public/js/terrain/caps.js
+http://$STUDIO_ADDR:85/public/js/terrain/detail.js
 http://$STUDIO_ADDR:85/public/js/terrain/format.js
 http://$STUDIO_ADDR:85/public/js/terrain/gl.js
 http://$STUDIO_ADDR:85/public/js/terrain/interact.js
@@ -38,9 +39,14 @@ http://$STUDIO_ADDR:85/public/js/terrain/mesh.js
 http://$STUDIO_ADDR:85/public/js/terrain/route.js
 http://$STUDIO_ADDR:85/public/js/terrain/shaders.js
 http://$STUDIO_ADDR:85/public/js/terrain/shots.js
+http://$STUDIO_ADDR:85/public/js/terrain/tiers.js
 http://$STUDIO_ADDR:85/public/js/terrain/world.js
+http://$STUDIO_ADDR:85/public/js/terrain/wx.js
 http://$STUDIO_ADDR:85/public/terrain/NOTICE.md
 http://$STUDIO_ADDR:85/public/terrain/contours.svg
+http://$STUDIO_ADDR:85/public/terrain/detail/detail.json
+http://$STUDIO_ADDR:85/public/terrain/detail/terrain-detail-t2.jpg
+http://$STUDIO_ADDR:85/public/terrain/detail/terrain-detail-t3.jpg
 http://$STUDIO_ADDR:85/public/terrain/peaks.json
 http://$STUDIO_ADDR:85/public/terrain/skyline.json
 http://$STUDIO_ADDR:85/public/terrain/skyline.svg
@@ -74,6 +80,7 @@ http://$STUDIO_ADDR:85/public/terrain/stills/writing-narrow-dark.avif
 http://$STUDIO_ADDR:85/public/terrain/stills/writing-narrow-light.avif
 http://$STUDIO_ADDR:85/public/terrain/stills/writing-wide-dark.avif
 http://$STUDIO_ADDR:85/public/terrain/stills/writing-wide-light.avif
+http://$STUDIO_ADDR:85/public/terrain/terrain-core-fine.bin
 http://$STUDIO_ADDR:85/public/terrain/terrain-core-small.bin
 http://$STUDIO_ADDR:85/public/terrain/terrain-core.bin
 http://$STUDIO_ADDR:85/public/terrain/terrain-main.bin

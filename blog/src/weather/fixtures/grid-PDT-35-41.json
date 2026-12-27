@@ -1,0 +1,385 @@
+{
+ "properties": {
+  "updateTime": "2026-12-26T23:41:24+00:00",
+  "elevation": {
+   "unitCode": "wmoUnit:m",
+   "value": 1121.0544
+  },
+  "skyCover": {
+   "uom": "wmoUnit:percent",
+   "values": [
+    {
+     "validTime": "2026-12-26T17:00:00+00:00/PT1H",
+     "value": 86
+    },
+    {
+     "validTime": "2026-12-26T18:00:00+00:00/PT3H",
+     "value": 94
+    },
+    {
+     "validTime": "2026-12-26T21:00:00+00:00/PT3H",
+     "value": 79
+    },
+    {
+     "validTime": "2026-12-27T00:00:00+00:00/PT3H",
+     "value": 57
+    },
+    {
+     "validTime": "2026-12-27T03:00:00+00:00/PT3H",
+     "value": 62
+    },
+    {
+     "validTime": "2026-12-27T06:00:00+00:00/PT1H",
+     "value": 31
+    },
+    {
+     "validTime": "2026-12-27T07:00:00+00:00/PT2H",
+     "value": 25
+    },
+    {
+     "validTime": "2026-12-27T09:00:00+00:00/PT1H",
+     "value": 34
+    }
+   ]
+  },
+  "snowLevel": {
+   "uom": "wmoUnit:m",
+   "values": [
+    {
+     "validTime": "2026-12-26T17:00:00+00:00/PT1H",
+     "value": 1375.8672
+    },
+    {
+     "validTime": "2026-12-26T18:00:00+00:00/PT3H",
+     "value": 1456.0296
+    },
+    {
+     "validTime": "2026-12-26T21:00:00+00:00/PT3H",
+     "value": 1383.792
+    },
+    {
+     "validTime": "2026-12-27T00:00:00+00:00/PT3H",
+     "value": 1055.8272
+    },
+    {
+     "validTime": "2026-12-27T03:00:00+00:00/PT3H",
+     "value": 815.9496
+    },
+    {
+     "validTime": "2026-12-27T06:00:00+00:00/PT3H",
+     "value": 807.72
+    },
+    {
+     "validTime": "2026-12-27T09:00:00+00:00/PT3H",
+     "value": 783.9456
+    },
+    {
+     "validTime": "2026-12-27T12:00:00+00:00/PT6H",
+     "value": 712.0128
+    }
+   ]
+  },
+  "temperature": {
+   "uom": "wmoUnit:degC",
+   "values": [
+    {
+     "validTime": "2026-12-26T17:00:00+00:00/PT1H",
+     "value": 2.7777777777777777
+    },
+    {
+     "validTime": "2026-12-26T18:00:00+00:00/PT1H",
+     "value": 2.2222222222222223
+    },
+    {
+     "validTime": "2026-12-26T19:00:00+00:00/PT1H",
+     "value": 4.444444444444445
+    },
+    {
+     "validTime": "2026-12-26T20:00:00+00:00/PT3H",
+     "value": 5.555555555555555
+    },
+    {
+     "validTime": "2026-12-26T23:00:00+00:00/PT1H",
+     "value": 4.444444444444445
+    },
+    {
+     "validTime": "2026-12-27T00:00:00+00:00/PT1H",
+     "value": 3.888888888888889
+    },
+    {
+     "validTime": "2026-12-27T01:00:00+00:00/PT1H",
+     "value": 2.7777777777777777
+    },
+    {
+     "validTime": "2026-12-27T02:00:00+00:00/PT2H",
+     "value": 1.1111111111111112
+    }
+   ]
+  },
+  "windSpeed": {
+   "uom": "wmoUnit:km_h-1",
+   "values": [
+    {
+     "validTime": "2026-12-26T17:00:00+00:00/PT2H",
+     "value": 12.964
+    },
+    {
+     "validTime": "2026-12-26T19:00:00+00:00/PT1H",
+     "value": 14.816
+    },
+    {
+     "validTime": "2026-12-26T20:00:00+00:00/PT1H",
+     "value": 20.372
+    },
+    {
+     "validTime": "2026-12-26T21:00:00+00:00/PT2H",
+     "value": 18.52
+    },
+    {
+     "validTime": "2026-12-26T23:00:00+00:00/PT1H",
+     "value": 16.668
+    },
+    {
+     "validTime": "2026-12-27T00:00:00+00:00/PT2H",
+     "value": 14.816
+    },
+    {
+     "validTime": "2026-12-27T02:00:00+00:00/PT3H",
+     "value": 18.52
+    },
+    {
+     "validTime": "2026-12-27T05:00:00+00:00/PT2H",
+     "value": 16.668
+    }
+   ]
+  },
+  "windDirection": {
+   "uom": "wmoUnit:degree_(angle)",
+   "values": [
+    {
+     "validTime": "2026-12-26T17:00:00+00:00/PT1H",
+     "value": 190
+    },
+    {
+     "validTime": "2026-12-26T18:00:00+00:00/PT1H",
+     "value": 180
+    },
+    {
+     "validTime": "2026-12-26T19:00:00+00:00/PT1H",
+     "value": 190
+    },
+    {
+     "validTime": "2026-12-26T20:00:00+00:00/PT1H",
+     "value": 200
+    },
+    {
+     "validTime": "2026-12-26T21:00:00+00:00/PT3H",
+     "value": 220
+    },
+    {
+     "validTime": "2026-12-27T00:00:00+00:00/PT1H",
+     "value": 230
+    },
+    {
+     "validTime": "2026-12-27T01:00:00+00:00/PT2H",
+     "value": 220
+    },
+    {
+     "validTime": "2026-12-27T03:00:00+00:00/PT1H",
+     "value": 210
+    }
+   ]
+  },
+  "probabilityOfPrecipitation": {
+   "uom": "wmoUnit:percent",
+   "values": [
+    {
+     "validTime": "2026-12-26T17:00:00+00:00/PT1H",
+     "value": 79
+    },
+    {
+     "validTime": "2026-12-26T18:00:00+00:00/PT3H",
+     "value": 91
+    },
+    {
+     "validTime": "2026-12-26T21:00:00+00:00/PT3H",
+     "value": 68
+    },
+    {
+     "validTime": "2026-12-27T00:00:00+00:00/PT3H",
+     "value": 35
+    },
+    {
+     "validTime": "2026-12-27T03:00:00+00:00/PT3H",
+     "value": 43
+    },
+    {
+     "validTime": "2026-12-27T06:00:00+00:00/PT3H",
+     "value": 11
+    },
+    {
+     "validTime": "2026-12-27T09:00:00+00:00/PT3H",
+     "value": 4
+    },
+    {
+     "validTime": "2026-12-27T12:00:00+00:00/PT9H",
+     "value": 1
+    }
+   ]
+  },
+  "weather": {
+   "values": [
+    {
+     "validTime": "2026-12-26T17:00:00+00:00/PT1H",
+     "value": [
+      {
+       "coverage": "definite",
+       "weather": "rain",
+       "intensity": "light",
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      },
+      {
+       "coverage": "likely",
+       "weather": "snow",
+       "intensity": "light",
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      }
+     ]
+    },
+    {
+     "validTime": "2026-12-26T18:00:00+00:00/PT3H",
+     "value": [
+      {
+       "coverage": "definite",
+       "weather": "rain",
+       "intensity": "light",
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      },
+      {
+       "coverage": "slight_chance",
+       "weather": "snow",
+       "intensity": "light",
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      }
+     ]
+    },
+    {
+     "validTime": "2026-12-26T21:00:00+00:00/PT3H",
+     "value": [
+      {
+       "coverage": "likely",
+       "weather": "rain",
+       "intensity": "light",
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      },
+      {
+       "coverage": "chance",
+       "weather": "snow",
+       "intensity": "light",
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      }
+     ]
+    },
+    {
+     "validTime": "2026-12-27T00:00:00+00:00/PT6H",
+     "value": [
+      {
+       "coverage": "chance",
+       "weather": "snow",
+       "intensity": "light",
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      }
+     ]
+    },
+    {
+     "validTime": "2026-12-27T06:00:00+00:00/P1DT18H",
+     "value": [
+      {
+       "coverage": null,
+       "weather": null,
+       "intensity": null,
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      }
+     ]
+    },
+    {
+     "validTime": "2026-12-29T00:00:00+00:00/PT6H",
+     "value": [
+      {
+       "coverage": "slight_chance",
+       "weather": "rain",
+       "intensity": "light",
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      }
+     ]
+    },
+    {
+     "validTime": "2026-12-29T06:00:00+00:00/PT12H",
+     "value": [
+      {
+       "coverage": null,
+       "weather": null,
+       "intensity": null,
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      }
+     ]
+    },
+    {
+     "validTime": "2026-12-29T18:00:00+00:00/PT3H",
+     "value": [
+      {
+       "coverage": "chance",
+       "weather": "snow",
+       "intensity": "light",
+       "visibility": {
+        "unitCode": "wmoUnit:km",
+        "value": null
+       },
+       "attributes": []
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

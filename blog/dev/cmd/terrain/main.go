@@ -18,8 +18,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	o := terrain.DefaultOptions()
 	fs := flag.NewFlagSet("terrain", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dem := fs.String("dem", "", "comma separated list of USGS 1 arc-second GeoTIFF tiles")
+	dem := fs.String("dem", "", "comma separated list of USGS 1 arc-second GeoTIFF tiles (grids, contours; peaks and skyline when no -fine-dem)")
 	gridDEM := fs.String("grid-dem", "", "comma separated extra tiles used only by -grid grids")
+	fineDEM := fs.String("fine-dem", "", "comma separated USGS 1/3 arc-second tiles: peaks, skyline, -fine-grid and -detail come from these")
+	detail := fs.String("detail", "", "write detail textures for the extent of this -grid (for example core) into <out>/detail")
+	ffmpeg := fs.String("ffmpeg", "", "path of ffmpeg for 4:4:4 JPEG detail textures (default: stdlib encoder, 4:2:0)")
 	lon0 := fs.Float64("lon0", math.NaN(), "projection centre longitude (default: box centre)")
 	lat0 := fs.Float64("lat0", math.NaN(), "projection centre latitude (default: box centre)")
 	fs.Func("grid", "extra grid name:west,south,east,north:cellM[:stepM] written as terrain-<name>.bin (repeatable)", func(v string) error {
@@ -29,6 +32,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return err
 	})
+	fs.Func("fine-grid", "extra grid name:west,south,east,north:cellM[:stepM] from the -fine-dem tiles (repeatable)", func(v string) error {
+		gs, err := terrain.ParseGridSpec(v)
+		if err == nil {
+			o.FineGrids = append(o.FineGrids, gs)
+		}
+		return err
+	})
+	fs.Float64Var(&o.RayStepM, "ray-step", o.RayStepM, "skyline ray step in metres")
 	fs.StringVar(&o.GNISPath, "gnis", "", "GNIS DomesticNames_OR.txt")
 	fs.StringVar(&o.OutDir, "out", o.OutDir, "output directory")
 	fs.Float64Var(&o.Box.West, "west", o.Box.West, "box west longitude")
@@ -52,6 +63,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	o.GridDEMs = terrain.ParseDEMList(*gridDEM)
+	o.FineDEMs = terrain.ParseDEMList(*fineDEM)
+	if *detail != "" {
+		o.Detail = terrain.DefaultDetailOptions()
+		o.Detail.Grid, o.Detail.FFmpeg = *detail, *ffmpeg
+	}
 	if math.IsNaN(*lon0) != math.IsNaN(*lat0) {
 		fmt.Fprintln(stderr, "terrain: -lon0 and -lat0 must be given together")
 		return 2

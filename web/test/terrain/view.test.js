@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { perspective, lookAt, multiply, project, invert } from "../../../blog/public/js/terrain/mat.js";
-import { decide, slowFirstFrame, pixelRatio, readEnv, FIRST_FRAME_BUDGET_MS } from "../../../blog/public/js/terrain/caps.js";
+import { decide, slowFirstFrame, pixelRatio, readEnv, FIRST_FRAME_BUDGET_MS, HARD_FRAME_MS } from "../../../blog/public/js/terrain/caps.js";
 import { worldPoint, occluded } from "../../../blog/public/js/terrain/labels.js";
 import { header, programs, source } from "../../../blog/public/js/terrain/shaders.js";
 import { dirFrom, PRESETS, mixPreset, resolve, themeBlend, firstLight, THEME_MS } from "../../../blog/public/js/terrain/light.js";
@@ -73,6 +73,8 @@ describe("caps.decide", () => {
   it("measures the first frame against the budget", () => {
     expect(slowFirstFrame(FIRST_FRAME_BUDGET_MS)).toBe(false);
     expect(slowFirstFrame(FIRST_FRAME_BUDGET_MS + 0.1)).toBe(true);
+    // one probe frame over four budgets ends the probe at once
+    expect(HARD_FRAME_MS).toBe(4 * FIRST_FRAME_BUDGET_MS);
   });
 
   it("caps the pixel ratio", () => {
@@ -91,7 +93,7 @@ describe("caps.readEnv", () => {
       matchMedia: (q) => ({ matches: q.includes("reduce") }),
       fetch() {},
     };
-    expect(readEnv(win, () => gl)).toEqual({ reducedMotion: true, saveData: true, deviceMemory: 8, cores: 6, fetch: true, gl2: true, gl1: false, uint: true, deriv: true, coarse: false });
+    expect(readEnv(win, () => gl)).toEqual({ reducedMotion: true, saveData: true, forcedColors: false, moreContrast: false, deviceMemory: 8, cores: 6, fetch: true, gl2: true, gl1: false, uint: true, deriv: true, coarse: false });
   });
 
   it("copes with a bare window", () => {
@@ -132,7 +134,7 @@ describe("shaders", () => {
   });
 
   it("assembles every program", () => {
-    expect(Object.keys(programs).sort()).toEqual(["bake", "route", "sky", "surface"]);
+    expect(Object.keys(programs).sort()).toEqual(["bake", "deck", "rain", "route", "sky", "surface"]);
     for (const name of Object.keys(programs)) {
       for (const gl2 of [true, false]) {
         const s = source(name, gl2);

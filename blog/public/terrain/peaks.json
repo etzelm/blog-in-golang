@@ -1,7 +1,21 @@
 {
   "source": {
-    "dem": "USGS 3D Elevation Program (3DEP) 1 arc-second DEM",
+    "dem": "USGS 3D Elevation Program (3DEP) 1/3 arc-second DEM (peaks, skyline); 1 arc-second DEM (grids, contours)",
     "tiles": [
+      {
+        "file": "USGS_13_n45w122.tif",
+        "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n45w122/USGS_13_n45w122.tif",
+        "sha256": "ebbad0eaf2beb5cde1b1b860bf9bd25f7c127d68ecb7e37463affe7746eed0ef",
+        "lastModified": "2026-02-02"
+      },
+      {
+        "file": "USGS_13_n44w122.tif",
+        "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n44w122/USGS_13_n44w122.tif",
+        "sha256": "7d6fe58c0cb90b938e7ae20c6588e94bba88bce19a5ac2a049a8857a893d912a",
+        "lastModified": "2026-10-30"
+      }
+    ],
+    "gridTiles": [
       {
         "file": "USGS_1_n45w122.tif",
         "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n45w122/USGS_1_n45w122.tif",
@@ -21,7 +35,7 @@
     "namesSha256": "f42d245e73fd07aeb0eb40c18c53ce6cbdcb8456754acd2ac966a93042bc392d",
     "downloaded": "2026-12-26",
     "methods": [
-      "summit position and elevation: highest native DEM pixel centre within 250 m of the GNIS point (not a surveyed elevation)",
+      "summit position and elevation: highest native 1/3 arc-second DEM pixel centre within 250 m of the GNIS point (a DEM summit, not a surveyed elevation)",
       "place elevation: bilinear DEM sample at the GNIS point",
       "x and y: local equirectangular metres about lon0, lat0 (x east, y north), sphere radius 6371008.8 m",
       "grids: area mean of native pixels per 150 m and 300 m cell, quantised to 1 m, delta coded",
@@ -48,12 +62,12 @@
       "kind": "summit",
       "gnisLat": 44.1666146,
       "gnisLon": -121.7721256,
-      "lat": 44.167361,
-      "lon": -121.771528,
-      "elevM": 3062.9,
-      "elevFt": 10049,
-      "x": -12106,
-      "y": 10826.1
+      "lat": 44.16662,
+      "lon": -121.772269,
+      "elevM": 3068.7,
+      "elevFt": 10068,
+      "x": -12165.1,
+      "y": 10743.7
     },
     {
       "id": "1146183",
@@ -61,12 +75,12 @@
       "kind": "summit",
       "gnisLat": 44.1484819,
       "gnisLon": -121.7840419,
-      "lat": 44.148472,
-      "lon": -121.784028,
-      "elevM": 3057.7,
-      "elevFt": 10032,
-      "x": -13104.6,
-      "y": 8725.7
+      "lat": 44.14838,
+      "lon": -121.78412,
+      "elevM": 3058.6,
+      "elevFt": 10035,
+      "x": -13112,
+      "y": 8715.4
     },
     {
       "id": "1150082",
@@ -74,12 +88,12 @@
       "kind": "summit",
       "gnisLat": 44.1035349,
       "gnisLon": -121.7694803,
-      "lat": 44.103472,
+      "lat": 44.103565,
       "lon": -121.769306,
-      "elevM": 3154.9,
-      "elevFt": 10351,
+      "elevM": 3155.8,
+      "elevFt": 10354,
       "x": -11928.4,
-      "y": 3721.9
+      "y": 3732.2
     },
     {
       "id": "1138649",
@@ -87,12 +101,12 @@
       "kind": "summit",
       "gnisLat": 44.0828379,
       "gnisLon": -121.6993869,
-      "lat": 44.082639,
-      "lon": -121.699583,
-      "elevM": 2787.4,
-      "elevFt": 9145,
-      "x": -6358.1,
-      "y": 1405.4
+      "lat": 44.082546,
+      "lon": -121.699676,
+      "elevM": 2795.2,
+      "elevFt": 9170,
+      "x": -6365.5,
+      "y": 1395.1
     },
     {
       "id": "1147672",
@@ -100,12 +114,12 @@
       "kind": "summit",
       "gnisLat": 44.0605288,
       "gnisLon": -121.2831788,
-      "lat": 44.060694,
-      "lon": -121.283194,
-      "elevM": 1261.7,
-      "elevFt": 4140,
-      "x": 26908.3,
-      "y": -1034.7
+      "lat": 44.060417,
+      "lon": -121.283009,
+      "elevM": 1262.6,
+      "elevFt": 4142,
+      "x": 26923.1,
+      "y": -1065.6
     },
     {
       "id": "1137914",
@@ -115,7 +129,7 @@
       "gnisLon": -121.3153096,
       "lat": 44.058173,
       "lon": -121.31531,
-      "elevM": 1104.9,
+      "elevM": 1105,
       "elevFt": 3625,
       "x": 24342.5,
       "y": -1315.1
@@ -127,10 +141,10 @@
       "gnisLat": 44.0052414,
       "gnisLon": -121.6427106,
       "lat": 44.005139,
-      "lon": -121.642639,
-      "elevM": 2370.8,
-      "elevFt": 7778,
-      "x": -1808.7,
+      "lon": -121.642731,
+      "elevM": 2371.1,
+      "elevFt": 7779,
+      "x": -1816.1,
       "y": -7212.2
     },
     {
@@ -140,10 +154,10 @@
       "gnisLat": 43.979369,
       "gnisLon": -121.6887809,
       "lat": 43.979306,
-      "lon": -121.689028,
-      "elevM": 2763.3,
-      "elevFt": 9066,
-      "x": -5514.8,
+      "lon": -121.688935,
+      "elevM": 2764.7,
+      "elevFt": 9070,
+      "x": -5507.4,
       "y": -10084.8
     }
   ]

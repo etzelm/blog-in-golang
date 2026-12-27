@@ -14,11 +14,12 @@ const shots = process.env.SHOTS === "1";
 const ci = !!process.env.CI;
 
 const smoke = { grep: /@smoke/, grepInvert: /@mobile-only/ };
-const full = { grepInvert: /@desktop-only/ };
+// @faults (faults.spec.js, layer 1 fault injection) runs once, on chromium-desktop
+const full = { grepInvert: /@desktop-only|@faults/ };
 const desktopFull = { grepInvert: /@mobile-only/ };
 // mobile-webkit runs the suite except the heavy world checks tagged @no-wk
 // (the Chromium projects run those; see world.spec.js).
-const webkitCore = { grepInvert: /@desktop-only|@no-wk/ };
+const webkitCore = { grepInvert: /@desktop-only|@no-wk|@faults/ };
 
 const suiteProjects = [
   { name: "chromium-desktop", use: { ...devices["Desktop Chrome"] }, ...desktopFull },
@@ -85,6 +86,8 @@ export default defineConfig({
         PORT: String(PORT),
         ARTICLES_FIXTURE: process.env.ARTICLES_FIXTURE || `${appDir}/articles.json`,
         LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR || `${appDir}/realtor-test-data`,
+        // recorded weather states served by ?state= (CI has no network)
+        WEATHER: "fixtures",
       },
     },
     // Data outage (outage.spec.js): a fake DynamoDB endpoint with switchable
@@ -112,6 +115,7 @@ export default defineConfig({
         AWS_SECRET_ACCESS_KEY: "fake-e2e",
         AWS_REGION: "us-west-2",
         AWS_EC2_METADATA_DISABLED: "true",
+        WEATHER: "fixtures",
         LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR || `${appDir}/realtor-test-data`,
       },
     },

@@ -8,6 +8,7 @@
 // motion is not applied (at most about 1 arcminute by 2026 for the stars kept).
 
 import { BEND, gmst, julian } from "./astro.js";
+import { FormatError, viewOf } from "./format.js";
 
 const RAD = Math.PI / 180;
 const smooth = (a, b, x) => {
@@ -19,10 +20,10 @@ const smooth = (a, b, x) => {
 // u8 B-V). data holds 5 floats a star: unit vector x, y, z in J2000
 // equatorial axes (x to RA 0, z to the pole), magnitude, B-V; brightest first.
 export function decodeStars(buf) {
-  const v = new DataView(buf);
-  if (buf.byteLength < 8 || v.getUint32(0, false) !== 0x53545231) throw new Error("not a star file");
+  const v = viewOf(buf);
+  if (buf.byteLength < 8 || v.getUint32(0, false) !== 0x53545231) throw new FormatError("not a star file");
   const n = v.getUint16(4, true);
-  if (buf.byteLength !== 8 + 6 * n) throw new Error("star file has the wrong length");
+  if (buf.byteLength !== 8 + 6 * n) throw new FormatError("star file has the wrong length");
   const data = new Float32Array(5 * n);
   for (let i = 0; i < n; i++) {
     const o = 8 + 6 * i;

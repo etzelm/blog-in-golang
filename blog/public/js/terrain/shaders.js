@@ -1,3 +1,5 @@
+import { GLSL as DETAIL } from "./detail.js";
+
 // GLSL for the world. Written once in ESSL 1.00 style; header() turns it into
 // ESSL 3.00 for WebGL2. Heights live in RGBA8 textures (R = high byte, G = low
 // byte of the quantised value); decoding is linear, so LINEAR filtering stays
@@ -55,6 +57,33 @@ void main() {
   gl_Position = uMVP * vec4(p, 1.0);
 }`;
 
+// cheap hash without sin (after Dave Hoskins, "Hash without Sine")
+const NOISE = `
+float vhash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 s = f * f * (3.0 - 2.0 * f);
+  return mix(mix(vhash(i), vhash(i + vec2(1.0, 0.0)), s.x), mix(vhash(i + vec2(0.0, 1.0)), vhash(i + vec2(1.0, 1.0)), s.x), s.y);
+}`;
+
+// live weather: precipitation texture over the radar box (wx.precipTexture);
+// geo = (x0 km, n0 km, km per column, km per row)
+const WX = `
+uniform sampler2D uWx;
+uniform vec4 uWxGeo;
+uniform vec2 uWxSize;
+uniform float uWxOn;
+vec4 wxAt(vec2 xn) {
+  vec2 uv = vec2((xn.x - uWxGeo.x) / uWxGeo.z, (uWxGeo.y - xn.y) / uWxGeo.w) / uWxSize;
+  if (uWxOn < 0.5 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec4(0.0);
+  return texture2D(uWx, uv);
+}`;
+
 const surfaceFS = `
 uniform float uExag;
 uniform vec3 uLight;
@@ -78,20 +107,13 @@ uniform float uTime;
 uniform vec2 uWind;
 uniform float uCloud;
 uniform float uValley;
+uniform float uCover;
+uniform float uDeckKm;
 varying vec3 vPos;
 varying float vDist;
-// cheap hash without sin (after Dave Hoskins, "Hash without Sine")
-float vhash(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 s = f * f * (3.0 - 2.0 * f);
-  return mix(mix(vhash(i), vhash(i + vec2(1.0, 0.0)), s.x), mix(vhash(i + vec2(0.0, 1.0)), vhash(i + vec2(1.0, 1.0)), s.x), s.y);
-}
+${NOISE}
+${WX}
+${DETAIL}
 float hAt(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
 void main() {
   vec2 xn = vec2(vPos.x, -vPos.z);
@@ -101,6 +123,15 @@ void main() {
   float hn = hAt(xn + vec2(0.0, e)) - hAt(xn - vec2(0.0, e));
   // normal in exaggerated world space (x east, y up, z south)
   vec3 n = normalize(vec3(-hx * uExag, 2.0 * e, hn * uExag));
+  // 1/3 arc-second detail over the core (tiers 2 and 3): the 10 m slope
+  // beyond the 75 m mesh, and sky view from the 10 m horizons
+  float dAO = 1.0;
+  if (core && uDetailAmt > 0.0) {
+    vec3 dt = detailTexel(xn);
+    float da = detailAmount(vDist, xn);
+    n = detailNormal(n, dt, da);
+    dAO = detailAO(dt, da);
+  }
   float h = vPos.y;
   float slope = 1.0 - n.y;
   // tone bands: high desert, forest, rock, snow (kept low in chroma)
@@ -116,12 +147,20 @@ void main() {
   vec3 shs = core ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb;
   float lam = max(dot(n, normalize(uLight)), 0.0) * dot(shs, uShadowW);
   // drifting cloud shadows (procedural, not weather data)
+  // with live weather (uCover >= 0) their share follows the measured cover
+  // and ground above the reported cloud base stays in the sun
   if (uCloud > 0.0) {
     vec2 q = xn * 0.12 - uWind * uTime;
     float cl = vnoise(q) * 0.65 + vnoise(q * 2.3 + 7.1) * 0.35;
-    lam *= 1.0 - uCloud * 0.5 * smoothstep(0.5, 0.72, cl);
+    if (uCover < 0.0) {
+      lam *= 1.0 - uCloud * 0.5 * smoothstep(0.5, 0.72, cl);
+    } else {
+      float t = mix(0.86, 0.12, uCover);
+      float below = uDeckKm > 0.0 ? 1.0 - smoothstep(uDeckKm - 0.08, uDeckKm + 0.08, h) : 1.0;
+      lam *= 1.0 - uCloud * 0.85 * smoothstep(t - 0.07, t + 0.07, cl) * below;
+    }
   }
-  float sky = 0.55 + 0.45 * n.y;
+  float sky = (0.55 + 0.45 * n.y) * dAO;
   vec3 col = alb * (uSun * lam + uAmb * sky);
   // alpenglow: warm light on the high snow faces
   col += uGlowCol * uGlow * 0.55 * sn * lam * smoothstep(2.55, 2.9, h);
@@ -140,10 +179,139 @@ void main() {
     float vf = uValley * smoothstep(1.32, 1.08, h + (dn - 0.5) * 0.12);
     col = mix(col, uFog * 1.15 + 0.03, clamp(vf, 0.0, 0.85));
   }
+  // live precipitation (radar or station): wet, darker ground under rain,
+  // and the haze of falling rain or snow over it
+  vec4 w = wxAt(xn);
+  if (w.r > 0.0) {
+    float snowy = max(step(0.45, w.g) * step(w.g, 0.8), step(uSnowKm, h));
+    col *= 1.0 - 0.28 * w.r * (1.0 - snowy);
+    col = mix(col, uFog * 1.04 + 0.02 * snowy, w.r * 0.5);
+  }
   // aerial perspective
   float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
   col = mix(col, uFog, clamp(fog, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
+}`;
+
+// cloud deck: one sheet at the reported cloud base (real km above sea level,
+// exaggerated like the terrain), over the radar box. Its share of the sky
+// follows the measured cover; its texture is procedural.
+const deckVS = `
+attribute vec2 aPos;
+uniform mat4 uMVP;
+uniform float uExag;
+uniform float uDeckKm;
+uniform vec4 uBox;
+uniform vec3 uEye;
+varying vec2 vXn;
+varying vec2 vEdge;
+varying float vDist;
+void main() {
+  vec2 xn = mix(uBox.xy, uBox.zw, aPos);
+  vec3 p = vec3(xn.x, uDeckKm * uExag, -xn.y);
+  vXn = xn;
+  vEdge = aPos;
+  vDist = distance(p, uEye);
+  gl_Position = uMVP * vec4(p, 1.0);
+}`;
+
+const deckFS = `
+uniform float uCover;
+uniform float uTime;
+uniform vec2 uWind;
+uniform vec3 uSun;
+uniform vec3 uAmb;
+uniform vec3 uFog;
+uniform vec2 uFogK;
+uniform float uBelow;
+varying vec2 vXn;
+varying vec2 vEdge;
+varying float vDist;
+${NOISE}
+void main() {
+  vec2 q = vXn * 0.12 - uWind * uTime;
+  float cl = vnoise(q) * 0.5 + vnoise(q * 2.3 + 7.1) * 0.3 + vnoise(q * 5.1 + 3.3) * 0.2;
+  float t = mix(0.86, 0.12, uCover);
+  float a = smoothstep(t - 0.1, t + 0.1, cl);
+  // soft edges: the box is the radar's, the clouds do not end there
+  vec2 e = min(vEdge, 1.0 - vEdge);
+  a *= smoothstep(0.0, 0.12, min(e.x, e.y));
+  // seen from below: grey base, darker where thick; from above: lit tops
+  vec3 lit = uSun * 0.55 + uAmb * 1.3;
+  vec3 col = uBelow > 0.5 ? lit * mix(0.95, 0.62, cl) : lit * mix(0.9, 1.1, cl);
+  float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
+  col = mix(col, uFog, clamp(fog, 0.0, 1.0));
+  // from above it stays see-through: the base is measured, the top is not
+  gl_FragColor = vec4(col, a * (uBelow > 0.5 ? 0.82 : 0.45));
+}`;
+
+// precipitation curtains: one camera-facing vertical quad per radar block
+// with echo, from the ground to the cloud base, leaning with the wind; rain
+// below the snow level, snow above it (or snow all the way where MRMS says
+// snow). Streaks and flakes are procedural.
+const rainVS = `
+attribute vec2 aCorner;
+attribute vec4 aInst;
+uniform mat4 uMVP;
+uniform float uExag;
+uniform vec3 uEye;
+uniform float uTopKm;
+uniform float uWidth;
+uniform vec2 uSlant;
+${grid("W")}
+varying vec2 vUV;
+varying float vH;
+varying float vD;
+varying float vKind;
+varying float vDist;
+varying float vSeed;
+void main() {
+  vec2 c = aInst.xy;
+  float g = hW(c);
+  float top = uTopKm > g + 0.3 ? uTopKm : g + 1.8;
+  float hk = mix(g - 0.03, top, aCorner.y);
+  vec2 lean = uSlant * (top - hk);
+  vec3 to = uEye - vec3(c.x, 0.0, -c.y);
+  vec3 right = normalize(vec3(-to.z, 0.0, to.x) + vec3(1e-5, 0.0, 0.0));
+  vec3 p = vec3(c.x + lean.x, hk * uExag, -(c.y + lean.y)) + right * aCorner.x * uWidth * (0.7 + 0.5 * aInst.z);
+  vUV = aCorner;
+  vH = hk;
+  vD = aInst.z;
+  vKind = aInst.w;
+  vSeed = fract(c.x * 0.137 + c.y * 0.731);
+  vDist = distance(p, uEye);
+  gl_Position = uMVP * vec4(p, 1.0);
+}`;
+
+const rainFS = `
+uniform float uTime;
+uniform float uSnowKm;
+uniform vec3 uSun;
+uniform vec3 uAmb;
+uniform vec3 uFog;
+uniform vec2 uFogK;
+varying vec2 vUV;
+varying float vH;
+varying float vD;
+varying float vKind;
+varying float vDist;
+varying float vSeed;
+${NOISE}
+void main() {
+  float snow = max(step(1.5, vKind) * step(vKind, 2.5), smoothstep(uSnowKm - 0.1, uSnowKm + 0.1, vH));
+  // rain: long fast streaks; snow: slow soft flakes
+  float rain = vnoise(vec2(vUV.x * 22.0 + vSeed * 40.0, vH * 1.6 + uTime * 2.4));
+  float flake = vnoise(vec2(vUV.x * 9.0 + vSeed * 40.0 + sin(vH * 9.0 + uTime) * 0.4, vH * 9.0 + uTime * 0.35));
+  float tex = mix(0.25 + 0.75 * smoothstep(0.3, 0.8, rain), 0.35 + 0.65 * flake, snow);
+  float edge = 1.0 - smoothstep(0.35, 1.0, abs(vUV.x));
+  float ends = smoothstep(0.0, 0.08, vUV.y) * (1.0 - smoothstep(0.8, 1.0, vUV.y));
+  // rain shafts read darker than the air around them, snow lighter
+  float a = (0.25 + 0.75 * vD) * edge * ends * tex * mix(0.55, 0.5, snow);
+  vec3 lit = uSun * 0.35 + uAmb * 1.1;
+  vec3 col = mix(lit * vec3(0.36, 0.4, 0.46), lit * 1.2 + 0.06, snow);
+  float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
+  col = mix(col, uFog, clamp(fog, 0.0, 1.0));
+  gl_FragColor = vec4(col, a * (1.0 - 0.6 * clamp(fog, 0.0, 1.0)));
 }`;
 
 // sky: full-screen triangle; ray direction from the inverse view-projection
@@ -276,6 +444,8 @@ export const programs = {
   sky: { vs: skyVS, fs: skyFS },
   route: { vs: routeVS, fs: routeFS },
   bake: { vs: bakeVS, fs: bakeFS },
+  deck: { vs: deckVS, fs: deckFS },
+  rain: { vs: rainVS, fs: rainFS },
 };
 
 export function source(name, gl2) {
