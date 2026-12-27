@@ -122,6 +122,9 @@ type Service struct {
 	prov provider
 	now  func() time.Time
 	Mode string
+	// fixtures mode (e2e): one service per recorded state, chosen by the
+	// allow-listed ?state= query; nil in every other mode
+	states map[string]*Service
 
 	mu       sync.Mutex
 	body     []byte
@@ -138,6 +141,7 @@ func newService(p provider, mode string) *Service {
 // FromEnv builds the service from the environment:
 //
 //	WEATHER=live (default) | off | fixture:<clear|rain|overcast|unavailable>
+//	        | fixtures (e2e: ?state=<one of those> picks it per request)
 //	WEATHER_CACHE_DIR      disk cache (default /config/upstream-cache when
 //	                       /config exists, else memory only)
 //
@@ -153,6 +157,18 @@ func FromEnv(userAgent string) *Service {
 		}
 	}
 	switch {
+	case mode == "fixtures":
+		s := newService(offProvider{}, mode)
+		s.states = map[string]*Service{}
+		for _, name := range []string{"clear", "rain", "overcast", "unavailable"} {
+			p, err := fixtureProvider(name)
+			if err != nil {
+				log.WithField("error", err.Error()).Error("weather fixture")
+				return newService(offProvider{}, "off")
+			}
+			s.states[name] = newService(p, "fixture:"+name)
+		}
+		return s
 	case strings.HasPrefix(mode, "fixture:"):
 		p, err := fixtureProvider(strings.TrimPrefix(mode, "fixture:"))
 		if err != nil {
@@ -233,6 +249,14 @@ func (s *Service) snapshot(ctx context.Context) ([]byte, string, string) {
 
 // Handler serves the snapshot with CDN-friendly caching headers.
 func (s *Service) Handler(c *gin.Context) {
+	if s.states != nil {
+		st, ok := s.states[c.DefaultQuery("state", "clear")]
+		if !ok {
+			c.AbortWithStatus(http.StatusBadRequest)
+			return
+		}
+		s = st
+	}
 	body, etag, status := s.snapshot(c.Request.Context())
 	if body == nil {
 		c.AbortWithStatus(http.StatusServiceUnavailable)

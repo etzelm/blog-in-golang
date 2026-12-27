@@ -594,6 +594,26 @@ func TestFromEnv(t *testing.T) {
 	if s := FromEnv("(x, y)"); s.Mode != "live" {
 		t.Fatalf("live = %s", s.Mode)
 	}
+	t.Setenv("WEATHER", "fixtures")
+	fx := FromEnv("")
+	r := router(fx)
+	for _, st := range []string{"clear", "rain", "overcast", "unavailable"} {
+		req := httptest.NewRequest("GET", "/api/weather?state="+st, nil)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != 200 || (st != "unavailable" && !strings.Contains(w.Body.String(), `"fixture":"`+st+`"`)) {
+			t.Fatalf("fixtures %s: %d %s", st, w.Code, w.Body.String()[:80])
+		}
+	}
+	if w := get(r); !strings.Contains(w.Body.String(), `"fixture":"clear"`) {
+		t.Fatal("fixtures default is not clear")
+	}
+	req := httptest.NewRequest("GET", "/api/weather?state=tornado", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("unknown state: %d", w.Code)
+	}
 	t.Setenv("WEATHER", "bogus")
 	if s := FromEnv("(x, y)"); s.Mode != "off" {
 		t.Fatalf("bogus = %s", s.Mode)
