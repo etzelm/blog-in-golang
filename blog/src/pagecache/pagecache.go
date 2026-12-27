@@ -43,9 +43,20 @@ const (
 	Hit       Result = "hit"       // served a fresh stored page
 	Coalesced Result = "coalesced" // waited for a concurrent render of the same key and served its result
 	Miss      Result = "miss"      // ran the handler
-	Stale     Result = "stale"     // re-render failed with a 5xx; served an expired stored page
+	Stale     Result = "stale"     // re-render failed (5xx or degraded); served an expired stored page
 	Bypass    Result = "bypass"    // request carries a session; cache not used
+	Degraded  Result = "degraded"  // handler rendered without some of its data and no stored page existed
 )
+
+// degradedKey is the gin context key set by MarkDegraded.
+const degradedKey = "pagecache.degraded"
+
+// MarkDegraded tells the page cache that the handler rendered this response
+// without some of its data (a dependency was down). The response is never
+// stored, a stored page for the key is served instead when one exists (even
+// an expired one within MaxStale), and otherwise the degraded response goes
+// out with Cache-Control: no-store so no CDN keeps it.
+func MarkDegraded(c *gin.Context) { c.Set(degradedKey, true) }
 
 // HeaderState is the response header that names the Result.
 const HeaderState = "X-Page-Cache"
@@ -241,7 +252,7 @@ func (pc *Cache) Handler() gin.HandlerFunc {
 		if pc.bypass(r) {
 			resp := capture(c)
 			pc.observe(Bypass)
-			pc.writeCaptured(c, resp, Bypass)
+			pc.finishUncached(c, resp, Bypass)
 			return
 		}
 		key := pc.Key(r)
@@ -274,8 +285,7 @@ func (pc *Cache) Handler() gin.HandlerFunc {
 			// The leader's response was not storable (an error page, for
 			// example): render this request on its own.
 			resp := capture(c)
-			pc.observe(Miss)
-			pc.writeCaptured(c, resp, Miss)
+			pc.finishUncached(c, resp, Miss)
 			return
 		}
 		cl := &call{done: make(chan struct{})}
@@ -290,21 +300,36 @@ func (pc *Cache) Handler() gin.HandlerFunc {
 		}()
 
 		resp := capture(c)
-		if resp.storable() {
+		degraded := c.GetBool(degradedKey)
+		if !degraded && resp.storable() {
 			ne := pc.store(key, resp, now)
 			cl.entry = ne
 			pc.observe(Miss)
 			pc.writeEntry(c, ne, Miss)
 			return
 		}
-		if resp.status >= 500 && stale != nil && now.Sub(stale.stored) < pc.opt.TTL+pc.opt.MaxStale {
+		if (degraded || resp.status >= 500) && stale != nil && now.Sub(stale.stored) < pc.opt.TTL+pc.opt.MaxStale {
 			pc.observe(Stale)
 			pc.writeEntry(c, stale, Stale)
 			return
 		}
-		pc.observe(Miss)
-		pc.writeCaptured(c, resp, Miss)
+		pc.finishUncached(c, resp, Miss)
 	}
+}
+
+// finishUncached sends a response that is not stored. A degraded one is
+// marked no-store and reported as Degraded.
+func (pc *Cache) finishUncached(c *gin.Context, resp *captured, state Result) {
+	if c.GetBool(degradedKey) {
+		resp.header.Set("Cache-Control", "no-store")
+		if state == Miss {
+			state = Degraded
+		}
+	}
+	if state != Bypass {
+		pc.observe(state)
+	}
+	pc.writeCaptured(c, resp, state)
 }
 
 func (pc *Cache) store(key string, resp *captured, now time.Time) *entry {

@@ -92,7 +92,8 @@ func AuthResponse(c *gin.Context) {
 		return
 	}
 
-	ctx := context.TODO()
+	ctx, cancel := context.WithTimeout(c.Request.Context(), models.DataTimeout)
+	defer cancel()
 	dbSvc, err := createDynamoDBClient(ctx)
 	if err != nil {
 		c.HTML(

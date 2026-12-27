@@ -331,6 +331,47 @@ func TestStaleServedOn5xxWithinMaxStaleOnly(t *testing.T) {
 	}
 }
 
+func TestDegradedResponsesAreNeverStoredAndPreferAStoredPage(t *testing.T) {
+	clk := newClock()
+	var results []Result
+	pc := New(Options{TTL: time.Hour, MaxStale: time.Hour, Now: clk.Now, Observe: func(r Result) { results = append(results, r) }})
+	p := newPage(longBody("degraded"))
+	degrade := atomic.Bool{}
+	p.setHdr = func(c *gin.Context) {
+		if degrade.Load() {
+			MarkDegraded(c)
+		}
+	}
+	srv := server(t, pc, p)
+	// Nothing stored: the degraded page goes out no-store and is not kept.
+	degrade.Store(true)
+	r := do(t, "GET", srv.URL+"/page/d", nil)
+	if r.status != 200 || r.h.Get("Cache-Control") != "no-store" || r.h.Get(HeaderState) != "degraded" || pc.Len() != 0 {
+		t.Fatalf("cold degraded: %d %q %q len %d", r.status, r.h.Get("Cache-Control"), r.h.Get(HeaderState), pc.Len())
+	}
+	// Healthy render is stored; a later degraded render after the TTL serves
+	// the stored page as stale instead.
+	degrade.Store(false)
+	p.body.Store(longBody("whole"))
+	do(t, "GET", srv.URL+"/page/d", nil)
+	degrade.Store(true)
+	p.body.Store(longBody("partial"))
+	clk.Add(90 * time.Minute)
+	r = do(t, "GET", srv.URL+"/page/d", nil)
+	if string(r.body) != longBody("whole") || r.h.Get(HeaderState) != "stale" {
+		t.Errorf("degraded with a stored page: state %q, body %d bytes", r.h.Get(HeaderState), len(r.body))
+	}
+	// Session requests that render degraded are marked no-store too.
+	r = do(t, "GET", srv.URL+"/page/d", map[string]string{"Authorization": "Bearer x"})
+	if r.h.Get("Cache-Control") != "no-store" || r.h.Get(HeaderState) != "bypass" {
+		t.Errorf("bypass degraded: %q %q", r.h.Get("Cache-Control"), r.h.Get(HeaderState))
+	}
+	want := []Result{Degraded, Miss, Stale, Bypass}
+	if fmt.Sprint(results) != fmt.Sprint(want) {
+		t.Errorf("results %v, want %v", results, want)
+	}
+}
+
 func TestOnlyCleanSuccessesAreStored(t *testing.T) {
 	cases := []struct {
 		name   string
