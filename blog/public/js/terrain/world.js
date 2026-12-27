@@ -949,7 +949,8 @@ export async function start(root, win = window) {
       if (was && was.active) renderer.setWeather(null);
       st.wxFrame = null;
     }
-    kick();
+    // redraw only for a real change, and never for a hidden page
+    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm)) kick();
   }
   function wxFetch() {
     wxTimer = 0;
