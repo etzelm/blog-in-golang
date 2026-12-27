@@ -933,7 +933,7 @@ html[data-world="live"][data-world-ink="light"] .hero.has-world .hero-title { co
 }
 @media (max-width: 640px) {
   :root { --edge: 0.75rem; --gutter: 1rem; }
-  .cta-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .cta-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: var(--space-2); }
   .cta-row .btn { width: 100%; min-width: 0; height: auto; min-height: var(--control-h); padding: 0.4rem var(--space-2); white-space: normal; text-align: center; line-height: 1.2; }
   .pager { grid-template-columns: 1fr; }
   .pager .pager-next { grid-column: 1; }

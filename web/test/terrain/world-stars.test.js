@@ -74,6 +74,19 @@ describe("the star sky in the world", () => {
     expect(points(t).length).toBeGreaterThan(0);
   });
 
+  it("skips the stars on the lowest live tier (1x pixels after a slow probe)", async () => {
+    const t = await boot({});
+    t.win.Date = { now: () => Date.parse("2026-12-28T05:00:00Z") };
+    warm(t);
+    t.st.dprCap = 1;
+    t.run(3);
+    await t.settle();
+    t.run(2);
+    expect(starRequests(t)).toHaveLength(0);
+    expect(points(t)).toHaveLength(0);
+    expect(t.root.dataset.worldStars).toBe("0");
+  });
+
   it("loads in twilight and counts only the bright stars then", async () => {
     const day0 = bendDay0(Date.parse("2026-12-28T20:00:00Z"));
     const set = sunTimes(day0, BEND.lat, BEND.lon).set;

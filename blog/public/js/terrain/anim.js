@@ -1,7 +1,7 @@
 // Continuous animation for the world: when to draw, what time the scene
 // shows, the time readout and the turn of the stars. Pure.
 
-import { BEND, gmst, sunTimes } from "./astro.js";
+import { BEND, sunTimes } from "./astro.js";
 
 export const FPS = 30;
 export const FPS_PHONE = 20;
@@ -47,22 +47,6 @@ export function readout(ms, sky, zone = "America/Los_Angeles") {
   const sun = a >= 0 ? `sun ${a}° above the horizon` : `sun ${-a}° below the horizon`;
   const moon = sky.state === "night" && sky.moon.alt > 0 ? `, moon ${Math.round(sky.moon.frac * 100)}% lit` : "";
   return `Bend ${time}, ${sun}${moon}`;
-}
-
-// a 3x3 rotation (column major, for a uniform mat3) that turns the star field
-// with local sidereal time about the celestial pole of the place
-export function starRotation(ms, place = BEND) {
-  const th = ((gmst(ms) + place.lon) * Math.PI) / 180;
-  const la = (place.lat * Math.PI) / 180;
-  // pole in render space (x east, y up, z south): north and up by the latitude
-  const k = [0, Math.sin(la), -Math.cos(la)];
-  const c = Math.cos(th), s = Math.sin(th), v = 1 - c;
-  const [x, y, z] = k;
-  return new Float32Array([
-    c + x * x * v, y * x * v + z * s, z * x * v - y * s,
-    x * y * v - z * s, c + y * y * v, z * y * v + x * s,
-    x * z * v + y * s, y * z * v - x * s, c + z * z * v,
-  ]);
 }
 
 // slow drift for clouds and fog, km per second of animation (east, north);

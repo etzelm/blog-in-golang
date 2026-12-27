@@ -459,9 +459,9 @@ export async function start(root, win = window) {
 
   // the star catalogue, asked for once, after first paint and only when the
   // sky at the scene time is dark (data-stars-src on the hero); no catalogue,
-  // no stars
+  // no stars; the lowest live tier (1x pixels after a slow probe) skips them
   function loadStars() {
-    if (st.starsReq || !root.dataset.starsSrc) return;
+    if (st.starsReq || !root.dataset.starsSrc || st.dprCap === 1) return;
     st.starsReq = true;
     get(root.dataset.starsSrc).then((buf) => {
       if (st.lost) return;

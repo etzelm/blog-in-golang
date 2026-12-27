@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveSky, resolve, PRESETS, dirFrom } from "../../../blog/public/js/terrain/light.js";
-import { animPlan, bendDay0, sceneMs, readout, starRotation, effects, angle, WIND, TIME_MODES, FPS, FPS_PHONE, IDLE_MS, SLOW_MS } from "../../../blog/public/js/terrain/anim.js";
+import { animPlan, bendDay0, sceneMs, readout, effects, angle, WIND, TIME_MODES, FPS, FPS_PHONE, IDLE_MS, SLOW_MS } from "../../../blog/public/js/terrain/anim.js";
 import { skyState, sunTimes, BEND } from "../../../blog/public/js/terrain/astro.js";
 
 const utc = (s) => Date.parse(s + "Z");
@@ -103,22 +103,6 @@ describe("scene time", () => {
 });
 
 describe("stars and effects", () => {
-  it("turns the stars about the celestial pole of Bend", () => {
-    const R = starRotation(utc("2026-12-26T06:00:00"));
-    const mul = (v) => [0, 1, 2].map((r) => R[r] * v[0] + R[3 + r] * v[1] + R[6 + r] * v[2]);
-    const la = (BEND.lat * Math.PI) / 180;
-    const pole = [0, Math.sin(la), -Math.cos(la)];
-    close3(mul(pole), pole, 5);
-    // orthonormal: lengths kept
-    const v = mul([1, 0, 0]);
-    expect(Math.hypot(...v)).toBeCloseTo(1, 6);
-    // the east point lies on the celestial equator: one sidereal hour
-    // (3590.17 s) later it has turned 15 degrees about the pole
-    const R2 = starRotation(utc("2026-12-26T06:00:00") + 3590170);
-    const v2 = [R2[0], R2[1], R2[2]];
-    expect(angle(v, v2)).toBeCloseTo(15, 1);
-  });
-
   it("scales the effects with the light", () => {
     expect(effects(sky(30, 180, 0, 0, 0, 1))).toEqual({ cloud: 0.9, valley: 0 });
     expect(effects(sky(-30, 0, 0, 0, 0, 0))).toEqual({ cloud: 0.15, valley: 0.55 });
