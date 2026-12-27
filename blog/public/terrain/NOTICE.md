@@ -138,7 +138,10 @@ The dark stills in stills/ (the page for visitors without WebGL, JavaScript or w
 motion) show the real star sky over Bend, Oregon, on 27 December 2026 at 9:00 PM PST
 (2026-12-28 05:00 UTC), drawn by the same catalogue and code as the live page
 (blog/dev/terrain-demo/world-snap.js, web/scripts/terrain-snapshot.mjs). The light stills have
-no stars. Planets are not shown.
+no stars. At that moment Saturn (33 degrees up, south-west) and Jupiter (3 degrees up,
+east-north-east) are above the horizon; a planet is in frame only in experience-narrow-dark,
+experience-wide-dark and writing-wide-dark, so only those three were rendered again
+(2026-12-27). The others are unchanged.
 
 ## Planets (computed, no data file)
 
