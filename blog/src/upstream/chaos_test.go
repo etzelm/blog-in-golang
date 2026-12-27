@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -309,4 +311,63 @@ func has2(h interface{ AllEntries() []*log.Entry }, pattern string) bool {
 		}
 	}
 	return false
+}
+
+func TestChaosReplayAnswersFromSavedFilesOnly(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"nws-obs--kbdn.body": "kbdn", "nws-obs--krdm.body": "krdm", "nws-grid--pdt-35-41.body": "grid",
+		"mrms-list--ral.body": "list-ral", "mrms-list--pflag.body": "list-pflag",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rp := replayRT{dir: dir}
+	ctx := context.Background()
+	for _, c := range []struct{ src, url, want string }{
+		{"nws-obs", "https://api.weather.gov/stations/KBDN/observations/latest", "kbdn"},
+		{"nws-obs", "https://api.weather.gov/stations/KRDM/observations/latest", "krdm"},
+		{"nws-grid", "https://api.weather.gov/gridpoints/PDT/35,41", "grid"},
+		{"mrms-list", "https://noaa-mrms-pds.s3.amazonaws.com/?list-type=2&prefix=CONUS/ReflectivityAtLowestAltitude_00.50/20261227/", "list-ral"},
+		{"mrms-list", "https://noaa-mrms-pds.s3.amazonaws.com/?list-type=2&prefix=CONUS/PrecipFlag_00.00/20261227/", "list-pflag"},
+	} {
+		req, _ := http.NewRequestWithContext(withSource(ctx, c.src), "GET", c.url, nil)
+		resp, err := rp.RoundTrip(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", c.src, c.url, err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 200 || string(b) != c.want || resp.ContentLength != int64(len(c.want)) {
+			t.Fatalf("%s %s: %d %q", c.src, c.url, resp.StatusCode, b)
+		}
+	}
+	for _, c := range []struct{ src, url string }{
+		{"nws-obs", "https://api.weather.gov/stations/K6K5/observations/latest"},
+		{"mrms-ral", "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/x.grib2.gz"},
+	} {
+		req, _ := http.NewRequestWithContext(withSource(ctx, c.src), "GET", c.url, nil)
+		if _, err := rp.RoundTrip(req); err == nil || !strings.Contains(err.Error(), "no saved body") {
+			t.Fatalf("%s: want a replay error, got %v", c.src, err)
+		}
+	}
+}
+
+func TestChaosReplayIsWiredOnlyWithChaosActive(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("UPSTREAM_CHAOS_REPLAY", dir)
+	t.Setenv("ENV_NAME", "dev")
+	t.Setenv("UPSTREAM_CHAOS", "*:latency=0s")
+	rt := enableChaos(http.DefaultTransport)
+	c, ok := rt.(*chaosRT)
+	if !ok {
+		t.Fatalf("chaos not active: %T", rt)
+	}
+	if _, ok := c.base.(replayRT); !ok {
+		t.Fatalf("replay not wired: %T", c.base)
+	}
+	t.Setenv("ENV_NAME", "preview")
+	if rt := enableChaos(http.DefaultTransport); rt != http.DefaultTransport {
+		t.Fatalf("replay or chaos active outside dev: %T", rt)
+	}
 }

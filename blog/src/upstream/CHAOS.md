@@ -56,3 +56,33 @@ The fetch layer treats injected faults like real ones: backoff, the breaker
 after 5 failures, stale data up to `MaxStale`, and the same
 `blog_upstream_errors_total` and log lines. Tests:
 `go test -tags chaos ./src/upstream/...`.
+
+## Replay (no network)
+
+`UPSTREAM_CHAOS_REPLAY=<dir>` (only with the chaos build, `ENV_NAME=dev` and a
+valid `UPSTREAM_CHAOS`) replaces the network with saved bodies: every call is
+answered from `<dir>/<source>--<key>.body`, the layout of the weather disk
+cache, so a copy of a cache directory works as is. With several keys for a
+source, the key named in the URL wins (`ral` and `pflag` also match their MRMS
+product names). A request without a saved body fails like a refused
+connection; nothing reaches NOAA. Faults apply on top of the replayed answers.
+Test: `TestChaosReplayAnswersFromSavedFilesOnly`.
+
+## Chaos walk
+
+`blog/dev/chaos/walk.mjs` runs a list of scenarios against a private server on
+127.0.0.1 (default port 8146), each with its own copy of a weather cache, and
+records what the page showed (screenshot, `data-world-wx`, readout), the
+`/api/weather` status and answer time, and the `blog_upstream_*` metrics:
+
+```
+(cd blog && go build -tags chaos -o /tmp/blog-chaos .)
+CHAOS_SAMPLES=<cache dir copy> CHAOS_CACHE=<cache dir copy> \
+ARTICLES_FIXTURE=<articles.json> LISTINGS_FIXTURE_DIR=<realtor/test-data> \
+  node blog/dev/chaos/walk.mjs /tmp/blog-chaos /tmp/chaos-out
+rm /tmp/blog-chaos
+```
+
+It refuses to start without the article and listing fixtures, so it never
+talks to AWS. Results: `<out>/table.md`, `<out>/results.json`, one PNG per
+scenario.

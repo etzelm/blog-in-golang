@@ -10,8 +10,8 @@
 // the upstream layer must ask again), loads the home page in headless Chrome,
 // and records: what the page showed (screenshot, data-world-wx, readout),
 // /api/weather status and answer time (5 requests), and the blog_upstream_*
-// lines of /metrics. Every scenario uses replay=<samples dir>, so the
-// injector answers from saved responses and nothing reaches NOAA.
+// lines of /metrics. Every scenario sets UPSTREAM_CHAOS_REPLAY=$CHAOS_SAMPLES,
+// so the injector answers from saved responses and nothing reaches NOAA.
 // Output: <out-dir>/<scenario>.png, <out-dir>/results.json, <out-dir>/table.md.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -40,21 +40,22 @@ if (!SAMPLES || !CACHE) {
   console.error("set CHAOS_SAMPLES (saved upstream responses) and CHAOS_CACHE (a weather cache dir to copy)");
   process.exit(2);
 }
-const R = `replay=${SAMPLES}`;
-// name -> UPSTREAM_CHAOS value; "cold" scenarios start without a cache copy
+// name -> UPSTREAM_CHAOS value; "cold" scenarios start without a cache copy.
+// Every scenario runs with UPSTREAM_CHAOS_REPLAY=$CHAOS_SAMPLES (saved bodies
+// in the weather cache layout), so nothing reaches NOAA.
 const SCENARIOS = {
-  baseline: { env: `*:${R}` },
-  "nws-obs-503": { env: `*:${R};nws-obs:status=503` },
-  "nws-obs-429": { env: `*:${R};nws-obs:status=429` },
-  "nws-grid-down": { env: `*:${R};nws-grid:error=1` },
-  "radar-down": { env: `*:${R};mrms-list:error=1;mrms-ral:error=1;mrms-pflag:error=1` },
-  "radar-corrupt": { env: `*:${R};mrms-ral:corrupt=1;mrms-pflag:corrupt=1` },
-  "all-slow-3s": { env: `*:${R};*:latency=3s` },
-  "all-hang": { env: `*:${R};*:hang=1` },
-  "all-reset": { env: `*:${R};*:reset=1` },
-  "half-errors": { env: `*:${R};*:error=0.5` },
-  "cold-all-down": { env: `*:${R};*:error=1`, cold: true },
-  "cold-baseline": { env: `*:${R}`, cold: true },
+  baseline: { env: "*:latency=0s" },
+  "nws-obs-503": { env: "nws-obs:status=503" },
+  "nws-obs-429": { env: "nws-obs:status=429" },
+  "nws-grid-down": { env: "nws-grid:error=1" },
+  "radar-down": { env: "mrms-list:error=1;mrms-ral:error=1;mrms-pflag:error=1" },
+  "radar-corrupt": { env: "mrms-ral:corrupt=1;mrms-pflag:corrupt=1" },
+  "all-slow-3s": { env: "*:latency=3s" },
+  "all-hang": { env: "*:hang=1" },
+  "all-reset": { env: "*:reset=1" },
+  "half-errors": { env: "*:error=0.5" },
+  "cold-all-down": { env: "*:error=1", cold: true },
+  "cold-baseline": { env: "*:latency=0s", cold: true },
 };
 const names = only.length ? only : Object.keys(SCENARIOS);
 fs.mkdirSync(out, { recursive: true });
@@ -73,6 +74,8 @@ function copyCache(dst, cold) {
       fs.writeFileSync(path.join(dst, f), JSON.stringify(m));
     } else if (!f.endsWith(".lock")) fs.copyFileSync(src, path.join(dst, f));
   }
+  // drop the cached radar objects, so the object fetch (and its faults) runs
+  for (const f of fs.readdirSync(dst)) if (/^mrms-(ral|pflag)--/.test(f)) fs.rmSync(path.join(dst, f));
 }
 
 async function startServer(name, sc) {
@@ -81,7 +84,7 @@ async function startServer(name, sc) {
   const log = fs.openSync(path.join(out, name + ".server.log"), "w");
   const p = spawn(bin, [], {
     cwd: path.join(ROOT, "blog"),
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(PORT), ENV_NAME: "dev", WEATHER: "live", WEATHER_CACHE_DIR: cache, UPSTREAM_CHAOS: sc.env, ARTICLES_FIXTURE: process.env.ARTICLES_FIXTURE, LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(PORT), ENV_NAME: "dev", WEATHER: "live", WEATHER_CACHE_DIR: cache, UPSTREAM_CHAOS: sc.env, UPSTREAM_CHAOS_REPLAY: SAMPLES, ARTICLES_FIXTURE: process.env.ARTICLES_FIXTURE, LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR },
     stdio: ["ignore", log, log],
   });
   for (let i = 0; i < 100; i++) {
@@ -117,7 +120,7 @@ try {
     const sc = SCENARIOS[name];
     if (!sc) { console.error("unknown scenario " + name); continue; }
     const srv = await startServer(name, sc);
-    const rec = { name, chaos: sc.env.replace(R, "replay"), cold: !!sc.cold };
+    const rec = { name, chaos: sc.env, cold: !!sc.cold, load1: (await import("node:os")).loadavg()[0].toFixed(1) };
     try {
       rec.endpoint = await timedWeather();
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -151,7 +154,8 @@ try {
 fs.writeFileSync(path.join(out, "results.json"), JSON.stringify(results, null, 2));
 const sum = (lines, re) => lines.filter((l) => re.test(l)).reduce((a, l) => a + Number(l.split(" ").pop()), 0);
 const rows = results.map((r) => {
+  // load next to every timing (the Studio is shared)
   const m = r.metrics || [];
-  return `| ${r.name} | \`${r.chaos}\`${r.cold ? " (cold)" : ""} | ${r.endpoint ? `${r.endpoint.status} ${r.endpoint.wx}${r.endpoint.reason ? " " + r.endpoint.reason : ""}, first ${r.endpoint.firstMs.toFixed(0)} ms, max ${r.endpoint.maxMs.toFixed(0)} ms` : r.error} | ${r.page ? `${r.page.world}, wx ${r.page.wx}, readout ${r.page.readout}` : "-"} | ${sum(m, /^blog_upstream_calls_total/)} | ${sum(m, /^blog_upstream_errors_total/)} | ${sum(m, /^blog_upstream_chaos_injected_total/)} | ${(r.pageErrors || []).length} | ${r.name}.png |`;
+  return `| ${r.name} | \`${r.chaos}\`${r.cold ? " (cold)" : ""} | ${r.load1} | ${r.endpoint ? `${r.endpoint.status} ${r.endpoint.wx}${r.endpoint.reason ? " " + r.endpoint.reason : ""}, first ${r.endpoint.firstMs.toFixed(0)} ms, max ${r.endpoint.maxMs.toFixed(0)} ms` : r.error} | ${r.page ? `${r.page.world}, wx ${r.page.wx}, readout ${r.page.readout}` : "-"} | ${sum(m, /^blog_upstream_calls_total/)} | ${sum(m, /^blog_upstream_errors_total/)} | ${sum(m, /^blog_upstream_chaos_injected_total/)} | ${(r.pageErrors || []).length} | ${r.name}.png |`;
 });
-fs.writeFileSync(path.join(out, "table.md"), ["| scenario | UPSTREAM_CHAOS | /api/weather | page showed | upstream calls | upstream errors | faults injected | page errors | screenshot |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |", ...rows].join("\n") + "\n");
+fs.writeFileSync(path.join(out, "table.md"), ["| scenario | UPSTREAM_CHAOS | load1 | /api/weather | page showed | upstream calls | upstream errors | faults injected | page errors | screenshot |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |", ...rows].join("\n") + "\n");

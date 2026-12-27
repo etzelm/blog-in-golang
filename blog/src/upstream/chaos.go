@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -137,8 +138,49 @@ func enableChaos(rt http.RoundTripper) http.RoundTripper {
 		return rt
 	}
 	c := &chaosRT{base: rt, rules: rules, cfg: spec, rnd: rand.Float64}
+	// UPSTREAM_CHAOS_REPLAY=<dir>: answer from saved bodies, never the network
+	if dir := os.Getenv("UPSTREAM_CHAOS_REPLAY"); dir != "" {
+		c.base = replayRT{dir: dir}
+		log.WithField("dir", dir).Warn("CHAOS REPLAY: upstream answers come from saved files, no network")
+	}
 	log.WithField("config", spec).Warn("CHAOS ACTIVE: upstream faults injected, not real behaviour")
 	return c
+}
+
+// replayRT answers every upstream request from saved bodies instead of the
+// network (chaos walks against the dev preview make no live calls). Files use
+// the weather disk cache layout, <dir>/<source>--<key>.body; with several
+// keys for a source the one named in the URL wins (MRMS product names count
+// for their short keys). No file: a connection error, never a real call.
+type replayRT struct{ dir string }
+
+var replayAliases = map[string]string{"ral": "reflectivityatlowestaltitude", "pflag": "precipflag"}
+
+func (rp replayRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	src := sourceName(r)
+	files, _ := filepath.Glob(filepath.Join(rp.dir, src+"--*.body"))
+	pick := ""
+	if len(files) == 1 {
+		pick = files[0]
+	} else {
+		u := strings.ToLower(r.URL.Path + "?" + r.URL.RawQuery)
+		for _, f := range files {
+			key := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), src+"--"), ".body")
+			if strings.Contains(u, key) || (replayAliases[key] != "" && strings.Contains(u, replayAliases[key])) {
+				pick = f
+				break
+			}
+		}
+	}
+	if pick == "" {
+		return nil, fmt.Errorf("chaos replay: no saved body for source %q", src)
+	}
+	b, err := os.ReadFile(pick)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Response{StatusCode: 200, Status: "200 OK", Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+		Header: http.Header{}, ContentLength: int64(len(b)), Body: io.NopCloser(bytes.NewReader(b)), Request: r}, nil
 }
 
 func (c *chaosRT) hit(p float64) bool { return p > 0 && c.rnd() < p }
