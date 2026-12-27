@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { themeK, freezeOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
+import { themeK, isSoftwareGL, freezeOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
 import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { project } from "../../../blog/public/js/terrain/mat.js";
 import { bin } from "./data.js";
@@ -111,6 +111,10 @@ describe("static paths", () => {
   it("needs fetch", async () => {
     await expectStatic(build({ noFetch: true }), "no-fetch");
   });
+  it("leaves software rasterisers to the stills", async () => {
+    await expectStatic(build({ glOpts: { debugInfo: true, renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)" } }), "software-gl");
+    await expectStatic(build({ glOpts: { renderer: "llvmpipe (LLVM 15.0.7, 256 bits)" } }), "software-gl");
+  });
 });
 
 async function boot(o = {}) {
@@ -211,6 +215,32 @@ describe("live path", () => {
     expect(t.st.visible).toBe(true);
     await t.settle();
     expect(t.requests.map((r) => r[0])).not.toContain("/t/core.bin");
+  });
+
+  it("gives up after one very slow frame instead of ten, at 2x and again at 1x", async () => {
+    const t = await boot({ syncCost: 60 });
+    t.frame(700);
+    // the first frame pays for first use and is not judged
+    expect(t.root.dataset.world).toBe("live");
+    t.run(1);
+    expect(t.root.dataset.worldQuality).toBe("1x");
+    expect(t.root.dataset.world).toBe("live");
+    t.run(2);
+    expect(t.root.dataset.world).toBe("static");
+    expect(t.root.dataset.worldReason).toBe("slow-first-frame");
+    expect(t.root.dataset.worldFrameMs).toBe("60.00");
+  });
+
+  it("runs software GL and very slow frames under freeze (e2e in CI)", async () => {
+    const t = await boot({ syncCost: 60, glOpts: { renderer: "SwiftShader" }, store: { "terrain-freeze": "{}" } });
+    expect(t.w).not.toBeNull();
+    warm(t);
+    expect(t.root.dataset.world).toBe("live");
+  });
+
+  it("names software rasterisers", () => {
+    expect(["SwiftShader Device", "llvmpipe", "softpipe", "Microsoft Basic Render Driver (software)"].every(isSoftwareGL)).toBe(true);
+    expect(["Apple M3 Ultra", "ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)", "Adreno (TM) 642L", ""].some(isSoftwareGL)).toBe(false);
   });
 
   it("is not stopped by a slow first frame under freeze", async () => {

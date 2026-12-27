@@ -12,6 +12,13 @@ export function probe(canvas) {
   return { gl: null, gl2: false, gl1: !!g1, uint: false, deriv: false, vtf: false };
 }
 
+// rendererName is the GPU the browser reports, unmasked where it allows that
+// (software rasterisers such as SwiftShader or llvmpipe name themselves here).
+export function rendererName(gl) {
+  const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+  return String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "");
+}
+
 // packHeights turns a decoded grid into RGBA8 texels (R high byte, G low byte
 // of the quantised height), rows north to south like the grid.
 export function packHeights(t) {

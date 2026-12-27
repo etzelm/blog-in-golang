@@ -5,7 +5,7 @@
 import { decode, heightAt } from "./format.js";
 import { vertices, triangles } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
-import { decide, readEnv, pixelRatio, slowFirstFrame } from "./caps.js";
+import { decide, readEnv, pixelRatio, slowFirstFrame, FIRST_FRAME_BUDGET_MS } from "./caps.js";
 import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
 import { resolve, resolveSky, themeBlend, firstLight } from "./light.js";
@@ -13,13 +13,16 @@ import { skyState } from "./astro.js";
 import { animPlan, sceneMs, readout, starRotation, effects, angle, WIND, TIME_MODES } from "./anim.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
-import { probe, prepare, createRenderer } from "./gl.js";
+import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
 export const SNOW_KM = 2.25;
 export const TAKEOVER_MS = 600;
 const WARM = 3;
 const PROBE_FRAMES = 10;
+// one probe frame this slow (after the first, which pays for first use) ends
+// the probe at once: no need to block the page for ten of them
+const HARD_FRAME_MS = 4 * FIRST_FRAME_BUDGET_MS;
 const SLICE_ROWS = 24;
 // what peak labels must stay clear of; in explore the panels are gone
 const KEEP_OUT = ".site-header, .hero-title, .hero-text, .terrain-readout, .world-ui, .world-time, main > .section, .vista-caption";
@@ -40,6 +43,9 @@ const TIME_LABEL = { now: "Now", day: "Midday", golden: "Golden hour", night: "N
 // space the hero framing keeps above the summits besides the label height:
 // leader, the solver gap and its hysteresis margin, and a little air
 const LABEL_ROOM = 14 + 8 + 6 + 12;
+
+// software rasterisers draw the scene on the CPU; they get the stills
+export const isSoftwareGL = (name) => /swiftshader|llvmpipe|softpipe|software/i.test(name);
 
 export const themeK = (doc) => (doc.documentElement.dataset.theme === "light" ? 1 : 0);
 
@@ -126,6 +132,8 @@ export async function start(root, win = window) {
   const env = readEnv(win, () => (ctx = probe(canvas)));
   let choice = decide(env);
   if (choice.mode === "gl1" || (choice.mode === "gl2" && !ctx.vtf)) choice = { mode: "static", reason: "no-webgl2" };
+  // e2e pins the scene with terrain-freeze and runs on software GL in CI
+  else if (choice.mode === "gl2" && !freezeOf(win) && isSoftwareGL(rendererName(ctx.gl))) choice = { mode: "static", reason: "software-gl" };
   // state on the hero (tests) and on <html> (CSS for the world layer)
   const set = (k, v) => { root.dataset[k] = v; doc.documentElement.dataset[k] = v; };
   set("worldReason", choice.reason);
@@ -439,24 +447,30 @@ export async function start(root, win = window) {
     const n = st.probe.length;
     if (n < PROBE_FRAMES) {
       renderer.sync();
-      st.probe.push(perf.now() - a);
+      const ms = perf.now() - a;
+      st.probe.push(ms);
       if (n === 0 && root.dataset.world !== "live") set("world", "live");
+      // quality ladder: one more try at 1x pixels before the static path
+      const slow = () => {
+        if (st.dpr > 1) {
+          st.dprCap = 1;
+          st.probe = [];
+          resize();
+          set("worldQuality", "1x");
+          return loop(true);
+        }
+        return stop("slow-first-frame");
+      };
+      if (n > 0 && ms > HARD_FRAME_MS && !freeze) {
+        set("worldFrameMs", ms.toFixed(2));
+        return slow();
+      }
       if (n + 1 === PROBE_FRAMES) {
         // median of the measured frames, robust to one-off stalls
         const m = st.probe.slice(WARM).sort((x, y2) => x - y2);
         const med = m[m.length >> 1];
         set("worldFrameMs", med.toFixed(2));
-        if (slowFirstFrame(med) && !freeze) {
-          // quality ladder: one more try at 1x pixels before the static path
-          if (st.dpr > 1) {
-            st.dprCap = 1;
-            st.probe = [];
-            resize();
-            set("worldQuality", "1x");
-            return loop(true);
-          }
-          return stop("slow-first-frame");
-        }
+        if (slowFirstFrame(med) && !freeze) return slow();
         if (st.afterProbe) {
           const f = st.afterProbe;
           st.afterProbe = null;

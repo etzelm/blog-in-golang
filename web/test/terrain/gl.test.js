@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { probe, packHeights, gridUniforms, prepare, createRenderer, PROGRAMS, LIGHTS } from "../../../blog/public/js/terrain/gl.js";
+import { probe, rendererName, packHeights, gridUniforms, prepare, createRenderer, PROGRAMS, LIGHTS } from "../../../blog/public/js/terrain/gl.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
 import { vertices, triangles } from "../../../blog/public/js/terrain/mesh.js";
 import { resolve, dirFrom, PRESETS } from "../../../blog/public/js/terrain/light.js";
@@ -227,5 +227,13 @@ describe("createRenderer", () => {
     const gl = mockGL();
     createRenderer(gl);
     expect(called(gl, "linkProgram")).toHaveLength(4);
+  });
+});
+
+describe("rendererName", () => {
+  it("reads the unmasked renderer where the browser offers it, else the plain one", () => {
+    expect(rendererName(mockGL({ debugInfo: true, renderer: "Apple M3 Ultra" }))).toBe("Apple M3 Ultra");
+    expect(rendererName(mockGL({ renderer: "WebKit WebGL" }))).toBe("WebKit WebGL");
+    expect(rendererName(mockGL())).toBe("");
   });
 });

@@ -10,8 +10,11 @@ export function mockGL(o = {}) {
     calls,
     drawingBufferWidth: 1280,
     drawingBufferHeight: 800,
-    getParameter: (p) => (p === "MAX_VERTEX_TEXTURE_IMAGE_UNITS" ? (o.vtf ?? 4) : 0),
-    getExtension: (n) => (n === "KHR_parallel_shader_compile" && o.parallel !== false ? { COMPLETION_STATUS_KHR: "COMPLETION_STATUS_KHR" } : null),
+    getParameter: (p) => (p === "MAX_VERTEX_TEXTURE_IMAGE_UNITS" ? (o.vtf ?? 4) : p === (o.debugInfo ? "UNMASKED_RENDERER_WEBGL" : "RENDERER") ? o.renderer : 0),
+    getExtension: (n) => {
+      if (n === "WEBGL_debug_renderer_info") return o.debugInfo ? { UNMASKED_RENDERER_WEBGL: "UNMASKED_RENDERER_WEBGL" } : null;
+      return n === "KHR_parallel_shader_compile" && o.parallel !== false ? { COMPLETION_STATUS_KHR: "COMPLETION_STATUS_KHR" } : null;
+    },
     getProgramParameter: (p, pname) => {
       if (pname === "LINK_STATUS") return o.link !== false;
       if (pname === "ACTIVE_UNIFORMS") return p.names.length;
