@@ -80,6 +80,8 @@ export default defineConfig({
       PORT: String(PORT),
       ARTICLES_FIXTURE: process.env.ARTICLES_FIXTURE || `${appDir}/articles.json`,
       LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR || `${appDir}/realtor-test-data`,
+      // recorded weather states served by ?state= (CI has no network)
+      WEATHER: "fixtures",
     },
   },
   projects: shots ? shotProjects : suiteProjects,
