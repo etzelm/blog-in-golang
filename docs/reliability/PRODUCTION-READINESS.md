@@ -37,7 +37,7 @@ Failure rows referenced here are in `FAILURE-MODES.md`.
 | Load test with latency percentiles and resource peaks | done | `CHAOS.md` load section (sustained and burst, p50/p95/p99, goroutines, memory, file descriptors) |
 | Memory bounded by design | done | Page cache 128 pages or 16 MiB (TestManyDistinctPathsStayBounded); log queue 1024 lines (TestAsyncHookNeverBlocksTheCaller); request bodies capped (TestBodyLimits) |
 | Connections bounded | done | Server timeouts (TestNewServerLimits); drain on stop (TestServeDrainsInFlightRequestsOnShutdown) |
-| Container limits | done for GCP, gap for the Studio | GCP `mem_limit: 512m` in `.github/docker-compose/gcp.master.yml`; Studio containers have no memory limit (proposal P9 covers host alerting; a limit is a one-line compose change left to Mitchell because the Studio is shared) |
+| Container limits | done for GCP, gap for the Studio | GCP `mem_limit: 512m` and `GOMEMLIMIT=400MiB` in `.github/docker-compose/gcp.master.yml` (48 MiB was too small: CHAOS.md (f)); Studio containers have no memory limit (proposal P9 covers host alerting; a limit is a one-line compose change left to Mitchell because the Studio is shared) |
 | Capacity rows | done | Rows tagged [cap] in `FAILURE-MODES.md` layers 3 and 5 |
 
 ## 4. Dependencies
@@ -50,7 +50,7 @@ Failure rows referenced here are in `FAILURE-MODES.md`.
 | The core page works without the dependency | done | Home page renders with DynamoDB down (TestDataOutageDegradesAsDesigned) |
 | Degraded mode is designed, not accidental | done, with one decision open | Stored pages served stale (TestDataOutageServesStalePage); `/posts` notice; nothing negative cached. Article pages still answer 404 during an outage: P13 |
 | Fault-injection tests in CI for the dependency | done | `blog/src/models/articles_test.go` with the fake endpoint in `blog/src/ddbfake` (no network, no AWS) |
-| Local drills against the real binary | done | `CHAOS.md` (c), (d); `blog/dev/cmd/fakeaws` |
+| Local drills against the real binary | done | `CHAOS.md` (a) to (g); `blog/dev/cmd/fakeaws`, `blog/dev/cmd/loadgen` |
 
 ## 5. Failure modes
 
