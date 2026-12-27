@@ -367,7 +367,11 @@ func run(parent context.Context, getenv func(string) string) error {
 		return err
 	}
 	log.WithFields(log.Fields{"deployment": cfg.deployment, "tls": cfg.tls}).Info("serving")
-	return serve(ctx, ls, cfg.grace)
+	err = serve(ctx, ls, cfg.grace)
+	if lokiHook != nil {
+		lokiHook.Close(logSendTimeout)
+	}
+	return err
 }
 
 // rotateRobotCheck changes the contact form's sum every three hours.

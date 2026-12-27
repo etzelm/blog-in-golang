@@ -85,6 +85,9 @@ func newPageCache() *pagecache.Cache {
 	})
 }
 
+// lokiHook is the background Loki delivery, nil when LOKI_URL is unset.
+var lokiHook *asyncHook
+
 type envHook struct{ env string }
 
 func (h *envHook) Levels() []log.Level     { return log.AllLevels }
@@ -111,13 +114,16 @@ func init() {
 				"service": "blog-in-golang-gcp",
 				"env":     "gcp",
 				"source":  "lokirus",
-			})
+			}).
+			WithHttpClient(&http.Client{Timeout: logSendTimeout})
 		hook := lokirus.NewLokiHookWithOpts(
 			lokiURL,
 			opts,
 			log.InfoLevel, log.WarnLevel, log.ErrorLevel, log.FatalLevel, log.PanicLevel,
 		)
-		log.AddHook(hook)
+		// Shipped in the background: see loghook.go.
+		lokiHook = newAsyncHook(hook, logQueueSize)
+		log.AddHook(lokiHook)
 	}
 
 	prometheus.MustRegister(httpRequestsTotal, httpRequestDuration, pageCacheRequests, pageCacheEntries, pageCacheBytes)
