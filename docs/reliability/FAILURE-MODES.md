@@ -148,6 +148,7 @@ Scope: the visitor's browser, GPU and network.
 | 1 | L1-37 slow GPU | probe (GPU-synced median) and the rolling frame monitor | a lower tier or the still | `tierFromProbe`, `adapt` | next session | unit `world.test.js` "stops when the first frames are slow"; tier table |
 | 1 | L1-38 low memory or few cores reported | `caps.decide`, `initialTier` hints | the still or tier 1 | hints only lower the start | n/a | unit `view.test.js` decide; tier table profiles g, g2 |
 | 1 | L1-39 a client fault in production goes unseen | none: no client telemetry (CSP `connect-src 'self'`, no RUM) | n/a | the degraded states above are designed to need no response | n/a | accepted risk: a same-origin error beacon is a layer 6 decision (manager B) |
+| 1 | L1-41 snapshot smoke field missing, malformed, or too old | `smoke.validSmoke` drops it; `data-world-smoke="missing"` | clear sky, nothing said about smoke | strict checks of density names, coverage and age (12 h) | next refresh | unit `smoke.test.js` "validSmoke", `world-smoke.test.js` "stays clear and says nothing" |
 
 ## Layer 2: Edge
 
@@ -268,6 +269,12 @@ test reaches the network.
 | 4 | L4W-25 the chaos injector enabled in production by accident | build tag `chaos` (absent from every Dockerfile and workflow build) and raw `ENV_NAME == "dev"`; Error log when refused | n/a | three independent gates | n/a | `chaos_default_test.go`, `chaos_build_test.go` (no `go build` line passes tags), `TestChaosRefusedOutsideDev`, `TestChaosReplayIsWiredOnlyWithChaosActive` |
 | 4 | L4W-26 radar shows no echo where it is precipitating (weak coverage east of the crest) | station present weather against the radar cell | precipitation drawn around the station; readout says "no echo (weak coverage east of the crest)" | station wins locally; never present no echo as no precipitation | n/a | `TestStationWinsWhereRadarShowsNothing` |
 | 4 | L4W-27 an upstream changes its terms or rate guidance | none automated | n/a | contact User-Agent; rates well under guidance | manual | accepted risk: terms recorded in `blog/src/weather/DATA-SOURCES.md` (read 2026-12-27); review yearly |
+| 4 | L4W-39 HMS smoke file missing (404 early in the UTC day, or a gap) | 404; `blog_upstream_errors_total{source="hms-smoke"}` | the previous file stays (stale, up to 12 h); without one, clear sky | per-source state; the UTC day of now minus 3 h | next try after the interval | `TestSmokeFaultFileMissing` |
+| 4 | L4W-40 HMS KML malformed, not KML, or with absurd polygons (coordinates out of range, rings under 3 points, bad times) | strict parser rejects; result `invalid` | the old entry stays; without one, clear sky | strict typed parsing; limits on placemarks and points | next good file | `TestSmokeFaultMalformedKML`, `TestSmokeFaultAbsurdPolygons`; fuzz `FuzzParseHMS` |
+| 4 | L4W-41 HMS file oversized (a huge fire day, or junk) | `MaxBytes` 16 MB | as L4W-40 | body cap; only polygons near the box are stored | next good file | `TestSmokeFaultOversized` |
+| 4 | L4W-42 HMS slow, hanging or down | 15 s timeout; backoff, breaker | clear sky (or the last file) | as L4W-01 | first good answer | `TestSmokeFaultSlow`, `TestSmokeFaultServerDown` |
+| 4 | L4W-43 HMS polygon times ahead of our clock | ignored by `Assess` | that polygon does not count | nothing from the future is shown | n/a | `TestSmokeFaultFutureTimes` |
+| 4 | L4W-44 smoke aloft read as ground air quality | n/a | the readout says "smoke aloft" and names HMS | wording; no AirNow, no concentration numbers | n/a | unit `smoke.test.js` "names smoke aloft in the readout"; e2e `smoke.spec.js` |
 ## Layer 5: Host and deploy
 
 | Layer | Failure | Detection | Visitor impact | Mitigation | Recovery | Proof |

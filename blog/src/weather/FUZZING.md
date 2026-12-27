@@ -13,6 +13,7 @@ visibility 0..200 km, forecast layers inside their own limits).
 | `src/weather` | `FuzzParseValidTime` | ISO 8601 `start/duration` strings | no |
 | `src/weather` | `FuzzDecodeMRMS` | gzipped GRIB2 through the whole radar path | no |
 | `src/weather/grib2` | `FuzzDecodeSubset` | raw GRIB2 messages | yes |
+| `src/weather/smoke` | `FuzzParseHMS` | NOAA HMS smoke KML | yes |
 | `src/upstream` | `FuzzStoreLoad` | the two disk cache files of one entry | yes |
 | `src/upstream` | `FuzzHeaderParsers` | Cache-Control, Expires, Retry-After | no |
 
