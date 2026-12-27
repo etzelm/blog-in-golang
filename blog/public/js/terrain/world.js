@@ -161,6 +161,8 @@ export async function start(root, win = window) {
   set("worldTier", String(t0.tier));
   set("worldTierReason", t0.reason);
   const small = env.coarse || win.innerWidth < 760 || TIERS[t0.tier].grids === "small";
+  // a wider route ribbon on the small grids
+  const ROUTE_W = small ? 0.035 : 0.022;
   const perf = win.performance;
   const pause = (ms = 0) => new Promise((r) => win.setTimeout(r, ms));
   const get = (u, kind) => win.fetch(u, { priority: "low" }).then((r) => (kind === "json" ? r.json() : r.arrayBuffer()));
@@ -191,7 +193,7 @@ export async function start(root, win = window) {
   const wpEls = [...doc.querySelectorAll("[data-waypoint]")];
   const p3 = drape(catmull(ROUTE_PTS, 0.08), hAt);
   const wps = waypoints(p3, wpEls.length);
-  renderer.setRoute(ribbon(p3, small ? 0.035 : 0.022));
+  renderer.setRoute(ribbon(p3, ROUTE_W));
   const shots = sectionShots(peaks);
   const climb = wps.map((w, i) => climbShot(w, i));
   // waypoint markers and profile marks, built from the job text on the page
@@ -817,11 +819,11 @@ export async function start(root, win = window) {
     set("worldTierReason", reason);
     if (keep && !forced) writeSession(win, { tier: t, reason });
     resize();
-    if (st.wx) applyWx();
+    applyWx();
     // a lower tier drops the extra geometry and the big maps at once
     if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
       renderer.setFine(null);
-      renderer.setRoute(ribbon(p3, small ? 0.035 : 0.022));
+      renderer.setRoute(ribbon(p3, ROUTE_W));
       set("worldFine", "0");
     }
     if (!TIERS[t].detail) { renderer.setDetail(null); st.detailTier = 0; set("worldDetail", "none"); }
@@ -899,7 +901,7 @@ export async function start(root, win = window) {
           if (st.lost) return;
           renderer.setFine(ft, fv, ftri);
           // the route follows the finer surface it now lies on
-          renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), small ? 0.035 : 0.022));
+          renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), ROUTE_W));
           set("worldFine", "1");
           kick();
         });
