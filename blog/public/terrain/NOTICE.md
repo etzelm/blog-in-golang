@@ -136,3 +136,22 @@ motion) show the real star sky over Bend, Oregon, on 27 December 2026 at 9:00 PM
 (2026-12-28 05:00 UTC), drawn by the same catalogue and code as the live page
 (blog/dev/terrain-demo/world-snap.js, web/scripts/terrain-snapshot.mjs). The light stills have
 no stars. Planets are not shown.
+
+## Snow on the ground (live data, and two recorded test files)
+
+Live, not committed: snow depth from NOAA NWS NOHRSC SNODAS via NSIDC (data
+set G02158, doi:10.7265/N5TB14TC), model output, public domain; and USDA
+NRCS SNOTEL station depth, provisional, public domain. Terms and limits:
+`blog/src/weather/DATA-SOURCES.md`.
+
+Committed test fixtures in `blog/src/weather/fixtures/`:
+
+| File | What it is | Source |
+| --- | --- | --- |
+| `snodas-1036-box-20261226.bin` | the SNODAS snow depth of 2026-12-26 05 UTC cut to the terrain box (175 x 91 cells, big-endian int16 mm, -1 = no data), read with range requests on 2026-12-27 | `https://noaadata.apps.nsidc.org/NOAA/G02158/masked/2026/12_Dec/SNODAS_20261226.tar`, member `us_ssmv11036tS__T0001TTNATS2026122605HP001.dat.gz` |
+| `snotel-20261226.json` | the AWDB answer for the nine SNOTEL stations, hourly snow depth 2026-12-26 10:00 to 16:00 PST | `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data` |
+
+Modifications: the SNODAS grid is cut to the box and, in the snapshot,
+rounded to 10 mm steps; the test states snow-deep, snow-thin and snow-none
+scale it (shown as "Fixture", never as real data).
+

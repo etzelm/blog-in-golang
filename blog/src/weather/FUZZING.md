@@ -13,13 +13,16 @@ visibility 0..200 km, forecast layers inside their own limits).
 | `src/weather` | `FuzzParseValidTime` | ISO 8601 `start/duration` strings | no |
 | `src/weather` | `FuzzDecodeMRMS` | gzipped GRIB2 through the whole radar path | no |
 | `src/weather/grib2` | `FuzzDecodeSubset` | raw GRIB2 messages | yes |
+| `src/weather/snow` | `FuzzSnodasTar` | tar bytes through `Scan` and the header walk `Find` | yes |
+| `src/weather/snow` | `FuzzSnodasDepth` | a gzipped SNODAS depth member through `DecodeBox` | yes |
+| `src/weather/snow` | `FuzzParseSnotel` | AWDB SNOTEL JSON | yes |
 | `src/upstream` | `FuzzStoreLoad` | the two disk cache files of one entry | yes |
 | `src/upstream` | `FuzzHeaderParsers` | Cache-Control, Expires, Retry-After | no |
 
 ## What CI does
 
 The Build job in `.github/workflows/studio-workflow.yml` runs the targets
-marked above for 5 seconds each (about 40 seconds in all) after the unit
+marked above for 5 seconds each (about a minute in all) after the unit
 tests, with `-fuzzminimizetime=1s`. Without that flag a worker that finds new
 coverage spends up to a minute shrinking the input and the run does almost
 nothing else. Plain `go test` runs every seed of every target once, so the
