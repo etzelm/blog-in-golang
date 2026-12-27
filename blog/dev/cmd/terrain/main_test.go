@@ -172,3 +172,53 @@ func TestRunMultiGrid(t *testing.T) {
 		t.Errorf("log: %s", stdout.String())
 	}
 }
+
+func TestRunFineFlags(t *testing.T) {
+	dir := t.TempDir()
+	f := func(lat, lon float64) float64 {
+		return 1000 + 800*(lon+122) + 300*math.Exp(-math.Hypot(lat-44.1, lon+121.7)*20)
+	}
+	dem, fine := filepath.Join(dir, "USGS_1_n45w122.tif"), filepath.Join(dir, "USGS_13_n45w122.tif")
+	writeTIFF(t, dem, 820, 400, -122.01, 44.26, 0.001, f)
+	writeTIFF(t, fine, 1640, 800, -122.01, 44.26, 0.0005, f)
+	var rows strings.Builder
+	rows.WriteString(gnisHeader)
+	for i, p := range []struct {
+		name, class string
+		lat, lon    float64
+	}{
+		{"South Sister", "Summit", 44.10, -121.77}, {"Middle Sister", "Summit", 44.15, -121.78},
+		{"North Sister", "Summit", 44.17, -121.77}, {"Broken Top", "Summit", 44.08, -121.70},
+		{"Mount Bachelor", "Summit", 43.98, -121.69}, {"Tumalo Mountain", "Summit", 44.005, -121.64},
+		{"Pilot Butte", "Summit", 44.06, -121.28}, {"Bend", "Populated Place", 44.058, -121.315},
+	} {
+		rows.WriteString(strings.Join([]string{string(rune('1' + i)), p.name, p.class, "Oregon", "41", "Deschutes", ff(p.lat), ff(p.lon)}, "|") + "\n")
+	}
+	gnis := filepath.Join(dir, "names.txt")
+	os.WriteFile(gnis, []byte(rows.String()), 0o644)
+	stub := filepath.Join(dir, "ffmpeg")
+	os.WriteFile(stub, []byte("#!/bin/sh\ncat >/dev/null\nprintf STUB\n"), 0o755)
+	out := filepath.Join(dir, "out")
+	args := []string{"-dem", dem, "-fine-dem", fine, "-gnis", gnis, "-out", out, "-cell", "300", "-small-cell", "600", "-ray-step", "20",
+		"-lon0", "-121.62", "-lat0", "44.07", "-grid", "core:-121.8,44.05,-121.6,44.15:100",
+		"-fine-grid", "core-fine:-121.8,44.05,-121.6,44.15:30", "-detail", "core", "-ffmpeg", stub}
+	var stdout, stderr bytes.Buffer
+	if code := run(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	for _, n := range []string{"terrain-core.bin", "terrain-core-fine.bin", "detail/terrain-detail-t3.jpg", "detail/terrain-detail-t2.jpg", "detail/detail.json"} {
+		if st, err := os.Stat(filepath.Join(out, n)); err != nil || st.Size() == 0 {
+			t.Errorf("%s missing", n)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(out, "detail", "terrain-detail-t2.jpg")); string(b) != "STUB" {
+		t.Errorf("t2 = %q", b)
+	}
+	stderr.Reset()
+	if code := run([]string{"-dem", dem, "-gnis", gnis, "-out", out, "-fine-grid", "bad"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("bad fine grid: %d", code)
+	}
+	if code := run([]string{"-dem", dem, "-gnis", gnis, "-out", out, "-detail", "core"}, &stdout, &stderr); code != 1 {
+		t.Fatalf("detail without fine tiles: %d", code)
+	}
+}
