@@ -47,6 +47,7 @@ export const WX_REFRESH_MS = 5 * 60000;
 // copy stays until it ages out); terrain assets get longer
 export const WX_TIMEOUT_MS = 10000;
 export const ASSET_TIMEOUT_MS = 30000;
+const WX_UNAVAILABLE = { v: 1, status: "unavailable", now: "" };
 // the camera's slow sway runs through the intro, then holds, so animated
 // frames that only move the light leave the page layout alone
 const SWAY_S = 7;
@@ -961,12 +962,17 @@ export async function start(root, win = window) {
     } catch (e) {
       st.wxBroken = true;
       st.snap = null;
-      showWx();
+      st.wxFrame = null;
+      try { renderer.setWeather(null); } catch (e2) { /* nothing was drawn */ }
+      st.wx = null;
+      try { showWx(); } catch (e3) { /* the scene stays clear */ }
       set("worldWx", "error");
     }
   }
   function showWx() {
-    const wx = wxScene(st.snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode, now: wallNow() });
+    // no copy yet and the request failed: unavailable (not "loading" forever)
+    const snap = st.snap || (st.wxFailed ? WX_UNAVAILABLE : null);
+    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode, now: wallNow() });
     const was = st.wx;
     st.wx = wx;
     set("worldWx", wx.state);
@@ -1004,7 +1010,7 @@ export async function start(root, win = window) {
   }
   function wxFetch() {
     wxTimer = 0;
-    if (!wxOn || st.lost || !st.visible) return;
+    if (!wxOn || st.wxBroken || st.lost || !st.visible) return;
     const ac = (wxAbort = new win.AbortController());
     // slow or hanging: give up after WX_TIMEOUT_MS
     const to = win.setTimeout(() => ac.abort(), WX_TIMEOUT_MS);
