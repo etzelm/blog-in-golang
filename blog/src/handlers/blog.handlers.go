@@ -21,9 +21,12 @@ import (
 
 // HTMLCacheControl is sent with the cached HTML pages. Browsers revalidate
 // every time (max-age=0), so a deploy shows up on the next visit; the CDN may
-// keep a copy until the deploy's CloudFront invalidation (/*), which is also
-// how long the server's own cache.CachePage store keeps a page. Static files
-// under /public keep their one-year immutable caching (content-hashed URLs).
+// keep a copy until the deploy's CloudFront invalidation (/*). The long CDN
+// lifetime is safe because only complete 200 renders are cached (see
+// src/pagecache) and degraded pages are sent with no-store; it also keeps the
+// site up at the edge while the origin is down. The server's own page cache
+// keeps a page for an hour. Static files under /public keep their one-year
+// immutable caching (content-hashed URLs).
 const HTMLCacheControl = "public, max-age=0, s-maxage=31536000, must-revalidate"
 
 // createAWSConfig creates AWS configuration with proper credentials

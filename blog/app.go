@@ -10,9 +10,8 @@ import (
 
 	"github.com/caddyserver/certmagic"
 	"github.com/etzelm/blog-in-golang/src/handlers"
+	"github.com/etzelm/blog-in-golang/src/pagecache"
 	"github.com/etzelm/blog-in-golang/src/view"
-	"github.com/gin-contrib/cache"
-	"github.com/gin-contrib/cache/persistence"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-contrib/static"
 	"github.com/gin-gonic/gin"
@@ -44,7 +43,48 @@ var (
 		},
 		[]string{"method", "route", "status"},
 	)
+	pageCacheRequests = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "blog_page_cache_requests_total",
+			Help: "Page route requests by page cache result: hit, coalesced, miss, stale, bypass.",
+		},
+		[]string{"result"},
+	)
+	pageCacheEntries = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "blog_page_cache_entries",
+		Help: "Pages held in the in-memory page cache.",
+	})
+	pageCacheBytes = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "blog_page_cache_bytes",
+		Help: "Bytes held in the in-memory page cache (plain plus gzip bodies).",
+	})
 )
+
+// pagePaths are the route templates served through the page cache. They are
+// compressed by the page cache itself (after the cache), so the global gzip
+// middleware skips them.
+var pagePaths = []string{"/", "/posts", "/article/:article_id", "/category/:category"}
+
+// pageGzipExclusions matches the request paths of pagePaths.
+var pageGzipExclusions = []string{`^/$`, `^/posts$`, `^/article/`, `^/category/`}
+
+// newPageCache builds the page cache with the server's settings. One hour
+// fresh, seven days stale-on-error, at most 128 pages or 16 MiB. Requests with
+// the realtor session cookies skip it. No query parameter is part of the key.
+func newPageCache() *pagecache.Cache {
+	return pagecache.New(pagecache.Options{
+		TTL:           time.Hour,
+		MaxStale:      7 * 24 * time.Hour,
+		MaxEntries:    128,
+		MaxBytes:      16 << 20,
+		BypassCookies: []string{"userToken", "user"},
+		Observe:       func(r pagecache.Result) { pageCacheRequests.WithLabelValues(string(r)).Inc() },
+		OnSize: func(entries, bytes int) {
+			pageCacheEntries.Set(float64(entries))
+			pageCacheBytes.Set(float64(bytes))
+		},
+	})
+}
 
 type envHook struct{ env string }
 
@@ -81,7 +121,7 @@ func init() {
 		log.AddHook(hook)
 	}
 
-	prometheus.MustRegister(httpRequestsTotal, httpRequestDuration)
+	prometheus.MustRegister(httpRequestsTotal, httpRequestDuration, pageCacheRequests, pageCacheEntries, pageCacheBytes)
 }
 
 var RandomOne int = randRange(1, 9)
@@ -160,13 +200,15 @@ func LoadStaticFileRoutes(server *gin.Engine) {
 }
 
 // LoadServerRoutes loads all the custom api calls I've written for the server.
-func LoadServerRoutes(server *gin.Engine) {
+// It returns the page cache so the caller can purge it.
+func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 
-	store := persistence.NewInMemoryStore(365 * 24 * time.Hour)
-	server.GET("/", cache.CachePage(store, 365*24*time.Hour, handlers.AboutPage))
-	server.GET("/posts", cache.CachePage(store, 365*24*time.Hour, handlers.PostPage))
-	server.GET("/article/:article_id", cache.CachePage(store, 365*24*time.Hour, handlers.ArticlePage))
-	server.GET("/category/:category", cache.CachePage(store, 365*24*time.Hour, handlers.CategoryPage))
+	pages := newPageCache()
+	pageHandlers := []gin.HandlerFunc{handlers.AboutPage, handlers.PostPage, handlers.ArticlePage, handlers.CategoryPage}
+	for i, p := range pagePaths {
+		server.GET(p, pages.Handler(), pageHandlers[i])
+		server.HEAD(p, pages.Handler(), pageHandlers[i])
+	}
 	server.GET("/contact", handlers.ContactPage(&RandomOne, &RandomTwo))
 	server.POST("/contact", handlers.ContactResponse(&RandomOne, &RandomTwo))
 	server.GET("/listing/:listing", handlers.ListingGETAPI)
@@ -191,6 +233,7 @@ func LoadServerRoutes(server *gin.Engine) {
 	// gin.WrapH because promhttp.Handler() is a stdlib http.Handler.
 	server.GET("/metrics", metricsAuth(), gin.WrapH(promhttp.Handler()))
 
+	return pages
 }
 
 // LoadMiddlewares loads third party and custom gin middlewares the server uses.
@@ -206,7 +249,9 @@ func LoadMiddlewares(server *gin.Engine) {
 	// gzip the response a second time, and Prometheus's single decompression
 	// pass would leave it staring at "\x1f" (inner gzip magic) and emit:
 	//   "expected a valid start token, got \"\\x1f\" (\"INVALID\")"
-	server.Use(gzip.Gzip(gzip.BestCompression, gzip.WithExcludedPaths([]string{"/metrics"})))
+	// The page routes are compressed by the page cache, after the cache.
+	server.Use(gzip.Gzip(gzip.BestCompression, gzip.WithExcludedPaths([]string{"/metrics"}),
+		gzip.WithExcludedPathsRegexs(pageGzipExclusions)))
 
 }
 
