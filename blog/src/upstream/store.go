@@ -1,0 +1,181 @@
+package upstream
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"time"
+
+	log "github.com/sirupsen/logrus"
+)
+
+// Store persists the last good entry per source key so that a restart or a
+// redeploy does not refetch everything, and so that several processes
+// sharing the directory see each other's results. Writes are atomic
+// (temp file + rename). An empty or unwritable directory degrades to
+// memory only; that is logged once and never an error for callers.
+type Store struct {
+	dir string // "" = memory only
+}
+
+// lockTTL: a lock file older than this is from a crashed process.
+const lockTTL = 2 * time.Minute
+
+var safeName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,80}$`)
+
+// OpenStore returns a store in dir, or a memory-only store when dir is empty
+// or not writable by this process.
+func OpenStore(dir string) *Store {
+	if dir == "" {
+		return &Store{}
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		log.WithField("error", err.Error()).Warn("upstream store: memory only")
+		return &Store{}
+	}
+	probe, err := os.CreateTemp(dir, ".probe-*")
+	if err != nil {
+		log.WithField("error", err.Error()).Warn("upstream store: memory only")
+		return &Store{}
+	}
+	probe.Close()
+	os.Remove(probe.Name())
+	return &Store{dir: dir}
+}
+
+// Persistent reports whether entries survive a restart.
+func (s *Store) Persistent() bool { return s.dir != "" }
+
+func (s *Store) paths(name, key string) (meta, body string, err error) {
+	if !safeName.MatchString(name) || !safeName.MatchString(key) {
+		return "", "", fmt.Errorf("upstream store: unsafe name %q/%q", name, key)
+	}
+	base := filepath.Join(s.dir, name+"--"+key)
+	return base + ".json", base + ".body", nil
+}
+
+type diskMeta struct {
+	Entry
+	BodyLen int `json:"body_len"`
+}
+
+// Load reads a stored entry.
+func (s *Store) Load(name, key string) (*Entry, error) {
+	if s.dir == "" {
+		return nil, os.ErrNotExist
+	}
+	mp, bp, err := s.paths(name, key)
+	if err != nil {
+		return nil, err
+	}
+	mb, err := os.ReadFile(mp)
+	if err != nil {
+		return nil, err
+	}
+	var m diskMeta
+	if err := json.Unmarshal(mb, &m); err != nil {
+		return nil, err
+	}
+	body, err := os.ReadFile(bp)
+	if err != nil {
+		return nil, err
+	}
+	if len(body) != m.BodyLen {
+		// Body and meta from different writes: ignore both.
+		return nil, errors.New("upstream store: torn entry")
+	}
+	e := m.Entry
+	e.Body = body
+	return &e, nil
+}
+
+// Newer returns the stored entry if another process saved one that is newer
+// than cur.
+func (s *Store) Newer(name, key string, cur *Entry) (*Entry, bool) {
+	if s.dir == "" {
+		return nil, false
+	}
+	mp, _, err := s.paths(name, key)
+	if err != nil {
+		return nil, false
+	}
+	fi, err := os.Stat(mp)
+	if err != nil || (cur != nil && !fi.ModTime().After(cur.Fetched)) {
+		return nil, false
+	}
+	e, err := s.Load(name, key)
+	if err != nil || (cur != nil && !e.Fetched.After(cur.Fetched)) {
+		return nil, false
+	}
+	return e, true
+}
+
+// Save writes an entry atomically: body first, then meta (which carries the
+// body length, so a reader never pairs a new meta with an old body).
+func (s *Store) Save(name, key string, e *Entry) error {
+	if s.dir == "" {
+		return nil
+	}
+	mp, bp, err := s.paths(name, key)
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(bp, e.Body); err != nil {
+		return err
+	}
+	mb, err := json.Marshal(diskMeta{Entry: *e, BodyLen: len(e.Body)})
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(mp, mb); err != nil {
+		return err
+	}
+	// Meta mtime is what Newer compares against Fetched.
+	return os.Chtimes(mp, e.Fetched, e.Fetched)
+}
+
+func writeAtomic(path string, b []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		os.Remove(f.Name())
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(f.Name())
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}
+
+// Lock takes the cross-process fetch lock for a key. It returns false when
+// another live process holds it. Memory-only stores always succeed.
+func (s *Store) Lock(name, key string, now time.Time) (func(), bool) {
+	if s.dir == "" {
+		return func() {}, true
+	}
+	mp, _, err := s.paths(name, key)
+	if err != nil {
+		return func() {}, true
+	}
+	lp := mp + ".lock"
+	for i := 0; i < 2; i++ {
+		f, err := os.OpenFile(lp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
+		if err == nil {
+			f.Close()
+			return func() { os.Remove(lp) }, true
+		}
+		fi, serr := os.Stat(lp)
+		if serr != nil || now.Sub(fi.ModTime()) < lockTTL {
+			return nil, false
+		}
+		os.Remove(lp) // stale lock from a crashed process
+	}
+	return nil, false
+}
