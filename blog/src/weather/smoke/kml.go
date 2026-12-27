@@ -185,14 +185,14 @@ func hmsTime(re *regexp.Regexp, s string) (time.Time, error) {
 	doy, _ := strconv.Atoi(m[1][4:])
 	hh, _ := strconv.Atoi(m[2][:2])
 	mm, _ := strconv.Atoi(m[2][2:])
-	if y < 2000 || y > 2099 || doy < 1 || doy > 366 || hh > 24 || mm > 59 {
+	if y < 2000 || y > 2099 || doy < 1 || doy > 366 || hh > 24 || mm > 59 || (hh == 24 && mm > 0) {
 		return time.Time{}, errors.New("time out of range")
 	}
-	t := time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, doy-1).Add(time.Duration(hh)*time.Hour + time.Duration(mm)*time.Minute)
-	if t.Year() != y && !(hh == 24 && t.Year() == y+1) {
+	day := time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, doy-1)
+	if day.Year() != y {
 		return time.Time{}, errors.New("day of year out of range")
 	}
-	return t, nil
+	return day.Add(time.Duration(hh)*time.Hour + time.Duration(mm)*time.Minute), nil
 }
 
 // ring parses "lon,lat[,alt] lon,lat[,alt] ..." into a ring of at least 3
