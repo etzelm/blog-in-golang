@@ -10,8 +10,10 @@ import (
 // Recorded upstream responses (trimmed copies of real api.weather.gov
 // answers from 2026-12-27 00:35Z), parsed by the same strict parsers as live
 // data. Each fixture state starts from them and changes only what the
-// state is about. Used by e2e (WEATHER=fixture:<name>) and tests; never
-// shown as real weather: the readout of a fixture says "fixture".
+// state is about. Used by e2e (WEATHER=fixture:<name> or fixtures) and tests;
+// never shown as real weather: the snapshot status is "fixture", the readout
+// says so, and every timestamp is the recorded one (nothing is shifted to
+// look current).
 //
 //go:embed fixtures/*.json
 var fixtureFS embed.FS
@@ -20,6 +22,9 @@ type fixture struct {
 	name string
 	obs  map[string]*Obs
 	grid *Grid
+	// the moment the fixture describes: 12 minutes after the recorded KBDN
+	// observation; snapshots of a fixture are built at this time
+	recorded time.Time
 }
 
 func loadRecorded() (map[string]*Obs, *Grid, error) {
@@ -56,33 +61,27 @@ func fixtureProvider(name string) (provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &fixture{name: name, obs: obs, grid: g}, nil
+	return &fixture{name: name, obs: obs, grid: g, recorded: obs["KBDN"].Time.Add(12 * time.Minute)}, nil
 }
 
 func f64(v float64) *float64 { return &v }
 
-func (f *fixture) gather(_ context.Context, now time.Time) Inputs {
+func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	in := Inputs{Obs: map[string]*Obs{}, ObsStale: map[string]bool{}, Stale: map[string]bool{}}
 	if f.name == "unavailable" {
 		return in
 	}
-	// Shift recorded times so the fixture is current.
-	shift := now.Add(-12 * time.Minute).Sub(f.obs["KBDN"].Time)
+	now := f.recorded
 	for id, o := range f.obs {
 		c := *o
-		c.Time = o.Time.Add(shift)
 		c.Clouds = append([]CloudLayer{}, o.Clouds...)
 		c.Present = append([]Present{}, o.Present...)
 		in.Obs[id] = &c
 	}
 	g := *f.grid
-	gshift := now.Add(-40 * time.Minute).Sub(g.Update)
-	g.Update = g.Update.Add(gshift)
 	g.Layers = map[string][]GridVal{}
 	for k, vs := range f.grid.Layers {
-		for _, v := range vs {
-			g.Layers[k] = append(g.Layers[k], GridVal{v.From.Add(gshift), v.To.Add(gshift), v.Value})
-		}
+		g.Layers[k] = append([]GridVal{}, vs...)
 	}
 	g.Weather = nil
 	in.Grid = &g

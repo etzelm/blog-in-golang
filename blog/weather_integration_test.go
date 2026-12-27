@@ -161,7 +161,8 @@ func TestWeatherAPICSPUnchanged(t *testing.T) {
 
 func TestWeatherAPIStates(t *testing.T) {
 	r := weatherServer(t, "fixtures")
-	want := map[string]string{"clear": "", "rain": "", "overcast": "", "unavailable": "unavailable"}
+	// recorded states are never reported as live
+	want := map[string]string{"clear": "fixture", "rain": "fixture", "overcast": "fixture", "unavailable": "unavailable"}
 	for state, status := range want {
 		w := wxGet(r, "/api/weather?state="+state, nil)
 		if w.Code != 200 {

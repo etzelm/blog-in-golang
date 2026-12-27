@@ -248,6 +248,14 @@ describe("scene", () => {
     expect(scene(snap({ bend: null, radar: null }), on).state).toBe("unavailable");
   });
 
+  it("recorded fixture data is never live and keeps its recorded times", () => {
+    const old = snap({ status: "fixture", fixture: "rain", now: iso(NOW - 30 * 24 * 3600000) });
+    const s = scene(old, on);
+    expect(s.state).toBe("fixture");
+    expect(s.active).toBe(true);
+    expect(s.lines.join(" ")).toContain('Fixture "rain"');
+  });
+
   it("a moment other than Now shows clear sky with an explanation", () => {
     for (const mode of ["day", "golden", "night"]) {
       expect(scene(snap(), { ...on, mode })).toMatchObject({ state: "moment", active: false, lines: ["Live weather applies to Now; clear sky shown"] });

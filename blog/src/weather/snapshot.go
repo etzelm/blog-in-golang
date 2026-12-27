@@ -20,7 +20,7 @@ type Inputs struct {
 // comes from; nothing is invented.
 type Snapshot struct {
 	V            int           `json:"v"`
-	Status       string        `json:"status"` // live, partial, unavailable
+	Status       string        `json:"status"` // live, partial, unavailable, fixture (recorded test data)
 	Now          time.Time     `json:"now"`
 	Bend         *Conditions   `json:"bend,omitempty"`
 	Stations     []StationObs  `json:"stations"`

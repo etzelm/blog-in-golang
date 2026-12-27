@@ -63,7 +63,7 @@ test.describe("live weather", () => {
   test("clear: live, no precipitation @no-wk", async ({ page, baseURL }) => {
     const urls = await openWeather(page, baseURL, "clear");
     if (!urls) return;
-    await expect(hero(page)).toHaveAttribute("data-world-wx", "live");
+    await expect(hero(page)).toHaveAttribute("data-world-wx", "fixture");
     await expect(hero(page)).toHaveAttribute("data-world-wx-precip", "none");
     expectNoExternalWeather(urls, baseURL);
   });
@@ -72,7 +72,7 @@ test.describe("live weather", () => {
     const urls = await openWeather(page, baseURL, "rain");
     if (!urls) return;
     const h = hero(page);
-    await expect(h).toHaveAttribute("data-world-wx", "live");
+    await expect(h).toHaveAttribute("data-world-wx", "fixture");
     await expect(h).toHaveAttribute("data-world-wx-precip", "radar");
     expect(Number(await h.getAttribute("data-world-wx-echo"))).toBeGreaterThan(300);
     const cloud = await h.getAttribute("data-world-wx-cloud");
@@ -88,7 +88,7 @@ test.describe("live weather", () => {
   test("overcast: a full deck at 2555 m @no-wk", async ({ page, baseURL }) => {
     const urls = await openWeather(page, baseURL, "overcast");
     if (!urls) return;
-    await expect(hero(page)).toHaveAttribute("data-world-wx", "live");
+    await expect(hero(page)).toHaveAttribute("data-world-wx", "fixture");
     await expect(hero(page)).toHaveAttribute("data-world-wx-cloud", "100% 2555 m");
     expectNoExternalWeather(urls, baseURL);
   });
@@ -107,7 +107,7 @@ test.describe("live weather", () => {
   test("a time other than Now keeps the sky clear and says live weather applies to Now @no-wk", async ({ page, baseURL }) => {
     const urls = await openWeather(page, baseURL, "rain");
     if (!urls) return;
-    await expect(hero(page)).toHaveAttribute("data-world-wx", "live");
+    await expect(hero(page)).toHaveAttribute("data-world-wx", "fixture");
     const btn = page.getByRole("button", { name: /^Scene time:/ });
     await expect(btn).toHaveAccessibleName("Scene time: Now");
     await btn.click();

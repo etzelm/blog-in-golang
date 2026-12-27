@@ -156,6 +156,9 @@ func FromEnv(userAgent string) *Service {
 			mode = "off"
 		}
 	}
+	if strings.HasPrefix(mode, "fixture") {
+		log.WithField("mode", mode).Warn("WEATHER FIXTURES ACTIVE: /api/weather serves recorded test data, not real weather")
+	}
 	switch {
 	case mode == "fixtures":
 		s := newService(offProvider{}, mode)
@@ -228,11 +231,18 @@ func (s *Service) snapshot(ctx context.Context) ([]byte, string, string) {
 		s.mu.Unlock()
 
 		bctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
-		snap := Build(s.prov.gather(bctx, now), now)
-		cancel()
+		var snap Snapshot
 		if f, ok := s.prov.(*fixture); ok {
+			// recorded data at its recorded time, never reported as live
+			snap = Build(f.gather(bctx, f.recorded), f.recorded)
 			snap.Fixture = f.name
+			if snap.Status != "unavailable" {
+				snap.Status = "fixture"
+			}
+		} else {
+			snap = Build(s.prov.gather(bctx, now), now)
 		}
+		cancel()
 		body, err := json.Marshal(snap)
 		if err != nil { // cannot happen with these types
 			body = []byte(`{"v":1,"status":"unavailable"}`)

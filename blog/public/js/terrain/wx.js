@@ -138,7 +138,10 @@ export function scene(snap, opts) {
   if (!opts.enabled) return { ...CLEAR, state: "off", lines: [] };
   if (!snap) return { ...CLEAR, state: "loading", lines: [] };
   const age = now - Date.parse(snap.now);
-  if (snap.status === "unavailable" || !(age < MAX_AGE_MS) || (!snap.bend && !snap.radar)) {
+  // recorded test data (WEATHER=fixtures on the server) keeps its recorded
+  // times and says so; it is never shown as live
+  const fixture = snap.status === "fixture";
+  if (snap.status === "unavailable" || (!fixture && !(age < MAX_AGE_MS)) || (!snap.bend && !snap.radar)) {
     // the readout is hidden: clear sky with the real sun and moon, no error,
     // and no box taking room from the peak labels (data-world-wx says why)
     return { ...CLEAR, state: "unavailable", lines: [] };
@@ -159,7 +162,7 @@ export function scene(snap, opts) {
   const tex = precipTexture(snap);
   const out = {
     active: true,
-    state: snap.status === "live" ? "live" : "partial",
+    state: fixture ? "fixture" : snap.status === "live" ? "live" : "partial",
     cover: c ? c.cover : 0,
     baseKm: c && c.baseM != null ? c.baseM / 1000 : null,
     cloudSource: c ? c.source : null,
