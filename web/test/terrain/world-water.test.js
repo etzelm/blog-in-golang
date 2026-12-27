@@ -152,19 +152,19 @@ describe("water in the renderer", () => {
     expect(order.indexOf("polygonOffset")).toBeLessThan(lake);
     expect(called(gl, "depthMask").map((c) => c[1])).toEqual([false, true]);
     expect(called(gl, "blendFunc").at(-1).slice(1)).toEqual(["ONE", "ONE_MINUS_SRC_ALPHA"]);
-    // 800 px tall: the rivers are 0.9 px either side of the line
-    expect(called(gl, "uniform1f").filter((c) => c[1].name === "uWidth").map((c) => c[2])).toEqual([0.9]);
+    // 800 px tall: the rivers are 1.1 px either side of the line
+    expect(called(gl, "uniform1f").filter((c) => c[1].name === "uWidth").map((c) => c[2])).toEqual([1.1]);
     expect(called(gl, "uniform2f").filter((c) => c[1].name === "uView").map((c) => c.slice(2))).toEqual([[640, 400]]);
     expect(called(gl, "uniform1f").filter((c) => c[1].name === "uRiver").map((c) => c[2])).toEqual([0, 1]);
   });
 
-  it("widens the rivers with the drawing buffer, up to 2 px", () => {
+  it("widens the rivers with the drawing buffer, up to 2.4 px", () => {
     const { gl, r } = setup();
     r.setWater("rivers", rivers);
     gl.drawingBufferHeight = 5000;
     gl.calls.length = 0;
     r.draw(frame, L);
-    expect(called(gl, "uniform1f").filter((c) => c[1].name === "uWidth").map((c) => c[2])).toEqual([2]);
+    expect(called(gl, "uniform1f").filter((c) => c[1].name === "uWidth").map((c) => c[2])).toEqual([2.4]);
     expect(called(gl, "drawElements").filter((c) => c[2] === 3)).toHaveLength(1);
   });
 

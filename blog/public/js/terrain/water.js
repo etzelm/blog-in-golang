@@ -190,7 +190,9 @@ void main() {
   vec3 v = normalize(uEye - vPos);
   vec2 q = vPos.xz * 9.0;
   float t = uTime * 0.25;
-  vec3 n = normalize(vec3(0.025 * sin(q.x * 3.1 + t + sin(q.y * 2.3)), 1.0, 0.025 * cos(q.y * 2.7 - t * 0.8 + sin(q.x * 1.9))));
+  // ripples fade with distance: far water is a smooth mirror, not stripes
+  float amp = 0.025 * exp(-vDist / 5.0);
+  vec3 n = normalize(vec3(amp * sin(q.x * 3.1 + t + sin(q.y * 2.3)), 1.0, amp * cos(q.y * 2.7 - t * 0.8 + sin(q.x * 1.9))));
   float c = clamp(dot(v, n), 0.0, 1.0);
   float fres = 0.02 + 0.98 * pow(1.0 - c, 5.0);
   vec3 r = reflect(-v, n);

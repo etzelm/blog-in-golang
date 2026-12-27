@@ -259,7 +259,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
         gl.disable(gl.POLYGON_OFFSET_FILL);
       } else {
         gl.uniform2f(u.uView, gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2);
-        gl.uniform1f(u.uWidth, Math.min(2, Math.max(0.9, gl.drawingBufferHeight / 900)));
+        gl.uniform1f(u.uWidth, Math.min(2.4, Math.max(1.1, (1.1 * gl.drawingBufferHeight) / 900)));
         gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 28, 0);
         gl.enableVertexAttribArray(p.a.aOther);
         gl.vertexAttribPointer(p.a.aOther, 3, gl.FLOAT, false, 28, 12);
