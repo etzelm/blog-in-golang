@@ -400,7 +400,7 @@ func TestTemplatesTerrainMotifs(t *testing.T) {
 		if !strings.Contains(body, `--profile-url: url(/public/terrain/skyline.svg?v=`) && !strings.Contains(body, `--profile-url: url(&#39;/public/terrain/skyline.svg?v=`) && !strings.Contains(body, `--profile-url: url(&#34;/public/terrain/skyline.svg?v=`) {
 			t.Errorf("%s: skyline url must carry the content hash", name)
 		}
-		if !strings.Contains(body, `<a href="/public/terrain/NOTICE.md?v=`) || !strings.Contains(body, "Terrain: USGS 3DEP 1 arc-second DEM. Names: USGS GNIS. Public domain.") {
+		if !strings.Contains(body, `<a href="/public/terrain/NOTICE.md?v=`) || !strings.Contains(body, "Terrain: USGS 3DEP 1 and 1/3 arc-second DEMs. Names: USGS GNIS. Public domain.") {
 			t.Errorf("%s: footer attribution link missing", name)
 		}
 		if !strings.Contains(body, "Public domain.</a> Vertical scale 1.25x.</p>") {
