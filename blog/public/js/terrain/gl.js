@@ -125,6 +125,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let lights = LIGHTS;
   let exagNow = 1;
   let wx = null;
+  let detail = null;
+  let fine = null;
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
 
@@ -230,6 +232,38 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   function setRoute(data) {
     if (route) gl.deleteBuffer(route.vbo);
     route = { vbo: buffer(gl, gl.ARRAY_BUFFER, data), count: data.length / 4 };
+  }
+
+  // detail texture over the core (detail.js plan; img is an ImageBitmap) or
+  // null to drop it
+  function setDetail(d) {
+    if (detail) gl.deleteTexture(detail.tex);
+    detail = null;
+    if (!d) return;
+    const p = d.params;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const [k, v] of p.pixelStore) gl.pixelStorei(k, v);
+    gl.texImage2D(gl.TEXTURE_2D, 0, p.internalFormat, p.format, p.type, d.img);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+    if (d.plan.generateMipmap) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, p.minFilter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, p.magFilter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, p.wrapS);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, p.wrapT);
+    const an = d.plan.anisotropy > 0 && gl.getExtension("EXT_texture_filter_anisotropic");
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, d.plan.anisotropy);
+    detail = { tex, rect: d.rect, fade: d.fade || [20, 70] };
+  }
+
+  // the fine core mesh (tier 3): geometry only; shading keeps the 75 m core
+  // texture, which the detail residual was baked against
+  function setFine(t, verts, tris) {
+    if (fine) {
+      gl.deleteBuffer(fine.vbo);
+      gl.deleteBuffer(fine.ibo);
+    }
+    fine = t ? { vbo: buffer(gl, gl.ARRAY_BUFFER, verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, tris), count: tris.length } : null;
   }
 
   // live weather: the precipitation texture (wx.precipTexture), where it sits
@@ -426,7 +460,15 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform2fv(u.uWxSize, wx.size);
     }
     bindGrids(p);
-    for (const m of core ? [wide, core] : [wide]) {
+    gl.uniform1f(u.uDetailAmt, detail && core ? 1 : 0);
+    if (detail && core) {
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, detail.tex);
+      gl.uniform1i(u.uDetail, 5);
+      gl.uniform4fv(u.uDetailRect, detail.rect);
+      gl.uniform2fv(u.uDetailFade, detail.fade);
+    }
+    for (const m of core ? [wide, fine && f.fine !== false ? fine : core] : [wide]) {
       gl.uniform1f(u.uLower, m === wide && core ? 0.09 : 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
       gl.enableVertexAttribArray(p.a.aPos);
@@ -476,6 +518,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.deleteBuffer(quad);
     gl.deleteBuffer(corners);
     for (const k in progs) gl.deleteProgram(progs[k].p);
+    setDetail(null);
+    setFine(null);
     if (wx) {
       setWeather(null);
       if (wx.progs) for (const k in wx.progs) gl.deleteProgram(wx.progs[k].p);
@@ -483,5 +527,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
   }
 
-  return { setGrid, setLights, setRoute, setStars, setWeather, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off) }) };
+  return { setGrid, setLights, setRoute, setStars, setWeather, setDetail, setFine, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

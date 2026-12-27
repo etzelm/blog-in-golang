@@ -1,3 +1,5 @@
+import { GLSL as DETAIL } from "./detail.js";
+
 // GLSL for the world. Written once in ESSL 1.00 style; header() turns it into
 // ESSL 3.00 for WebGL2. Heights live in RGBA8 textures (R = high byte, G = low
 // byte of the quantised value); decoding is linear, so LINEAR filtering stays
@@ -111,6 +113,7 @@ varying vec3 vPos;
 varying float vDist;
 ${NOISE}
 ${WX}
+${DETAIL}
 float hAt(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
 void main() {
   vec2 xn = vec2(vPos.x, -vPos.z);
@@ -120,6 +123,15 @@ void main() {
   float hn = hAt(xn + vec2(0.0, e)) - hAt(xn - vec2(0.0, e));
   // normal in exaggerated world space (x east, y up, z south)
   vec3 n = normalize(vec3(-hx * uExag, 2.0 * e, hn * uExag));
+  // 1/3 arc-second detail over the core (tiers 2 and 3): the 10 m slope
+  // beyond the 75 m mesh, and sky view from the 10 m horizons
+  float dAO = 1.0;
+  if (core && uDetailAmt > 0.0) {
+    vec3 dt = detailTexel(xn);
+    float da = detailAmount(vDist, xn);
+    n = detailNormal(n, dt, da);
+    dAO = detailAO(dt, da);
+  }
   float h = vPos.y;
   float slope = 1.0 - n.y;
   // tone bands: high desert, forest, rock, snow (kept low in chroma)
@@ -148,7 +160,7 @@ void main() {
       lam *= 1.0 - uCloud * 0.85 * smoothstep(t - 0.07, t + 0.07, cl) * below;
     }
   }
-  float sky = 0.55 + 0.45 * n.y;
+  float sky = (0.55 + 0.45 * n.y) * dAO;
   vec3 col = alb * (uSun * lam + uAmb * sky);
   // alpenglow: warm light on the high snow faces
   col += uGlowCol * uGlow * 0.55 * sn * lam * smoothstep(2.55, 2.9, h);

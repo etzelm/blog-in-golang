@@ -16,6 +16,7 @@ import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { TIERS, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice } from "./tiers.js";
+import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
 import { scene as wxScene, dim as wxDim, texGeo, curtains } from "./wx.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
@@ -607,6 +608,7 @@ export async function start(root, win = window) {
     set("worldReason", reason);
     canvas.remove();
     wxStop();
+    if (detailAbort) detailAbort.abort();
     win.removeEventListener("scroll", kick);
     win.removeEventListener("pagehide", onHide);
     win.removeEventListener("pageshow", onShow);
@@ -816,6 +818,14 @@ export async function start(root, win = window) {
     if (keep && !forced) writeSession(win, { tier: t, reason });
     resize();
     if (st.wx) applyWx();
+    // a lower tier drops the extra geometry and the big maps at once
+    if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
+      renderer.setFine(null);
+      renderer.setRoute(ribbon(p3, small ? 0.035 : 0.022));
+      set("worldFine", "0");
+    }
+    if (!TIERS[t].detail) { renderer.setDetail(null); st.detailTier = 0; set("worldDetail", "none"); }
+    else loadDetail();
     kick();
   }
   st.setTier = setTier;
@@ -854,7 +864,48 @@ export async function start(root, win = window) {
     coreT = t;
     renderer.setGrid("core", t, cv, ct, EXAG);
     kick();
+    loadDetail();
   }).catch(() => {});
+  // finer terrain last, by tier: tier 2 the 25 m detail maps, tier 3 the
+  // 12.5 m maps and the 30 m core mesh. Nothing for tier 1, Save-Data or
+  // phones' coarse pointers at tier 3; all of it stops with the world.
+  let detailAbort = null;
+  function loadDetail() {
+    const tier = TIERS[st.tier];
+    if (st.lost || !coreT || !tier.detail || env.saveData || !detailMatches(coreT) || st.detailTier >= tier.detail) return;
+    const caps = { maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE), gl2: true, saveData: env.saveData, coarse: env.coarse, deviceMemory: env.deviceMemory };
+    // tier 3 is a measured result, so it needs no memory hint (Safari and
+    // Firefox report none): only the texture size limits the 12.5 m maps
+    let name = tierFor(caps);
+    if (!name) return;
+    name = tier.detail >= 3 && !env.coarse && caps.maxTextureSize >= 2490 ? "t3" : "t2";
+    st.detailTier = name === "t3" ? 3 : 2;
+    detailAbort = new win.AbortController();
+    const signal = detailAbort.signal;
+    const plan = uploadPlan(name, { gl2: true, maxAnisotropy: 4 });
+    win.fetch(root.dataset["worldDetail" + name.toUpperCase()], { priority: "low", signal })
+      .then((r) => r.blob())
+      .then((b) => win.createImageBitmap(b, plan.decode))
+      .then((img) => {
+        if (st.lost) return;
+        renderer.setDetail({ img, plan, params: glParams(gl, plan), rect: detailRect(coreT) });
+        if (img.close) img.close();
+        set("worldDetail", name);
+        kick();
+        if (tier.fineCore && !small && root.dataset.worldCoreFine) return get(root.dataset.worldCoreFine).then(async (buf) => {
+          if (st.lost || !buf || TIERS[st.tier].fineCore !== true) return;
+          const ft = decode(buf);
+          const [fv, ftri] = await build(ft);
+          if (st.lost) return;
+          renderer.setFine(ft, fv, ftri);
+          // the route follows the finer surface it now lies on
+          renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), small ? 0.035 : 0.022));
+          set("worldFine", "1");
+          kick();
+        });
+      })
+      .catch(() => { st.detailTier = 0; });
+  }
   // live weather, last: after the probe and the core grid request. One
   // request to our own origin per WX_REFRESH_MS while visible; none when
   // hidden, stopped, off (data-world-weather="0") or without animation.
