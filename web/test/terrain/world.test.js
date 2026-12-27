@@ -139,8 +139,9 @@ describe("live path", () => {
     // the shader compile was still running: waited in 16 ms steps
     expect(t.delays).toContain(16);
     expect(t.root.__world).toBe(t.st);
-    expect(canvas.width).toBe(2560);
-    expect(canvas.height).toBe(1600);
+    // 1280 x 800 css px at the pixel ratio of tier 2, the hint default (1.5)
+    expect(canvas.width).toBe(1920);
+    expect(canvas.height).toBe(1200);
     expect(t.root.dataset.world).toBeUndefined();
 
     const bakes = t.calls("drawArrays").length;
@@ -193,7 +194,8 @@ describe("live path", () => {
   });
 
   it("stops when the first frames are slow", async () => {
-    const t = await boot({ syncCost: 20 });
+    // slow enough that the probe's retry at 1x pixels fails too
+    const t = await boot({ syncCost: 60 });
     const canvas = t.doc.querySelector("canvas");
     t.frame(700);
     expect(t.root.dataset.world).toBe("live");
@@ -201,7 +203,7 @@ describe("live path", () => {
     expect(t.root.dataset.world).toBe("static");
     expect(t.doc.documentElement.dataset.world).toBe("static");
     expect(t.root.dataset.worldReason).toBe("slow-first-frame");
-    expect(t.root.dataset.worldFrameMs).toBe("20.00");
+    expect(t.root.dataset.worldFrameMs).toBe("60.00");
     expect(t.doc.documentElement.dataset.explore).toBe("0");
     expect(canvas.isConnected).toBe(false);
     expect(t.raf.cb).toBeNull();

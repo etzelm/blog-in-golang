@@ -132,7 +132,7 @@ describe("shaders", () => {
   });
 
   it("assembles every program", () => {
-    expect(Object.keys(programs).sort()).toEqual(["bake", "route", "sky", "surface"]);
+    expect(Object.keys(programs).sort()).toEqual(["bake", "deck", "rain", "route", "sky", "surface"]);
     for (const name of Object.keys(programs)) {
       for (const gl2 of [true, false]) {
         const s = source(name, gl2);
