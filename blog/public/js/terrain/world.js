@@ -5,7 +5,7 @@
 import { decode, heightAt, parsePeaks } from "./format.js";
 import { vertices, triangles } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
-import { decide, readEnv, pixelRatio, slowFirstFrame, FIRST_FRAME_BUDGET_MS } from "./caps.js";
+import { decide, readEnv, pixelRatio, slowFirstFrame, HARD_FRAME_MS } from "./caps.js";
 import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
 import { resolve, resolveSky, themeBlend, firstLight } from "./light.js";
@@ -24,9 +24,6 @@ export const SNOW_KM = 2.25;
 export const TAKEOVER_MS = 600;
 const WARM = 3;
 const PROBE_FRAMES = 10;
-// one probe frame this slow (after the first, which pays for first use) ends
-// the probe at once: no need to block the page for ten of them
-const HARD_FRAME_MS = 4 * FIRST_FRAME_BUDGET_MS;
 const SLICE_ROWS = 24;
 // the canvas never draws more pixels than a 4K screen at 1x (fill rate on
 // big high-density screens)
@@ -76,6 +73,18 @@ export function pausedPref(win) {
     return win.localStorage.getItem("terrain-anim") === "paused";
   } catch (e) {
     return false;
+  }
+}
+
+// e2e only: localStorage "terrain-frame-ms" = a number of milliseconds
+// replaces each probe frame's measured time, so tests can drive the slow-frame
+// path without depending on how fast the host renders; 0 when unset or invalid
+export function frameMsOf(win) {
+  try {
+    const v = Number(win.localStorage.getItem("terrain-frame-ms"));
+    return v > 0 && v < Infinity ? v : 0;
+  } catch (e) {
+    return 0;
   }
 }
 
@@ -265,6 +274,7 @@ export async function start(root, win = window) {
   const peakEls = new Map();
   doc.querySelectorAll("[data-peak]").forEach((el) => peakEls.set(el.dataset.peak, el));
   const freeze = freezeOf(win);
+  const fakeFrameMs = frameMsOf(win);
   // the wall clock: the real time, or the fixed time a test pins with
   // terrain-freeze {"time": ISO}
   const frozenAt = freeze && !freeze.animate ? Date.parse(freeze.time || FREEZE_TIMES[themeK(doc) ? "light" : "dark"]) : 0;
@@ -538,7 +548,7 @@ export async function start(root, win = window) {
     const n = st.probe.length;
     if (n < PROBE_FRAMES) {
       renderer.sync();
-      const ms = perf.now() - a;
+      const ms = fakeFrameMs || perf.now() - a;
       st.probe.push(ms);
       if (n === 0 && root.dataset.world !== "live") set("world", "live");
       // quality ladder: one more try at 1x pixels before the static path

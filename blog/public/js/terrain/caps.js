@@ -4,6 +4,9 @@
 // GPU time of one frame (draw + sync) after warm-up; above this a device
 // would miss 60 fps with headroom for the page, so it gets the static image.
 export const FIRST_FRAME_BUDGET_MS = 12;
+// one probe frame this slow (after the first, which pays for first use) ends
+// the probe at once: no need to block the page for ten of them
+export const HARD_FRAME_MS = 4 * FIRST_FRAME_BUDGET_MS;
 
 export function decide(env) {
   if (env.reducedMotion) return { mode: "static", reason: "reduced-motion" };
