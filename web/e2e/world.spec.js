@@ -187,21 +187,101 @@ test.describe("world path", () => {
 
   // The browser as a visitor has it: no renderer shim, no freeze. WebKit draws
   // WebGL on Mesa's software rasteriser here and calls it "Apple GPU", so only
-  // the first-frame probe can catch it; the page must end on the stills.
+  // the first-frame probe can catch it. How fast that rasteriser is depends on
+  // the host, so the slow-frame path is driven by a forced frame time
+  // (terrain-frame-ms) and the real run is checked against its own measurement.
+  const SLOW_MS = 200;
+  const stillsShown = async (page) => {
+    await expect(page.locator(".world-canvas")).toHaveCount(0);
+    await expect(page.locator(".hero .still")).toBeVisible();
+  };
+  const forceFrameMs = (page, ms, freeze) =>
+    page.addInitScript(([v, f]) => {
+      localStorage.setItem("terrain-frame-ms", v);
+      if (f) localStorage.setItem("terrain-freeze", f);
+    }, [String(ms), freeze ? JSON.stringify(freeze) : ""]);
+  const settled = (page) =>
+    page.waitForFunction(() => {
+      const d = document.documentElement.dataset;
+      return d.world === "static" || ["probe", "probe-tight"].includes(d.worldTierReason);
+    }, null, { timeout: 30_000 });
+
   test.describe("software GL behind a masked renderer name", () => {
     test.use({ glShim: false });
 
     test("falls back to the stills by frame time @smoke", async ({ page }, testInfo) => {
       test.skip(!testInfo.project.metadata?.softwareGL, "only projects that render WebGL in software");
+      await forceFrameMs(page, SLOW_MS);
       await page.goto("/");
+      const lowest = await page.evaluate(async () => {
+        const { FLOOR, budgetMs } = await import("/public/js/terrain/tiers.js");
+        return FLOOR * budgetMs(1, matchMedia("(pointer: coarse)").matches);
+      });
+      expect(SLOW_MS, "the forced frame is over the lowest live tier's limit").toBeGreaterThan(lowest);
       await expect
         .poll(() => page.evaluate(() => document.documentElement.dataset.world), { timeout: 30_000, message: "world settles on the stills" })
         .toBe("static");
       const s = await worldState(page);
       annotate(testInfo, s);
       expect(s).toEqual({ world: "static", reason: "slow-first-frame", hero: "static" });
-      await expect(page.locator(".world-canvas")).toHaveCount(0);
-      await expect(page.locator(".hero .still")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.dataset.worldFrameMs)).toBe(SLOW_MS.toFixed(2));
+      await stillsShown(page);
+    });
+
+    test("settles where its measured frame time puts it @smoke", async ({ page }, testInfo) => {
+      test.skip(!testInfo.project.metadata?.softwareGL, "only projects that render WebGL in software");
+      await page.goto("/");
+      await settled(page);
+      // read the verdict at once (the rolling monitor may move the tier later)
+      // and work out what the round 4 tier table says for the measured time
+      const v = await page.evaluate(async () => {
+        const d = { ...document.documentElement.dataset };
+        const { HEADROOM, FLOOR, budgetMs } = await import("/public/js/terrain/tiers.js");
+        const { HARD_FRAME_MS } = await import("/public/js/terrain/caps.js");
+        const coarse = matchMedia("(pointer: coarse)").matches;
+        let expected;
+        if (d.worldTierPredict) {
+          const p = JSON.parse(d.worldTierPredict);
+          const fits = (t, k) => p[t] <= k * budgetMs(t, coarse);
+          expected = [3, 2, 1].find((t) => fits(t, HEADROOM)) ?? (fits(1, FLOOR) ? 1 : 0);
+        } else {
+          // no median: one frame over HARD_FRAME_MS ended the probe
+          expected = Number(d.worldFrameMs) > HARD_FRAME_MS ? 0 : -1;
+        }
+        return { world: d.world, reason: d.worldReason, tier: d.worldTier, tierReason: d.worldTierReason, frameMs: d.worldFrameMs, predict: d.worldTierPredict || "", expected };
+      });
+      const line = `frame-time: ${testInfo.project.name} ${v.frameMs} ms predict ${v.predict || "-"} -> expected ${v.expected ? "T" + v.expected : "stills"}, got ${v.world} ${v.world === "live" ? "T" + v.tier : v.reason}`;
+      testInfo.annotations.push({ type: "frame-time", description: line });
+      console.log(line);
+      expect(v.frameMs, "the probe recorded its frame time").toMatch(/^\d+\.\d\d$/);
+      expect(v.expected, "the measured time maps to a verdict").toBeGreaterThanOrEqual(0);
+      if (v.expected === 0) {
+        expect(v).toMatchObject({ world: "static", reason: "slow-first-frame" });
+        await stillsShown(page);
+      } else {
+        expect(v).toMatchObject({ world: "live", tier: String(v.expected) });
+      }
+    });
+  });
+
+  // #1079: specs set terrain-freeze, which turns the probe off. On software-GL
+  // projects the harness hides it, so a frame over the lowest tier's limit
+  // still ends on the stills instead of drawing the scene on the CPU forever.
+  test.describe("software GL with the e2e freeze set (#1079 guard)", () => {
+    test.use({ glShim: "freeze" });
+
+    test("still ends on the stills when the frames are too slow @smoke", async ({ page }, testInfo) => {
+      test.skip(!testInfo.project.metadata?.softwareGL, "only projects that render WebGL in software");
+      await forceFrameMs(page, SLOW_MS, { y: 1 });
+      await page.goto("/");
+      expect(await page.evaluate(() => Object.keys(localStorage)), "the spec did set the freeze").toContain("terrain-freeze");
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.dataset.world), { timeout: 30_000, message: "world settles on the stills" })
+        .toBe("static");
+      const s = await worldState(page);
+      annotate(testInfo, s);
+      expect(s).toEqual({ world: "static", reason: "slow-first-frame", hero: "static" });
+      await stillsShown(page);
     });
   });
 });
