@@ -52,7 +52,8 @@ for (const [state, published] of [
     const urls = await open(page, baseURL, state);
     if (!urls) return;
     await expect(hero(page)).toHaveAttribute("data-world-smoke", published);
-    expect(await readout(page).textContent()).not.toContain("smoke");
+    // the fixture label itself names the state ("smoke-none"), so look for the readout line
+    expect(await readout(page).textContent()).not.toContain("smoke aloft");
     noHMS(urls);
   });
 }
