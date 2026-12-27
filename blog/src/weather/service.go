@@ -111,6 +111,17 @@ func (p liveProvider) radar(ctx context.Context, prod string, now time.Time) (*R
 	return &g, lr.Stale || r.Version != le.Key
 }
 
+// cached is gather from the fetch layer's cache only (no upstream call).
+func (p liveProvider) cached(now time.Time) Inputs {
+	return p.gather(upstream.CacheOnly(context.Background()), now)
+}
+
+// cachedProvider is implemented by providers that can build from cached
+// data alone.
+type cachedProvider interface {
+	cached(now time.Time) Inputs
+}
+
 type offProvider struct{}
 
 func (offProvider) gather(context.Context, time.Time) Inputs { return Inputs{} }
@@ -302,10 +313,40 @@ func (s *Service) snapshot(ctx context.Context) ([]byte, string, string) {
 		s.mu.Unlock()
 		return b, e, st
 	case <-timer.C:
+		if b, e, st, ok := s.fromCache(now); ok {
+			return b, e, st
+		}
 		return s.warmingBody(now), "", statusWarming
 	case <-ctx.Done():
 		return nil, "", ""
 	}
+}
+
+// fromCache builds a snapshot from cached data alone, for a cold start whose
+// build is still waiting on upstream (for example after a restart with a warm
+// disk cache while upstream hangs): visitors get the stored data, marked
+// stale, instead of "warming". It is kept in memory only if no build has
+// finished meanwhile; the running build replaces it when it ends.
+func (s *Service) fromCache(now time.Time) ([]byte, string, string, bool) {
+	cp, ok := s.prov.(cachedProvider)
+	if !ok {
+		return nil, "", "", false
+	}
+	snap := Build(cp.cached(now), now)
+	if snap.Status == "unavailable" {
+		return nil, "", "", false
+	}
+	body, err := json.Marshal(snap)
+	if err != nil { // cannot happen with these types
+		return nil, "", "", false
+	}
+	sum := sha256.Sum256(body)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.body == nil {
+		s.body, s.etag, s.status, s.built = body, `"w`+hex.EncodeToString(sum[:8])+`"`, snap.Status, now
+	}
+	return s.body, s.etag, s.status, true
 }
 
 // statusWarming marks the cold-start answer (never stored as a snapshot).

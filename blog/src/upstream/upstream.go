@@ -167,6 +167,16 @@ func (c *Client) stateFor(src *Source, key string) *state {
 
 // Get returns the data for key, calling upstream only if the stored entry
 // is past its refresh time. rawURL must be built from constants.
+type cacheOnlyKey struct{}
+
+// CacheOnly returns a context under which Get and GetVersion answer from the
+// cache (memory or the shared disk store) only: no call, no wait on a call in
+// flight, no change to failure counts, backoff or call budgets. Entries past
+// their refresh time come back marked stale; past MaxStale, ErrUnavailable.
+func CacheOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cacheOnlyKey{}, true)
+}
+
 func (c *Client) Get(ctx context.Context, src *Source, key, rawURL string) (Result, error) {
 	return c.GetVersion(ctx, src, key, rawURL, "")
 }
@@ -198,6 +208,11 @@ func (c *Client) GetVersion(ctx context.Context, src *Source, key, rawURL, versi
 				c.mu.Unlock()
 				return r, nil
 			}
+		}
+		if ctx.Value(cacheOnlyKey{}) != nil {
+			r, err := c.serveStale(src, key, st, now)
+			c.mu.Unlock()
+			return r, err
 		}
 		if st.inflight != nil {
 			wait := st.inflight

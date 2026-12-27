@@ -61,8 +61,13 @@ after 5 failures, stale data up to `MaxStale`, and the same
 
 `UPSTREAM_CHAOS_REPLAY=<dir>` (only with the chaos build, `ENV_NAME=dev` and a
 valid `UPSTREAM_CHAOS`) replaces the network with saved bodies: every call is
-answered from `<dir>/<source>--<key>.body`, the layout of the weather disk
-cache, so a copy of a cache directory works as is. With several keys for a
+answered from `<dir>/<source>--<key>.body`. The bodies must be raw provider
+answers. A weather cache directory has the same file names but stores the
+decoded compact form, so it does not replay (every parse fails and the walk
+shows only "unavailable"). Build a replay directory from raw samples with
+`node blog/dev/chaos/replay.mjs <samples> <dir>`: it writes the files and moves
+every provider timestamp by one offset so the radar time is 3 minutes before
+now (otherwise old samples are correctly dropped as stale). With several keys for a
 source, the key named in the URL wins (`ral` and `pflag` also match their MRMS
 product names). A request without a saved body fails like a refused
 connection; nothing reaches NOAA. Faults apply on top of the replayed answers.
@@ -77,11 +82,16 @@ records what the page showed (screenshot, `data-world-wx`, readout), the
 
 ```
 (cd blog && go build -tags chaos -o /tmp/blog-chaos .)
-CHAOS_SAMPLES=<cache dir copy> CHAOS_CACHE=<cache dir copy> \
+node blog/dev/chaos/replay.mjs <raw samples> /tmp/chaos-replay
+CHAOS_SAMPLES=/tmp/chaos-replay CHAOS_CACHE=<current-format weather cache dir> \
 ARTICLES_FIXTURE=<articles.json> LISTINGS_FIXTURE_DIR=<realtor/test-data> \
   node blog/dev/chaos/walk.mjs /tmp/blog-chaos /tmp/chaos-out
-rm /tmp/blog-chaos
+rm -r /tmp/blog-chaos /tmp/chaos-replay
 ```
+
+`CHAOS_CACHE` seeds the warm scenarios. It must be in the current store
+format (older entries are ignored, by design): run `cold-baseline` once with an
+empty directory and use its `<out>/cache-cold-baseline`.
 
 It refuses to start without the article and listing fixtures, so it never
 talks to AWS. Results: `<out>/table.md`, `<out>/results.json`, one PNG per

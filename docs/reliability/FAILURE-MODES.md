@@ -73,7 +73,8 @@ scenario; with a snapshot in memory it answers at once and never waits on
 upstream (a snapshot older than 30 s starts one detached rebuild, single
 flight, capped at 25 s). A cold start without a disk cache answers
 `{"status":"unavailable","reason":"warming"}` with `Cache-Control: no-store`
-after at most 1.5 s. Upstream calls happen only inside a visitor request
+after at most 1.5 s; with a disk cache it answers the stored data, marked
+stale, after at most 1.5 s. Upstream calls happen only inside a visitor request
 (no timers, no polling); per key they never exceed the source's
 `MinInterval` and `HourlyCeiling` (obs and MRMS 14 per hour, grid 3). The
 breaker opens after 5 consecutive failures for 30 minutes, then allows one
@@ -102,6 +103,7 @@ test reaches the network.
 | 4 | L4W-16 disk cache unwritable at start or while running (including a write failing because the disk is full) | write error logged once; store runs memory-only | none (after a restart one refetch per source) | memory fallback; lock-file failure no longer stops fetching (defect fixed) | next restart with a writable dir | `TestFaultDiskCacheUnwritable`, upstream `TestFaultStoreDiskFullAndReadOnly` |
 | 4 | L4W-17 disk cache corrupt (meta, body, length or SHA-256 mismatch) or from an older or unknown format | entry ignored, logged once | none: treated as cold for that key | `format` field and `body_sha256` in the meta (both added); atomic writes | refetch within the rate rules | `TestFaultDiskCacheCorruptAtStart` (10 variants), upstream `TestFaultStoreDamagedEntries` (12); fuzz `FuzzStoreLoad` |
 | 4 | L4W-18 process restart with a warm cache | entries loaded from disk | none: 0 upstream calls, original data times | disk store shared across processes with a lock file | immediate | `TestFaultRestartWarm`, `TestLiveRestartUsesDiskCache` |
+| 4 | L4W-18b process restart with a warm cache while every upstream hangs | the budget runs out with the build still waiting | the stored data, marked stale (status partial), never "warming" | when the 1.5 s budget expires, a snapshot is built from the cache alone (`upstream.CacheOnly`: no call, no wait, failure counts untouched) | the running build replaces it when upstream answers or times out | `TestFaultRestartWarmCacheUpstreamHangs`, upstream `TestCacheOnlyNeverCalls`; chaos:all-hang (defect found by the walk, fixed) |
 | 4 | L4W-19 process restart with a cold cache | `reason: "warming"` | clear sky for at most one refresh | 1.5 s answer budget, then warming | first build (one call per key) | `TestFaultRestartCold`, `TestDeadlineColdHangingProviderAnswersWarmingWithinBudget`; chaos:cold-baseline, chaos:cold-all-down |
 | 4 | L4W-20 many concurrent visitors during an outage | goroutine count; calls per key | all answered within the deadline (unavailable or stale) | single flight; snapshot from memory | as the outage ends | `TestFaultManyVisitorsDuringOutage` (1000 visitors x 3 waves: at most 2 calls per key, goroutines back to baseline + 2); chaos:half-errors |
 | 4 | L4W-21 our endpoint waits on upstream | answer-time bound tests | none: never longer than the budget | detached single-flight build, stale-while-revalidate | n/a | `TestDeadlineWarmHangingProviderAnswersOldSnapshotAtOnce` (200 concurrent, 1 build), `TestDeadlineClientGoneDoesNotCancelBuild`, `TestDeadlineNoBuildWithoutRequests` |
