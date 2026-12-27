@@ -91,7 +91,7 @@ describe("caps.readEnv", () => {
       matchMedia: (q) => ({ matches: q.includes("reduce") }),
       fetch() {},
     };
-    expect(readEnv(win, () => gl)).toEqual({ reducedMotion: true, saveData: true, deviceMemory: 8, cores: 6, fetch: true, gl2: true, gl1: false, uint: true, deriv: true, coarse: false });
+    expect(readEnv(win, () => gl)).toEqual({ reducedMotion: true, saveData: true, forcedColors: false, moreContrast: false, deviceMemory: 8, cores: 6, fetch: true, gl2: true, gl1: false, uint: true, deriv: true, coarse: false });
   });
 
   it("copes with a bare window", () => {
