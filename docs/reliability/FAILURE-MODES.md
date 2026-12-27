@@ -62,4 +62,47 @@ on the chromium-desktop project in CI; unit tests run in vitest (`web/test`) or
 
 ## Layer 4: Data dependencies, weather (NWS, MRMS, on-disk weather cache)
 
-<!-- L4W-TABLE -->
+Bounds for this section (stated in `blog/src/weather/sources.go` and tested):
+`/api/weather` answers within `answerBudget` (1.5 s) plus serialization in every
+scenario; with a snapshot in memory it answers at once and never waits on
+upstream (a snapshot older than 30 s starts one detached rebuild, single
+flight, capped at 25 s). A cold start without a disk cache answers
+`{"status":"unavailable","reason":"warming"}` with `Cache-Control: no-store`
+after at most 1.5 s. Upstream calls happen only inside a visitor request
+(no timers, no polling); per key they never exceed the source's
+`MinInterval` and `HourlyCeiling` (obs and MRMS 14 per hour, grid 3). The
+breaker opens after 5 consecutive failures for 30 minutes, then allows one
+probe (half-open): a failed probe re-opens it, a good one closes it.
+Goroutines return to baseline after every fault test (counter check, no
+dependency). Tests run with a fake clock and an `httptest` TLS upstream; no
+test reaches the network.
+
+| Layer | Failure | Detection | Visitor impact | Mitigation | Recovery | Proof |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4 | L4W-01 upstream slow (answers after the source timeout) | per-request timeout (8 to 20 s by source); `blog_upstream_errors_total{source}`; Warn log with source, host, duration | none at once: the last snapshot is served; data ages, then that piece disappears | stale-while-revalidate on our endpoint; backoff with jitter | first good answer after the backoff | `TestFaultSlowUpstream`; chaos:all-slow-3s |
+| 4 | L4W-02 upstream hangs after the headers | the same timeout covers the body | as L4W-01 | as L4W-01 | as L4W-01 | `TestFaultHangAfterHeaders`, upstream `TestFaultHangAfterHeadersEndsAtTimeout`; chaos:all-hang |
+| 4 | L4W-03 connection reset mid-body | transport error; errors counter | as L4W-01 | as L4W-01 | as L4W-01 | `TestFaultConnectionReset`, `TestFaultConnectionResetProductionTransport`; chaos:all-reset |
+| 4 | L4W-04 DNS failure | `*net.DNSError`; errors counter, "no such host" logged | as L4W-01 | as L4W-01 | as L4W-01 | `TestFaultDNSFailure` |
+| 4 | L4W-05 TLS failure (untrusted or wrong certificate) | handshake error with the system roots | as L4W-01 | never skip verification | as L4W-01 | `TestFaultTLSUntrustedCert`, `TestFaultTLSUntrustedCertProductionTransport` |
+| 4 | L4W-06 429 with `Retry-After` (seconds or HTTP date) or without | status; next call not before `Retry-After` (capped at 6 h), else the backoff floors then the breaker | as L4W-01 | honour `Retry-After`; backoff; breaker | after the stated time | `TestFaultRateLimited`, `TestFaultRetryAfterIsHonoured`, upstream `TestFaultRetryAfterForms`; chaos:nws-obs-429 |
+| 4 | L4W-07 5xx (500, 502, 503) | status; errors counter | as L4W-01 | backoff, breaker | as L4W-01 | `TestFaultServerErrors`; chaos:nws-obs-503 |
+| 4 | L4W-08 200 with malformed, truncated, empty or HTML JSON; truncated or corrupt GRIB2 (gzip or inner) | strict parser rejects; result label `invalid` | the old entry stays (stale, with its true time); without one that piece is missing | parse before storing; never cache a bad body | next good answer | `TestFaultMalformedBodies`, `TestFaultCorruptGRIB`; fuzz `FuzzParseObs`, `FuzzParseGrid`, `FuzzDecodeS3List`, `FuzzDecodeMRMS`, `FuzzDecodeSubset`; chaos:radar-corrupt |
+| 4 | L4W-09 schema drift (fields missing, renamed, wrong type or unit, null, extra) | required field missing or wrong: record rejected; optional missing: value absent; extra ignored | that value or record not shown; nothing invented | strict, typed parsing | next good answer | `TestFaultSchemaDriftObservations` (10 variants), `TestFaultSchemaDriftGrid` (6) |
+| 4 | L4W-10 absurd values (temperature outside -60..60 C, wind outside 0..100 m/s, visibility out of range, timestamps more than 10 min ahead or older than MaxStale, radar time ahead) | range checks in the parsers; `Build` drops future and too-old records | the value or record is not shown; the next station takes over | range checks on both server and client (`validSnapshot`) | next good answer | `TestFaultAbsurdObservationValues`, `TestFaultAbsurdGridValues`, `TestFaultRadarTimes` |
+| 4 | L4W-11 oversized body (and a lying `Content-Length`) | body cap per source | as L4W-08 | `MaxBytes` per source, read through a limit | next good answer | `TestFaultOversizedBody`, upstream `TestFaultOversizeAndLyingLength` |
+| 4 | L4W-12 redirect to another host (or the same host) | `CheckRedirect` refuses every redirect; https host allow-list | as L4W-08 | constant URLs, no redirects | next good answer | `TestFaultRedirect`, upstream `TestFaultRedirectsNeverFollowed` |
+| 4 | L4W-13 partial availability: radar down with stations up, stations down with radar up, forecast grid down | per-source state; `blog_upstream_data_age_seconds{source,key}` grows | each source degrades alone: radar stale then gone at 30 min, stations gone after 2 h, forecast after 6 h | independent sources in one snapshot | per source | `TestFaultPartialAvailability` (6 subtests); chaos:radar-down, chaos:nws-grid-down |
+| 4 | L4W-14 recovery after an outage (thundering herd) | breaker half-open probe | none | single flight per key; breaker; one probe | 500 concurrent visitors at recovery cause exactly 1 call per key | `TestFaultRecoveryNoThunderingHerd`, upstream `TestFaultRecoveryNoHerd` |
+| 4 | L4W-15 breaker states (open after 5 failures, 30 min, half-open probe) | `breaker` refusals counted in `blog_upstream_cache_total` | as L4W-01 | breaker | good probe closes and resets | `TestFaultBreaker`, upstream `TestFaultBreakerTimeline` |
+| 4 | L4W-16 disk cache unwritable at start or while running, disk full | write error logged once; store runs memory-only | none (after a restart one refetch per source) | memory fallback; lock-file failure no longer stops fetching (defect fixed) | next restart with a writable dir | `TestFaultDiskCacheUnwritable`, upstream `TestFaultStoreDiskFullAndReadOnly` |
+| 4 | L4W-17 disk cache corrupt (meta, body, length or SHA-256 mismatch) or from an older or unknown format | entry ignored, logged once | none: treated as cold for that key | `format` field and `body_sha256` in the meta (both added); atomic writes | refetch within the rate rules | `TestFaultDiskCacheCorruptAtStart` (10 variants), upstream `TestFaultStoreDamagedEntries` (12); fuzz `FuzzStoreLoad` |
+| 4 | L4W-18 process restart with a warm cache | entries loaded from disk | none: 0 upstream calls, original data times | disk store shared across processes with a lock file | immediate | `TestFaultRestartWarm`, `TestLiveRestartUsesDiskCache` |
+| 4 | L4W-19 process restart with a cold cache | `reason: "warming"` | clear sky for at most one refresh | 1.5 s answer budget, then warming | first build (one call per key) | `TestFaultRestartCold`, `TestDeadlineColdHangingProviderAnswersWarmingWithinBudget`; chaos:cold-baseline, chaos:cold-all-down |
+| 4 | L4W-20 many concurrent visitors during an outage | goroutine count; calls per key | all answered within the deadline (unavailable or stale) | single flight; snapshot from memory | as the outage ends | `TestFaultManyVisitorsDuringOutage` (1000 visitors x 3 waves: at most 2 calls per key, goroutines back to baseline + 2); chaos:half-errors |
+| 4 | L4W-21 our endpoint waits on upstream | answer-time bound tests | none: never longer than the budget | detached single-flight build, stale-while-revalidate | n/a | `TestDeadlineWarmHangingProviderAnswersOldSnapshotAtOnce` (200 concurrent, 1 build), `TestDeadlineClientGoneDoesNotCancelBuild`, `TestDeadlineNoBuildWithoutRequests` |
+| 4 | L4W-22 a build panics (a parser bug) | recovered; Error log "weather build panicked" | unavailable snapshot, no crash | `recover` in the build goroutine | next rebuild | `TestFaultBuildPanicIsRecovered`; fuzz targets keep parsers panic-free |
+| 4 | L4W-23 calls with no visitors, or more often than allowed | `blog_upstream_calls_total` | n/a | demand-driven calls only; `MinInterval`; `HourlyCeiling` | n/a | `TestLiveZeroCallsWithoutDemand` (24 h, 0 calls), `TestLiveCallsAreBoundedByRefreshIntervals`, `TestHourlyCeiling` |
+| 4 | L4W-24 recorded test data shown as live | `status: "fixture"`, Warn log at start | a fixture readout says "Fixture" | env-only switch; production sets no `WEATHER` | n/a | `TestFixtureIsNeverLiveAndKeepsRecordedTimes`, `TestFixtureModesWarnLoudly` |
+| 4 | L4W-25 the chaos injector enabled in production by accident | build tag `chaos` (absent from every Dockerfile and workflow build) and raw `ENV_NAME == "dev"`; Error log when refused | n/a | three independent gates | n/a | `chaos_default_test.go`, `chaos_build_test.go` (no `go build` line passes tags), `TestChaosRefusedOutsideDev`, `TestChaosReplayIsWiredOnlyWithChaosActive` |
+| 4 | L4W-26 radar shows no echo where it is precipitating (weak coverage east of the crest) | station present weather against the radar cell | precipitation drawn around the station; readout says "no echo (weak coverage east of the crest)" | station wins locally; never present no echo as no precipitation | n/a | `TestStationWinsWhereRadarShowsNothing` |
+| 4 | L4W-27 an upstream changes its terms or rate guidance | none automated | n/a | contact User-Agent; rates well under guidance | manual | accepted risk: terms recorded in `blog/src/weather/DATA-SOURCES.md` (read 2026-12-27); review yearly |
