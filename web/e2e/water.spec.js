@@ -6,13 +6,23 @@ import { test, expect } from "./fixtures.js";
 
 test.use({ reducedMotion: "no-preference" });
 
-// the camera pinned but the loop running: the water is asked for after the
-// probe frames, which a fully frozen page never runs
+// the water is asked for after the ten probe frames; a pinned page draws only
+// on demand, so the test asks for those frames (one scroll event a frame)
 async function open(page) {
-  await page.addInitScript(() => { if (!localStorage.getItem("terrain-freeze")) localStorage.setItem("terrain-freeze", JSON.stringify({ y: 1, animate: true })); });
+  await page.addInitScript(() => { if (!localStorage.getItem("terrain-freeze")) localStorage.setItem("terrain-freeze", JSON.stringify({ y: 1, time: "2026-12-21T20:03:00Z" })); });
   await page.goto("/");
   await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
-  return page.evaluate(() => document.documentElement.dataset.world);
+  const world = await page.evaluate(() => document.documentElement.dataset.world);
+  if (world === "live") {
+    await page.evaluate(async () => {
+      for (let i = 0; i < 12 && !document.documentElement.dataset.worldFrameMs; i++) {
+        window.dispatchEvent(new Event("scroll"));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }
+    });
+    await page.waitForFunction(() => !!document.documentElement.dataset.worldFrameMs, null, { timeout: 30_000 });
+  }
+  return world;
 }
 
 test("@desktop-only the lakes and rivers load once, after the scene is live, and are drawn", async ({ page }) => {
