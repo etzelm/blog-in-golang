@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { themeK, freezeOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES } from "../../../blog/public/js/terrain/world.js";
+import { themeK, freezeOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
 import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { project } from "../../../blog/public/js/terrain/mat.js";
 import { bin } from "./data.js";
@@ -1032,5 +1032,51 @@ describe("animation", () => {
     const t = await boot({ html: bare, store: pin("2026-12-26T20:06:00Z") });
     warm(t);
     expect(t.root.dataset.worldSky).toBe("day");
+  });
+});
+
+describe("page life and layout helpers", () => {
+  it("keeps a centred label inside the screen", () => {
+    expect(clampShift(200, 50, 400, 8)).toBe(0);
+    expect(clampShift(20, 50, 400, 8)).toBe(38);
+    expect(clampShift(390, 50, 400, 8)).toBe(-48);
+  });
+
+  it("picks dark ink on a bright sky and light ink on a dark one", () => {
+    expect(inkFor([0.27, 0.47, 0.78])).toBe("dark");
+    expect(inkFor([0.005, 0.01, 0.028])).toBe("light");
+  });
+
+  it("pauses in the back/forward cache and carries on when shown again", async () => {
+    const t = await boot();
+    warm(t);
+    t.fire("pagehide", { persisted: true });
+    expect(t.st.visible).toBe(false);
+    expect(t.st.lost).toBe(false);
+    // the frame already requested runs, then nothing more while cached
+    t.run(1);
+    expect(t.frame()).toBe(false);
+    t.fire("pageshow", { persisted: false });
+    expect(t.st.visible).toBe(false);
+    t.fire("pageshow", { persisted: true });
+    expect(t.st.visible).toBe(true);
+    expect(t.frame()).toBe(true);
+    // really leaving: the world lets go and later shows are ignored
+    t.fire("pagehide", {});
+    expect(t.st.lost).toBe(true);
+    expect(t.handlers.pagehide).toHaveLength(0);
+    expect(t.handlers.pageshow).toHaveLength(0);
+  });
+
+  it("places the phone controls below the hero card or at the foot of the first screen", async () => {
+    const t = await boot({ html: MARKUP.replace('<h1 class="hero-title">Hi</h1>', '<h1 class="hero-title">Hi</h1><div class="hero-text">card</div>') });
+    expect(t.doc.documentElement.style.getPropertyValue("--world-ui-top")).toBe("740px");
+    const base = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      return this.matches(".hero-text") ? { top: 100, left: 0, width: 300, height: 800, right: 300, bottom: 900 } : base.call(this);
+    };
+    t.fire("resize");
+    expect(t.doc.documentElement.style.getPropertyValue("--world-ui-top")).toBe("916px");
+    Element.prototype.getBoundingClientRect = base;
   });
 });

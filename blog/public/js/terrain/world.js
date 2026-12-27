@@ -43,6 +43,12 @@ const LABEL_ROOM = 14 + 8 + 6 + 12;
 
 export const themeK = (doc) => (doc.documentElement.dataset.theme === "light" ? 1 : 0);
 
+// how far to move a label centred on x so it stays margin px inside 0..w
+export const clampShift = (x, half, w, margin) => Math.max(0, margin + half - x) - Math.max(0, x + half - (w - margin));
+
+// ink for text drawn straight on the sky: dark on a bright zenith
+export const inkFor = (z) => (0.2126 * z[0] + 0.7152 * z[1] + 0.0722 * z[2] > 0.3 ? "dark" : "light");
+
 // the visitor's choice to pause the animation, remembered across visits
 export function pausedPref(win) {
   try {
@@ -225,6 +231,12 @@ export async function start(root, win = window) {
 
   function measure() {
     st.domKey = "";
+    // phones and tablets: the controls sit at the foot of the first screen,
+    // or just below the hero card when that runs past it
+    if (heroCard) {
+      const r = heroCard.getBoundingClientRect();
+      doc.documentElement.style.setProperty("--world-ui-top", `${Math.round(Math.max(win.innerHeight - 60, r.bottom + win.scrollY + 16))}px`);
+    }
     const items = [];
     doc.querySelectorAll("[data-shot]").forEach((el) => {
       const r = el.getBoundingClientRect();
@@ -241,6 +253,7 @@ export async function start(root, win = window) {
   // compact (name only)
   function measureLabels() {
     st.domKey = "";
+    st.wpHalf = markerEls.map((el) => el.querySelector(".wp-label").offsetWidth / 2);
     peakEls.forEach((el, id) => {
       const lab = el.querySelector(".peak-label");
       if (!lab) return st.labelSize.set(id, NO_SIZE);
@@ -339,6 +352,8 @@ export async function start(root, win = window) {
     const { shot, c, L, climbing, sec, ms } = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
     renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: WIND, starRot: c.starRot }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
+    const ink = inkFor(L.zenith);
+    if (root.dataset.worldInk !== ink) set("worldInk", ink);
     if (st.anim) {
       if (root.dataset.worldSky !== st.sky.state) set("worldSky", st.sky.state);
       // the readout changes once a minute at most
@@ -371,7 +386,11 @@ export async function start(root, win = window) {
       const w = wps[i];
       const s = w && vis(toWorld([w.x, w.n, w.h + 0.03], c.exag));
       const on = !!s && (climbing || shot.name === "high-vista");
-      if (on) el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
+      if (on) {
+        el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
+        // keep the job label inside the screen
+        el.style.setProperty("--wx", `${clampShift(s.x, st.wpHalf[i] || 0, st.w, 8).toFixed(1)}px`);
+      }
       el.classList.toggle("is-on", on);
       el.classList.toggle("is-active", on && climbing && shot.waypoint === i);
     });
@@ -484,6 +503,8 @@ export async function start(root, win = window) {
     set("worldReason", reason);
     canvas.remove();
     win.removeEventListener("scroll", kick);
+    win.removeEventListener("pagehide", onHide);
+    win.removeEventListener("pageshow", onShow);
     for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.removeEventListener(type, onInput);
     win.removeEventListener("focus", onFocus);
     win.removeEventListener("blur", onFocus);
@@ -512,7 +533,23 @@ export async function start(root, win = window) {
   // and the hero framing follow it
   if (heroCard) ro.observe(heroCard);
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop("context-lost"); });
-  win.addEventListener("pagehide", () => stop("pagehide"), { once: true });
+  // back/forward cache: a cached page only pauses and carries on when shown
+  // again; a page that is really going away lets go of the GPU
+  const onHide = (e) => {
+    if (e.persisted) {
+      st.visible = false;
+      return schedule(0, false);
+    }
+    win.removeEventListener("pagehide", onHide);
+    stop("pagehide");
+  };
+  const onShow = (e) => {
+    if (!e.persisted || st.lost) return;
+    st.visible = true;
+    kick();
+  };
+  win.addEventListener("pagehide", onHide);
+  win.addEventListener("pageshow", onShow);
   win.addEventListener("scroll", kick, { passive: true });
   for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.addEventListener(type, onInput, { passive: true });
   win.addEventListener("focus", onFocus);

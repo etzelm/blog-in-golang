@@ -247,7 +247,7 @@ main { flex: 1; outline: none; overflow-x: clip; }
   display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); font-family: var(--font-mono); font-size: 0.625rem; font-weight: 600; color: var(--heading);
 }
-.nav-links { position: relative; display: flex; gap: var(--space-1); }
+.nav-links { position: relative; display: flex; gap: var(--space-2); }
 .nav-links a, .mobile-menu nav a {
   position: relative; z-index: 1; display: inline-flex; align-items: center; height: 2rem; padding: 0 var(--space-3);
   border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--text-sm);
@@ -296,7 +296,7 @@ kbd, .kbd {
 .mobile-menu[open] .icon-open { display: none; }
 .mobile-menu nav {
   position: absolute; right: 0; top: calc(100% + 0.75rem); min-width: 13rem;
-  display: grid; gap: var(--space-1); padding: var(--space-2);
+  display: grid; gap: var(--space-2); padding: var(--space-2);
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg);
 }
 .mobile-menu nav a { height: var(--control-h); font-size: var(--text-md); }
@@ -329,7 +329,7 @@ kbd, .kbd {
 .btn-block { width: 100%; }
 .text-link { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .text-link:hover { text-decoration-color: var(--accent); }
-.link-arrow { color: var(--text-2); font-size: var(--text-sm); display: inline-flex; align-items: center; gap: var(--space-1); transition: color var(--dur); }
+.link-arrow { color: var(--text-2); font-size: var(--text-sm); display: inline-flex; align-items: center; gap: var(--space-1); min-height: 2.75rem; transition: color var(--dur); }
 .link-arrow:hover { color: var(--heading); }
 .link-arrow span { transition: transform var(--dur) var(--ease); }
 .link-arrow:hover span { transform: translateX(2px); }
@@ -563,7 +563,7 @@ a.chip:hover { color: var(--heading); background: var(--hover); }
 .footer-inner h2 { margin: 0; }
 .footer-inner p { color: var(--text-2); font-size: var(--text-sm); margin-top: var(--space-3); max-width: 36ch; }
 .footer-links { list-style: none; padding: 0; display: grid; gap: var(--space-2); margin-top: var(--space-3); font-size: var(--text-sm); justify-items: start; }
-.footer-links a { color: var(--text-2); transition: color var(--dur); }
+.footer-links a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--text-2); transition: color var(--dur); }
 .footer-links a:hover { color: var(--heading); }
 .footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-4); padding-bottom: max(var(--space-4), env(safe-area-inset-bottom)); border-top: 1px solid var(--border); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
 .footer-bottom a { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
@@ -777,7 +777,7 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .world .peak, .world .wp { position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; transition: opacity 250ms var(--ease), visibility 0s 250ms; }
 [data-world="live"] .world .peak.is-near, [data-world="live"] .world .wp.is-on { opacity: 1; visibility: visible; transition: opacity 250ms var(--ease); pointer-events: auto; }
 .peak-dot, .wp-dot { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--heading); box-shadow: 0 0 0 2px var(--bg); }
-.wp-label { bottom: 14px; transform: translateX(-50%); }
+.wp-label { bottom: 14px; transform: translateX(calc(-50% + var(--wx, 0px))); }
 .peak-label, .wp-label {
   position: absolute; left: 0; width: max-content; max-width: 16rem; white-space: nowrap;
   font: 500 0.6875rem/1.35 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--heading);
@@ -798,9 +798,9 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .wp-dot { background: var(--accent); }
 .wp.is-active .wp-dot { width: 12px; height: 12px; left: -6px; top: -6px; box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--accent); }
 .peak-btn { all: unset; display: block; position: relative; width: 1px; height: 1px; cursor: pointer; }
-.peak-btn::before { content: ""; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; }
+.peak-btn::before { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; }
 .peak.is-pinned .peak-dot, .peak-btn:hover .peak-dot { background: var(--accent); }
-.wp a::before { content: ""; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; }
+.wp a::before { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; }
 /* the world's controls: HUD readout, explore and reset */
 .world-ui { position: fixed; z-index: 30; right: max(var(--edge), (100vw - var(--container)) / 2); bottom: var(--space-4); display: none; align-items: center; gap: var(--space-2); pointer-events: auto; }
 [data-world="live"] .world-ui { display: flex; }
@@ -821,7 +821,7 @@ body:has(.world) .hero { pointer-events: none; }
 body:has(.world) { pointer-events: none; }
 body:has(.world) > :not(main) { pointer-events: auto; }
 html[data-explore="1"] .world { z-index: 25; }
-.map-btn { margin-top: var(--space-2); padding: 0.2rem 0.45rem; font: 400 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
+.map-btn { display: inline-flex; align-items: center; min-height: 2.75rem; margin-top: var(--space-2); padding: 0 0.6rem; font: 400 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
 .map-btn:hover { color: var(--heading); border-color: var(--text-2); }
 [data-world="static"] .map-btn, html:not([data-world="live"]) .map-btn { display: none; }
 /* vistas: open gaps between the panels. Live, the world shows through; for
@@ -881,12 +881,26 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   .vista { height: 45svh; }
   .terrain-readout { left: var(--gutter); right: auto; gap: var(--space-2); }
   .route-caption { display: none; }
-  /* phones: the controls belong to the first screen (over the hero's terrain)
-     and scroll away with it instead of covering panel text; fixed in explore */
-  .world-ui { position: absolute; top: calc(100svh - var(--space-4) - 2.75rem); bottom: auto; left: var(--edge); right: var(--edge); justify-content: flex-end; flex-wrap: wrap; }
-  html[data-explore="1"] .world-ui { position: fixed; top: auto; bottom: var(--space-4); }
+  .world-ui { left: var(--edge); right: var(--edge); justify-content: flex-end; flex-wrap: wrap; }
   .world-hud, .world-time { display: none; }
 }
+
+/* phones, tablets and short landscape screens: the world controls belong to
+   the first screen (over the hero's terrain, below the hero card; world.js
+   sets --world-ui-top) and scroll away with it instead of covering panel
+   text; fixed again in explore */
+@media (max-width: 1100px), (max-height: 500px) {
+  .world-ui { position: absolute; top: var(--world-ui-top, calc(100svh - var(--space-4) - 2.75rem)); bottom: auto; }
+  html[data-explore="1"] .world-ui { position: fixed; top: auto; bottom: var(--space-4); }
+}
+@media (max-height: 500px) {
+  .world-hud, .world-time { display: none; }
+}
+/* the hero title stands on the live sky, which follows the real time of day
+   in Bend, not the theme: dark ink on a bright sky, light ink on a dark one
+   (world.js sets data-world-ink from the sky colour it draws) */
+html[data-world="live"][data-world-ink="dark"] .hero.has-world .hero-title { color: #0c0e12; }
+html[data-world="live"][data-world-ink="light"] .hero.has-world .hero-title { color: #f3f5f9; }
 
 /* ---------- motion: few, short, one easing ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
@@ -919,8 +933,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 }
 @media (max-width: 640px) {
   :root { --edge: 0.75rem; --gutter: 1rem; }
-  .cta-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
-  .cta-row .btn { width: 100%; padding: 0 var(--space-2); }
+  .cta-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .cta-row .btn { width: 100%; min-width: 0; height: auto; min-height: var(--control-h); padding: 0.4rem var(--space-2); white-space: normal; text-align: center; line-height: 1.2; }
   .pager { grid-template-columns: 1fr; }
   .pager .pager-next { grid-column: 1; }
   .filter-chips { display: flex; }
