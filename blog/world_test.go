@@ -131,7 +131,7 @@ func TestWorldPeakButtonsMatchPeaksJSON(t *testing.T) {
 			t.Errorf("peak %d = %q %q %q, want %s %s %s ft", i, got[1], got[2], got[3], p.ID, p.Name, view.Commas(p.ElevFt))
 		}
 	}
-	if !strings.Contains(list, "10,351 ft") {
+	if !strings.Contains(list, "10,354 ft") {
 		t.Error("South Sister elevation must carry its comma")
 	}
 	if !strings.Contains(body, `<ol class="world-wps" aria-label="Work history waypoints on the map"></ol>`) {
@@ -173,7 +173,7 @@ func TestWorldVistasHoldStillsAndCaptions(t *testing.T) {
 		{"skills", "skills", "Mount Bachelor"},
 		{"writing", "writing", "Bend"},
 	}
-	wantFt := map[string]string{"Pilot Butte": "4,140", "Broken Top": "9,145", "South Sister": "10,351", "Mount Bachelor": "9,066", "Bend": "3,625"}
+	wantFt := map[string]string{"Pilot Butte": "4,142", "Broken Top": "9,170", "South Sister": "10,354", "Mount Bachelor": "9,070", "Bend": "3,625"}
 	if n := strings.Count(body, `<div class="vista" aria-hidden="true">`); n != len(order) {
 		t.Fatalf("%d vistas, want %d", n, len(order))
 	}
@@ -288,7 +288,7 @@ func TestWorldWaypointsAndMapButtons(t *testing.T) {
 	if n := strings.Count(body, `<button type="button" class="map-btn" data-map-wp>Show on map</button>`); n != len(ids) {
 		t.Errorf("%d map buttons, want %d", n, len(ids))
 	}
-	if !strings.Contains(body, `<svg data-route-profile viewBox="0 0 600 64"`) || !strings.Contains(body, "South Sister summit, 10,351 ft") {
+	if !strings.Contains(body, `<svg data-route-profile viewBox="0 0 600 64"`) || !strings.Contains(body, "South Sister summit, 10,354 ft") {
 		t.Error("route profile strip or its caption missing")
 	}
 }
