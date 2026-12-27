@@ -329,7 +329,7 @@ kbd, .kbd {
 .btn-block { width: 100%; }
 .text-link { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .text-link:hover { text-decoration-color: var(--accent); }
-.link-arrow { color: var(--text-2); font-size: var(--text-sm); display: inline-flex; align-items: center; gap: var(--space-1); min-height: 2.75rem; transition: color var(--dur); }
+.link-arrow { color: var(--text-2); font-size: var(--text-sm); display: inline-flex; align-items: center; gap: var(--space-1); min-height: 2.75rem; min-width: 2.75rem; transition: color var(--dur); }
 .link-arrow:hover { color: var(--heading); }
 .link-arrow span { transition: transform var(--dur) var(--ease); }
 .link-arrow:hover span { transform: translateX(2px); }
