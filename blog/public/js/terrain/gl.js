@@ -198,10 +198,19 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // setStars uploads the catalogue (stars.js decodeStars) and compiles the
   // sprite program the first time; a night sky only
   function setStars(cat) {
-    if (!stars) stars = { prog: check(gl, link(gl, "stars", starsSource(true)), ["aDir", "aMag", "aBv"]), vbo: null, n: 0 };
+    if (!stars) stars = { prog: check(gl, link(gl, "stars", starsSource(true)), ["aDir", "aMag", "aBv"]), vbo: null, n: 0, pvbo: null, pn: 0 };
     if (stars.vbo) gl.deleteBuffer(stars.vbo);
     stars.vbo = buffer(gl, gl.ARRAY_BUFFER, cat.data);
     stars.n = cat.n;
+  }
+
+  // planets: five more sprites in the star layout (planets.js planetData),
+  // moved every few seconds of scene time and drawn with the star program
+  function setPlanets(data) {
+    if (!stars) return;
+    if (stars.pvbo) gl.deleteBuffer(stars.pvbo);
+    stars.pvbo = buffer(gl, gl.ARRAY_BUFFER, data);
+    stars.pn = data.length / 5;
   }
 
   function drawStars(f) {
@@ -215,14 +224,17 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(p.u.uScale, Math.min(2.5, Math.max(1, gl.drawingBufferHeight / 900)));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
-    gl.bindBuffer(gl.ARRAY_BUFFER, stars.vbo);
     gl.enableVertexAttribArray(p.a.aDir);
-    gl.vertexAttribPointer(p.a.aDir, 3, gl.FLOAT, false, 20, 0);
     gl.enableVertexAttribArray(p.a.aMag);
-    gl.vertexAttribPointer(p.a.aMag, 1, gl.FLOAT, false, 20, 12);
     gl.enableVertexAttribArray(p.a.aBv);
-    gl.vertexAttribPointer(p.a.aBv, 1, gl.FLOAT, false, 20, 16);
-    gl.drawArrays(gl.POINTS, 0, stars.n);
+    for (const [vbo, n] of [[stars.vbo, stars.n], [stars.pvbo, stars.pn]]) {
+      if (!n) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.vertexAttribPointer(p.a.aDir, 3, gl.FLOAT, false, 20, 0);
+      gl.vertexAttribPointer(p.a.aMag, 1, gl.FLOAT, false, 20, 12);
+      gl.vertexAttribPointer(p.a.aBv, 1, gl.FLOAT, false, 20, 16);
+      gl.drawArrays(gl.POINTS, 0, n);
+    }
     gl.disableVertexAttribArray(p.a.aDir);
     gl.disableVertexAttribArray(p.a.aMag);
     gl.disableVertexAttribArray(p.a.aBv);
@@ -511,6 +523,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     route = null;
     if (stars) {
       gl.deleteBuffer(stars.vbo);
+      if (stars.pvbo) gl.deleteBuffer(stars.pvbo);
       gl.deleteProgram(stars.prog.p);
       stars = null;
     }
@@ -535,5 +548,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setWeather, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setPlanets, setWeather, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }
