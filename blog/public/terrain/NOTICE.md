@@ -4,6 +4,8 @@ Attribution line: Terrain: USGS 3DEP 1 and 1/3 arc-second DEMs. Names: USGS GNIS
 
 Stars attribution line: Stars: Yale Bright Star Catalogue, 5th revised ed. (Hoffleit and Warren, 1991), via NASA HEASARC table BSC5P (CDS V/50).
 
+Planets attribution line: Planets: JPL Solar System Dynamics, Keplerian elements for approximate positions (Standish and Williams).
+
 ## Sources
 
 | Data | Name and URL | Last-Modified | SHA-256 |
@@ -128,11 +130,40 @@ heasarc_bsc5p.tdat.gz -out public/terrain/stars.bin -mag 5.8`):
   angles) and turns them with the local sidereal time of Bend. Proper motion, nutation,
   aberration and refraction are not applied; checked against the US Naval Observatory
   celestial navigation service, the altitudes and azimuths agree within 0.03 degrees.
-* Planets are not shown. The Moon and the Sun are drawn by the same code as before, and
-  the sky shows no meteors, no Milky Way and no star that is not in the catalogue.
+* Mercury, Venus, Mars, Jupiter and Saturn are drawn with the stars (see Planets below).
+  The Moon and the Sun are drawn by the same code as before, and the sky shows no meteors,
+  no Milky Way and no star that is not in the catalogue.
 
 The dark stills in stills/ (the page for visitors without WebGL, JavaScript or with reduced
 motion) show the real star sky over Bend, Oregon, on 27 December 2026 at 9:00 PM PST
 (2026-12-28 05:00 UTC), drawn by the same catalogue and code as the live page
 (blog/dev/terrain-demo/world-snap.js, web/scripts/terrain-snapshot.mjs). The light stills have
 no stars. Planets are not shown.
+
+## Planets (computed, no data file)
+
+| Data | Name and URL | Read | Licence |
+| --- | --- | --- | --- |
+| Orbital elements and method | JPL Solar System Dynamics, E. M. Standish and J. G. Williams, "Keplerian Elements for Approximate Positions of the Major Planets", Table 1 (1800 AD to 2050 AD): https://ssd.jpl.nasa.gov/planets/approx_pos.html | 2026-12-27 | no licence stated on the page; JPL works for NASA, and the elements are published constants. Credited here and in planets.js. |
+| Magnitude formulas | Astronomical Almanac (1992) phase laws, as given in J. Meeus, Astronomical Algorithms, 2nd ed., ch. 41 | n/a | formulas, credited |
+| Test values | JPL Horizons API (https://ssd.jpl.nasa.gov/api/horizons.api), geocentric astrometric RA/Dec and visual magnitude every 100 days 2020 to 2040, and the airless azimuth and elevation from Bend at 2026-12-27 12:00 UT; saved in web/test/terrain/fixtures/horizons/ | 2026-12-27 | test data only, never fetched by the page |
+
+How it is used (blog/public/js/terrain/planets.js):
+
+* The browser computes the five planets for the scene time from the 36 Table 1 numbers
+  each, with the Earth-Moon barycentre for the Earth. No network request is made for them.
+* Positions are J2000 equatorial, the frame of the star catalogue, and go through the
+  same precession, sidereal time and latitude as the stars. No light time, aberration or
+  nutation. Against the saved Horizons values the largest error is 0.012 degrees for
+  Mercury, 0.015 for Venus, 0.033 for Mars, 0.082 for Jupiter and 0.123 for Saturn; the
+  Bend azimuths and elevations agree within 0.07 degrees.
+* Magnitudes are within 0.27 of Horizons (Mercury within 0.14 when its phase angle is
+  under 120 degrees; near superior conjunction, when it is lost in the Sun, up to 1.0).
+* Each planet is one point of light drawn by the star program with the star size and
+  brightness curve for its magnitude, never a disc. That curve was linear down to
+  magnitude -1.5 (Sirius, -1.46, is the brightest catalogue star); below that it now eases
+  toward a cap of 1.5 times the Sirius point, so Venus is the largest point. A light tint
+  comes from approximate published B-V colours (Mars 1.36 and Saturn 1.04 read warm, the
+  others near white). The stars do not twinkle and neither do the planets.
+* The Table 1 elements are valid until 2050. After that the errors grow slowly; Table 2 of
+  the same page would be needed.

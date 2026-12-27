@@ -148,6 +148,7 @@ Scope: the visitor's browser, GPU and network.
 | 1 | L1-37 slow GPU | probe (GPU-synced median) and the rolling frame monitor | a lower tier or the still | `tierFromProbe`, `adapt` | next session | unit `world.test.js` "stops when the first frames are slow"; tier table |
 | 1 | L1-38 low memory or few cores reported | `caps.decide`, `initialTier` hints | the still or tier 1 | hints only lower the start | n/a | unit `view.test.js` decide; tier table profiles g, g2 |
 | 1 | L1-39 a client fault in production goes unseen | none: no client telemetry (CSP `connect-src 'self'`, no RUM) | n/a | the degraded states above are designed to need no response | n/a | accepted risk: a same-origin error beacon is a layer 6 decision (manager B) |
+| 1 | L1-40 planet positions drift (scene date outside 1800 to 2050, the range of JPL Table 1) | none at run time; unit `planets.test.js` checks 2020 to 2040 against JPL Horizons | after 2050 the planets slowly move off their real places (Saturn first); before that, at most 0.12 degrees off | computed locally from published elements, no network; a planet is drawn only with the stars (same pass, limit and tier), so no catalogue means no planets | replace the elements with Table 2 before 2050 | unit `planets.test.js` "74 dates 2020 to 2040", "places every planet in the sky over Bend"; e2e `planets.spec.js` |
 
 ## Layer 2: Edge
 
