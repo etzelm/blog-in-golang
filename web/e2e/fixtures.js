@@ -142,6 +142,15 @@ export const test = base.extend({
       },
     );
 
+    // The server runs with WEATHER=fixtures. Specs that are not about weather
+    // get the "unavailable" state (clear sky, as before live weather existed);
+    // weather.spec.js picks its own state with a page route, which wins over
+    // this context route.
+    await context.route(
+      (url) => isLocal(url) && url.pathname === "/api/weather" && !url.searchParams.has("state"),
+      (route) => route.continue({ url: new URL("/api/weather?state=unavailable", route.request().url()).href }),
+    );
+
     const allowed = (url) => {
       try {
         return allowFailure.paths.has(new URL(url).pathname);
