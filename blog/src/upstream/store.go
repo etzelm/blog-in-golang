@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -57,10 +58,21 @@ func (s *Store) paths(name, key string) (meta, body string, err error) {
 	return base + ".json", base + ".body", nil
 }
 
+// storeFormat is the on-disk layout version. An entry with any other value
+// (or none) is ignored as if absent: the process starts cold for that key
+// and the next good fetch overwrites it.
+const storeFormat = 1
+
+var errFormat = errors.New("upstream store: unknown format")
+
 type diskMeta struct {
+	Format int `json:"format"`
 	Entry
 	BodyLen int `json:"body_len"`
 }
+
+// loggedFormat remembers which files already got the "unknown format" line.
+var loggedFormat sync.Map
 
 // Load reads a stored entry.
 func (s *Store) Load(name, key string) (*Entry, error) {
@@ -78,6 +90,12 @@ func (s *Store) Load(name, key string) (*Entry, error) {
 	var m diskMeta
 	if err := json.Unmarshal(mb, &m); err != nil {
 		return nil, err
+	}
+	if m.Format != storeFormat {
+		if _, seen := loggedFormat.LoadOrStore(mp, true); !seen {
+			log.WithFields(log.Fields{"file": filepath.Base(mp), "format": m.Format, "want": storeFormat}).Warn("upstream store: unknown format, entry ignored")
+		}
+		return nil, errFormat
 	}
 	body, err := os.ReadFile(bp)
 	if err != nil {
@@ -123,19 +141,22 @@ func (s *Store) Save(name, key string, e *Entry) error {
 	if err != nil {
 		return err
 	}
-	if err := writeAtomic(bp, e.Body); err != nil {
+	if err := writeFile(bp, e.Body); err != nil {
 		return err
 	}
-	mb, err := json.Marshal(diskMeta{Entry: *e, BodyLen: len(e.Body)})
+	mb, err := json.Marshal(diskMeta{Format: storeFormat, Entry: *e, BodyLen: len(e.Body)})
 	if err != nil {
 		return err
 	}
-	if err := writeAtomic(mp, mb); err != nil {
+	if err := writeFile(mp, mb); err != nil {
 		return err
 	}
 	// Meta mtime is what Newer compares against Fetched.
 	return os.Chtimes(mp, e.Fetched, e.Fetched)
 }
+
+// writeFile is the seam tests use to inject a full disk.
+var writeFile = writeAtomic
 
 func writeAtomic(path string, b []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")

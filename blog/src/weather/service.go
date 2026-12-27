@@ -116,8 +116,9 @@ type offProvider struct{}
 func (offProvider) gather(context.Context, time.Time) Inputs { return Inputs{} }
 
 // Service serves /api/weather. The snapshot is rebuilt at most every
-// snapshotTTL, by one request at a time; everyone else gets the cached
-// bytes. It does not use gin-contrib/cache (see card f45d9838).
+// snapshotTTL, by one detached build at a time, started by a request that
+// finds it stale; every request gets the cached bytes at once. It does not
+// use gin-contrib/cache (see card f45d9838).
 type Service struct {
 	prov provider
 	now  func() time.Time
@@ -132,10 +133,11 @@ type Service struct {
 	status   string
 	built    time.Time
 	building chan struct{}
+	budget   time.Duration // answerBudget; tests shorten it
 }
 
 func newService(p provider, mode string) *Service {
-	return &Service{prov: p, now: time.Now, Mode: mode}
+	return &Service{prov: p, now: time.Now, Mode: mode, budget: answerBudget}
 }
 
 // FromEnv builds the service from the environment:
@@ -201,61 +203,113 @@ func FromEnv(userAgent string) *Service {
 // buildTimeout bounds a cold rebuild (radar objects are about 1 MB).
 const buildTimeout = 25 * time.Second
 
-func (s *Service) snapshot(ctx context.Context) ([]byte, string, string) {
-	for {
-		s.mu.Lock()
-		now := s.now()
-		if s.body != nil && now.Sub(s.built) < snapshotTTL {
-			b, e, st := s.body, s.etag, s.status
-			s.mu.Unlock()
-			return b, e, st
-		}
-		if s.building != nil {
-			wait := s.building
-			// Serve the previous snapshot while one request rebuilds.
-			if s.body != nil {
-				b, e, st := s.body, s.etag, s.status
-				s.mu.Unlock()
-				return b, e, st
-			}
-			s.mu.Unlock()
-			select {
-			case <-wait:
-				continue
-			case <-ctx.Done():
-				return nil, "", ""
-			}
-		}
-		done := make(chan struct{})
-		s.building = done
-		s.mu.Unlock()
+// answerBudget is the longest a request ever waits for upstream work. It
+// applies only on a cold start (no snapshot in memory yet). With a snapshot
+// in memory a request never waits at all: it gets the snapshot and, when the
+// snapshot is older than snapshotTTL, starts one detached rebuild.
+const answerBudget = 1500 * time.Millisecond
 
-		bctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
+// recordedProvider is implemented by providers that replay data recorded at
+// a fixed moment (fixtures, and test wrappers around them). Their snapshots
+// are built at that moment and never reported as live.
+type recordedProvider interface {
+	recorded() (name string, at time.Time)
+}
+
+func (f *fixture) recorded() (string, time.Time) { return f.name, f.at }
+
+// warmingBody is the answer while the first snapshot is still being built.
+func (s *Service) warmingBody(now time.Time) []byte {
+	snap := Build(Inputs{}, now)
+	snap.Reason = "warming"
+	b, err := json.Marshal(snap)
+	if err != nil { // cannot happen with these types
+		b = []byte(`{"v":1,"status":"unavailable","reason":"warming"}`)
+	}
+	return b
+}
+
+// startBuild starts the one detached build. Caller holds s.mu and has seen
+// s.building == nil. The build uses its own context (not the request's), so
+// a visitor leaving does not cancel it, and it ends within buildTimeout.
+func (s *Service) startBuild(now time.Time) chan struct{} {
+	done := make(chan struct{})
+	s.building = done
+	go func() {
 		var snap Snapshot
-		if f, ok := s.prov.(*fixture); ok {
-			// recorded data at its recorded time, never reported as live
-			snap = Build(f.gather(bctx, f.recorded), f.recorded)
-			snap.Fixture = f.name
-			if snap.Status != "unavailable" {
-				snap.Status = "fixture"
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					log.WithField("panic", fmt.Sprint(r)).Error("weather build panicked")
+					snap = Build(Inputs{}, now)
+				}
+			}()
+			bctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
+			defer cancel()
+			if rp, ok := s.prov.(recordedProvider); ok {
+				// recorded data at its recorded time, never reported as live
+				name, at := rp.recorded()
+				snap = Build(s.prov.gather(bctx, at), at)
+				snap.Fixture = name
+				if snap.Status != "unavailable" {
+					snap.Status = "fixture"
+				}
+			} else {
+				snap = Build(s.prov.gather(bctx, now), now)
 			}
-		} else {
-			snap = Build(s.prov.gather(bctx, now), now)
-		}
-		cancel()
+		}()
 		body, err := json.Marshal(snap)
 		if err != nil { // cannot happen with these types
 			body = []byte(`{"v":1,"status":"unavailable"}`)
 		}
 		sum := sha256.Sum256(body)
-
 		s.mu.Lock()
 		s.body, s.etag, s.status, s.built = body, `"w`+hex.EncodeToString(sum[:8])+`"`, snap.Status, now
 		s.building = nil
 		close(done)
 		s.mu.Unlock()
+	}()
+	return done
+}
+
+// snapshot returns the current snapshot. With one in memory it returns at
+// once (stale-while-revalidate). Without one it waits at most answerBudget
+// and then returns the "warming" answer; the build carries on.
+func (s *Service) snapshot(ctx context.Context) ([]byte, string, string) {
+	s.mu.Lock()
+	now := s.now()
+	if s.body != nil {
+		if s.building == nil && now.Sub(s.built) >= snapshotTTL {
+			s.startBuild(now)
+		}
+		b, e, st := s.body, s.etag, s.status
+		s.mu.Unlock()
+		return b, e, st
+	}
+	done := s.building
+	if done == nil {
+		done = s.startBuild(now)
+	}
+	budget := s.budget
+	s.mu.Unlock()
+
+	timer := time.NewTimer(budget)
+	defer timer.Stop()
+	select {
+	case <-done:
+		s.mu.Lock()
+		b, e, st := s.body, s.etag, s.status
+		s.mu.Unlock()
+		return b, e, st
+	case <-timer.C:
+		return s.warmingBody(now), "", statusWarming
+	case <-ctx.Done():
+		return nil, "", ""
 	}
 }
+
+// statusWarming marks the cold-start answer (never stored as a snapshot).
+const statusWarming = "warming"
 
 // Handler serves the snapshot with CDN-friendly caching headers.
 func (s *Service) Handler(c *gin.Context) {
@@ -273,6 +327,12 @@ func (s *Service) Handler(c *gin.Context) {
 		return
 	}
 	h := c.Writer.Header()
+	if status == statusWarming {
+		// Not data: neither browsers nor the CDN may keep it.
+		h.Set("Cache-Control", "no-store")
+		c.Data(http.StatusOK, "application/json; charset=utf-8", body)
+		return
+	}
 	if status == "unavailable" {
 		h.Set("Cache-Control", "public, max-age=30, s-maxage=60")
 	} else {

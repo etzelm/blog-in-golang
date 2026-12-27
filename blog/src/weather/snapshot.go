@@ -6,6 +6,11 @@ import (
 	"time"
 )
 
+// maxFuture is how far ahead of our clock a provider timestamp may be
+// before the record is rejected (clock skew allowance). Nothing from the
+// future is ever shown.
+const maxFuture = 10 * time.Minute
+
 // Inputs are the validated upstream data at one moment.
 type Inputs struct {
 	Obs      map[string]*Obs // by station id
@@ -34,6 +39,7 @@ type Snapshot struct {
 	LocalPrecip  []LocalPrecip `json:"localPrecip"`
 	Credit       string        `json:"credit"`
 	Fixture      string        `json:"fixture,omitempty"` // set only in fixture mode
+	Reason       string        `json:"reason,omitempty"`  // with status unavailable: "warming" = first snapshot not built yet
 }
 
 type Conditions struct {
@@ -217,7 +223,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 	var bend *Obs
 	for _, st := range Stations {
 		o := in.Obs[st.ID]
-		if o == nil || now.Sub(o.Time) > 2*time.Hour {
+		if o == nil || now.Sub(o.Time) > 2*time.Hour || o.Time.After(now.Add(maxFuture)) {
 			continue
 		}
 		so := StationObs{ID: st.ID, Name: st.Name, Lat: st.Lat, Lon: st.Lon, ElevM: st.ElevM, Time: o.Time, TempC: o.TempC, Precip: precipOf(o), Clouds: o.Clouds, Stale: in.ObsStale[st.ID]}
@@ -258,7 +264,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 		s.Clouds = cloudsFrom(bend, st, in.Grid, now)
 		s.Fog = fogFrom(bend, st.ID)
 	}
-	if in.Grid != nil && now.Sub(in.Grid.Update) < 12*time.Hour {
+	if in.Grid != nil && now.Sub(in.Grid.Update) < 12*time.Hour && !in.Grid.Update.After(now.Add(maxFuture)) {
 		f := &Forecast{Update: in.Grid.Update, Weather: in.Grid.WeatherAt(now)}
 		if f.Weather == nil {
 			f.Weather = []string{}
@@ -284,7 +290,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 		fl := st.ElevM + *bend.TempC/6.5*1000
 		s.SnowLevel = &SnowLevel{M: math.Max(0, fl-300), Source: "estimate"}
 	}
-	if in.Radar != nil && now.Sub(in.Radar.Time) <= 30*time.Minute {
+	if in.Radar != nil && now.Sub(in.Radar.Time) <= 30*time.Minute && !in.Radar.Time.After(now.Add(maxFuture)) {
 		r := &RadarOut{Product: "MRMS " + in.Radar.Product, Time: in.Radar.Time, Rows: in.Radar.Rows, Cols: in.Radar.Cols,
 			North: in.Radar.North, West: in.Radar.West, Step: in.Radar.Step, DBZ: in.Radar.Cells, Stale: in.Stale["mrms-ral"]}
 		seen := 0
@@ -299,7 +305,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 		if len(r.DBZ) > 0 {
 			r.Coverage = math.Round(float64(seen)/float64(len(r.DBZ))*1000) / 1000
 		}
-		if in.Flags != nil && in.Flags.Rows == r.Rows && in.Flags.Cols == r.Cols && absDur(in.Flags.Time.Sub(r.Time)) <= 10*time.Minute {
+		if in.Flags != nil && !in.Flags.Time.After(now.Add(maxFuture)) && in.Flags.Rows == r.Rows && in.Flags.Cols == r.Cols && absDur(in.Flags.Time.Sub(r.Time)) <= 10*time.Minute {
 			r.Kind = in.Flags.Cells
 		}
 		s.Radar = r

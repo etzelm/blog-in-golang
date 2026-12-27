@@ -136,8 +136,8 @@ func parseObs(body []byte) (*Obs, error) {
 		{&o.TempC, p.Temperature, "wmoUnit:degC", -60, 60},
 		{&o.DewC, p.Dewpoint, "wmoUnit:degC", -80, 40},
 		{&o.WindDir, p.WindDirection, "wmoUnit:degree_(angle)", 0, 360},
-		{&o.WindKmh, p.WindSpeed, "wmoUnit:km_h-1", 0, 400},
-		{&o.GustKmh, p.WindGust, "wmoUnit:km_h-1", 0, 400},
+		{&o.WindKmh, p.WindSpeed, "wmoUnit:km_h-1", 0, 360},
+		{&o.GustKmh, p.WindGust, "wmoUnit:km_h-1", 0, 360},
 		{&o.VisM, p.Visibility, "wmoUnit:m", 0, 200000},
 	} {
 		v, err := value(f.q, f.unit, f.lo, f.hi)
@@ -215,7 +215,7 @@ var gridLayers = map[string]struct {
 	"skyCover":                   {"wmoUnit:percent", 0, 100},
 	"snowLevel":                  {"wmoUnit:m", -500, 6000},
 	"temperature":                {"wmoUnit:degC", -60, 60},
-	"windSpeed":                  {"wmoUnit:km_h-1", 0, 400},
+	"windSpeed":                  {"wmoUnit:km_h-1", 0, 360},
 	"windDirection":              {"wmoUnit:degree_(angle)", 0, 360},
 	"probabilityOfPrecipitation": {"wmoUnit:percent", 0, 100},
 }

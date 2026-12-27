@@ -24,7 +24,7 @@ type fixture struct {
 	grid *Grid
 	// the moment the fixture describes: 12 minutes after the recorded KBDN
 	// observation; snapshots of a fixture are built at this time
-	recorded time.Time
+	at time.Time
 }
 
 func loadRecorded() (map[string]*Obs, *Grid, error) {
@@ -61,7 +61,7 @@ func fixtureProvider(name string) (provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &fixture{name: name, obs: obs, grid: g, recorded: obs["KBDN"].Time.Add(12 * time.Minute)}, nil
+	return &fixture{name: name, obs: obs, grid: g, at: obs["KBDN"].Time.Add(12 * time.Minute)}, nil
 }
 
 func f64(v float64) *float64 { return &v }
@@ -71,7 +71,7 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	if f.name == "unavailable" {
 		return in
 	}
-	now := f.recorded
+	now := f.at
 	for id, o := range f.obs {
 		c := *o
 		c.Clouds = append([]CloudLayer{}, o.Clouds...)
