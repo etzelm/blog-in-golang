@@ -321,6 +321,12 @@ func (c *countingProvider) gather(ctx context.Context, now time.Time) Inputs {
 	return c.provider.gather(ctx, now)
 }
 
+// recorded forwards the wrapped provider's recorded moment, so a fixture
+// behind the counter is still built at its recorded time.
+func (c *countingProvider) recorded() (string, time.Time) {
+	return c.provider.(recordedProvider).recorded()
+}
+
 func router(s *Service) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -423,7 +429,8 @@ func TestEndpointParallelFirstHits(t *testing.T) {
 	mu.Lock()
 	clock = t0.Add(snapshotTTL + time.Second)
 	mu.Unlock()
-	get(r)
+	get(r) // answers from memory and starts the one detached rebuild
+	waitIdle(t, s)
 	if n := cp.n.Load(); n != 2 {
 		t.Fatalf("rebuilds = %d, want 2", n)
 	}
@@ -493,6 +500,8 @@ func liveService(t *testing.T, dir string) (*Service, *stubRT, func(time.Duratio
 	c := upstream.NewClientWith("(test.example, contact@test.example)", dir, rt, now)
 	s := newService(liveProvider{c: c}, "live")
 	s.now = now
+	// A detached build may still be writing the disk cache when the test ends.
+	t.Cleanup(func() { waitIdle(t, s) })
 	return s, rt, func(d time.Duration) { mu.Lock(); clock = clock.Add(d); mu.Unlock() }
 }
 

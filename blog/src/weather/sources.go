@@ -1,5 +1,11 @@
 // Package weather builds the live weather snapshot for the terrain scene
 // from NOAA/NWS data, fetched only through package upstream.
+//
+// Latency bound: /api/weather answers within answerBudget plus serialization
+// in every scenario; with a snapshot in memory it never waits on upstream.
+// A stale snapshot is served as is while one detached build refreshes it,
+// and on a cold start a request that outlasts answerBudget gets a small
+// "unavailable" answer with reason "warming" (Cache-Control: no-store).
 package weather
 
 import (
