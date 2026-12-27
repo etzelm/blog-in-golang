@@ -6,6 +6,8 @@ const appDir = process.env.APP_DIR || "/app";
 const PORT = 8080;
 const baseURL = `http://127.0.0.1:${PORT}`;
 const shots = process.env.SHOTS === "1";
+// The image sets CI=1, so these hold for every containerised run.
+const ci = !!process.env.CI;
 
 const smoke = { grep: /@smoke/, grepInvert: /@mobile-only/ };
 const full = { grepInvert: /@desktop-only/ };
@@ -17,9 +19,12 @@ const webkitCore = { grepInvert: /@desktop-only|@no-wk/ };
 const suiteProjects = [
   { name: "chromium-desktop", use: { ...devices["Desktop Chrome"] }, ...desktopFull },
   { name: "mobile-chromium", use: { ...devices["Pixel 7"] }, ...full },
-  { name: "mobile-webkit", use: { ...devices["iPhone 15"] }, ...webkitCore },
+  // softwareGL: WebKit draws WebGL on Mesa's software rasteriser in the container
+  // but reports "Apple GPU"; fixtures.js names it so world.js takes the stills,
+  // the path its visitors get. The live world runs on the Chromium projects.
+  { name: "mobile-webkit", use: { ...devices["iPhone 15"] }, metadata: { softwareGL: "llvmpipe (WebKit, masked)" }, ...webkitCore },
   { name: "firefox-desktop", use: { ...devices["Desktop Firefox"] }, ...smoke },
-  { name: "webkit-desktop", use: { ...devices["Desktop Safari"] }, ...smoke },
+  { name: "webkit-desktop", use: { ...devices["Desktop Safari"] }, metadata: { softwareGL: "llvmpipe (WebKit, masked)" }, ...smoke },
 ].map((p) => ({ ...p, testIgnore: /shots\.spec\.js/ }));
 
 // Opt-in screenshots for review (SHOTS=1): only shots.spec.js runs.
@@ -45,9 +50,14 @@ export default defineConfig({
   // on frame timing; a few workers share the one Go server.
   workers: 3,
   retries: 0,
+  // A stalled run fails with its output instead of holding the runner: the
+  // whole run gets 12 minutes (about 4 on a quiet machine) and stops after 10
+  // failures. Each failure prints when it happens (failures-reporter.js).
+  globalTimeout: ci ? 12 * 60_000 : 0,
+  maxFailures: ci ? 10 : 0,
   timeout: 45_000,
   expect: { timeout: 8_000 },
-  reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
+  reporter: [["list"], ["./e2e/failures-reporter.js"], ["html", { open: "never", outputFolder: "playwright-report" }]],
   outputDir: "test-results",
   use: {
     baseURL,
