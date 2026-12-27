@@ -203,7 +203,7 @@ jobs:
           set -e
           set -o pipefail
           IMAGE="$REGISTRY/blog:develop"
-          SHA_IMAGE="$REGISTRY/blog:sha-${GITHUB_SHA::12}"
+          SHA_IMAGE="$REGISTRY/blog:dev-${GITHUB_SHA::12}"
           echo "BUILDING $IMAGE (native arm64)"
           BUILD_OK=false
           for i in 1 2; do
@@ -354,9 +354,13 @@ jobs:
           echo "PULLING blog:develop FROM THE NAS REGISTRY"
           docker compose -p blog-develop -f "$COMPOSE" pull
           echo "DEPLOYING blog:develop ON THE STUDIO"
-          docker compose -p blog-develop -f "$COMPOSE" up -d --force-recreate --wait --wait-timeout 120
-          # Keep the 5 newest sha-* images for rollback (see .github/scripts/rollback.sh).
-          docker images "$REGISTRY/blog" --format '{{.Tag}}' | grep '^sha-' | tail -n +6 \
+          if ! docker compose -p blog-develop -f "$COMPOSE" up -d --force-recreate --wait --wait-timeout 120; then
+            docker compose -p blog-develop -f "$COMPOSE" ps || true
+            docker compose -p blog-develop -f "$COMPOSE" logs --tail 50 || true
+            exit 1
+          fi
+          # Keep the 5 newest dev-* images (prod has its own sha-* tags in the same repository).
+          docker images "$REGISTRY/blog" --format '{{.Tag}}' | grep '^dev-' | tail -n +6 \
             | xargs -r -I{} docker rmi "$REGISTRY/blog:{}" || true
           docker system prune -f
       - name: Deploy (master -> Studio prod)
@@ -369,17 +373,27 @@ jobs:
           set -e
           set -o pipefail
           COMPOSE=.github/docker-compose/studio.master.yml
-          # Keep the image that is running now as :previous so a bad deploy
-          # can be undone with .github/scripts/rollback.sh studio-prod.
-          PREV_ID=$(docker inspect --format '{{.Image}}' blog-in-golang-master 2>/dev/null || true)
-          if [ -n "$PREV_ID" ]; then
-            docker tag "$PREV_ID" "$REGISTRY/blog:previous"
-          fi
           echo "PULLING $REGISTRY/blog:latest FROM THE NAS REGISTRY"
           docker compose -p blog-master -f "$COMPOSE" pull
+          # Keep the image that is running now as :previous so a bad deploy
+          # can be undone with .github/scripts/rollback.sh studio-prod. Only a
+          # healthy container counts, and only when the image is changing: a
+          # re-run, or the deploy after a failed one, must not overwrite the
+          # last good image with a bad or identical one.
+          PREV_ID=$(docker inspect --format '{{.Image}}' blog-in-golang-master 2>/dev/null || true)
+          PREV_HEALTH=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' blog-in-golang-master 2>/dev/null || true)
+          NEW_ID=$(docker image inspect --format '{{.Id}}' "$REGISTRY/blog:latest")
+          if [ -n "$PREV_ID" ] && [ "$PREV_HEALTH" = healthy ] && [ "$PREV_ID" != "$NEW_ID" ]; then
+            docker tag "$PREV_ID" "$REGISTRY/blog:previous"
+          fi
           echo "DEPLOYING blog:latest ON STUDIO PROD (port 84)"
           # --wait fails the step if the container is not healthy in time.
-          docker compose -p blog-master -f "$COMPOSE" up -d --force-recreate --wait --wait-timeout 120
+          if ! docker compose -p blog-master -f "$COMPOSE" up -d --force-recreate --wait --wait-timeout 120; then
+            docker compose -p blog-master -f "$COMPOSE" ps || true
+            docker compose -p blog-master -f "$COMPOSE" logs --tail 50 || true
+            echo "::error::blog-in-golang-master is not healthy. Roll back: .github/scripts/rollback.sh studio-prod"
+            exit 1
+          fi
           docker images "$REGISTRY/blog" --format '{{.Tag}}' | grep '^sha-' | tail -n +6 \
             | xargs -r -I{} docker rmi "$REGISTRY/blog:{}" || true
           docker system prune -f
@@ -423,6 +437,7 @@ jobs:
           echo "SCP TARBALL + COMPOSE TO GCP"
           scp $SSH_ARGS "$TARBALL.gz" "$SSH_DEST:$GCP_DIR/blog.tar.gz"
           scp $SSH_ARGS .github/docker-compose/gcp.master.yml "$SSH_DEST:$GCP_DIR/docker-compose.yml"
+          scp $SSH_ARGS .github/scripts/rollback.sh "$SSH_DEST:$GCP_DIR/rollback.sh"
 
           # Load the image on GCP, re-tag from blog:latest-amd64 → blog:latest
           # so gcp.master.yml (which references plain blog:latest) finds it,
@@ -433,9 +448,14 @@ jobs:
             cd $GCP_DIR
             gunzip -f blog.tar.gz
             $GCP_BIN/docker load -i blog.tar
-            # Keep the running image as :previous and add a commit tag, so
-            # .github/scripts/rollback.sh gcp can undo this deploy offline.
-            $GCP_BIN/docker tag blog:latest blog:previous 2>/dev/null || true
+            # Keep the running image as :previous (only if the container is up
+            # and not crash-looping, and the image is changing) and add a commit
+            # tag, so rollback.sh gcp can undo this deploy offline.
+            if [ \"\$($GCP_BIN/docker inspect -f '{{.State.Running}} {{.State.Restarting}}' blog-in-golang 2>/dev/null)\" = 'true false' ]; then
+              if [ \"\$($GCP_BIN/docker image inspect -f '{{.Id}}' blog:latest)\" != \"\$($GCP_BIN/docker image inspect -f '{{.Id}}' $IMAGE_AMD)\" ]; then
+                $GCP_BIN/docker tag blog:latest blog:previous
+              fi
+            fi
             $GCP_BIN/docker tag $IMAGE_AMD blog:latest
             $GCP_BIN/docker tag $IMAGE_AMD blog:$SHA_TAG
             rm -f blog.tar
@@ -458,7 +478,8 @@ jobs:
             export LOKI_PASSWORD='$LOKI_PASSWORD'
             $GCP_BIN/docker compose -p blog-master -f docker-compose.yml up -d --force-recreate
             sleep 10
-            $GCP_BIN/docker inspect -f '{{.State.Running}}' blog-in-golang | grep -q true
+            # Running alone is not enough: a crash loop is "running" between restarts.
+            [ \"\$($GCP_BIN/docker inspect -f '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' blog-in-golang)\" = 'true false 0' ]
             $GCP_BIN/docker images blog --format '{{.Tag}}' | grep '^sha-' | tail -n +6 \
               | xargs -r -I{} $GCP_BIN/docker rmi blog:{} || true
             $GCP_BIN/docker system prune -f

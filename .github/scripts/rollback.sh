@@ -6,9 +6,10 @@
 #   rollback.sh studio-dev  [TAG]         Studio dev container
 #   rollback.sh gcp [TAG]                 run ON the GCP host, in the compose dir
 #
-# TAG is "previous" (the image replaced by the last deploy) or "sha-<12 hex>"
-# (the commit that built it). The image must already exist on the host; the
-# script never pulls, so it works while the registry is down.
+# TAG is "previous" (prod only: the last healthy image replaced by a deploy),
+# "sha-<12 hex>" (prod, the commit that built it) or "dev-<12 hex>" (dev).
+# The image must already exist on the host; the script never pulls, so it
+# works while the registry is down.
 #
 # The compose files interpolate secrets, so export them first:
 #   AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY METRICS_TOKEN
@@ -39,5 +40,5 @@ case "$MODE" in
 esac
 
 echo "Rolling back $MODE to tag $TAG using $FILE"
-BLOG_TAG="$TAG" "$DOCKER" compose -p "$PROJECT" -f "$FILE" up -d --force-recreate --pull never
+BLOG_TAG="$TAG" "$DOCKER" compose -p "$PROJECT" -f "$FILE" up -d --force-recreate --pull never --wait --wait-timeout 120
 echo "Done. Verify with: $DOCKER ps --filter name=blog-in-golang"

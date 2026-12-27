@@ -9,7 +9,8 @@ commit that built it:
 | `previous` | the image that was running before the last deploy |
 | `sha-<12 hex>` | the image built from that commit (the newest 5 are kept) |
 
-Develop deploys add the `sha-` tags too. Nothing is pulled during a rollback,
+Develop deploys tag their images `dev-<12 hex>` (the newest 5 are kept) so
+they never evict the prod `sha-` tags. Nothing is pulled during a rollback,
 so it also works while the registry is down.
 
 ## Studio prod (one command)
@@ -25,9 +26,13 @@ On the Studio host, with the compose secrets exported
 In the directory that holds `docker-compose.yml`, with the secrets exported
 (also `LOKI_URL`, `LOKI_USERNAME`, `LOKI_PASSWORD`):
 
-    DOCKER=<path to docker> /path/to/rollback.sh gcp   # back to :previous
+    DOCKER=<path to docker> bash ./rollback.sh gcp     # back to :previous
 
-`rollback.sh list` shows the tags present on the host.
+The deploy copies `rollback.sh` next to `docker-compose.yml` every time.
+
+`rollback.sh list` shows the tags present on the host. `previous` is only moved
+when the running container is healthy, so after a failed deploy it still
+points at the last good image.
 
 ## After a rollback
 
