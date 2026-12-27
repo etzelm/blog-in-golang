@@ -482,6 +482,25 @@ jobs:
             echo "$url"
             check "$url"
           done < $TEST
+          # One page without Accept-Encoding (crawlers and uptime checks do
+          # not ask for gzip): it must be complete, uncompressed and list at
+          # least one article (an empty or missing article table fails here).
+          plain_check() {
+            url="$1"
+            for attempt in 1 2 3 4 5; do
+              hdrs=$(mktemp); body=$(mktemp)
+              if curl --fail --silent --show-error --max-time 30 -D "$hdrs" -o "$body" "$url" \
+                 && ! grep -qi '^content-encoding:' "$hdrs" && grep -q '</html>' "$body" \
+                 && grep -q 'href="/article/' "$body"; then
+                echo "  plain OK: $(wc -c < "$body") bytes"; rm -f "$hdrs" "$body"; return 0
+              fi
+              echo "  plain attempt $attempt failed for $url ($(wc -c < "$body") bytes)"; rm -f "$hdrs" "$body"
+              sleep $((attempt * 5))
+            done
+            echo "::error::$url without gzip is not a complete page"
+            return 1
+          }
+          plain_check "http://$STUDIO_ADDR:85/posts"
       - name: Test (master -> public-urls.txt via CloudFront)
         if: github.ref == 'refs/heads/master' && (steps.deploy-master-gcp.outcome == 'success' || steps.deploy-master-gcp.outcome == 'skipped')
         shell: bash
@@ -514,6 +533,24 @@ jobs:
             echo "$line"
             check "$line"
           done < $TEST
+          # One page without Accept-Encoding: it must be complete and
+          # uncompressed (see the develop step).
+          plain_check() {
+            url="$1"
+            for attempt in 1 2 3 4 5; do
+              hdrs=$(mktemp); body=$(mktemp)
+              if curl --fail --silent --show-error --max-time 30 -D "$hdrs" -o "$body" "$url" \
+                 && ! grep -qi '^content-encoding:' "$hdrs" && grep -q '</html>' "$body" \
+                 && grep -q 'href="/article/' "$body"; then
+                echo "  plain OK: $(wc -c < "$body") bytes"; rm -f "$hdrs" "$body"; return 0
+              fi
+              echo "  plain attempt $attempt failed for $url ($(wc -c < "$body") bytes)"; rm -f "$hdrs" "$body"
+              sleep $((attempt * 5))
+            done
+            echo "::error::$url without gzip is not a complete page"
+            return 1
+          }
+          plain_check "https://mitchelletzel.com/posts"
 
   # Provisions blog-owned Grafana dashboards (monitoring/dashboards/*.json) to
   # the Studio's Grafana via its HTTP API on every develop push that touches
