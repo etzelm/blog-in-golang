@@ -94,14 +94,15 @@ export function initReveal(doc, win) {
   if (prefersReducedMotion(win) || !("IntersectionObserver" in win)) {
     showAll();
   } else {
-    // armed here, not by theme-init.js, so the content stays visible when this module never runs
-    doc.documentElement.classList.add("reveal-armed");
     const io = new win.IntersectionObserver((entries) => {
       entries.forEach((en) => {
         if (en.isIntersecting) { en.target.classList.add("is-visible"); io.unobserve(en.target); }
       });
     }, { rootMargin: "0px 0px -6% 0px", threshold: 0.04 });
     items.forEach((el) => io.observe(el));
+    // armed here, not by theme-init.js, and only once the observer is watching,
+    // so the content stays visible when this module never runs or fails first
+    doc.documentElement.classList.add("reveal-armed");
   }
   win.addEventListener("beforeprint", showAll);
   return items;
@@ -399,16 +400,29 @@ export function initPalette(doc, win) {
 }
 
 /* ---------- boot ---------- */
+// guard runs one feature; a feature that throws is skipped (and named in
+// <html data-init-error>), so the others still run and the page stays usable
+export function guard(doc, name, fn) {
+  try {
+    return fn();
+  } catch (e) {
+    const el = doc.documentElement;
+    el.dataset.initError = el.dataset.initError ? el.dataset.initError + " " + name : name;
+    return null;
+  }
+}
+
 export function init(doc, win) {
+  const g = (name, fn) => guard(doc, name, fn);
   return {
-    theme: initTheme(doc, win),
-    menu: initMenu(doc),
-    reveal: initReveal(doc, win),
-    progress: initProgress(doc, win),
-    toc: initToc(doc, win),
-    copy: initCopy(doc, win),
-    sliders: initSliders(doc, win),
-    palette: initPalette(doc, win),
+    theme: g("theme", () => initTheme(doc, win)),
+    menu: g("menu", () => initMenu(doc)),
+    reveal: g("reveal", () => initReveal(doc, win)),
+    progress: g("progress", () => initProgress(doc, win)),
+    toc: g("toc", () => initToc(doc, win)),
+    copy: g("copy", () => initCopy(doc, win)),
+    sliders: g("sliders", () => initSliders(doc, win)),
+    palette: g("palette", () => initPalette(doc, win)),
   };
 }
 

@@ -231,9 +231,16 @@ export function initTerrain(doc, win, load = (src) => import(src)) {
   syncTerrainTheme(doc);
   const mo = new win.MutationObserver(() => syncTerrainTheme(doc));
   mo.observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  // any failure before the world is live (module load, a thrown init step, a
+  // bad asset) leaves the static still on screen: say so on <html> as well,
+  // which is what the CSS reads
   const go = () => load(root.dataset.terrainSrc).then((m) => m.start(root, win)).catch(() => {
     root.dataset.terrain = "static";
     root.dataset.terrainReason = "error";
+    if (doc.documentElement.dataset.world !== "live") {
+      doc.documentElement.dataset.world = "static";
+      doc.documentElement.dataset.worldReason = "error";
+    }
   });
   const idle = () => (win.requestIdleCallback ? win.requestIdleCallback(go, { timeout: 2000 }) : win.setTimeout(go, 200));
   if (doc.readyState === "complete") idle();
@@ -242,16 +249,29 @@ export function initTerrain(doc, win, load = (src) => import(src)) {
 }
 
 /* ---------- boot ---------- */
+// guard runs one effect; an effect that throws is skipped (and named in
+// <html data-init-error>), so the others, and the terrain, still run
+export function guard(doc, name, fn) {
+  try {
+    return fn();
+  } catch (e) {
+    const el = doc.documentElement;
+    el.dataset.initError = el.dataset.initError ? el.dataset.initError + " " + name : name;
+    return null;
+  }
+}
+
 export function init(doc, win) {
+  const g = (name, fn) => guard(doc, name, fn);
   return {
-    nav: initNavScroll(doc, win),
-    slide: initSlideGroups(doc, win),
-    countUp: initCountUp(doc, win),
-    offscreen: initOffscreen(doc, win),
-    timeline: initTimeline(doc, win),
-    spotlight: initSpotlight(doc, win),
-    cards: initCardTransitions(doc, win),
-    terrain: initTerrain(doc, win),
+    nav: g("nav", () => initNavScroll(doc, win)),
+    slide: g("slide", () => initSlideGroups(doc, win)),
+    countUp: g("count-up", () => initCountUp(doc, win)),
+    offscreen: g("offscreen", () => initOffscreen(doc, win)),
+    timeline: g("timeline", () => initTimeline(doc, win)),
+    spotlight: g("spotlight", () => initSpotlight(doc, win)),
+    cards: g("cards", () => initCardTransitions(doc, win)),
+    terrain: g("terrain", () => initTerrain(doc, win)),
   };
 }
 
