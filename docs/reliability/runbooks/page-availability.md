@@ -49,8 +49,13 @@ scrape configuration).
 
 ## Rollback
 
-See [Rollback](README.md#rollback) in the runbook index (today: revert and
-redeploy; with the deploy PR: `rollback.sh`).
+    .github/scripts/rollback.sh studio-prod            # back to :previous
+    .github/scripts/rollback.sh studio-prod sha-<12>   # or a known good commit
+    # GCP, on the VM in the compose directory:
+    DOCKER=<docker path> ./rollback.sh gcp
+
+Then revert the bad commit on master, otherwise the next deploy ships it again.
+If the bad build reached the CDN, invalidate `/*` once the origin is good.
 
 ## Escalation
 

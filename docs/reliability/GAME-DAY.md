@@ -72,8 +72,6 @@ the normal workflow (force_deploy).
 
 ### G4. Misnamed article table
 
-The smoke-check part needs the deploy PR.
-
 - Hypothesis: a wrong `ARTICLES` name is reported as a missing table, pages
   show no articles, the deploy smoke check fails, `BlogArticleTableMissing`
   fires.
@@ -94,8 +92,6 @@ The smoke-check part needs the deploy PR.
 
 ### G6. Rollback drill
 
-Needs the deploy PR (smoke check, `rollback.sh`, `BLOG_TAG` and `up --wait`).
-
 - Hypothesis: `rollback.sh studio-dev` returns dev to the previous image in
   under a minute, without pulling from the registry.
 - Injection: note the current image (`docker inspect -f '{{.Image}}' blog-in-golang-develop`),
@@ -106,8 +102,6 @@ Needs the deploy PR (smoke check, `rollback.sh`, `BLOG_TAG` and `up --wait`).
 - Rollback: `rollback.sh studio-dev sha-<current>` or a normal develop deploy.
 
 ### G7. Bad image caught by the health wait
-
-Needs the deploy PR (smoke check, `rollback.sh`, `BLOG_TAG` and `up --wait`).
 
 - Hypothesis: an image that cannot start (templates missing) fails
   `compose up --wait`, so the deploy step goes red before the smoke check and
