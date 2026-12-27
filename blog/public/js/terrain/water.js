@@ -194,7 +194,9 @@ void main() {
   float amp = 0.025 * exp(-vDist / 5.0);
   vec3 n = normalize(vec3(amp * sin(q.x * 3.1 + t + sin(q.y * 2.3)), 1.0, amp * cos(q.y * 2.7 - t * 0.8 + sin(q.x * 1.9))));
   float c = clamp(dot(v, n), 0.0, 1.0);
-  float fres = 0.02 + 0.98 * pow(1.0 - c, 5.0);
+  // a river is a few pixels wide: what reads is the sky it reflects, so it
+  // never drops below half reflection (a lake shows its dark body from above)
+  float fres = max(0.02 + 0.98 * pow(1.0 - c, 5.0), 0.5 * uRiver);
   vec3 r = reflect(-v, n);
   vec3 sky = mix(uHorizon, uZenith, pow(smoothstep(-0.02, 0.6, clamp(r.y, -0.2, 1.0)), 0.6));
   vec3 body = vec3(0.035, 0.075, 0.09) * (uAmb * 1.3 + uSun * 0.3);
