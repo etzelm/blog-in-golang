@@ -186,6 +186,7 @@ export function scene(snap, opts) {
     src.push(`precipitation also from ${snap.localPrecip.map((p) => p.station).join(", ")} (radar shows none there)`);
   }
   if (c && c.source === "forecast") src.push("cloud cover from the forecast");
+  src.push("data: NOAA");
   lines.push((out.fixture ? `Fixture "${out.fixture}" · ` : "") + src.join(" · "));
   out.lines = lines;
   return out;
