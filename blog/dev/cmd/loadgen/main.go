@@ -94,13 +94,24 @@ func parseGauges(r io.Reader, names ...string) map[string]float64 {
 
 var gaugeNames = []string{"go_goroutines", "process_resident_memory_bytes", "process_open_fds"}
 
-func main() {
-	base := flag.String("base", "http://127.0.0.1:8150", "server base URL")
-	c := flag.Int("c", 20, "concurrent workers")
-	d := flag.Duration("d", 30*time.Second, "run duration")
-	paths := flag.String("paths", defaultPaths, "comma-separated URL paths, cycled")
-	timeout := flag.Duration("timeout", 15*time.Second, "per-request timeout")
-	flag.Parse()
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+// run returns 0 on success, 1 when any request failed, 2 on bad flags.
+func run(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("loadgen", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	base := fs.String("base", "http://127.0.0.1:8150", "server base URL")
+	c := fs.Int("c", 20, "concurrent workers")
+	d := fs.Duration("d", 30*time.Second, "run duration")
+	paths := fs.String("paths", defaultPaths, "comma-separated URL paths, cycled")
+	timeout := fs.Duration("timeout", 15*time.Second, "per-request timeout")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *c < 1 {
+		fmt.Fprintln(stderr, "loadgen: -c must be at least 1")
+		return 2
+	}
 	ps := strings.Split(*paths, ",")
 	cl := &http.Client{Timeout: *timeout, Transport: &http.Transport{MaxIdleConnsPerHost: *c, MaxConnsPerHost: *c}}
 
@@ -109,31 +120,34 @@ func main() {
 	peak := map[string]float64{}
 	stop := make(chan struct{})
 	var wg, swg sync.WaitGroup
+	sc := &http.Client{Timeout: 3 * time.Second}
+	sample := func() {
+		resp, err := sc.Get(*base + "/metrics")
+		if err != nil {
+			return
+		}
+		g := parseGauges(resp.Body, gaugeNames...)
+		resp.Body.Close()
+		mu.Lock()
+		for k, v := range g {
+			if v > peak[k] {
+				peak[k] = v
+			}
+		}
+		mu.Unlock()
+	}
 
 	swg.Add(1)
 	go func() {
 		defer swg.Done()
 		t := time.NewTicker(250 * time.Millisecond)
 		defer t.Stop()
-		sc := &http.Client{Timeout: 3 * time.Second}
 		for {
 			select {
 			case <-stop:
 				return
 			case <-t.C:
-				resp, err := sc.Get(*base + "/metrics")
-				if err != nil {
-					continue
-				}
-				g := parseGauges(resp.Body, gaugeNames...)
-				resp.Body.Close()
-				mu.Lock()
-				for k, v := range g {
-					if v > peak[k] {
-						peak[k] = v
-					}
-				}
-				mu.Unlock()
+				sample()
 			}
 		}
 	}()
@@ -171,22 +185,24 @@ func main() {
 	elapsed := time.Since(start)
 	close(stop)
 	swg.Wait()
+	sample() // at least one sample, however short the run
 
 	s := summarize(all, elapsed)
-	fmt.Printf("requests=%d elapsed=%s throughput=%.1f/s\n", s.Total, elapsed.Round(time.Millisecond), s.Throughput)
-	fmt.Printf("latency p50=%s p95=%s p99=%s max=%s\n", s.P50, s.P95, s.P99, s.Max)
+	fmt.Fprintf(stdout, "requests=%d elapsed=%s throughput=%.1f/s\n", s.Total, elapsed.Round(time.Millisecond), s.Throughput)
+	fmt.Fprintf(stdout, "latency p50=%s p95=%s p99=%s max=%s\n", s.P50, s.P95, s.P99, s.Max)
 	keys := make([]string, 0, len(s.Counts))
 	for k := range s.Counts {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		fmt.Printf("status %s: %d\n", k, s.Counts[k])
+		fmt.Fprintf(stdout, "status %s: %d\n", k, s.Counts[k])
 	}
 	for _, n := range gaugeNames {
-		fmt.Printf("peak %s=%.0f\n", n, peak[n])
+		fmt.Fprintf(stdout, "peak %s=%.0f\n", n, peak[n])
 	}
 	if s.Counts["error"] > 0 {
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
