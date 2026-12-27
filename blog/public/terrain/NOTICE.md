@@ -89,3 +89,9 @@ heasarc_bsc5p.tdat.gz -out public/terrain/stars.bin -mag 5.8`):
   celestial navigation service, the altitudes and azimuths agree within 0.03 degrees.
 * Planets are not shown. The Moon and the Sun are drawn by the same code as before, and
   the sky shows no meteors, no Milky Way and no star that is not in the catalogue.
+
+The dark stills in stills/ (the page for visitors without WebGL, JavaScript or with reduced
+motion) show the real star sky over Bend, Oregon, on 27 December 2026 at 9:00 PM PST
+(2026-12-28 05:00 UTC), drawn by the same catalogue and code as the live page
+(blog/dev/terrain-demo/world-snap.js, web/scripts/terrain-snapshot.mjs). The light stills have
+no stars. Planets are not shown.

@@ -6,6 +6,9 @@
 //   cd blog && go run ./dev/cmd/terrain-demo -addr 127.0.0.1:8140 &
 //   cd web && node scripts/terrain-snapshot.mjs http://127.0.0.1:8140 ../blog/public/terrain/stills
 //
+// ONLY=hero,about limits the sections and THEMES=dark the themes. The dark stills
+// show the real night sky over Bend for the time in world-snap.js (skyMs).
+//
 // Needs Google Chrome (channel "chrome") and ffmpeg with libsvtav1.
 import { chromium } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -25,7 +28,7 @@ try {
   for (const [section, shot] of Object.entries(shots)) {
     if (only && !only.includes(section)) continue;
     for (const [size, s] of Object.entries(sizes)) {
-      for (const theme of ["dark", "light"]) {
+      for (const theme of process.env.THEMES ? process.env.THEMES.split(",") : ["dark", "light"]) {
         const page = await browser.newPage({ viewport: { width: 1700, height: 1400 } });
         const errors = [];
         page.on("pageerror", (e) => errors.push(e.message));
