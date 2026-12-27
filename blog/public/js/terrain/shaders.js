@@ -197,8 +197,8 @@ void main() {
   // brightness relative to a magnitude 2 star; the limit fades the faintest out
   float flux = pow(10.0, -0.4 * (aMag - 2.0));
   float fade = (1.0 - smoothstep(uLim - 1.0, uLim, aMag)) * smoothstep(0.0, 0.07, w.y);
-  vA = fade * uDim * clamp(0.2 + 0.8 * pow(flux, 0.4), 0.0, 1.0);
-  gl_PointSize = uScale * (1.3 + 0.55 * clamp(2.0 - aMag, 0.0, 3.5));
+  vA = fade * uDim * clamp(0.35 + 0.65 * pow(flux, 0.35), 0.0, 1.0);
+  gl_PointSize = uScale * (1.8 + 0.7 * clamp(3.0 - aMag, 0.0, 4.5));
   // B-V: blue white below 0.3, white near 0.6, orange above 1.2; a light tint
   vec3 hot = vec3(0.72, 0.82, 1.0);
   vec3 warm = vec3(1.0, 0.78, 0.55);
