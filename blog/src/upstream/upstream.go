@@ -512,3 +512,12 @@ func retryAfter(h http.Header, now time.Time) time.Duration {
 	}
 	return d
 }
+
+// NewClientWith is NewClient with a caller-supplied transport and clock, for
+// integration tests of packages built on this one (no network).
+func NewClientWith(userAgent, dir string, rt http.RoundTripper, now func() time.Time) *Client {
+	c := NewClient(userAgent, dir)
+	c.http.Transport = rt
+	c.now = now
+	return c
+}
