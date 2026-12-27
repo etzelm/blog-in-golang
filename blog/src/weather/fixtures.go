@@ -3,8 +3,12 @@ package weather
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"math"
+	"slices"
 	"time"
+
+	"github.com/etzelm/blog-in-golang/src/weather/smoke"
 )
 
 // Recorded upstream responses (trimmed copies of real api.weather.gov
@@ -15,8 +19,19 @@ import (
 // says so, and every timestamp is the recorded one (nothing is shifted to
 // look current).
 //
-//go:embed fixtures/*.json
+// Smoke: the HMS smoke file of 2026-12-27 17:29 UTC (no smoke near Oregon
+// that day; it is after the recorded moment, so its polygons are dropped as
+// future and only show that a real file parses to "none").
+//
+//go:embed fixtures/*.json fixtures/*.kml
 var fixtureFS embed.FS
+
+// fixtureStates are the recorded states. The smoke-* states are clear
+// weather with one smoke case each: smoke-none (the recorded HMS file),
+// smoke-light (a light polygon over the whole box), smoke-heavy (heavy over
+// Bend inside medium and light), smoke-missing (no HMS file). The weather
+// states carry no smoke data.
+var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing"}
 
 type fixture struct {
 	name string
@@ -52,9 +67,7 @@ func loadRecorded() (map[string]*Obs, *Grid, error) {
 }
 
 func fixtureProvider(name string) (provider, error) {
-	switch name {
-	case "clear", "rain", "overcast", "unavailable":
-	default:
+	if !slices.Contains(fixtureStates, name) {
 		return nil, errFixture
 	}
 	obs, g, err := loadRecorded()
@@ -68,6 +81,7 @@ func f64(v float64) *float64 { return &v }
 
 func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	in := Inputs{Obs: map[string]*Obs{}, ObsStale: map[string]bool{}, Stale: map[string]bool{}}
+	in.Smoke = f.fixtureSmoke()
 	if f.name == "unavailable" {
 		return in
 	}
@@ -89,7 +103,7 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	flags := &RadarGrid{Product: productPF, Time: radar.Time, Rows: BoxRows, Cols: BoxCols, North: BoxNorth, West: BoxWest, Step: BoxStep, Cells: make([]byte, BoxRows*BoxCols)}
 	bend := in.Obs["KBDN"]
 	switch f.name {
-	case "clear":
+	case "clear", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing":
 		bend.Text = "Clear"
 		bend.Clouds = []CloudLayer{{Amount: "CLR"}}
 		bend.CloudsRep = true
@@ -141,4 +155,35 @@ func blob(lat, lon, clat, clon, r, peak float64) float64 {
 func setLayer(g *Grid, name string, v float64) {
 	from := g.Update.Add(-6 * time.Hour)
 	g.Layers[name] = []GridVal{{From: from, To: from.Add(48 * time.Hour), Value: v}}
+}
+
+// fixtureSmoke is the smoke input of a state: nil (no file) or the polygons.
+func (f *fixture) fixtureSmoke() *[]smoke.Polygon {
+	end := f.at.Add(-50 * time.Minute)
+	rect := func(d int, s, n, w, e float64) smoke.Polygon {
+		return smoke.Polygon{Density: d, Start: end.Add(-3 * time.Hour), End: end, Outer: [][2]float64{{w, s}, {e, s}, {e, n}, {w, n}}}
+	}
+	var ps []smoke.Polygon
+	switch f.name {
+	case "smoke-none":
+		b, err := fixtureFS.ReadFile("fixtures/hms-smoke-20261227.kml")
+		if err != nil {
+			return nil
+		}
+		near, err := decodeHMS(b)
+		if err != nil || json.Unmarshal(near, &ps) != nil {
+			return nil
+		}
+	case "smoke-light":
+		ps = []smoke.Polygon{rect(smoke.Light, 42.9, 45.6, -123.6, -119.8)}
+	case "smoke-heavy":
+		ps = []smoke.Polygon{
+			rect(smoke.Light, 42.5, 46.0, -124.0, -119.0),
+			rect(smoke.Medium, 43.6, 44.6, -122.6, -120.6),
+			rect(smoke.Heavy, 43.85, 44.25, -121.6, -121.0),
+		}
+	default:
+		return nil
+	}
+	return &ps
 }

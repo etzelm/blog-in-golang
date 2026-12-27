@@ -25,7 +25,10 @@ type provider interface {
 	gather(ctx context.Context, now time.Time) Inputs
 }
 
-type liveProvider struct{ c *upstream.Client }
+type liveProvider struct {
+	c     *upstream.Client
+	smoke bool // HMS smoke polygons (WEATHER_SMOKE); off in test providers
+}
 
 func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
 	in := Inputs{Obs: map[string]*Obs{}, ObsStale: map[string]bool{}, Stale: map[string]bool{}}
@@ -78,6 +81,18 @@ func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
 			mu.Unlock()
 		}(prod)
 	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		sm := Inputs{Stale: map[string]bool{}}
+		p.gatherSmoke(ctx, now, &sm)
+		mu.Lock()
+		in.Smoke = sm.Smoke
+		for k, v := range sm.Stale {
+			in.Stale[k] = v
+		}
+		mu.Unlock()
+	}()
 	wg.Wait()
 	return in
 }
@@ -153,8 +168,11 @@ func newService(p provider, mode string) *Service {
 
 // FromEnv builds the service from the environment:
 //
-//	WEATHER=live (default) | off | fixture:<clear|rain|overcast|unavailable>
+//	WEATHER=live (default) | off | fixture:<one of fixtureStates>
 //	        | fixtures (e2e: ?state=<one of those> picks it per request)
+//	WEATHER_SMOKE=hms (default) | off   smoke aloft from NOAA HMS; any
+//	                       other value turns smoke off (a ground air-quality
+//	                       source such as AirNow would be a new value here)
 //	WEATHER_CACHE_DIR      disk cache (default /config/upstream-cache when
 //	                       /config exists, else memory only)
 //
@@ -176,7 +194,7 @@ func FromEnv(userAgent string) *Service {
 	case mode == "fixtures":
 		s := newService(offProvider{}, mode)
 		s.states = map[string]*Service{}
-		for _, name := range []string{"clear", "rain", "overcast", "unavailable"} {
+		for _, name := range fixtureStates {
 			p, err := fixtureProvider(name)
 			if err != nil {
 				log.WithField("error", err.Error()).Error("weather fixture")
@@ -205,7 +223,16 @@ func FromEnv(userAgent string) *Service {
 		}
 		c := upstream.NewClient(userAgent, dir)
 		log.WithFields(log.Fields{"mode": mode, "persistent": dir != ""}).Info("weather")
-		return newService(liveProvider{c: c}, mode)
+		lp := liveProvider{c: c}
+		switch sm := os.Getenv("WEATHER_SMOKE"); sm {
+		case "", "hms":
+			lp.smoke = true
+		case "off":
+		default:
+			// "airnow" is reserved for a ground air-quality source; not built
+			log.WithField("WEATHER_SMOKE", sm).Warn("weather: unknown smoke source; smoke off")
+		}
+		return newService(lp, mode)
 	default:
 		return newService(offProvider{}, "off")
 	}
