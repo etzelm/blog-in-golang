@@ -11,6 +11,11 @@ import (
 // future is ever shown.
 const maxFuture = 10 * time.Minute
 
+// maxFutureRadar is the same for radar products: a reference time is the
+// moment the product describes, so it is never ahead of us by more than
+// the clock skew of a minute or two.
+const maxFutureRadar = 2 * time.Minute
+
 // Inputs are the validated upstream data at one moment.
 type Inputs struct {
 	Obs      map[string]*Obs // by station id
@@ -290,7 +295,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 		fl := st.ElevM + *bend.TempC/6.5*1000
 		s.SnowLevel = &SnowLevel{M: math.Max(0, fl-300), Source: "estimate"}
 	}
-	if in.Radar != nil && now.Sub(in.Radar.Time) <= 30*time.Minute && !in.Radar.Time.After(now.Add(maxFuture)) {
+	if in.Radar != nil && now.Sub(in.Radar.Time) <= 30*time.Minute && !in.Radar.Time.After(now.Add(maxFutureRadar)) {
 		r := &RadarOut{Product: "MRMS " + in.Radar.Product, Time: in.Radar.Time, Rows: in.Radar.Rows, Cols: in.Radar.Cols,
 			North: in.Radar.North, West: in.Radar.West, Step: in.Radar.Step, DBZ: in.Radar.Cells, Stale: in.Stale["mrms-ral"]}
 		seen := 0
@@ -305,7 +310,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 		if len(r.DBZ) > 0 {
 			r.Coverage = math.Round(float64(seen)/float64(len(r.DBZ))*1000) / 1000
 		}
-		if in.Flags != nil && !in.Flags.Time.After(now.Add(maxFuture)) && in.Flags.Rows == r.Rows && in.Flags.Cols == r.Cols && absDur(in.Flags.Time.Sub(r.Time)) <= 10*time.Minute {
+		if in.Flags != nil && !in.Flags.Time.After(now.Add(maxFutureRadar)) && in.Flags.Rows == r.Rows && in.Flags.Cols == r.Cols && absDur(in.Flags.Time.Sub(r.Time)) <= 10*time.Minute {
 			r.Kind = in.Flags.Cells
 		}
 		s.Radar = r

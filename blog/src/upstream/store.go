@@ -1,9 +1,12 @@
 package upstream
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -68,7 +71,8 @@ var errFormat = errors.New("upstream store: unknown format")
 type diskMeta struct {
 	Format int `json:"format"`
 	Entry
-	BodyLen int `json:"body_len"`
+	BodyLen int    `json:"body_len"`
+	BodySum string `json:"body_sha256"` // catches a corrupt body of the right length
 }
 
 // loggedFormat remembers which files already got the "unknown format" line.
@@ -104,6 +108,9 @@ func (s *Store) Load(name, key string) (*Entry, error) {
 	if len(body) != m.BodyLen {
 		// Body and meta from different writes: ignore both.
 		return nil, errors.New("upstream store: torn entry")
+	}
+	if sum := sha256.Sum256(body); m.BodySum != hex.EncodeToString(sum[:]) {
+		return nil, errors.New("upstream store: body checksum mismatch")
 	}
 	e := m.Entry
 	e.Body = body
@@ -144,7 +151,8 @@ func (s *Store) Save(name, key string, e *Entry) error {
 	if err := writeFile(bp, e.Body); err != nil {
 		return err
 	}
-	mb, err := json.Marshal(diskMeta{Format: storeFormat, Entry: *e, BodyLen: len(e.Body)})
+	sum := sha256.Sum256(e.Body)
+	mb, err := json.Marshal(diskMeta{Format: storeFormat, Entry: *e, BodyLen: len(e.Body), BodySum: hex.EncodeToString(sum[:])})
 	if err != nil {
 		return err
 	}
@@ -191,6 +199,12 @@ func (s *Store) Lock(name, key string, now time.Time) (func(), bool) {
 		if err == nil {
 			f.Close()
 			return func() { os.Remove(lp) }, true
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			// The lock file cannot be created (read-only or full disk):
+			// that says nothing about another process. Fetch anyway; the
+			// in-process single flight still holds.
+			return func() {}, true
 		}
 		fi, serr := os.Stat(lp)
 		if serr != nil || now.Sub(fi.ModTime()) < lockTTL {
