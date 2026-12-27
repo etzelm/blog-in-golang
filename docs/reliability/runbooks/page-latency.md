@@ -27,7 +27,7 @@ scrape configuration).
 
 3. Is DynamoDB slow? Each call is capped at 2.5 s with retries:
 
-       histogram_quantile(0.95, sum by (le, operation) (rate(blog_upstream_request_duration_seconds_bucket{env="prod"}[10m])))
+       histogram_quantile(0.95, sum by (le, operation) (rate(blog_dependency_request_duration_seconds_bucket{env="prod"}[10m])))
 
 4. Is the host starved? `uptime` and `docker stats --no-stream blog-in-golang-master`.
    The Studio is shared with other workloads.

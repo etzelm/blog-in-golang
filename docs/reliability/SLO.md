@@ -32,7 +32,7 @@ no visitors who depend on them or are served by the CDN.
 | Home page availability | requests to `/` without a 5xx / requests to `/` | 99.9% | 30 days, rolling | `blog_http_requests_total{route="/"}` |
 | Latency | page requests served in under 0.5 s / page requests | 99% | 30 days, rolling | `blog_http_request_duration_seconds` (bucket `le="0.5"`) |
 | Completeness | page responses rendered with all their data / page responses | 99% | 30 days, rolling | `blog_page_cache_requests_total{result="degraded"}` |
-| Weather freshness | owned by the weather data path (layer 4, weather half) | see that section | | named by its owner |
+| Weather freshness | 5-minute windows with a lookup where the newest observation is at most 1200 s old (`source="nws-obs"`) and the newest radar frame at most 900 s old (`source="mrms-ral"`) / 5-minute windows with a lookup | 99% | 30 days, rolling | `max_over_time(blog_upstream_data_age_seconds{source=...}[5m])` |
 
 Why these numbers:
 
@@ -113,7 +113,13 @@ the Prometheus rules page once loaded, but nobody is told.
 ## Gaps
 
 - Edge availability is not measured (no external probe): see above.
-- The weather freshness SLO belongs to the weather data path; its metric name is
-  set there.
+- Weather freshness is defined by the weather data path, whose metrics
+  (`blog_upstream_*{source=...}`) arrive with that branch. Its alerts are
+  written there, not in `blog-slo.rules.yml`: observation age above 3600 s
+  for 30 minutes, or errors from every weather source at once (the circuit
+  breaker is open); both are tickets. The data age gauge is set at each
+  lookup, so windows with no visitor are not counted. Accepted: the upstream
+  weather service sometimes publishes 60 to 90 minutes late, which spends
+  budget with nothing to fix on our side.
 - Rule evaluation was validated with `promtool check rules` and
   `promtool test rules` (Prometheus 3.17.0), not against live data.

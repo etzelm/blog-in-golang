@@ -32,7 +32,7 @@ scrape configuration).
 
        docker logs --since 30m blog-in-golang-master 2>&1 | grep -E '"level":"error"|panic' | tail -30
 
-5. Is a dependency down? `blog_upstream_requests_total` by outcome, or go to
+5. Is a dependency down? `blog_dependency_requests_total` by outcome, or go to
    [dynamodb.md](dynamodb.md). Note that a DynamoDB outage alone does not cause
    5xx: pages degrade (see completeness).
 

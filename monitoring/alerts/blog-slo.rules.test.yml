@@ -116,11 +116,11 @@ tests:
   # DynamoDB mostly failing, a missing table, a panic, dropped logs, memory.
   - interval: 1m
     input_series:
-      - series: 'blog_upstream_requests_total{job="blog",env="prod",dependency="dynamodb",operation="scan_panels",outcome="timeout"}'
+      - series: 'blog_dependency_requests_total{job="blog",env="prod",dependency="dynamodb",operation="scan_panels",outcome="timeout"}'
         values: '0+5x40'
-      - series: 'blog_upstream_requests_total{job="blog",env="prod",dependency="dynamodb",operation="scan_panels",outcome="ok"}'
+      - series: 'blog_dependency_requests_total{job="blog",env="prod",dependency="dynamodb",operation="scan_panels",outcome="ok"}'
         values: '0+1x40'
-      - series: 'blog_upstream_requests_total{job="blog",env="prod",dependency="dynamodb",operation="get_item",outcome="missing_table"}'
+      - series: 'blog_dependency_requests_total{job="blog",env="prod",dependency="dynamodb",operation="get_item",outcome="missing_table"}'
         values: '0x10 1x30'
       - series: 'blog_panics_total{job="blog",env="prod"}'
         values: '0x10 1x30'

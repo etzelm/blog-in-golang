@@ -47,11 +47,11 @@ var (
 		Help: "Handler panics recovered (each one was answered with a 500 page).",
 	})
 	upstreamRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "blog_upstream_requests_total",
+		Name: "blog_dependency_requests_total",
 		Help: "Calls to data dependencies by dependency, operation and outcome (ok, not_found, timeout, error).",
 	}, []string{"dependency", "operation", "outcome"})
 	upstreamDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "blog_upstream_request_duration_seconds",
+		Name:    "blog_dependency_request_duration_seconds",
 		Help:    "Duration of calls to data dependencies, retries included.",
 		Buckets: []float64{0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
 	}, []string{"dependency", "operation"})

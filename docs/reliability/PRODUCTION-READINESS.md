@@ -80,7 +80,7 @@ Failure rows referenced here are in `FAILURE-MODES.md`.
 | Item | State | Evidence or proposal |
 | --- | --- | --- |
 | Request rate, errors by route class, latency histogram | done | `blog_http_requests_total`, `blog_http_request_duration_seconds` (route templates, fixed buckets) |
-| Cache, dependency, panic, build and log-delivery metrics | done | `blog_page_cache_*`, `blog_upstream_*`, `blog_panics_total`, `blog_build_info`, `blog_log_entries_dropped_total` (TestPageRoutes_HEADVaryAndMetrics, TestPanicGives500PageAndServerKeepsServing) |
+| Cache, dependency, panic, build and log-delivery metrics | done | `blog_page_cache_*`, `blog_dependency_*`, `blog_panics_total`, `blog_build_info`, `blog_log_entries_dropped_total` (TestPageRoutes_HEADVaryAndMetrics, TestPanicGives500PageAndServerKeepsServing) |
 | Dashboard as code | done | `monitoring/dashboards/blog.json` rows "SLOs", "Page cache and dependencies", "Process resources" |
 | Structured logs without secrets | done | JSON access log with path (no query), route, status, latency (`blog/app.go`); AWS errors only in logs |
 | Telemetry cannot slow requests | done | TestLokiBlackholeDoesNotSlowLogging |

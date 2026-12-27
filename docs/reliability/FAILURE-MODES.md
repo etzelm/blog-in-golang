@@ -151,7 +151,7 @@ matter, the row says "unknown" and the proposal asks.
 
 | Layer | Failure | Detection | Visitor impact | Mitigation | Recovery | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
-| 4 | DynamoDB slow | `blog_upstream_request_duration_seconds`, latency burn alerts | Warm pages unaffected; cold pages wait at most 2.5 s | Each page's lookups run under the request's context with a 2.5 s budget, 1 s per attempt, 800 ms to connect | Automatic | TestArticlePanels_SlowSourceWithinBudgetSucceeds in `blog/src/models/articles_test.go`; CHAOS.md (d) |
+| 4 | DynamoDB slow | `blog_dependency_request_duration_seconds`, latency burn alerts | Warm pages unaffected; cold pages wait at most 2.5 s | Each page's lookups run under the request's context with a 2.5 s budget, 1 s per attempt, 800 ms to connect | Automatic | TestArticlePanels_SlowSourceWithinBudgetSucceeds in `blog/src/models/articles_test.go`; CHAOS.md (d) |
 | 4 | DynamoDB unreachable (blackhole, network, region) | `outcome="timeout"`, `BlogDynamoDBFailing`, `BlogPagesDegraded` | Home page renders (no AWS needed); stored pages served fresh or stale (up to 7 days); without a copy `/posts` shows a notice and articles answer 404, all `no-store` | Bounded call, then degrade; never a hung request or a stack trace | Automatic when DynamoDB returns; nothing negative was cached | TestArticlePanels_BlackholeEndsAtTheCallersDeadline, TestDataOutageServesStalePage, TestDataOutageDegradesAsDesigned; CHAOS.md (c) |
 | 4 | DynamoDB throttles | `outcome="error"` after retries | None if a retry succeeds | 3 attempts with jittered exponential backoff (max 400 ms); the shared client's retry quota stops retries during a sustained outage | Automatic | TestArticlePanels_ThrottledThenRecovers; CHAOS.md (d) |
 | 4 | DynamoDB 5xx every time | `outcome="error"` | As unreachable | Gives up after 3 attempts | Automatic | TestArticlePanels_PersistentErrorsGiveUpAfterMaxAttempts |
@@ -167,7 +167,7 @@ matter, the row says "unknown" and the proposal asks.
 | 4 | Listings table slow or down (realtor demo) | Error log | Realtor demo shows no listings | 2.5 s deadline per call | Automatic | `blog/src/models/realtor.models.go`; accepted risk (demo) |
 | 4 | `resume.json` missing or corrupt | Warning at start, error log per request | Home page renders without work history | Fallback to an empty résumé; templates carry the intro | Fix the file (it is in the image: see layer 5 bad image) | TestLoadConfigWarnsWhenResumeIsBroken; `blog/src/handlers/blog.handlers.go` AboutPage |
 | 4 | Terrain data missing | Warning per request | Home page hero without the terrain | Falls back to the plain hero | Fix the data | `blog/src/handlers/blog.handlers.go` AboutPage |
-| 4 | Uncached URLs drive DynamoDB calls (random categories or article ids) [cost] [sec] | `blog_upstream_requests_total` rate | None | 404s are not cached, so each one is a scan or a get; the table is tiny | n/a | accepted risk; gap: P14 (short-lived cache of the article list) |
+| 4 | Uncached URLs drive DynamoDB calls (random categories or article ids) [cost] [sec] | `blog_dependency_requests_total` rate | None | 404s are not cached, so each one is a scan or a get; the table is tiny | n/a | accepted risk; gap: P14 (short-lived cache of the article list) |
 
 ## Layer 4b: Weather data
 

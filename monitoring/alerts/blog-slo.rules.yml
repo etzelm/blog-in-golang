@@ -185,9 +185,9 @@ groups:
           runbook: docs/reliability/runbooks/target-down.md
       - alert: BlogDynamoDBFailing
         expr: |
-          sum by (env) (rate(blog_upstream_requests_total{job=~"blog|blog-gcp",dependency="dynamodb",outcome=~"error|timeout"}[10m]))
+          sum by (env) (rate(blog_dependency_requests_total{job=~"blog|blog-gcp",dependency="dynamodb",outcome=~"error|timeout"}[10m]))
           /
-          sum by (env) (rate(blog_upstream_requests_total{job=~"blog|blog-gcp",dependency="dynamodb"}[10m]))
+          sum by (env) (rate(blog_dependency_requests_total{job=~"blog|blog-gcp",dependency="dynamodb"}[10m]))
           > 0.5
         for: 10m
         labels:
@@ -196,7 +196,7 @@ groups:
           summary: "Most DynamoDB calls fail or time out ({{ $labels.env }})"
           runbook: docs/reliability/runbooks/dynamodb.md
       - alert: BlogArticleTableMissing
-        expr: sum by (env) (increase(blog_upstream_requests_total{job=~"blog|blog-gcp",outcome="missing_table"}[10m])) > 0
+        expr: sum by (env) (increase(blog_dependency_requests_total{job=~"blog|blog-gcp",outcome="missing_table"}[10m])) > 0
         labels:
           severity: ticket
         annotations:

@@ -63,7 +63,7 @@ the normal workflow (force_deploy).
   (this empties the page cache: the recreate is the cold case).
 - Observe: `/` is 200 with the résumé; `/posts` is 200, contains "cannot be
   loaded right now", `Cache-Control: no-store`, `X-Page-Cache: degraded`;
-  `blog_upstream_requests_total{outcome="error"}` grows by one per page, not
+  `blog_dependency_requests_total{outcome="error"}` grows by one per page, not
   three.
 - Abort: any 5xx on `/`.
 - Rollback: recreate with the real secret; check `/posts` is a `miss` with the

@@ -20,7 +20,7 @@ scrape configuration).
 
 1. Outcome of the calls by operation:
 
-       sum by (env, operation, outcome) (rate(blog_upstream_requests_total{dependency="dynamodb"}[10m]))
+       sum by (env, operation, outcome) (rate(blog_dependency_requests_total{dependency="dynamodb"}[10m]))
 
    `timeout`: DynamoDB slow or unreachable (network, region outage).
    `error`: throttling after retries, rejected or expired credentials, or a bad
