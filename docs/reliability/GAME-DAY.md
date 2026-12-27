@@ -55,14 +55,15 @@ the normal workflow (force_deploy).
 ### G3. Rejected AWS credentials
 
 - Hypothesis: with a wrong AWS key the home page still renders; warm pages are
-  served from the page cache; cold pages show the unavailable notice with
-  `no-store`; no request takes longer than about 3 s; nothing is retried after
+  served from the page cache; cold `/posts`, article and category pages answer
+  503 with `Retry-After: 60` and the unavailable page, `no-store`; no request takes longer than about 3 s; nothing is retried after
   the rejection.
 - Injection: warm `/`, `/posts`, `/article/2`, then recreate dev with
   `AWS_SECRET_ACCESS_KEY=wrong docker compose -p blog-develop -f "$DEV" up -d --force-recreate --wait`
   (this empties the page cache: the recreate is the cold case).
-- Observe: `/` is 200 with the résumé; `/posts` is 200, contains "cannot be
-  loaded right now", `Cache-Control: no-store`, `X-Page-Cache: degraded`;
+- Observe: `/` is 200 with the résumé; `/posts` is 503 with `Retry-After: 60`,
+  contains "Posts are temporarily unavailable", `Cache-Control: no-store`,
+  `X-Page-Cache: degraded`;
   `blog_dependency_requests_total{outcome="error"}` grows by one per page, not
   three.
 - Abort: any 5xx on `/`.

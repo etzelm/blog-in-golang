@@ -1,0 +1,17 @@
+<!--unavailable.html: 503 while the article source cannot be read (see handlers.renderUnavailable)-->
+{{ template "header.html" .}}
+
+        <section class="container status" role="status">
+            <p class="status-big" aria-hidden="true" data-text="503">503</p>
+            <span class="status-code">{{.title}}</span>
+            <div class="off-trail-map" aria-hidden="true" style="--contours-url: url({{asset "/public/terrain/contours.svg"}})"></div>
+            <p class="off-trail"><span class="off-trail-mark">Trail closed</span> The writing is out of reach for a moment.</p>
+            <h1>Posts are temporarily unavailable</h1>
+            {{- with .error }}
+            <p class="status-detail">{{.}}</p>
+            {{- end }}
+            <p class="status-detail">The résumé does not depend on this and is up.</p>
+            <div class="cta-row"><a class="btn btn-primary" href="/">Read the résumé</a><a class="btn" href="{{.retry}}">Try again</a></div>
+        </section>
+
+{{ template "footer.html" .}}

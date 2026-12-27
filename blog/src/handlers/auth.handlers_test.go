@@ -339,13 +339,11 @@ func TestAuthResponse_BadPassword(t *testing.T) {
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	// Set fake AWS credentials to get past the DynamoDB client creation
-	os.Setenv("AWS_ACCESS_KEY_ID", "fake_key")
-	os.Setenv("AWS_SECRET_ACCESS_KEY", "fake_secret")
-	defer func() {
-		os.Unsetenv("AWS_ACCESS_KEY_ID")
-		os.Unsetenv("AWS_SECRET_ACCESS_KEY")
-	}()
+	// Set fake AWS credentials to get past the DynamoDB client creation.
+	// t.Setenv restores the originals afterwards; unsetting them here used to
+	// leave every later test in this package without credentials.
+	t.Setenv("AWS_ACCESS_KEY_ID", "fake_key")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "fake_secret")
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, req)

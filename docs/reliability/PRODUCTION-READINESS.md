@@ -48,7 +48,7 @@ Failure rows referenced here are in `FAILURE-MODES.md`.
 | Timeouts on every outbound call | done | DynamoDB: 2.5 s per page, 1 s per attempt (TestArticlePanels_BlackholeEndsAtTheCallersDeadline); contact, auth, listings: request-scoped 2.5 s; S3 upload: 30 s; Loki: 2 s (TestLokiBlackholeDoesNotSlowLogging) |
 | Bounded retries with backoff and jitter | done | SDK standard retryer, 3 attempts, max backoff 400 ms (TestArticlePanels_ThrottledThenRecovers, TestArticlePanels_PersistentErrorsGiveUpAfterMaxAttempts) |
 | The core page works without the dependency | done | Home page renders with DynamoDB down (TestDataOutageDegradesAsDesigned) |
-| Degraded mode is designed, not accidental | done, with one decision open | Stored pages served stale (TestDataOutageServesStalePage); `/posts` notice; nothing negative cached. Article pages still answer 404 during an outage: P13 |
+| Degraded mode is designed, not accidental | done | Stored pages served stale (TestDataOutageServesStalePage); without a copy, `/posts`, article and category pages answer 503 with `Retry-After` and a designed page (P13, done); nothing negative cached |
 | Fault-injection tests in CI for the dependency | done | `blog/src/models/articles_test.go` with the fake endpoint in `blog/src/ddbfake` (no network, no AWS) |
 | Local drills against the real binary | done | `CHAOS.md` (a) to (g); `blog/dev/cmd/fakeaws`, `blog/dev/cmd/loadgen` |
 
@@ -138,7 +138,7 @@ rest need Mitchell, a host, or a cloud account.
 | P10 | Nightly backup of the certmagic directory; TLS expiry probe on the origin name | Host changes | written |
 | P11 | Split the AWS key by use (runtime, CDN invalidation, CI); rotation runbook; pinned ssh host key; keys not on the ssh command line | AWS and runner changes | written |
 | P12 | Registry authentication and a retention policy that keeps sha and previous tags | Host change | written |
-| P13 | Handler-level "temporarily unavailable" state: 503 with Retry-After for article and category pages during an outage. Needs updating 8 existing handler assertions that pin the old outage answers, and fixing an existing auth test that unsets the AWS credentials for every later test in its package | Edits tests this round did not write, so it needs Mitchell's go | written |
+| P13 | Handler-level "temporarily unavailable" state: 503 with Retry-After for `/posts`, article and category pages during an outage; 7 existing handler tests made hermetic with the fake endpoint and their assertions updated; the credential leak in `TestAuthResponse_BadPassword` (and the same leak in `TestCreateDynamoDBClient_Success`) fixed with `t.Setenv` | Approved by Mitchell ("go on all", 2026-12-27) | done |
 | P14 | Cache the article list in the models for 60 s (single flight), so 404 floods cost at most one scan a minute | Article edits show up a minute later at the origin | written |
 | P15 | Load `monitoring/alerts/blog-slo.rules.yml` in Prometheus (or as Grafana alert rules); one notification route (page to phone, ticket to email); one external uptime and TLS probe that does not run on the Studio | Changes outside this repository | written |
 | E1 | CloudFront origin group: GCP primary, Studio secondary, fail over on 5xx | Two origins can serve different builds for a while | written |

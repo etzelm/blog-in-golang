@@ -5,9 +5,6 @@
             <p class="eyebrow">{{ if .IsCategory }}Category{{ else }}Blog{{ end }}</p>
             <h1>{{ if .IsCategory }}{{ .category }}{{ else }}Posts{{ end }}</h1>
             <p class="lede">{{ if .IsCategory }}Posts filed under {{ .category }}.{{ else }}Writing on distributed systems, cloud infrastructure and the projects behind this site.{{ end }}</p>
-            {{- if .unavailable }}
-            <p class="lede" role="status">The articles cannot be loaded right now. Please try again in a minute; the résumé on the home page is still available.</p>
-            {{- end }}
             {{- if .categories }}
             <nav class="filter-chips" aria-label="Filter by category" data-slide-group>
                 <a class="chip" href="/posts"{{ if not .IsCategory }} aria-current="page"{{ end }}>All</a>

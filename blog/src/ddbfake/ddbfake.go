@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -145,9 +146,12 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var in struct {
-		TableName         string
-		Key               Record
-		ExclusiveStartKey Record
+		TableName                 string
+		Key                       Record
+		ExclusiveStartKey         Record
+		FilterExpression          string
+		ExpressionAttributeNames  map[string]string
+		ExpressionAttributeValues Record
 	}
 	_ = json.Unmarshal(body, &in)
 	if tables != nil && !tables[in.TableName] {
@@ -170,8 +174,9 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if start > end {
 			start = end
 		}
-		out["Items"] = records[start:end]
-		out["Count"] = end - start
+		items := filterContains(records[start:end], in.FilterExpression, in.ExpressionAttributeNames, in.ExpressionAttributeValues)
+		out["Items"] = items
+		out["Count"] = len(items)
 		out["ScannedCount"] = end - start
 		_ = json.NewEncoder(w).Encode(out)
 	case strings.HasSuffix(target, ".GetItem"):
@@ -188,4 +193,25 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeErr(w, http.StatusBadRequest, "UnknownOperationException", "operation not faked: "+target)
 	}
+}
+
+// containsExpr matches a filter that is exactly one contains(#name, :value),
+// the only filter the server sends (category pages).
+var containsExpr = regexp.MustCompile(`^\s*contains\s*\(\s*(#\w+)\s*,\s*(:\w+)\s*\)\s*$`)
+
+// filterContains applies a single contains() filter on a string attribute.
+// Any other filter expression is ignored and every item is returned.
+func filterContains(items []Record, expr string, names map[string]string, values Record) []Record {
+	m := containsExpr.FindStringSubmatch(expr)
+	if m == nil {
+		return items
+	}
+	attr, want := names[m[1]], values[m[2]]["S"]
+	out := []Record{}
+	for _, it := range items {
+		if strings.Contains(it[attr]["S"], want) {
+			out = append(out, it)
+		}
+	}
+	return out
 }

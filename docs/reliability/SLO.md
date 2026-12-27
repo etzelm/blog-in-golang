@@ -48,6 +48,11 @@ Why these numbers:
   (the server marks them degraded and sends them with `no-store`). They are not
   errors to the visitor (the résumé still shows) but they are not the full page
   either.
+- Since the 503 outage page (P13), a DynamoDB outage with no stored copy of a
+  page counts against Availability. Before, article and category pages answered
+  404 during an outage and this SLI did not see it. That is intended: the
+  visitor did not get the page. The home page does not depend on DynamoDB, so
+  its SLO is unaffected.
 
 Burn rates and alert thresholds (multi-window, multi-burn-rate, as in the
 Google SRE workbook):

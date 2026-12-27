@@ -14,6 +14,7 @@ RUN go mod download
 COPY blog/ ./
 COPY daemon/articles /src/daemon/articles
 RUN CGO_ENABLED=0 go build -o /out/blog-in-golang . \
+ && CGO_ENABLED=0 go build -o /out/fakeaws ./dev/cmd/fakeaws \
  && go run ./dev/cmd/fixture -articles ../daemon/articles -out /out/articles.json
 
 # Stage 2: the realtor React app (the placeholder Google client id is left as is).
@@ -29,7 +30,7 @@ RUN yarn build
 # the bundled browsers are the ones the library expects (no `playwright install`).
 FROM mcr.microsoft.com/playwright:v${PW_VERSION}-noble
 WORKDIR /app
-COPY --from=go /out/blog-in-golang /out/articles.json ./
+COPY --from=go /out/blog-in-golang /out/fakeaws /out/articles.json ./
 COPY --from=go /src/blog/templates ./templates
 COPY --from=go /src/blog/public ./public
 COPY --from=go /src/blog/data ./data

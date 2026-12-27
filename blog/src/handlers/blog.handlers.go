@@ -48,11 +48,10 @@ func createDynamoDBClient(ctx context.Context) (*dynamodb.Client, error) {
 func PostPage(c *gin.Context) {
 	c.Header("Cache-Control", HTMLCacheControl)
 	panels, err := models.ArticlePanels(c.Request.Context())
-	unavailable := err != nil
-	if unavailable {
+	if err != nil {
 		log.WithError(err).Error("PostPage: articles unavailable")
-		pagecache.MarkDegraded(c)
-		panels = []models.Article{}
+		renderUnavailable(c)
+		return
 	}
 
 	// Call the HTML method of the Context to render a template
@@ -67,7 +66,6 @@ func PostPage(c *gin.Context) {
 			"payload":     panels,
 			"nav":         "posts",
 			"categories":  uniqueCategories(panels),
-			"unavailable": unavailable,
 			"description": "Writing by Mitchell Etzel on distributed systems, cloud infrastructure and the projects behind this site.",
 		},
 	)
@@ -81,8 +79,7 @@ func CategoryPage(c *gin.Context) {
 		panels, err := models.CategoryArticlePanels(c.Request.Context(), category)
 		if err != nil {
 			log.WithError(err).Error("CategoryPage: articles unavailable")
-			pagecache.MarkDegraded(c)
-			renderErrorPage(c, 404, "404 (Not Found)", "Please provide a valid category")
+			renderUnavailable(c)
 			return
 		}
 		if len(panels) <= 0 {
@@ -150,10 +147,12 @@ func ArticlePage(c *gin.Context) {
 		// Check if the article exists
 		article, err := models.ArticleByID(c.Request.Context(), articleID)
 		if err != nil && !errors.Is(err, models.ErrNotFound) {
-			// Answered as before (404) so existing clients see no change; the
-			// page cache serves a stored copy instead when it has one.
+			// The source could not answer, so the article may well exist:
+			// 503, not 404. The page cache serves a stored copy instead when
+			// it has one.
 			log.WithError(err).Error("ArticlePage: article source unavailable")
-			pagecache.MarkDegraded(c)
+			renderUnavailable(c)
+			return
 		}
 		if err == nil {
 			// Check the post type for appropriateness
@@ -347,6 +346,30 @@ func allPanelsOrDegrade(c *gin.Context) []models.Article {
 		return []models.Article{}
 	}
 	return panels
+}
+
+// UnavailableRetryAfter is the Retry-After value, in seconds, sent with the
+// temporarily unavailable page.
+const UnavailableRetryAfter = "60"
+
+// renderUnavailable answers 503 with the "temporarily unavailable" page when
+// the article source cannot be read. It only reaches the visitor when the
+// page cache holds no copy of the page (with a copy, stored or stale, the
+// cache serves that instead). It is never stored: no-store for CDNs and
+// browsers, and MarkDegraded keeps it out of the page cache.
+func renderUnavailable(c *gin.Context) {
+	pagecache.MarkDegraded(c)
+	c.Header("Cache-Control", "no-store")
+	c.Header("Retry-After", UnavailableRetryAfter)
+	c.HTML(
+		http.StatusServiceUnavailable,
+		"unavailable.html",
+		gin.H{
+			"title": "503 (Service Unavailable)",
+			"error": "The articles cannot be loaded right now. Please try again in a minute.",
+			"retry": c.Request.URL.Path,
+		},
+	)
 }
 
 // renderErrorPage renders error.html. An error page never keeps the long

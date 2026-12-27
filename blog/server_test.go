@@ -380,9 +380,10 @@ func TestBodyLimits(t *testing.T) {
 	}
 }
 
-// Data source down and nothing stored: the résumé home page renders, /posts
-// shows the unavailable notice, articles answer as before (404); every one of
-// them goes out no-store and marked degraded, so nothing negative is cached.
+// Data source down and nothing stored: the résumé home page renders (200,
+// no-store, degraded); /posts, articles and categories answer 503 with
+// Retry-After and the "temporarily unavailable" page, no-store and marked
+// degraded, so nothing negative is cached.
 // When the source returns, pages are whole again and cacheable.
 func TestDataOutageDegradesAsDesigned(t *testing.T) {
 	silenceLogrus(t)
@@ -405,16 +406,19 @@ func TestDataOutageDegradesAsDesigned(t *testing.T) {
 		home.header.Get("X-Page-Cache") != "degraded" {
 		t.Errorf("home during outage: %d, Cache-Control %q, state %q", home.status, home.header.Get("Cache-Control"), home.header.Get("X-Page-Cache"))
 	}
-	for i := 0; i < 2; i++ {
-		g := fetch(t, srv.URL, "/posts", i == 1)
-		if g.status != 200 || g.header.Get("Cache-Control") != "no-store" || !bytes.Contains(g.body, []byte("cannot be loaded right now")) {
-			t.Errorf("/posts during outage: %d, Cache-Control %q", g.status, g.header.Get("Cache-Control"))
+	for i, p := range []string{"/posts", "/posts", "/article/2", "/category/Disciplines"} {
+		g := fetch(t, srv.URL, p, i == 1)
+		if g.status != 503 || g.header.Get("Cache-Control") != "no-store" || g.header.Get("Retry-After") != handlers.UnavailableRetryAfter ||
+			g.header.Get("X-Page-Cache") != "degraded" {
+			t.Errorf("%s during outage: %d, Cache-Control %q, Retry-After %q, state %q", p, g.status, g.header.Get("Cache-Control"), g.header.Get("Retry-After"), g.header.Get("X-Page-Cache"))
 		}
-	}
-	for _, p := range []string{"/article/2", "/category/Disciplines"} {
-		g := fetch(t, srv.URL, p, false)
-		if g.status != 404 || g.header.Get("Cache-Control") != "no-store" || bytes.Contains(g.body, []byte("InternalServerError")) {
-			t.Errorf("%s during outage: %d, Cache-Control %q", p, g.status, g.header.Get("Cache-Control"))
+		for _, want := range []string{"Posts are temporarily unavailable", `href="/"`, "Read the résumé", `href="` + p + `"`} {
+			if !bytes.Contains(g.body, []byte(want)) {
+				t.Errorf("%s during outage: page lacks %q", p, want)
+			}
+		}
+		if bytes.Contains(g.body, []byte("InternalServerError")) {
+			t.Errorf("%s during outage: AWS error leaked to the visitor", p)
 		}
 	}
 	if got := testutil.ToFloat64(pageCacheRequests.WithLabelValues("degraded")) - before; got < 5 {

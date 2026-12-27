@@ -47,7 +47,7 @@ result, and fix or accepted risk.
 - Injection: cold cache, fake latency 2 s, request `/article/2`, `kill -TERM` 0.7 s later. Variant: latency 800 ms, SIGTERM after 0.5 s.
 - Observation: log "shutting down: draining in-flight requests", then "shutdown complete"; exit 0 after 2.1 s; a new connection during the drain was refused. The client got its answer (a degraded 404 with `no-store`, because each upstream call took longer than the 1 s attempt limit). Variant: client got 200 after 1.6 s, exit 0 after 1.6 s.
 - Result: confirmed.
-- Fix or accepted risk: none needed. The 404 is the outage answer of row "An outage answered as not found" (proposal P13).
+- Fix or accepted risk: none needed. The 404 was the outage answer of row "An outage answered as not found"; since P13 was applied (after this drill) the same request answers 503 with `Retry-After` (TestPagesAnswer503WhileArticlesUnavailable).
 
 ### (b) SIGKILL in the middle of a request
 - Hypothesis: the client sees a failed connection and Docker restarts the process.
@@ -61,7 +61,7 @@ result, and fix or accepted risk.
 - Steady state: `/ /posts /article/2 /category/Technology` warm.
 - Injection: fault `mode=blackhole`; requests; SIGHUP; requests; `mode=ok`.
 - Observation: warm pages 200 from the cache in under 1 ms. Cold: `/` and `/posts` 200 `no-store` degraded in 2.5 s with the page shell; `/article/2` and `/category/Technology` 404 `no-store` degraded in 2.5 s; `/healthz` 200 in under 1 ms. Upstream timeouts counted per operation; no panics. After `mode=ok` the next request rendered and was stored; no degraded page was kept.
-- Result: confirmed for timing, caching and the home page. Article and category pages answer 404 during an outage (P13).
+- Result: confirmed for timing, caching and the home page. Article and category pages answered 404 during this drill; P13, applied afterwards, makes `/posts`, article and category pages answer 503 with `Retry-After` (covered by tests and `web/e2e/outage.spec.js`, not re-run as a drill).
 
 ### (d) DynamoDB latency 1.5 s and throttling
 - Hypothesis: latency stays bounded and the server recovers at once.

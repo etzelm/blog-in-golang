@@ -4,10 +4,14 @@
 
 DynamoDB calls fail, time out, or the article table does not exist. Visitors
 still get the résumé home page. Article pages come from the page cache when a
-copy exists (fresh for an hour, stale for up to seven days); otherwise `/posts`
-shows a notice that the articles cannot be loaded, and article and category
-pages answer as not found, all with `Cache-Control: no-store` so the CDN does
-not keep them.
+copy exists (fresh for an hour, stale for up to seven days); otherwise `/posts`,
+article and category pages answer `503 Service Unavailable` with
+`Retry-After: 60` and a "temporarily unavailable" page that links to the
+résumé, all with `Cache-Control: no-store` so the CDN does not keep them. An
+article that really does not exist still answers 404 once DynamoDB answers.
+During the outage the availability SLO burns (503 is a 5xx), so expect
+`BlogPageAvailabilityBurnFast` alongside this alert; this runbook is the one to
+follow for both.
 
 Conventions used below: `prod` is the Studio production container
 `blog-in-golang-master` (published on port 84 of the Studio), `dev` is
