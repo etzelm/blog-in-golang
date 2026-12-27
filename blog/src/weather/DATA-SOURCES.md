@@ -39,6 +39,25 @@ reports precipitation that the radar does not show within about 6 km, the
 station wins locally and the readout says so. Cells the radar cannot see are
 kept apart from "no echo" in the data.
 
+Measured on four past events (2026-12-20 to 12-25, MRMS RadarQualityIndex
+over the scene box): the radar quality index has a median of 0.0 to 0.2 over
+the whole box and 0.0 to 0.1 over Bend and Redmond (1.0 is best). In all
+three precipitation events the reporting station (KBDN light snow on 12-21,
+KBDN light rain on 12-20, KRDM light rain on 12-26) had no echo at its own
+cell; on 12-21 the Bend/Redmond zone had no echo at all while KBDN reported
+snow. Low-level precipitation east of the crest is often below the lowest
+beam, so "no echo" there means little.
+
+## Snow cover (evaluated, not built)
+
+The snow on the terrain is still drawn above a fixed elevation (2.25 km), as
+in round 3. Sources checked on 2026-12-27: NRCS SNOTEL (public domain, AWDB
+web service) gives snow depth at single stations, which cannot place a snow
+line across the range; NOAA NOHRSC SNODAS (1 km daily snow depth and water
+equivalent, distributed by NSIDC, citation requested) is the right source and
+would cost one call per day, but it needs a decoder for a large national
+daily archive. Left for a later round.
+
 ## Build-time data (no runtime calls)
 
 The elevation data (USGS 3DEP) and the star catalogue are assets built by the
