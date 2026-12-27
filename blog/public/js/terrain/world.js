@@ -996,7 +996,9 @@ export async function start(root, win = window) {
     set("worldSnowCover", sn.state);
     if (!snWas || snWas.tex !== sn.tex) renderer.setSnow(sn.tex ? { tex: sn.tex, geo: snowGeo(snap.snow, wideT.lon0, wideT.lat0) } : null);
     st.snowFrame = sn.mode ? { mode: sn.mode, fit: sn.fit } : null;
-    const lines = sn.line ? [...wx.lines, sn.line] : wx.lines;
+    // the snow line joins a shown readout; with the weather unavailable the
+    // readout stays hidden (no box over the peak labels) and the snow is drawn
+    const lines = sn.line && wx.lines.length ? [...wx.lines, sn.line] : wx.lines;
     set("worldWx", wx.state);
     root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
     root.dataset.worldWxEcho = String(wx.active ? wx.echo : 0);

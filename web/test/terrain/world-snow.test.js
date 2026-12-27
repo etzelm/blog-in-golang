@@ -107,12 +107,14 @@ describe("snow on the ground in the world", () => {
     }
   });
 
-  it("shows the snow line alone when the weather itself is unavailable", async () => {
+  it("draws the snow but keeps the readout hidden when the weather itself is unavailable", async () => {
     const t = await boot({ fetchOver: reply({ status: "unavailable", bend: undefined, radar: undefined, snow: SNOW }) });
     await flush(t);
     expect(t.root.dataset.worldWx).toBe("unavailable");
-    expect(text(t)).toEqual(["snow: NOAA SNODAS model, Dec 21"]);
-    expect(t.doc.querySelector("[data-world-wx-text]").hidden).toBe(false);
+    expect(t.root.dataset.worldSnowCover).toBe("snodas");
+    expect(t.doc.querySelector("[data-world-wx-text]").hidden).toBe(true);
+    redraw(t);
+    expect(last(t, "uSnowMode")).toBe(1);
   });
 
   it("removes the grid when the snow goes away", async () => {
