@@ -181,3 +181,38 @@ func TestReadTIFF(t *testing.T) {
 		t.Fatalf("error should name the file: %v", err)
 	}
 }
+
+// TestDecodeTIFFThirdArcSecondLayout mirrors the layout of the USGS 1/3
+// arc-second tiles (512 pixel tiles, LZW, floating point predictor, float32,
+// nodata -999999, pixel size 1/10800 degree, a width that is not a multiple
+// of the tile size) on a small raster.
+func TestDecodeTIFFThirdArcSecondLayout(t *testing.T) {
+	const w, h = 1100, 700
+	data := testData(w, h)
+	data[5*w+7] = -999999
+	pd := 1.0 / 10800
+	b := buildTIFF(tspec{w: w, h: h, data: data, tile: 512, comp: 5, pred: 3, lon: -122 - 6*pd, lat: 45 + 6*pd, pd: pd, nodata: "-999999"})
+	r, err := DecodeTIFF(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.W != w || r.H != h || math.Abs(r.PixelDeg-pd) > 1e-15 || !r.HasNoData || r.NoData != -999999 {
+		t.Fatalf("raster %dx%d pixel %v nodata %v %v", r.W, r.H, r.PixelDeg, r.HasNoData, r.NoData)
+	}
+	for i, want := range data {
+		if r.Data[i] != want {
+			t.Fatalf("pixel %d = %v, want %v", i, r.Data[i], want)
+		}
+	}
+	if _, ok := r.At(7, 5); ok {
+		t.Fatal("nodata pixel reported valid")
+	}
+	if v, ok := r.At(8, 5); !ok || v != data[5*w+8] {
+		t.Fatalf("pixel (8,5) = %v %v", v, ok)
+	}
+	// a pixel centre of the buffered tile is where the metadata says it is
+	m := &Mosaic{Tiles: []*Raster{r}}
+	if _, ok := m.Elev(45+3*pd, -122-3*pd); !ok {
+		t.Fatal("point inside the buffer has no elevation")
+	}
+}

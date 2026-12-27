@@ -79,6 +79,20 @@ jobs:
           retry 3 5 "go mod download"
           retry 2 5 "go test -v -coverprofile=coverage.out ./..."
           go tool cover -func=coverage.out
+
+          # Fuzz smoke: the byte parsers for 5 s each, about 40 s in all (the
+          # seed corpora also run in the unit tests above). Not retried: a
+          # finding must fail the job. -fuzzminimizetime keeps the workers
+          # fuzzing instead of shrinking their first finds. The other
+          # targets and longer runs: blog/src/weather/FUZZING.md
+          for pt in ./src/weather:FuzzParseObs ./src/weather:FuzzParseGrid ./src/weather:FuzzDecodeS3List ./src/upstream:FuzzStoreLoad ./src/weather/grib2:FuzzDecodeSubset; do
+            go test -run '^$' -fuzz "^${pt##*:}\$" -fuzztime=5s -fuzzminimizetime=1s "${pt%%:*}"
+          done
+
+          # The chaos injector build (dev preview only, see
+          # src/upstream/CHAOS.md): its tests must pass, and it is never part
+          # of the image build below.
+          retry 2 5 "go test -count=1 -tags chaos ./src/upstream/..."
           retry 2 5 "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -a -installsuffix cgo -o blog-in-golang ."
           echo "Golang Build Finished"
           popd

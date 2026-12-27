@@ -2,10 +2,10 @@
 // Loaded with a dynamic import after first paint; static section images stay
 // until the first frame is drawn.
 
-import { decode, heightAt } from "./format.js";
+import { decode, heightAt, parsePeaks } from "./format.js";
 import { vertices, triangles } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
-import { decide, readEnv, pixelRatio, slowFirstFrame, FIRST_FRAME_BUDGET_MS } from "./caps.js";
+import { decide, readEnv, pixelRatio, slowFirstFrame, HARD_FRAME_MS } from "./caps.js";
 import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
 import { resolve, resolveSky, themeBlend, firstLight } from "./light.js";
@@ -15,28 +15,36 @@ import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
+import { TIERS, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
+import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
+import { scene as wxScene, dim as wxDim, texGeo, curtains, validSnapshot } from "./wx.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
 export const SNOW_KM = 2.25;
 export const TAKEOVER_MS = 600;
 const WARM = 3;
 const PROBE_FRAMES = 10;
-// one probe frame this slow (after the first, which pays for first use) ends
-// the probe at once: no need to block the page for ten of them
-const HARD_FRAME_MS = 4 * FIRST_FRAME_BUDGET_MS;
 const SLICE_ROWS = 24;
 // the canvas never draws more pixels than a 4K screen at 1x (fill rate on
 // big high-density screens)
 const MAX_PIXELS = 3840 * 2160;
 // what peak labels must stay clear of; in explore the panels are gone
-const KEEP_OUT = ".site-header, .hero-title, .hero-text, .terrain-readout, .world-ui, .world-time, main > .section, .vista-caption";
-const KEEP_OUT_EXPLORE = ".site-header, .world-ui, .world-time";
+const KEEP_OUT = ".site-header, .hero-title, .hero-text, .terrain-readout, .world-ui, .world-time, .world-wx, main > .section, .vista-caption";
+const KEEP_OUT_EXPLORE = ".site-header, .world-ui, .world-time, .world-wx";
 const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
 // re-bake shadows once the sun or moon has moved this far (degrees), and not
 // more often than every BAKE_MS
 const BAKE_DEG = 1.5;
 const BAKE_MS = 250;
 const TIME_EASE_MS = 1500;
+// live weather: fetched from our own origin (the server caches upstream);
+// refreshed this often while the page is visible
+export const WX_REFRESH_MS = 5 * 60000;
+// a weather request that has not answered by then is abandoned (the last good
+// copy stays until it ages out); terrain assets get longer
+export const WX_TIMEOUT_MS = 10000;
+export const ASSET_TIMEOUT_MS = 30000;
+const WX_UNAVAILABLE = { v: 1, status: "unavailable", now: "" };
 // the camera's slow sway runs through the intro, then holds, so animated
 // frames that only move the light leave the page layout alone
 const SWAY_S = 7;
@@ -65,6 +73,18 @@ export function pausedPref(win) {
     return win.localStorage.getItem("terrain-anim") === "paused";
   } catch (e) {
     return false;
+  }
+}
+
+// e2e only: localStorage "terrain-frame-ms" = a number of milliseconds
+// replaces each probe frame's measured time, so tests can drive the slow-frame
+// path without depending on how fast the host renders; 0 when unset or invalid
+export function frameMsOf(win) {
+  try {
+    const v = Number(win.localStorage.getItem("terrain-frame-ms"));
+    return v > 0 && v < Infinity ? v : 0;
+  } catch (e) {
+    return 0;
   }
 }
 
@@ -141,18 +161,35 @@ export async function start(root, win = window) {
   // state on the hero (tests) and on <html> (CSS for the world layer)
   const set = (k, v) => { root.dataset[k] = v; doc.documentElement.dataset[k] = v; };
   set("worldReason", choice.reason);
+  // quality tier: the visitor's choice, else this session's measured tier,
+  // else a start from hints that the probe then corrects
+  const quality = readChoice(win);
+  const sess = readSession(win);
+  const forced = choiceTier(quality);
+  const t0 = forced ? { tier: forced, reason: "choice-" + quality } : sess ? { tier: sess.tier, reason: "session" } : initialTier({ ...env, width: win.innerWidth });
+  if (choice.mode !== "static" && t0.tier === 0) choice = { mode: "static", reason: "tier-0" };
   if (choice.mode === "static") {
     set("world", "static");
     return null;
   }
-  const small = env.coarse || win.innerWidth < 760;
+  set("worldTier", String(t0.tier));
+  set("worldTierReason", t0.reason);
+  const small = env.coarse || win.innerWidth < 760 || TIERS[t0.tier].grids === "small";
+  // a wider route ribbon on the small grids
+  const ROUTE_W = small ? 0.035 : 0.022;
   const perf = win.performance;
   const pause = (ms = 0) => new Promise((r) => win.setTimeout(r, ms));
-  const get = (u, kind) => win.fetch(u, { priority: "low" }).then((r) => (kind === "json" ? r.json() : r.arrayBuffer()));
+  // an asset that fails (HTTP error, timeout, offline) rejects; before the
+  // world is live that leaves the still, after it only that layer is missing
+  const timeout = (ms) => (win.AbortSignal && win.AbortSignal.timeout ? win.AbortSignal.timeout(ms) : undefined);
+  const get = (u, kind) => win.fetch(u, { priority: "low", signal: timeout(ASSET_TIMEOUT_MS) }).then((r) => {
+    if (r.ok === false) throw new Error("HTTP " + r.status);
+    return kind === "json" ? r.json() : r.arrayBuffer();
+  });
   const gl = ctx.gl;
   const prep = prepare(gl);
   const [wideBuf, peaksDoc] = await Promise.all([get(small ? root.dataset.worldWideSmall : root.dataset.worldWide), get(root.dataset.worldPeaks, "json")]);
-  const peaks = peaksDoc.peaks;
+  const peaks = parsePeaks(peaksDoc);
   const wideT = decode(wideBuf);
   await pause();
   const build = async (t) => {
@@ -169,6 +206,13 @@ export async function start(root, win = window) {
   while (!prep.ready()) await pause(16);
   const renderer = createRenderer(gl, prep.finish());
   renderer.setGrid("wide", wideT, wv, wt, EXAG);
+  // the GPU could not hold the base scene: the still, with the reason
+  if (renderer.oom()) {
+    renderer.dispose();
+    set("world", "static");
+    set("worldReason", "gpu-oom");
+    return null;
+  }
   let coreT = null;
   const hAt = (x, n) => (coreT && heightAt(coreT, x, n)) || heightAt(wideT, x, n);
 
@@ -176,7 +220,7 @@ export async function start(root, win = window) {
   const wpEls = [...doc.querySelectorAll("[data-waypoint]")];
   const p3 = drape(catmull(ROUTE_PTS, 0.08), hAt);
   const wps = waypoints(p3, wpEls.length);
-  renderer.setRoute(ribbon(p3, small ? 0.035 : 0.022));
+  renderer.setRoute(ribbon(p3, ROUTE_W));
   const shots = sectionShots(peaks);
   const climb = wps.map((w, i) => climbShot(w, i));
   // waypoint markers and profile marks, built from the job text on the page
@@ -230,6 +274,7 @@ export async function start(root, win = window) {
   const peakEls = new Map();
   doc.querySelectorAll("[data-peak]").forEach((el) => peakEls.set(el.dataset.peak, el));
   const freeze = freezeOf(win);
+  const fakeFrameMs = frameMsOf(win);
   // the wall clock: the real time, or the fixed time a test pins with
   // terrain-freeze {"time": ISO}
   const frozenAt = freeze && !freeze.animate ? Date.parse(freeze.time || FREEZE_TIMES[themeK(doc) ? "light" : "dark"]) : 0;
@@ -238,7 +283,7 @@ export async function start(root, win = window) {
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "",
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true };
   root.__world = st;
@@ -292,7 +337,7 @@ export async function start(root, win = window) {
   function resize() {
     st.w = win.innerWidth;
     st.h = win.innerHeight;
-    st.dpr = Math.min(st.dprCap || 3, pixelRatio(win.devicePixelRatio, env.coarse), Math.max(1, Math.sqrt(MAX_PIXELS / Math.max(1, st.w * st.h))));
+    st.dpr = Math.min(st.dprCap || 3, TIERS[st.tier].dpr, pixelRatio(win.devicePixelRatio, env.coarse), Math.max(1, Math.sqrt(MAX_PIXELS / Math.max(1, st.w * st.h))));
     canvas.width = Math.round(st.w * st.dpr);
     canvas.height = Math.round(st.h * st.dpr);
     measure();
@@ -364,7 +409,7 @@ export async function start(root, win = window) {
     }
     const glow = freeze ? 0 : firstLight(sec) * (1 - st.sky.dayK);
     const L = { ...resolveSky(st.sky, shot.dusk, glow), ...effects(st.sky) };
-    if (!st.baked || (now - st.bakedAt > BAKE_MS && L.bake.some((d, i) => angle(d, st.baked[i]) > BAKE_DEG))) {
+    if (!st.baked || (now - st.bakedAt > BAKE_MS && L.bake.some((d, i) => angle(d, st.baked[i]) > Math.max(BAKE_DEG, TIERS[st.tier].rebakeDeg)))) {
       renderer.setLights(L.bake);
       st.baked = L.bake;
       st.bakedAt = now;
@@ -377,8 +422,17 @@ export async function start(root, win = window) {
     st.draws++;
     // layout reads first, before this frame writes anything
     const avoid = keepOut();
-    const { shot, c, L, climbing, sec, ms } = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
-    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim }, L);
+    const fr = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
+    const { shot, c, climbing, sec, ms } = fr;
+    const W = st.wx && st.wx.active ? st.wx : null;
+    let L = fr.L;
+    let fogK = small ? [8, 0.022] : [12, 0.014];
+    if (W) {
+      // measured: cloud cover dims the sun, fog and visibility thicken the air
+      L = { ...wxDim(L, W), valley: W.fog };
+      if (W.visKm != null && W.visKm < 12) fogK = [fogK[0] * Math.max(0.2, W.visKm / 12), fogK[1] * Math.min(6, 12 / Math.max(0.5, W.visKm))];
+    }
+    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -473,7 +527,17 @@ export async function start(root, win = window) {
     }).catch(() => {});
   }
 
+  // a frame that throws (a driver error, a bug) ends the live world: the
+  // still comes back and the page carries on
   function tick(now) {
+    try {
+      frame(now);
+    } catch (e) {
+      st.raf = 0;
+      stop("error");
+    }
+  }
+  function frame(now) {
     st.raf = 0;
     if (!freeze && perf.now() < TAKEOVER_MS) return loop(true);
     if (!st.t0) st.t0 = now;
@@ -484,18 +548,20 @@ export async function start(root, win = window) {
     const n = st.probe.length;
     if (n < PROBE_FRAMES) {
       renderer.sync();
-      const ms = perf.now() - a;
+      const ms = fakeFrameMs || perf.now() - a;
       st.probe.push(ms);
       if (n === 0 && root.dataset.world !== "live") set("world", "live");
       // quality ladder: one more try at 1x pixels before the static path
       const slow = () => {
-        if (st.dpr > 1) {
+        if (st.dpr > 1 || st.tier > 1) {
+          setTier(1, "probe-slow-retry", false);
           st.dprCap = 1;
           st.probe = [];
           resize();
           set("worldQuality", "1x");
           return loop(true);
         }
+        writeSession(win, { tier: 0, reason: "probe-too-slow" });
         return stop("slow-first-frame");
       };
       if (n > 0 && ms > HARD_FRAME_MS && !freeze) {
@@ -507,12 +573,39 @@ export async function start(root, win = window) {
         const m = st.probe.slice(WARM).sort((x, y2) => x - y2);
         const med = m[m.length >> 1];
         set("worldFrameMs", med.toFixed(2));
-        if (slowFirstFrame(med) && !freeze) return slow();
+        if (!st.measured && !freeze) {
+          // the probe sets the tier; a slow probe gets one more try at tier 1
+          const r = tierFromProbe(med, st.tier, { w: st.w, h: st.h, dpr: pixelRatio(win.devicePixelRatio, env.coarse), coarse: env.coarse });
+          set("worldTierPredict", JSON.stringify(r.predict));
+          if (r.tier === 0) {
+            writeSession(win, r);
+            return stop("slow-first-frame");
+          }
+          st.measured = true;
+          setTier(r.tier, r.reason, true);
+        } else if (slowFirstFrame(med) && !freeze) {
+          return slow();
+        }
         if (st.afterProbe) {
           const f = st.afterProbe;
           st.afterProbe = null;
           f();
         }
+      }
+    }
+    // after the probe, time every SAMPLE_EVERY-th frame with a GPU sync and
+    // let the rolling monitor move the tier (not when the visitor chose one)
+    else if (!freeze && !forced && st.plan === "run" && ++st.frames % SAMPLE_EVERY === 0) {
+      renderer.sync();
+      const tier = TIERS[st.tier];
+      const r = adapt({ ...st.tierState, tier: st.tier }, now, perf.now() - a, 1000 / (env.coarse ? tier.fpsPhone : tier.fps));
+      st.tierState = r.state;
+      if (r.changed) {
+        if (r.state.tier === 0) {
+          writeSession(win, { tier: 0, reason: r.state.reason });
+          return stop("adapt-too-slow");
+        }
+        setTier(r.state.tier, r.state.reason, true);
       }
     }
     // keep animating while something moves; otherwise wait for an event, or
@@ -525,7 +618,8 @@ export async function start(root, win = window) {
   // the animation loop: a frame every plan.every ms while it runs
   function schedule(spent, armed) {
     // terrain-freeze {"animate": true} keeps the camera pinned but lets the loop run (e2e)
-    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, coarse: env.coarse });
+    const tier = TIERS[st.tier];
+    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, coarse: env.coarse, fps: env.coarse ? tier.fpsPhone : tier.fps });
     if (plan.mode !== st.plan) set("worldAnim", (st.plan = plan.mode));
     if (!armed || st.raf || st.timer || plan.mode === "stop") return;
     st.timer = win.setTimeout(() => {
@@ -543,19 +637,26 @@ export async function start(root, win = window) {
   }
   const kick = () => { st.dirty = true; loop(); };
 
+  // set later (weather, long tasks); stop() lets go of them
+  let onOnline = null;
+  let ltObs = null;
   function stop(reason) {
     if (st.raf) win.cancelAnimationFrame(st.raf);
     if (st.timer) win.clearTimeout(st.timer);
     st.timer = 0;
     st.raf = 0;
     st.lost = true;
-    renderer.dispose();
     set("world", "static");
+    try { renderer.dispose(); } catch (e) { /* context already gone */ }
     set("worldReason", reason);
     canvas.remove();
+    wxStop();
+    if (detailAbort) detailAbort.abort();
     win.removeEventListener("scroll", kick);
     win.removeEventListener("pagehide", onHide);
     win.removeEventListener("pageshow", onShow);
+    win.removeEventListener("online", onOnline);
+    if (ltObs) ltObs.disconnect();
     for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.removeEventListener(type, onInput);
     win.removeEventListener("focus", onFocus);
     win.removeEventListener("blur", onFocus);
@@ -569,7 +670,7 @@ export async function start(root, win = window) {
 
   const onResize = () => { resize(); loop(); };
   const onPointer = (e) => { st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; st.lastInput = perf.now(); kick(); };
-  const onVis = () => { st.visible = doc.visibilityState !== "hidden"; schedule(0, false); kick(); };
+  const onVis = () => { st.visible = doc.visibilityState !== "hidden"; schedule(0, false); wxVisible(); kick(); };
   // any input restarts the full frame rate; focus and blur pick the budget
   const onInput = () => { st.lastInput = perf.now(); };
   const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
@@ -746,9 +847,53 @@ export async function start(root, win = window) {
         st.timeAt = freeze ? -1e9 : now;
         st.timeMode = TIME_MODES[(TIME_MODES.indexOf(st.timeMode) + 1) % TIME_MODES.length];
         showTime();
+        applyWx();
         kick();
       });
     }
+  }
+  // tier changes: pixels, frame cap and weather budget follow at once; grids
+  // loaded for a higher tier stay (reloading would cost more than it saves)
+  function setTier(t, reason, keep) {
+    st.tier = t;
+    st.tierState = { ...st.tierState, tier: t };
+    st.dprCap = 0;
+    set("worldTier", String(t));
+    set("worldTierReason", reason);
+    if (keep && !forced) writeSession(win, { tier: t, reason });
+    resize();
+    applyWx();
+    // a lower tier drops the extra geometry and the big maps at once
+    if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
+      renderer.setFine(null);
+      renderer.setRoute(ribbon(p3, ROUTE_W));
+      set("worldFine", "0");
+    }
+    if (!TIERS[t].detail) { renderer.setDetail(null); st.detailTier = 0; set("worldDetail", "none"); }
+    else loadDetail();
+    kick();
+  }
+  st.setTier = setTier;
+  // Quality: Auto, Low, High (remembered); Auto goes back to measuring
+  const qualityBtn = doc.querySelector("[data-world-quality]");
+  if (qualityBtn) {
+    const label = { auto: "Auto", low: "Low", high: "High" };
+    const show = (q) => {
+      qualityBtn.textContent = label[q];
+      qualityBtn.setAttribute("aria-label", "Rendering quality: " + label[q]);
+    };
+    qualityBtn.hidden = false;
+    show(quality);
+    qualityBtn.addEventListener("click", () => {
+      const cur = readChoice(win);
+      const next = CHOICES[(CHOICES.indexOf(cur) + 1) % CHOICES.length];
+      try { win.localStorage.setItem("terrain-quality", next); } catch (e) { /* storage blocked */ }
+      try { win.sessionStorage.removeItem("terrain-tier"); } catch (e) { /* storage blocked */ }
+      show(next);
+      // takes effect fully on the next visit (grids); pixels and budgets now
+      const t = choiceTier(next) || 2;
+      setTier(t, "choice-" + next, false);
+    });
   }
   st.setMode = setMode;
   resize();
@@ -763,9 +908,217 @@ export async function start(root, win = window) {
     if (st.lost) return;
     coreT = t;
     renderer.setGrid("core", t, cv, ct, EXAG);
+    if (renderer.oom()) return stop("gpu-oom");
     kick();
+    loadDetail();
   }).catch(() => {});
-  st.afterProbe = loadCore;
+  // finer terrain last, by tier: tier 2 the 25 m detail maps, tier 3 the
+  // 12.5 m maps and the 30 m core mesh. Nothing for tier 1, Save-Data or
+  // phones' coarse pointers at tier 3; all of it stops with the world.
+  let detailAbort = null;
+  function loadDetail() {
+    const tier = TIERS[st.tier];
+    if (st.lost || !coreT || !tier.detail || env.saveData || !detailMatches(coreT) || st.detailTier >= tier.detail) return;
+    const caps = { maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE), gl2: true, saveData: env.saveData, coarse: env.coarse, deviceMemory: env.deviceMemory };
+    // tier 3 is a measured result, so it needs no memory hint (Safari and
+    // Firefox report none): only the texture size limits the 12.5 m maps
+    let name = tierFor(caps);
+    if (!name) return;
+    name = tier.detail >= 3 && !env.coarse && caps.maxTextureSize >= 2490 ? "t3" : "t2";
+    st.detailTier = name === "t3" ? 3 : 2;
+    detailAbort = new win.AbortController();
+    const signal = detailAbort.signal;
+    const plan = uploadPlan(name, { gl2: true, maxAnisotropy: 4 });
+    win.fetch(root.dataset["worldDetail" + name.toUpperCase()], { priority: "low", signal })
+      .then((r) => {
+        if (r.ok === false) throw new Error("HTTP " + r.status);
+        return r.blob();
+      })
+      .then((b) => win.createImageBitmap(b, plan.decode))
+      .then((img) => {
+        if (st.lost) return;
+        renderer.setDetail({ img, plan, params: glParams(gl, plan), rect: detailRect(coreT) });
+        if (img.close) img.close();
+        if (renderer.oom()) return stop("gpu-oom");
+        set("worldDetail", name);
+        kick();
+        if (tier.fineCore && !small && root.dataset.worldCoreFine) return get(root.dataset.worldCoreFine).then(async (buf) => {
+          if (st.lost || !buf || TIERS[st.tier].fineCore !== true) return;
+          const ft = decode(buf);
+          const [fv, ftri] = await build(ft);
+          if (st.lost) return;
+          renderer.setFine(ft, fv, ftri);
+          if (renderer.oom()) return stop("gpu-oom");
+          // the route follows the finer surface it now lies on
+          renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), ROUTE_W));
+          set("worldFine", "1");
+          kick();
+        });
+      })
+      .catch(() => { st.detailTier = 0; });
+  }
+  // live weather, last: after the probe and the core grid request. One
+  // request to our own origin per WX_REFRESH_MS while visible; none when
+  // hidden, stopped, off (data-world-weather="0") or without animation.
+  const wxEl = doc.querySelector("[data-world-wx-text]");
+  const wxOn = st.anim && root.dataset.worldWeather === "1";
+  let wxAbort = null;
+  let wxTimer = 0;
+  st.snap = null;
+  st.wx = null;
+  // applyWx never throws out: a snapshot the scene cannot use (or weather
+  // programs that do not compile) turns weather off for this page view
+  function applyWx() {
+    try {
+      showWx();
+    } catch (e) {
+      st.wxBroken = true;
+      st.snap = null;
+      st.wxFrame = null;
+      try { renderer.setWeather(null); } catch (e2) { /* nothing was drawn */ }
+      st.wx = null;
+      try { showWx(); } catch (e3) { /* the scene stays clear */ }
+      set("worldWx", "error");
+    }
+  }
+  function showWx() {
+    // no copy yet and the request failed: unavailable (not "loading" forever)
+    const snap = st.snap || (st.wxFailed ? WX_UNAVAILABLE : null);
+    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode, now: wallNow() });
+    const was = st.wx;
+    st.wx = wx;
+    set("worldWx", wx.state);
+    root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
+    root.dataset.worldWxEcho = String(wx.active ? wx.echo : 0);
+    root.dataset.worldWxCloud = wx.active && wx.cover > 0 ? `${Math.round(wx.cover * 100)}% ${wx.baseKm != null ? Math.round(wx.baseKm * 1000) + " m" : "base unknown"}` : "none";
+    if (wxEl) {
+      wxEl.hidden = !wx.lines.length;
+      wxEl.replaceChildren(...wx.lines.map((t, i) => {
+        const sp = doc.createElement("span");
+        sp.className = "wx-line" + (i ? " wx-src" : "");
+        sp.textContent = t;
+        return sp;
+      }));
+    }
+    if (wx.active && wx.tex) {
+      if (!was || was.tex !== wx.tex || st.wxTier !== st.tier) {
+        st.wxTier = st.tier;
+        const geo = texGeo(st.snap, wideT.lon0, wideT.lat0);
+        const tier = TIERS[st.tier];
+        const block = Math.max(tier.rainBlock, small ? 2 : 1);
+        renderer.setWeather({ tex: wx.tex, geo, curtains: curtains(wx.tex, geo, block, tier.rainMax), block });
+      }
+      const sl = wx.snowKm != null ? wx.snowKm : SNOW_KM;
+      const slant = wx.wind ? [(wx.wind[0] / Math.hypot(wx.wind[0], wx.wind[1] || 1e-9)) * 0.25, (wx.wind[1] / Math.hypot(wx.wind[0] || 1e-9, wx.wind[1])) * 0.25] : [0, 0];
+      // a deck is drawn at any known base; the curtains reach it only when a
+      // station measured it (a forecast-only base is a lower bound)
+      st.wxFrame = { cover: wx.cover, deckKm: wx.baseKm || 0, topKm: wx.cloudSource && wx.cloudSource !== "forecast" ? wx.baseKm || 0 : 0, snowKm: sl, slant };
+    } else {
+      if (was && was.active) renderer.setWeather(null);
+      st.wxFrame = null;
+    }
+    // redraw only for a real change, and never for a hidden page
+    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm)) kick();
+  }
+  function wxFetch() {
+    wxTimer = 0;
+    if (!wxOn || st.wxBroken || st.lost || !st.visible) return;
+    const ac = (wxAbort = new win.AbortController());
+    // slow or hanging: give up after WX_TIMEOUT_MS
+    const to = win.setTimeout(() => ac.abort(), WX_TIMEOUT_MS);
+    const done = () => {
+      win.clearTimeout(to);
+      if (wxAbort === ac) wxAbort = null;
+    };
+    win.fetch(root.dataset.worldWeatherSrc || "/api/weather", { priority: "low", signal: ac.signal, credentials: "omit" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
+      .then((snap) => {
+        done();
+        if (st.lost) return;
+        const v = validSnapshot(snap, wallNow());
+        // a snapshot the client cannot use counts as a failed request: the
+        // last good copy stays until it ages out
+        if (!v) throw new Error("invalid weather snapshot");
+        st.snap = v;
+        // age by our own monotonic clock as well as the server's
+        st.snapAt = perf.now();
+        st.wxFailed = false;
+        applyWx();
+        wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
+      })
+      .catch(() => {
+        // 5xx, bad JSON, timeout, offline: keep the last good copy (the scene
+        // drops it once it is older than wx.MAX_AGE_MS) and ask again later
+        done();
+        if (st.lost) return;
+        st.wxFailed = true;
+        applyWx();
+        wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
+      });
+  }
+  function wxStop() {
+    if (wxAbort) wxAbort.abort();
+    if (wxTimer) win.clearTimeout(wxTimer);
+    wxAbort = null;
+    wxTimer = 0;
+  }
+  // hidden: stop asking; visible again: ask now if the copy is old
+  function wxVisible() {
+    if (!wxOn || !st.wxStarted) return;
+    if (!st.visible) return wxStop();
+    if (!wxAbort && !wxTimer) {
+      // the larger of two ages: the monotonic one (wall clock jumps) and the
+      // server-relative one (a device that slept, where performance.now paused)
+      const age = st.snap && st.snapAt != null ? Math.max(perf.now() - st.snapAt, wallNow() - st.snap.skewMs - Date.parse(st.snap.now)) : Infinity;
+      if (age > WX_REFRESH_MS) wxFetch();
+      else wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS - age);
+    }
+  }
+  // back online after a failed request: ask now instead of at the next refresh
+  onOnline = () => {
+    if (!wxOn || !st.wxStarted || st.lost || !st.visible || wxAbort || !st.wxFailed) return;
+    // a failed request always left a refresh timer: ask now instead
+    win.clearTimeout(wxTimer);
+    wxFetch();
+  };
+  win.addEventListener("online", onOnline);
+  applyWx();
+  const startWx = () => {
+    st.wxStarted = true;
+    if (wxOn) wxFetch();
+  };
+  st.afterProbe = () => {
+    loadCore();
+    if (!st.wxStarted) startWx();
+    watchLongTasks();
+  };
+  // a busy main thread (a slow CPU) shows as long tasks: too much blocking in
+  // a window moves the tier down, and below tier 1 the still takes over
+  function watchLongTasks() {
+    const PO = win.PerformanceObserver;
+    if (freeze || forced || !PO || !(PO.supportedEntryTypes || []).includes("longtask")) return;
+    st.ltState = { tier: st.tier, since: perf.now(), list: [] };
+    ltObs = new PO((l) => {
+      if (st.lost) return;
+      for (const e of l.getEntries()) {
+        const r = longTaskStep({ ...st.ltState, tier: st.tier }, e.startTime + e.duration, e.duration);
+        st.ltState = r.state;
+        if (!r.changed) continue;
+        set("worldLongTaskMs", String(Math.round(r.blockedMs)));
+        if (r.state.tier === 0) {
+          writeSession(win, { tier: 0, reason: "long-tasks" });
+          return stop("long-tasks");
+        }
+        setTier(r.state.tier, "long-tasks", true);
+        // the frame monitor may not raise it again this session
+        st.tierState = { ...st.tierState, raised: true, upAt: 0, samples: [] };
+      }
+    });
+    ltObs.observe({ type: "longtask" });
+  }
+  // a frozen page (tests, stills) draws on demand and may never finish the
+  // probe: ask for the weather right away
+  if (freeze) startWx();
 
   return { stop, state: st };
 }

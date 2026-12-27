@@ -91,7 +91,8 @@ export const test = base.extend({
   // page) and stalled the run on a busy runner. On these projects the shim
   // reports the real renderer and drops the freeze, so world.js takes its own
   // software-GL path (the stills) at once. A test that must see the browser
-  // unchanged sets test.use({ glShim: false }).
+  // unchanged sets test.use({ glShim: false }); glShim: "freeze" only hides the
+  // freeze and keeps the masked name, so the frame-time path decides.
   glShim: [true, { option: true }],
 
   page: async ({ page, context, allowFailure, glShim }, use, testInfo) => {
@@ -99,9 +100,9 @@ export const test = base.extend({
     const stubbed = [];
     const softwareGL = testInfo.project.metadata?.softwareGL;
     if (glShim && softwareGL) {
-      await context.addInitScript((name) => {
+      await context.addInitScript(({ name, unmask }) => {
         const UNMASKED_RENDERER_WEBGL = 0x9246;
-        for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+        for (const C of unmask ? [window.WebGLRenderingContext, window.WebGL2RenderingContext] : []) {
           if (!C) continue;
           const get = C.prototype.getParameter;
           C.prototype.getParameter = function (p) {
@@ -112,7 +113,7 @@ export const test = base.extend({
         Storage.prototype.getItem = function (k) {
           return k === "terrain-freeze" ? null : getItem.call(this, k);
         };
-      }, softwareGL);
+      }, { name: softwareGL, unmask: glShim !== "freeze" });
     }
 
     await context.exposeBinding("__e2eCsp", (_src, detail) => {
@@ -140,6 +141,15 @@ export const test = base.extend({
         }
         return route.fulfill({ status: 204, body: "" });
       },
+    );
+
+    // The server runs with WEATHER=fixtures. Specs that are not about weather
+    // get the "unavailable" state (clear sky, as before live weather existed);
+    // weather.spec.js picks its own state with a page route, which wins over
+    // this context route.
+    await context.route(
+      (url) => isLocal(url) && url.pathname === "/api/weather" && !url.searchParams.has("state"),
+      (route) => route.continue({ url: new URL("/api/weather?state=unavailable", route.request().url()).href }),
     );
 
     const allowed = (url) => {

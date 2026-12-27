@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { themeK, isSoftwareGL, freezeOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
+import { themeK, isSoftwareGL, freezeOf, frameMsOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
 import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { project } from "../../../blog/public/js/terrain/mat.js";
 import { bin } from "./data.js";
@@ -16,6 +16,14 @@ describe("pure helpers", () => {
     doc.documentElement.dataset.theme = "dark";
     expect(themeK(doc)).toBe(0);
     expect([SNOW_KM, TAKEOVER_MS]).toEqual([2.25, 600]);
+  });
+
+  it("reads the forced probe frame time (e2e)", () => {
+    const of = (v) => frameMsOf({ localStorage: { getItem: (k) => (k === "terrain-frame-ms" ? v : null) } });
+    expect(of("200")).toBe(200);
+    expect(of("0.5")).toBe(0.5);
+    for (const v of [null, "", "0", "-3", "abc", "Infinity"]) expect(of(v), String(v)).toBe(0);
+    expect(frameMsOf({})).toBe(0);
   });
 
   it("reads the freeze setting", () => {
@@ -139,8 +147,9 @@ describe("live path", () => {
     // the shader compile was still running: waited in 16 ms steps
     expect(t.delays).toContain(16);
     expect(t.root.__world).toBe(t.st);
-    expect(canvas.width).toBe(2560);
-    expect(canvas.height).toBe(1600);
+    // 1280 x 800 css px at the pixel ratio of tier 2, the hint default (1.5)
+    expect(canvas.width).toBe(1920);
+    expect(canvas.height).toBe(1200);
     expect(t.root.dataset.world).toBeUndefined();
 
     const bakes = t.calls("drawArrays").length;
@@ -193,7 +202,8 @@ describe("live path", () => {
   });
 
   it("stops when the first frames are slow", async () => {
-    const t = await boot({ syncCost: 20 });
+    // slow enough that the probe's retry at 1x pixels fails too
+    const t = await boot({ syncCost: 60 });
     const canvas = t.doc.querySelector("canvas");
     t.frame(700);
     expect(t.root.dataset.world).toBe("live");
@@ -201,7 +211,7 @@ describe("live path", () => {
     expect(t.root.dataset.world).toBe("static");
     expect(t.doc.documentElement.dataset.world).toBe("static");
     expect(t.root.dataset.worldReason).toBe("slow-first-frame");
-    expect(t.root.dataset.worldFrameMs).toBe("20.00");
+    expect(t.root.dataset.worldFrameMs).toBe("60.00");
     expect(t.doc.documentElement.dataset.explore).toBe("0");
     expect(canvas.isConnected).toBe(false);
     expect(t.raf.cb).toBeNull();
@@ -234,6 +244,32 @@ describe("live path", () => {
   it("runs software GL and very slow frames under freeze (e2e in CI)", async () => {
     const t = await boot({ syncCost: 60, glOpts: { renderer: "SwiftShader" }, store: { "terrain-freeze": "{}" } });
     expect(t.w).not.toBeNull();
+    warm(t);
+    expect(t.root.dataset.world).toBe("live");
+  });
+
+  it("takes the slow-frame path from a forced frame time, however fast the host draws (e2e)", async () => {
+    const t = await boot({ store: { "terrain-frame-ms": "200" } });
+    t.frame(700);
+    expect(t.root.dataset.world).toBe("live");
+    t.run(1);
+    expect(t.root.dataset.worldQuality).toBe("1x");
+    t.run(2);
+    expect(t.root.dataset.world).toBe("static");
+    expect(t.root.dataset.worldReason).toBe("slow-first-frame");
+    expect(t.root.dataset.worldFrameMs).toBe("200.00");
+  });
+
+  it("stays live when the forced frame time is fast, however slow the host draws (e2e)", async () => {
+    const t = await boot({ syncCost: 60, store: { "terrain-frame-ms": "2" } });
+    warm(t);
+    expect(t.root.dataset.world).toBe("live");
+    expect(t.root.dataset.worldFrameMs).toBe("2.00");
+    expect(t.root.dataset.worldTierReason).toBe("probe");
+  });
+
+  it("keeps the freeze above a forced slow frame time: the e2e harness hides the freeze on software GL (#1079)", async () => {
+    const t = await boot({ store: { "terrain-freeze": "{}", "terrain-frame-ms": "200" } });
     warm(t);
     expect(t.root.dataset.world).toBe("live");
   });

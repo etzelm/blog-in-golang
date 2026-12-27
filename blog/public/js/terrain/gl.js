@@ -52,7 +52,7 @@ function link(gl, name, src = source(name, true)) {
   return { p, shaders };
 }
 
-function check(gl, l, attribs = ["aPos", "aK"]) {
+function check(gl, l, attribs = ["aPos", "aK", "aCorner", "aInst"]) {
   if (!gl.getProgramParameter(l.p, gl.LINK_STATUS)) {
     throw new Error("link: " + l.shaders.map((s) => gl.getShaderInfoLog(s)).join(" ") + " " + gl.getProgramInfoLog(l.p));
   }
@@ -68,6 +68,9 @@ function check(gl, l, attribs = ["aPos", "aK"]) {
 }
 
 export const PROGRAMS = ["surface", "sky", "route", "bake"];
+// compiled only once live weather arrives, so the scene without weather
+// costs exactly what it did before
+export const WX_PROGRAMS = ["deck", "rain"];
 
 // prepare compiles every program; ready() is true once the driver is done
 // (KHR_parallel_shader_compile, immediately without it); finish() links.
@@ -121,6 +124,11 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   const dead = [];
   let lights = LIGHTS;
   let exagNow = 1;
+  let wx = null;
+  let detail = null;
+  let fine = null;
+  const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
+  const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
 
   // bake renders the cast shadows of the three preset lights into an RGB
   // texture with one texel per cell of grid m, marching over the wide grid
@@ -226,6 +234,139 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     route = { vbo: buffer(gl, gl.ARRAY_BUFFER, data), count: data.length / 4 };
   }
 
+  // detail texture over the core (detail.js plan; img is an ImageBitmap) or
+  // null to drop it
+  function setDetail(d) {
+    if (detail) gl.deleteTexture(detail.tex);
+    detail = null;
+    if (!d) return;
+    const p = d.params;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const [k, v] of p.pixelStore) gl.pixelStorei(k, v);
+    gl.texImage2D(gl.TEXTURE_2D, 0, p.internalFormat, p.format, p.type, d.img);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+    if (d.plan.generateMipmap) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, p.minFilter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, p.magFilter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, p.wrapS);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, p.wrapT);
+    const an = d.plan.anisotropy > 0 && gl.getExtension("EXT_texture_filter_anisotropic");
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, d.plan.anisotropy);
+    detail = { tex, rect: d.rect, fade: d.fade || [20, 70] };
+  }
+
+  // the fine core mesh (tier 3): geometry only; shading keeps the 75 m core
+  // texture, which the detail residual was baked against
+  function setFine(t, verts, tris) {
+    if (fine) {
+      gl.deleteBuffer(fine.vbo);
+      gl.deleteBuffer(fine.ibo);
+    }
+    fine = t ? { vbo: buffer(gl, gl.ARRAY_BUFFER, verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, tris), count: tris.length } : null;
+  }
+
+  // live weather: the precipitation texture (wx.precipTexture), where it sits
+  // (wx.texGeo) and the curtain instances (wx.curtains); null removes it
+  function setWeather(d) {
+    if (wx) {
+      if (wx.tex) gl.deleteTexture(wx.tex);
+      if (wx.inst) gl.deleteBuffer(wx.inst);
+    }
+    if (!d || !d.tex) {
+      wx = wx && { progs: wx.progs, off: true };
+      return;
+    }
+    if (!wx || !wx.progs) {
+      const out = {};
+      for (const n of WX_PROGRAMS) out[n] = check(gl, link(gl, n));
+      wx = { progs: out };
+    }
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.tex.w, d.tex.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d.tex.px);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const c = d.curtains || [];
+    const inst = new Float32Array(c.length * 4);
+    c.forEach((k, i) => inst.set([k.x, k.n, k.d, k.kind], i * 4));
+    const g = d.geo;
+    wx = { progs: wx.progs, tex, size: [d.tex.w, d.tex.h], geo: g, box: [g[0], g[1] - d.tex.h * g[3], g[0] + d.tex.w * g[2], g[1]], inst: c.length ? buffer(gl, gl.ARRAY_BUFFER, inst) : null, count: c.length, cell: Math.max(g[2], g[3]) * (d.block || 1) };
+  }
+
+  function drawDeck(f, L, W) {
+    const d = wx.progs.deck;
+    gl.useProgram(d.p);
+    gl.uniformMatrix4fv(d.u.uMVP, false, f.mvp);
+    gl.uniform1f(d.u.uExag, f.exag);
+    gl.uniform1f(d.u.uDeckKm, W.deckKm);
+    gl.uniform4fv(d.u.uBox, wx.box);
+    gl.uniform3fv(d.u.uEye, f.eye);
+    gl.uniform1f(d.u.uCover, W.cover);
+    gl.uniform1f(d.u.uTime, f.time || 0);
+    gl.uniform2fv(d.u.uWind, f.wind || ZERO2);
+    gl.uniform3fv(d.u.uSun, L.sun);
+    gl.uniform3fv(d.u.uAmb, L.amb);
+    gl.uniform3fv(d.u.uFog, L.fog);
+    gl.uniform2fv(d.u.uFogK, f.fogK);
+    gl.uniform1f(d.u.uBelow, f.eye[1] < W.deckKm * f.exag ? 1 : 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(d.a.aPos);
+    gl.vertexAttribPointer(d.a.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disableVertexAttribArray(d.a.aPos);
+  }
+
+  function drawRain(f, L, W) {
+    const r = wx.progs.rain;
+    gl.useProgram(r.p);
+    gl.uniformMatrix4fv(r.u.uMVP, false, f.mvp);
+    gl.uniform1f(r.u.uExag, f.exag);
+    gl.uniform3fv(r.u.uEye, f.eye);
+    gl.uniform1f(r.u.uTopKm, W.topKm || 0);
+    gl.uniform1f(r.u.uWidth, wx.cell * 0.75);
+    gl.uniform2fv(r.u.uSlant, W.slant || ZERO2);
+    gl.uniform1f(r.u.uTime, f.time || 0);
+    gl.uniform1f(r.u.uSnowKm, W.snowKm || f.snowKm);
+    gl.uniform3fv(r.u.uSun, L.sun);
+    gl.uniform3fv(r.u.uAmb, L.amb);
+    gl.uniform3fv(r.u.uFog, L.fog);
+    gl.uniform2fv(r.u.uFogK, f.fogK);
+    bindGrids(r);
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    gl.enableVertexAttribArray(r.a.aCorner);
+    gl.vertexAttribPointer(r.a.aCorner, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, wx.inst);
+    gl.enableVertexAttribArray(r.a.aInst);
+    gl.vertexAttribPointer(r.a.aInst, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(r.a.aInst, 1);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, wx.count);
+    gl.vertexAttribDivisor(r.a.aInst, 0);
+    gl.disableVertexAttribArray(r.a.aInst);
+    gl.disableVertexAttribArray(r.a.aCorner);
+  }
+
+  // translucent weather after the opaque scene: no depth writes; the sheet
+  // and the curtains are ordered by which side of the sheet the eye is on
+  function drawWeather(f, L) {
+    const W = f.wx;
+    if (!W || !wx || wx.off) return;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    const deck = W.deckKm > 0 && W.cover > 0;
+    const rain = wx.count > 0 && W.rain !== false;
+    const above = deck && f.eye[1] > W.deckKm * f.exag;
+    if (deck && !above) drawDeck(f, L, W);
+    if (rain) drawRain(f, L, W);
+    if (deck && above) drawDeck(f, L, W);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
   function free() {
     while (dead.length) {
       const m = dead.pop();
@@ -307,8 +448,27 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform2fv(u.uWind, f.wind || ZERO2);
     gl.uniform1f(u.uCloud, L.cloud || 0);
     gl.uniform1f(u.uValley, L.valley || 0);
+    const W = f.wx && wx && !wx.off ? f.wx : null;
+    gl.uniform1f(u.uCover, W ? W.cover : -1);
+    gl.uniform1f(u.uDeckKm, W && W.deckKm ? W.deckKm : 0);
+    gl.uniform1f(u.uWxOn, W ? 1 : 0);
+    if (W) {
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, wx.tex);
+      gl.uniform1i(u.uWx, 4);
+      gl.uniform4fv(u.uWxGeo, wx.geo);
+      gl.uniform2fv(u.uWxSize, wx.size);
+    }
     bindGrids(p);
-    for (const m of core ? [wide, core] : [wide]) {
+    gl.uniform1f(u.uDetailAmt, detail && core ? 1 : 0);
+    if (detail && core) {
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, detail.tex);
+      gl.uniform1i(u.uDetail, 5);
+      gl.uniform4fv(u.uDetailRect, detail.rect);
+      gl.uniform2fv(u.uDetailFade, detail.fade);
+    }
+    for (const m of core ? [wide, fine && f.fine !== false ? fine : core] : [wide]) {
       gl.uniform1f(u.uLower, m === wide && core ? 0.09 : 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
       gl.enableVertexAttribArray(p.a.aPos);
@@ -334,6 +494,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.disableVertexAttribArray(r.a.aPos);
       gl.disableVertexAttribArray(r.a.aK);
     }
+    drawWeather(f, L);
   }
 
   const px = new Uint8Array(4);
@@ -354,8 +515,25 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       stars = null;
     }
     gl.deleteBuffer(sky);
+    gl.deleteBuffer(quad);
+    gl.deleteBuffer(corners);
     for (const k in progs) gl.deleteProgram(progs[k].p);
+    setDetail(null);
+    setFine(null);
+    if (wx) {
+      setWeather(null);
+      for (const k in wx.progs) gl.deleteProgram(wx.progs[k].p);
+      wx = null;
+    }
   }
 
-  return { setGrid, setLights, setRoute, setStars, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route }) };
+  // oom: did an upload run out of GPU memory? Reads (and clears) the error
+  // queue; called only after uploads, never per frame
+  function oom() {
+    let hit = false;
+    for (let i = 0, e = gl.getError(); e !== gl.NO_ERROR && i < 16; i++, e = gl.getError()) if (e === gl.OUT_OF_MEMORY) hit = true;
+    return hit;
+  }
+
+  return { setGrid, setLights, setRoute, setStars, setWeather, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }
