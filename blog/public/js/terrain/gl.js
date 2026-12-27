@@ -127,6 +127,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let wx = null;
   let detail = null;
   let fine = null;
+  let snow = null;
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
 
@@ -297,6 +298,23 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     wx = { progs: wx.progs, tex, size: [d.tex.w, d.tex.h], geo: g, box: [g[0], g[1] - d.tex.h * g[3], g[0] + d.tex.w * g[2], g[1]], inst: c.length ? buffer(gl, gl.ARRAY_BUFFER, inst) : null, count: c.length, cell: Math.max(g[2], g[3]) * (d.block || 1) };
   }
 
+  // snow on the ground: the SNODAS depth texture (snow.snowTexture) and
+  // where it sits (snow.snowGeo); null removes it
+  function setSnow(d) {
+    if (snow) gl.deleteTexture(snow.tex);
+    snow = null;
+    if (!d || !d.tex) return;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.tex.w, d.tex.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d.tex.px);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    snow = { tex, geo: d.geo, size: [d.tex.w, d.tex.h] };
+  }
+
   function drawDeck(f, L, W) {
     const d = wx.progs.deck;
     gl.useProgram(d.p);
@@ -459,6 +477,18 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform4fv(u.uWxGeo, wx.geo);
       gl.uniform2fv(u.uWxSize, wx.size);
     }
+    // snow: grid mode only with its texture; the fit needs none
+    const S = f.snow && (f.snow.mode === 2 || (f.snow.mode === 1 && snow)) ? f.snow : null;
+    gl.uniform1f(u.uSnowMode, S ? S.mode : 0);
+    if (S && S.mode === 1) {
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, snow.tex);
+      gl.uniform1i(u.uSnowTex, 6);
+      gl.uniform4fv(u.uSnowGeo, snow.geo);
+      gl.uniform2fv(u.uSnowSize, snow.size);
+    } else if (S) {
+      gl.uniform2fv(u.uSnowFit, S.fit);
+    }
     bindGrids(p);
     gl.uniform1f(u.uDetailAmt, detail && core ? 1 : 0);
     if (detail && core) {
@@ -520,6 +550,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     for (const k in progs) gl.deleteProgram(progs[k].p);
     setDetail(null);
     setFine(null);
+    setSnow(null);
     if (wx) {
       setWeather(null);
       for (const k in wx.progs) gl.deleteProgram(wx.progs[k].p);
@@ -535,5 +566,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setWeather, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setWeather, setSnow, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }
