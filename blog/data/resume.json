@@ -353,7 +353,10 @@
         "title": "OpenClaw",
         "meta": "Maintainer",
         "detail": "Maintainer of OpenClaw, an open-source AI agent. Over 170 merged pull requests since September 2026.",
-        "link": "https://github.com/openclaw/openclaw/pulls?q=is%3Apr+is%3Amerged+author%3Aetzelm"
+        "link": "https://github.com/openclaw/openclaw/pulls?q=is%3Apr+is%3Amerged+author%3Aetzelm",
+        "pdf": {
+          "detail": "An open-source AI agent. Over 170 merged pull requests since September 2026."
+        }
       },
       {
         "title": "openclaw-memory-hindsight",

@@ -642,6 +642,15 @@ jobs:
           typst compile data/resume.typ "Mitchell-Etzel's-Resume.pdf" \
             --font-path data/fonts --ignore-system-fonts
           ls -la "Mitchell-Etzel's-Resume.pdf"
+          # The résumé is a one-pager: fail before publishing if it spills onto a
+          # second page. Typst writes the page count into the PDF's XMP metadata
+          # as plain text, so grep is enough (no extra tools on the runner).
+          pages=$(grep -aoE 'xmpTPg:NPages>[0-9]+' "Mitchell-Etzel's-Resume.pdf" | head -n1 | cut -d'>' -f2)
+          echo "Résumé PDF pages: ${pages:-unknown}"
+          if [ "${pages}" != "1" ]; then
+            echo "::error file=blog/data/resume.typ::Résumé PDF must be exactly 1 page, got ${pages:-unknown}"
+            exit 1
+          fi
       - name: Publish PDF to files.mitchelletzel.com (prod only)
         if: (steps.changed-resume.outputs.any_changed == 'true' || github.event.inputs.force_deploy == 'true') && github.ref == 'refs/heads/master'
         shell: bash
