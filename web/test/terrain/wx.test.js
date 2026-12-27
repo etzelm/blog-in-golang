@@ -240,7 +240,7 @@ describe("scene", () => {
   });
 
   it("is unavailable for the unavailable status, an old or unparsable snapshot, or no data", () => {
-    const msg = ["Weather data unavailable; clear sky shown"];
+    const msg = [];
     expect(scene(snap({ status: "unavailable" }), on)).toMatchObject({ state: "unavailable", active: false, lines: msg });
     expect(scene(snap({ now: iso(NOW - MAX_AGE_MS - 1) }), on).state).toBe("unavailable");
     expect(scene(snap({ now: iso(NOW - MAX_AGE_MS + 1000) }), on).state).toBe("live");

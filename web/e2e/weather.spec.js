@@ -93,14 +93,14 @@ test.describe("live weather", () => {
     expectNoExternalWeather(urls, baseURL);
   });
 
-  test("unavailable: says so and shows a clear sky @no-wk", async ({ page, baseURL }) => {
+  test("unavailable: clear sky, readout hidden, state says why @no-wk", async ({ page, baseURL }) => {
     const urls = await openWeather(page, baseURL, "unavailable");
     if (!urls) return;
     const h = hero(page);
     await expect(h).toHaveAttribute("data-world-wx", "unavailable");
     await expect(h).toHaveAttribute("data-world-wx-precip", "none");
     await expect(h).toHaveAttribute("data-world-wx-cloud", "none");
-    await expect(readout(page)).toContainText("Weather data unavailable");
+    await expect(readout(page)).toBeHidden();
     expectNoExternalWeather(urls, baseURL);
   });
 

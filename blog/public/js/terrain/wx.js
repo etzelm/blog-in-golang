@@ -139,7 +139,9 @@ export function scene(snap, opts) {
   if (!snap) return { ...CLEAR, state: "loading", lines: [] };
   const age = now - Date.parse(snap.now);
   if (snap.status === "unavailable" || !(age < MAX_AGE_MS) || (!snap.bend && !snap.radar)) {
-    return { ...CLEAR, state: "unavailable", lines: ["Weather data unavailable; clear sky shown"] };
+    // the readout is hidden: clear sky with the real sun and moon, no error,
+    // and no box taking room from the peak labels (data-world-wx says why)
+    return { ...CLEAR, state: "unavailable", lines: [] };
   }
   if (opts.mode && opts.mode !== "now") {
     return { ...CLEAR, state: "moment", lines: ["Live weather applies to Now; clear sky shown"] };
