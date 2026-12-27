@@ -20,6 +20,13 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    # Rotate container logs so they cannot fill the host disk (the json-file
+    # driver keeps them forever by default).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       - "85:8080/tcp"
     volumes:
