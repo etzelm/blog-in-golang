@@ -109,3 +109,21 @@ export function readChoice(win) {
     return "auto";
   }
 }
+
+// Long tasks (main-thread work over 50 ms) measure what the GPU-synced frame
+// samples miss: a slow CPU. Within any LT_WINDOW_MS the blocking time (each
+// task's part beyond 50 ms) may reach LT_BUDGET_MS; beyond that the tier
+// drops one step (tier 0 = the static still). The first LT_GRACE_MS after the
+// watch starts or after a drop are not counted (one-off uploads settle).
+export const LT_WINDOW_MS = 10000;
+export const LT_BUDGET_MS = 250;
+export const LT_GRACE_MS = 2000;
+export function longTaskStep(s, now, dur) {
+  const blocked = Math.max(0, dur - 50);
+  if (now - s.since < LT_GRACE_MS) return { state: s, changed: false, blockedMs: 0 };
+  const list = s.list.filter((x) => now - x[0] < LT_WINDOW_MS);
+  list.push([now, blocked]);
+  const sum = list.reduce((a, x) => a + x[1], 0);
+  if (sum > LT_BUDGET_MS) return { state: { tier: Math.max(0, s.tier - 1), since: now, list: [] }, changed: true, blockedMs: sum };
+  return { state: { ...s, list }, changed: false, blockedMs: sum };
+}

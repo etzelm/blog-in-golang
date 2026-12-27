@@ -527,5 +527,14 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
   }
 
-  return { setGrid, setLights, setRoute, setStars, setWeather, setDetail, setFine, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  // oom: did an upload run out of GPU memory? Reads (and clears) the error
+  // queue; called only after uploads, never per frame
+  function oom() {
+    if (!gl.getError) return false;
+    let hit = false;
+    for (let i = 0, e = gl.getError(); e !== gl.NO_ERROR && i < 16; i++, e = gl.getError()) if (e === gl.OUT_OF_MEMORY) hit = true;
+    return hit;
+  }
+
+  return { setGrid, setLights, setRoute, setStars, setWeather, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }
