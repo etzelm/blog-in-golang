@@ -6,14 +6,35 @@
 // to south. Height = minM + q * stepM.
 
 export const HEADER_BYTES = 56;
+// the largest grid a reader accepts (the finest shipped grid is under 1M cells)
+export const MAX_CELLS = 1 << 21;
+
+// every reader of fetched bytes or JSON throws this and nothing else
+export class FormatError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "FormatError";
+  }
+}
+
+// a DataView over buf, or a FormatError when buf is not a buffer
+export function viewOf(buf) {
+  try {
+    return new DataView(buf);
+  } catch (e) {
+    throw new FormatError("not a buffer");
+  }
+}
 
 export function decode(buf) {
-  const v = new DataView(buf);
-  if (buf.byteLength < HEADER_BYTES || v.getUint32(0, false) !== 0x54524e31) throw new Error("terrain: bad magic");
-  if (v.getUint16(4, true) !== 1) throw new Error("terrain: unsupported version");
+  const v = viewOf(buf);
+  if (buf.byteLength < HEADER_BYTES || v.getUint32(0, false) !== 0x54524e31) throw new FormatError("terrain: bad magic");
+  if (v.getUint16(4, true) !== 1) throw new FormatError("terrain: unsupported version");
   const w = v.getUint16(6, true);
   const h = v.getUint16(8, true);
-  if (buf.byteLength < HEADER_BYTES + w * h * 2) throw new Error("terrain: truncated");
+  if (w < 1 || h < 1 || w * h > MAX_CELLS) throw new FormatError("terrain: bad size");
+  if (buf.byteLength < HEADER_BYTES + w * h * 2) throw new FormatError("terrain: truncated");
+  if (buf.byteLength > HEADER_BYTES + w * h * 2) throw new FormatError("terrain: wrong length");
   const t = {
     w,
     h,
@@ -26,6 +47,10 @@ export function decode(buf) {
     x0: v.getFloat32(48, true),
     y0: v.getFloat32(52, true),
   };
+  const inside = (x, lo, hi) => x >= lo && x <= hi;
+  if (!(t.cell > 0 && t.cell <= 1e5 && t.stepM > 0 && t.stepM <= 1000 && inside(t.minM, -1e5, 1e5) && inside(t.maxM, -1e5, 1e5) && inside(t.lon0, -180, 180) && inside(t.lat0, -90, 90) && inside(t.x0, -1e8, 1e8) && inside(t.y0, -1e8, 1e8))) {
+    throw new FormatError("terrain: bad header");
+  }
   const q = new Uint16Array(w * h);
   let o = HEADER_BYTES;
   for (let r = 0; r < h; r++) {
@@ -56,4 +81,28 @@ export function heightAt(t, xKm, nKm) {
   const top = H[i] * (1 - fc) + H[i + 1] * fc;
   const bot = H[i + t.w] * (1 - fc) + H[i + t.w + 1] * fc;
   return top * (1 - fr) + bot * fr;
+}
+
+// the peaks the page's shots are built from (shots.js sectionShots)
+export const REQUIRED_PEAKS = ["South Sister", "Broken Top", "Mount Bachelor"];
+const num = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
+
+// parsePeaks: the peaks of a peaks.json document, each with the fields the
+// scene reads checked; bad entries are dropped. FormatError when the document
+// has no peaks array or lacks the place and the peaks the shots need.
+export function parsePeaks(doc) {
+  const list = doc && Array.isArray(doc.peaks) ? doc.peaks : null;
+  if (!list || list.length > 1000) throw new FormatError("peaks: no list");
+  const peaks = [];
+  for (const p of list) {
+    if (!p || typeof p !== "object") continue;
+    const id = typeof p.id === "number" && Number.isFinite(p.id) ? String(p.id) : p.id;
+    if (typeof id !== "string" || !id || typeof p.name !== "string" || !p.name || p.name.length > 200) continue;
+    if (p.kind !== "summit" && p.kind !== "place") continue;
+    if (!(num(p.lat, -90, 90) && num(p.lon, -180, 180) && num(p.elevM, -500, 9000) && num(p.x, -1e6, 1e6) && num(p.y, -1e6, 1e6))) continue;
+    peaks.push({ ...p, id });
+  }
+  const named = (n) => peaks.some((p) => p.kind === "summit" && p.name === n);
+  if (!peaks.some((p) => p.kind === "place") || !REQUIRED_PEAKS.every(named)) throw new FormatError("peaks: missing required entries");
+  return peaks;
 }

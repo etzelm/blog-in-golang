@@ -242,14 +242,17 @@ describe("scene", () => {
   it("is unavailable for the unavailable status, an old or unparsable snapshot, or no data", () => {
     const msg = [];
     expect(scene(snap({ status: "unavailable" }), on)).toMatchObject({ state: "unavailable", active: false, lines: msg });
-    expect(scene(snap({ now: iso(NOW - MAX_AGE_MS - 1) }), on).state).toBe("unavailable");
-    expect(scene(snap({ now: iso(NOW - MAX_AGE_MS + 1000) }), on).state).toBe("live");
+    // a snapshot built `ms` ago, its observations just before it
+    const built = (ms) => snap({ now: iso(NOW - ms), bend: { ...snap().bend, time: iso(NOW - ms - 4 * 60000) }, radar: radar(4, 5, 60, { time: iso(NOW - ms - 4 * 60000) }) });
+    expect(scene(built(MAX_AGE_MS + 1), on).state).toBe("unavailable");
+    expect(scene(built(MAX_AGE_MS - 1000), on).state).toBe("live");
     expect(scene(snap({ now: "nonsense" }), on).state).toBe("unavailable");
     expect(scene(snap({ bend: null, radar: null }), on).state).toBe("unavailable");
   });
 
   it("recorded fixture data is never live and keeps its recorded times", () => {
-    const old = snap({ status: "fixture", fixture: "rain", now: iso(NOW - 30 * 24 * 3600000) });
+    const then = NOW - 30 * 24 * 3600000;
+    const old = snap({ status: "fixture", fixture: "rain", now: iso(then), bend: { ...snap().bend, time: iso(then - 4 * 60000) }, radar: radar(4, 5, 60, { time: iso(then - 4 * 60000) }) });
     const s = scene(old, on);
     expect(s.state).toBe("fixture");
     expect(s.active).toBe(true);
@@ -344,7 +347,7 @@ describe("scene", () => {
   });
 
   it("names the stations that add precipitation the radar misses", () => {
-    const lp = [{ station: "KRDM" }, { station: "KSXT" }];
+    const lp = [{ station: "KRDM", lat: 44.25, lon: -121.15 }, { station: "KSXT", lat: 44.1, lon: -121.5 }];
     for (const precipSource of ["station", "radar+station"]) {
       expect(scene(snap({ precipSource, localPrecip: lp }), on).lines[1]).toContain("precipitation also from KRDM, KSXT (radar shows none there)");
     }

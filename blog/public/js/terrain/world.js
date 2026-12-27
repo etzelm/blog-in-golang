@@ -2,7 +2,7 @@
 // Loaded with a dynamic import after first paint; static section images stay
 // until the first frame is drawn.
 
-import { decode, heightAt } from "./format.js";
+import { decode, heightAt, parsePeaks } from "./format.js";
 import { vertices, triangles } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
 import { decide, readEnv, pixelRatio, slowFirstFrame, FIRST_FRAME_BUDGET_MS } from "./caps.js";
@@ -17,7 +17,7 @@ import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { TIERS, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
-import { scene as wxScene, dim as wxDim, texGeo, curtains } from "./wx.js";
+import { scene as wxScene, dim as wxDim, texGeo, curtains, validSnapshot } from "./wx.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
 export const SNOW_KM = 2.25;
@@ -166,6 +166,8 @@ export async function start(root, win = window) {
   set("worldTier", String(t0.tier));
   set("worldTierReason", t0.reason);
   const small = env.coarse || win.innerWidth < 760 || TIERS[t0.tier].grids === "small";
+  // a wider route ribbon on the small grids
+  const ROUTE_W = small ? 0.035 : 0.022;
   const perf = win.performance;
   const pause = (ms = 0) => new Promise((r) => win.setTimeout(r, ms));
   // an asset that fails (HTTP error, timeout, offline) rejects; before the
@@ -178,7 +180,7 @@ export async function start(root, win = window) {
   const gl = ctx.gl;
   const prep = prepare(gl);
   const [wideBuf, peaksDoc] = await Promise.all([get(small ? root.dataset.worldWideSmall : root.dataset.worldWide), get(root.dataset.worldPeaks, "json")]);
-  const peaks = peaksDoc.peaks;
+  const peaks = parsePeaks(peaksDoc);
   const wideT = decode(wideBuf);
   await pause();
   const build = async (t) => {
@@ -209,7 +211,7 @@ export async function start(root, win = window) {
   const wpEls = [...doc.querySelectorAll("[data-waypoint]")];
   const p3 = drape(catmull(ROUTE_PTS, 0.08), hAt);
   const wps = waypoints(p3, wpEls.length);
-  renderer.setRoute(ribbon(p3, small ? 0.035 : 0.022));
+  renderer.setRoute(ribbon(p3, ROUTE_W));
   const shots = sectionShots(peaks);
   const climb = wps.map((w, i) => climbShot(w, i));
   // waypoint markers and profile marks, built from the job text on the page
@@ -850,11 +852,11 @@ export async function start(root, win = window) {
     set("worldTierReason", reason);
     if (keep && !forced) writeSession(win, { tier: t, reason });
     resize();
-    if (st.wx) applyWx();
+    applyWx();
     // a lower tier drops the extra geometry and the big maps at once
     if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
       renderer.setFine(null);
-      renderer.setRoute(ribbon(p3, small ? 0.035 : 0.022));
+      renderer.setRoute(ribbon(p3, ROUTE_W));
       set("worldFine", "0");
     }
     if (!TIERS[t].detail) { renderer.setDetail(null); st.detailTier = 0; set("worldDetail", "none"); }
@@ -938,7 +940,7 @@ export async function start(root, win = window) {
           renderer.setFine(ft, fv, ftri);
           if (renderer.oom()) return stop("gpu-oom");
           // the route follows the finer surface it now lies on
-          renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), small ? 0.035 : 0.022));
+          renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), ROUTE_W));
           set("worldFine", "1");
           kick();
         });
@@ -1023,8 +1025,12 @@ export async function start(root, win = window) {
       .then((snap) => {
         done();
         if (st.lost) return;
-        st.snap = snap;
-        // age by our own monotonic clock, not the device's wall clock
+        const v = validSnapshot(snap, wallNow());
+        // a snapshot the client cannot use counts as a failed request: the
+        // last good copy stays until it ages out
+        if (!v) throw new Error("invalid weather snapshot");
+        st.snap = v;
+        // age by our own monotonic clock as well as the server's
         st.snapAt = perf.now();
         st.wxFailed = false;
         applyWx();
@@ -1051,7 +1057,9 @@ export async function start(root, win = window) {
     if (!wxOn || !st.wxStarted) return;
     if (!st.visible) return wxStop();
     if (!wxAbort && !wxTimer) {
-      const age = st.snap && st.snapAt != null ? perf.now() - st.snapAt : Infinity;
+      // the larger of two ages: the monotonic one (wall clock jumps) and the
+      // server-relative one (a device that slept, where performance.now paused)
+      const age = st.snap && st.snapAt != null ? Math.max(perf.now() - st.snapAt, wallNow() - st.snap.skewMs - Date.parse(st.snap.now)) : Infinity;
       if (age > WX_REFRESH_MS) wxFetch();
       else wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS - age);
     }

@@ -270,7 +270,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // (wx.texGeo) and the curtain instances (wx.curtains); null removes it
   function setWeather(d) {
     if (wx) {
-      gl.deleteTexture(wx.tex);
+      if (wx.tex) gl.deleteTexture(wx.tex);
       if (wx.inst) gl.deleteBuffer(wx.inst);
     }
     if (!d || !d.tex) {
@@ -522,7 +522,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     setFine(null);
     if (wx) {
       setWeather(null);
-      if (wx.progs) for (const k in wx.progs) gl.deleteProgram(wx.progs[k].p);
+      for (const k in wx.progs) gl.deleteProgram(wx.progs[k].p);
       wx = null;
     }
   }
