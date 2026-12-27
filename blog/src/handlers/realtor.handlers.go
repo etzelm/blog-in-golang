@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
@@ -64,7 +65,8 @@ func ListingPOSTAPI(c *gin.Context) {
 		var listing models.Listing
 		c.BindJSON(&listing)
 
-		ctx := context.TODO()
+		ctx, cancel := context.WithTimeout(c.Request.Context(), models.DataTimeout)
+		defer cancel()
 		dbSvc, err := createDynamoDBClient(ctx)
 		if err != nil {
 			log.Error("Unable to create DynamoDB client:", err)
@@ -133,13 +135,17 @@ func ListingPOSTAPI(c *gin.Context) {
 
 }
 
+// uploadTimeout bounds one image upload request to S3.
+const uploadTimeout = 30 * time.Second
+
 // UploadImagePOSTAPI : Upload an image to S3
 func UploadImagePOSTAPI(c *gin.Context) {
 	c.Header("Cache-Control", "no-cache")
 
 	if user := c.Param("user"); user != "" {
 
-		ctx := context.TODO()
+		ctx, cancel := context.WithTimeout(c.Request.Context(), uploadTimeout)
+		defer cancel()
 		svc, err := createS3Client(ctx)
 		if err != nil {
 			log.Error("Unable to create S3 client:", err)
@@ -147,7 +153,11 @@ func UploadImagePOSTAPI(c *gin.Context) {
 			return
 		}
 
-		form, _ := c.MultipartForm()
+		form, err := c.MultipartForm()
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid upload"})
+			return
+		}
 
 		files := form.File["file"]
 

@@ -1,0 +1,177 @@
+# Unit tests for blog-slo.rules.yml:
+#   promtool test rules monitoring/alerts/blog-slo.rules.test.yml
+rule_files:
+  - blog-slo.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # 1 in 6 page requests fails for two hours: both availability burn alerts fire.
+  - interval: 1m
+    input_series:
+      - series: 'blog_http_requests_total{job="blog",env="prod",route="/posts",method="GET",status="200"}'
+        values: '0+50x130'
+      - series: 'blog_http_requests_total{job="blog",env="prod",route="/posts",method="GET",status="500"}'
+        values: '0+10x130'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: BlogPageAvailabilityBurnFast
+        exp_alerts:
+          - exp_labels:
+              env: prod
+              severity: page
+            exp_annotations:
+              summary: "Pages failing fast enough to spend the monthly error budget in days (prod)"
+              runbook: docs/reliability/runbooks/page-availability.md
+      - eval_time: 70m
+        alertname: BlogPageAvailabilityBurnSlow
+        exp_alerts:
+          - exp_labels:
+              env: prod
+              severity: ticket
+            exp_annotations:
+              summary: "Pages failing steadily; error budget will run out this month (prod)"
+              runbook: docs/reliability/runbooks/page-availability.md
+
+  # Two failures on a quiet night (no other traffic): 100% errors, but under
+  # the 5-error guard, so nobody is paged.
+  - interval: 1m
+    input_series:
+      - series: 'blog_http_requests_total{job="blog",env="prod",route="/",method="GET",status="500"}'
+        values: '0x30 1x15 2x15'
+    alert_rule_test:
+      - eval_time: 62m
+        alertname: BlogPageAvailabilityBurnFast
+        exp_alerts: []
+
+  # Errors on routes outside the page SLO (the realtor API) do not count.
+  - interval: 1m
+    input_series:
+      - series: 'blog_http_requests_total{job="blog",env="prod",route="/posts",method="GET",status="200"}'
+        values: '0+50x70'
+      - series: 'blog_http_requests_total{job="blog",env="prod",route="/listings",method="GET",status="500"}'
+        values: '0+50x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: BlogPageAvailabilityBurnFast
+        exp_alerts: []
+
+  # Half of the page requests take longer than 0.5 s: fast latency burn.
+  - interval: 1m
+    input_series:
+      - series: 'blog_http_request_duration_seconds_count{job="blog-gcp",env="gcp",route="/",method="GET",status="200"}'
+        values: '0+60x80'
+      - series: 'blog_http_request_duration_seconds_bucket{job="blog-gcp",env="gcp",route="/",method="GET",status="200",le="0.5"}'
+        values: '0+30x80'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: BlogPageLatencyBurnFast
+        exp_alerts:
+          - exp_labels:
+              env: gcp
+              severity: page
+            exp_annotations:
+              summary: "Pages slower than 0.5 s far above the latency budget (gcp)"
+              runbook: docs/reliability/runbooks/page-latency.md
+
+  # A third of the page responses are degraded for longer than 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'blog_page_cache_requests_total{job="blog",env="prod",result="degraded"}'
+        values: '0+5x60'
+      - series: 'blog_page_cache_requests_total{job="blog",env="prod",result="hit"}'
+        values: '0+10x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: BlogPagesDegraded
+        exp_alerts:
+          - exp_labels:
+              env: prod
+              severity: ticket
+            exp_annotations:
+              summary: "More than 10% of pages rendered without article data for 15 minutes (prod)"
+              runbook: docs/reliability/runbooks/dynamodb.md
+
+  # The origin stops answering scrapes: page after 5 minutes, not before.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="blog-gcp",env="gcp",instance="origin"}'
+        values: '1 1 0 0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: BlogTargetDown
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: BlogTargetDown
+        exp_alerts:
+          - exp_labels:
+              job: blog-gcp
+              env: gcp
+              instance: origin
+              severity: page
+            exp_annotations:
+              summary: "Prometheus cannot scrape the blog origin blog-gcp (gcp)"
+              runbook: docs/reliability/runbooks/target-down.md
+
+  # DynamoDB mostly failing, a missing table, a panic, dropped logs, memory.
+  - interval: 1m
+    input_series:
+      - series: 'blog_dependency_requests_total{job="blog",env="prod",dependency="dynamodb",operation="scan_panels",outcome="timeout"}'
+        values: '0+5x40'
+      - series: 'blog_dependency_requests_total{job="blog",env="prod",dependency="dynamodb",operation="scan_panels",outcome="ok"}'
+        values: '0+1x40'
+      - series: 'blog_dependency_requests_total{job="blog",env="prod",dependency="dynamodb",operation="get_item",outcome="missing_table"}'
+        values: '0x10 1x30'
+      - series: 'blog_panics_total{job="blog",env="prod"}'
+        values: '0x10 1x30'
+      - series: 'blog_log_entries_dropped_total{job="blog-gcp",env="gcp"}'
+        values: '0x10 7x30'
+      - series: 'process_resident_memory_bytes{job="blog-gcp",env="gcp"}'
+        values: '450e6x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: BlogDynamoDBFailing
+        exp_alerts:
+          - exp_labels:
+              env: prod
+              severity: ticket
+            exp_annotations:
+              summary: "Most DynamoDB calls fail or time out (prod)"
+              runbook: docs/reliability/runbooks/dynamodb.md
+      - eval_time: 12m
+        alertname: BlogArticleTableMissing
+        exp_alerts:
+          - exp_labels:
+              env: prod
+              severity: ticket
+            exp_annotations:
+              summary: "The article table does not exist: pages show no articles (prod)"
+              runbook: docs/reliability/runbooks/dynamodb.md
+      - eval_time: 12m
+        alertname: BlogPanics
+        exp_alerts:
+          - exp_labels:
+              env: prod
+              severity: ticket
+            exp_annotations:
+              summary: "Handler panics recovered in the last 15 minutes (prod)"
+              runbook: docs/reliability/runbooks/panics.md
+      - eval_time: 12m
+        alertname: BlogLogsDropped
+        exp_alerts:
+          - exp_labels:
+              env: gcp
+              severity: ticket
+            exp_annotations:
+              summary: "Log lines dropped because Loki is slow or unreachable (gcp)"
+              runbook: docs/reliability/runbooks/logs-dropped.md
+      - eval_time: 20m
+        alertname: BlogMemoryHigh
+        exp_alerts:
+          - exp_labels:
+              job: blog-gcp
+              env: gcp
+              severity: ticket
+            exp_annotations:
+              summary: "Blog process above 400 MB resident; the GCP container limit is 512 MB (gcp)"
+              runbook: docs/reliability/runbooks/resources.md

@@ -1,0 +1,226 @@
+# SLO recording and alert rules for the blog (mitchelletzel.com).
+# Source of truth: docs/reliability/SLO.md. Runbooks: docs/reliability/runbooks/.
+# Metrics come from the Go server's /metrics; the env label (prod, gcp, dev)
+# is added by the Prometheus scrape config. Validate with:
+#   promtool check rules monitoring/alerts/blog-slo.rules.yml
+#   promtool test rules monitoring/alerts/blog-slo.rules.test.yml
+groups:
+  - name: blog-slo-recording
+    interval: 1m
+    rules:
+      - record: blog:page_errors:ratio_rate5m
+        expr: |
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",status=~"5.."}[5m]))
+          /
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[5m]))
+      - record: blog:page_errors:ratio_rate30m
+        expr: |
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",status=~"5.."}[30m]))
+          /
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[30m]))
+      - record: blog:page_errors:ratio_rate1h
+        expr: |
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",status=~"5.."}[1h]))
+          /
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[1h]))
+      - record: blog:page_errors:ratio_rate2h
+        expr: |
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",status=~"5.."}[2h]))
+          /
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[2h]))
+      - record: blog:page_errors:ratio_rate6h
+        expr: |
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",status=~"5.."}[6h]))
+          /
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[6h]))
+      - record: blog:page_errors:ratio_rate1d
+        expr: |
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",status=~"5.."}[1d]))
+          /
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[1d]))
+      - record: blog:page_errors:ratio_rate3d
+        expr: |
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",status=~"5.."}[3d]))
+          /
+          sum by (env) (rate(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[3d]))
+      - record: blog:page_slow:ratio_rate5m
+        expr: |
+          1 - (
+            sum by (env) (rate(blog_http_request_duration_seconds_bucket{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",le="0.5"}[5m]))
+            /
+            sum by (env) (rate(blog_http_request_duration_seconds_count{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[5m]))
+          )
+      - record: blog:page_slow:ratio_rate30m
+        expr: |
+          1 - (
+            sum by (env) (rate(blog_http_request_duration_seconds_bucket{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",le="0.5"}[30m]))
+            /
+            sum by (env) (rate(blog_http_request_duration_seconds_count{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[30m]))
+          )
+      - record: blog:page_slow:ratio_rate1h
+        expr: |
+          1 - (
+            sum by (env) (rate(blog_http_request_duration_seconds_bucket{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",le="0.5"}[1h]))
+            /
+            sum by (env) (rate(blog_http_request_duration_seconds_count{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[1h]))
+          )
+      - record: blog:page_slow:ratio_rate2h
+        expr: |
+          1 - (
+            sum by (env) (rate(blog_http_request_duration_seconds_bucket{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",le="0.5"}[2h]))
+            /
+            sum by (env) (rate(blog_http_request_duration_seconds_count{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[2h]))
+          )
+      - record: blog:page_slow:ratio_rate6h
+        expr: |
+          1 - (
+            sum by (env) (rate(blog_http_request_duration_seconds_bucket{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",le="0.5"}[6h]))
+            /
+            sum by (env) (rate(blog_http_request_duration_seconds_count{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[6h]))
+          )
+      - record: blog:page_slow:ratio_rate1d
+        expr: |
+          1 - (
+            sum by (env) (rate(blog_http_request_duration_seconds_bucket{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",le="0.5"}[1d]))
+            /
+            sum by (env) (rate(blog_http_request_duration_seconds_count{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[1d]))
+          )
+      - record: blog:page_slow:ratio_rate3d
+        expr: |
+          1 - (
+            sum by (env) (rate(blog_http_request_duration_seconds_bucket{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",le="0.5"}[3d]))
+            /
+            sum by (env) (rate(blog_http_request_duration_seconds_count{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[3d]))
+          )
+      - record: blog:page_degraded:ratio_rate30m
+        expr: |
+          sum by (env) (rate(blog_page_cache_requests_total{job=~"blog|blog-gcp",result="degraded"}[30m]))
+          /
+          sum by (env) (rate(blog_page_cache_requests_total{job=~"blog|blog-gcp"}[30m]))
+      - record: blog:page_errors:increase1h
+        expr: sum by (env) (increase(blog_http_requests_total{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",status=~"5.."}[1h]))
+      - record: blog:page_slow:increase1h
+        expr: |
+          sum by (env) (increase(blog_http_request_duration_seconds_count{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[1h]))
+          - sum by (env) (increase(blog_http_request_duration_seconds_bucket{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",le="0.5"}[1h]))
+
+  - name: blog-slo-alerts
+    rules:
+      # Availability SLO: 99.5% of page requests (GET/HEAD on /, /posts,
+      # /article/:id, /category/:c) answered without a 5xx, 30 days.
+      # Multi-window burn rates (Google SRE workbook); at least 5 errors in
+      # the last hour so a single failure on a quiet night does not page.
+      - alert: BlogPageAvailabilityBurnFast
+        expr: |
+          (
+            (blog:page_errors:ratio_rate1h > (14.4 * 0.005) and blog:page_errors:ratio_rate5m > (14.4 * 0.005))
+            or
+            (blog:page_errors:ratio_rate6h > (6 * 0.005) and blog:page_errors:ratio_rate30m > (6 * 0.005))
+          )
+          and on (env) blog:page_errors:increase1h >= 5
+        labels:
+          severity: page
+        annotations:
+          summary: "Pages failing fast enough to spend the monthly error budget in days ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/page-availability.md
+      - alert: BlogPageAvailabilityBurnSlow
+        expr: |
+          (
+            (blog:page_errors:ratio_rate1d > (3 * 0.005) and blog:page_errors:ratio_rate2h > (3 * 0.005))
+            or
+            (blog:page_errors:ratio_rate3d > (1 * 0.005) and blog:page_errors:ratio_rate6h > (1 * 0.005))
+          )
+          and on (env) blog:page_errors:increase1h >= 1
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Pages failing steadily; error budget will run out this month ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/page-availability.md
+      # Latency SLO: 99% of page requests served by the origin in under 0.5 s, 30 days.
+      - alert: BlogPageLatencyBurnFast
+        expr: |
+          (
+            (blog:page_slow:ratio_rate1h > (14.4 * 0.01) and blog:page_slow:ratio_rate5m > (14.4 * 0.01))
+            or
+            (blog:page_slow:ratio_rate6h > (6 * 0.01) and blog:page_slow:ratio_rate30m > (6 * 0.01))
+          )
+          and on (env) blog:page_slow:increase1h >= 5
+        labels:
+          severity: page
+        annotations:
+          summary: "Pages slower than 0.5 s far above the latency budget ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/page-latency.md
+      - alert: BlogPageLatencyBurnSlow
+        expr: |
+          (
+            (blog:page_slow:ratio_rate1d > (3 * 0.01) and blog:page_slow:ratio_rate2h > (3 * 0.01))
+            or
+            (blog:page_slow:ratio_rate3d > (1 * 0.01) and blog:page_slow:ratio_rate6h > (1 * 0.01))
+          )
+          and on (env) blog:page_slow:increase1h >= 1
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Pages steadily slower than the latency SLO ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/page-latency.md
+      # Completeness SLO: 99% of page responses rendered with all their data.
+      - alert: BlogPagesDegraded
+        expr: blog:page_degraded:ratio_rate30m > 0.1
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "More than 10% of pages rendered without article data for 15 minutes ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/dynamodb.md
+
+  - name: blog-cause-alerts
+    rules:
+      - alert: BlogTargetDown
+        expr: up{job=~"blog|blog-gcp"} == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Prometheus cannot scrape the blog origin {{ $labels.job }} ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/target-down.md
+      - alert: BlogDynamoDBFailing
+        expr: |
+          sum by (env) (rate(blog_dependency_requests_total{job=~"blog|blog-gcp",dependency="dynamodb",outcome=~"error|timeout"}[10m]))
+          /
+          sum by (env) (rate(blog_dependency_requests_total{job=~"blog|blog-gcp",dependency="dynamodb"}[10m]))
+          > 0.5
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Most DynamoDB calls fail or time out ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/dynamodb.md
+      - alert: BlogArticleTableMissing
+        expr: sum by (env) (increase(blog_dependency_requests_total{job=~"blog|blog-gcp",outcome="missing_table"}[10m])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The article table does not exist: pages show no articles ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/dynamodb.md
+      - alert: BlogPanics
+        expr: sum by (env) (increase(blog_panics_total{job=~"blog|blog-gcp"}[15m])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Handler panics recovered in the last 15 minutes ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/panics.md
+      - alert: BlogMemoryHigh
+        expr: process_resident_memory_bytes{job=~"blog|blog-gcp"} > 400e6
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Blog process above 400 MB resident; the GCP container limit is 512 MB ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/resources.md
+      - alert: BlogLogsDropped
+        expr: sum by (env) (increase(blog_log_entries_dropped_total{job=~"blog|blog-gcp"}[15m])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Log lines dropped because Loki is slow or unreachable ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/logs-dropped.md

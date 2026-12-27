@@ -2,21 +2,13 @@ package models
 
 import (
 	"context"
-	"fmt"
-	"html"
 	"html/template"
 	"os"
-	"sort"
-	"strconv"
-	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
-	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
-	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/expression"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
-	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -93,236 +85,31 @@ func createDynamoDBClient(ctx context.Context) (*dynamodb.Client, error) {
 	return dynamodb.NewFromConfig(cfg), nil
 }
 
-// GetArticlePanels Return a list of all the article panels for the Front Page
+// GetArticlePanels returns every article panel, newest first, or an empty
+// list when the article source is unavailable (the error is logged). Pages use
+// ArticlePanels, which reports the error.
 func GetArticlePanels() []Article {
-	if items, ok, err := fixtureItems(); ok {
-		if err != nil {
-			log.Error("Failed to load article fixture:", err)
-			return []Article{}
-		}
-		return fixturePanels(items, "")
-	}
-	ctx := context.TODO()
-
-	dbSvc, err := createDynamoDBClient(ctx)
+	panels, err := ArticlePanels(context.Background())
 	if err != nil {
-		log.Error("Unable to create DynamoDB client:", err)
+		log.WithError(err).Error("article panels unavailable")
 		return []Article{}
 	}
-
-	filt := expression.Name("post-id").GreaterThanEqual(expression.Value(0))
-
-	proj := expression.NamesList(expression.Name("post-title"), expression.Name("post-id"), expression.Name("post-type"),
-		expression.Name("author"), expression.Name("categories"), expression.Name("excerpt"),
-		expression.Name("modified-date"), expression.Name("panel-picture"))
-
-	expr, _ := expression.NewBuilder().WithFilter(filt).WithProjection(proj).Build()
-
-	tableName := os.Getenv("ARTICLES")
-	if tableName == "" {
-		tableName = "Test-Articles"
-	}
-
-	params := &dynamodb.ScanInput{
-		ExpressionAttributeNames:  expr.Names(),
-		ExpressionAttributeValues: expr.Values(),
-		FilterExpression:          expr.Filter(),
-		ProjectionExpression:      expr.Projection(),
-		TableName:                 aws.String(tableName),
-	}
-
-	// Make the DynamoDB Query API call
-	result, err := dbSvc.Scan(ctx, params)
-	if err != nil {
-		log.Error("Failed to scan DynamoDB:", err)
-		return []Article{}
-	}
-
-	articles := []Article{}
-
-	for _, i := range result.Items {
-		item := Item{}
-		article := Article{}
-
-		err := attributevalue.UnmarshalMap(i, &item)
-
-		if err != nil {
-			log.Error("Got error unmarshalling:")
-			log.Error(err.Error())
-			return []Article{}
-		}
-
-		categories := []Category{}
-		for _, category := range strings.Split(item.Categories, ",") {
-			categories = append(categories, Category{category})
-		}
-
-		article.Author = template.HTML(item.Author)
-		article.Categories = categories
-		article.Excerpt = template.HTML(item.Excerpt)
-		article.ModifiedDate = item.ModifiedDate
-		article.PanelPicture = template.HTML(item.PanelPicture)
-		article.PostID = item.PostID
-		article.PostTitle = item.PostTitle
-		article.PostType = item.PostType
-		articles = append(articles, article)
-	}
-
-	sort.Slice(articles[:], func(i, j int) bool {
-		return articles[i].PostID > articles[j].PostID
-	})
-
-	return articles
+	return panels
 }
 
-// GetCategoryPageArticlePanels Return a list of all the article panels for the Category Pages
+// GetCategoryPageArticlePanels returns the panels in one category, oldest
+// first, or an empty list when the article source is unavailable.
 func GetCategoryPageArticlePanels(category string) []Article {
-	if items, ok, err := fixtureItems(); ok {
-		if err != nil {
-			log.Error("Failed to load article fixture:", err)
-			return []Article{}
-		}
-		return fixturePanels(items, category)
-	}
-	ctx := context.TODO()
-
-	dbSvc, err := createDynamoDBClient(ctx)
+	panels, err := CategoryArticlePanels(context.Background(), category)
 	if err != nil {
-		log.Error("Unable to create DynamoDB client:", err)
+		log.WithError(err).Error("category panels unavailable")
 		return []Article{}
 	}
-
-	unescapedCategory := html.UnescapeString(category)
-
-	filt := expression.Name("categories").Contains(unescapedCategory)
-
-	proj := expression.NamesList(expression.Name("post-title"), expression.Name("post-id"), expression.Name("post-type"),
-		expression.Name("author"), expression.Name("categories"), expression.Name("excerpt"),
-		expression.Name("modified-date"), expression.Name("panel-picture"))
-
-	expr, _ := expression.NewBuilder().WithFilter(filt).WithProjection(proj).Build()
-
-	tableName := os.Getenv("ARTICLES")
-	if tableName == "" {
-		tableName = "Test-Articles"
-	}
-
-	params := &dynamodb.ScanInput{
-		ExpressionAttributeNames:  expr.Names(),
-		ExpressionAttributeValues: expr.Values(),
-		FilterExpression:          expr.Filter(),
-		ProjectionExpression:      expr.Projection(),
-		TableName:                 aws.String(tableName),
-	}
-
-	// Make the DynamoDB Query API call
-	result, err := dbSvc.Scan(ctx, params)
-	if err != nil {
-		log.Error("Failed to scan DynamoDB:", err)
-		return []Article{}
-	}
-
-	articles := []Article{}
-
-	for _, i := range result.Items {
-		item := Item{}
-		article := Article{}
-
-		err := attributevalue.UnmarshalMap(i, &item)
-
-		if err != nil {
-			log.Error("Got error unmarshalling:")
-			log.Error(err.Error())
-			return []Article{}
-		}
-
-		categories := []Category{}
-		for _, category := range strings.Split(item.Categories, ",") {
-			categories = append(categories, Category{category})
-		}
-
-		article.Author = template.HTML(item.Author)
-		article.Categories = categories
-		article.Excerpt = template.HTML(item.Excerpt)
-		article.ModifiedDate = item.ModifiedDate
-		article.PanelPicture = template.HTML(item.PanelPicture)
-		article.PostID = item.PostID
-		article.PostTitle = item.PostTitle
-		article.PostType = item.PostType
-		articles = append(articles, article)
-	}
-
-	sort.Slice(articles[:], func(i, j int) bool {
-		return articles[i].PostID < articles[j].PostID
-	})
-
-	return articles
+	return panels
 }
 
-// GetArticleByID gets an article from DDB by id number
+// GetArticleByID returns one article; the error wraps ErrNotFound or
+// ErrUnavailable.
 func GetArticleByID(id int) (*Article, error) {
-	if items, ok, err := fixtureItems(); ok {
-		if err != nil {
-			return nil, err
-		}
-		return fixtureArticle(items, id)
-	}
-	ctx := context.TODO()
-
-	dbSvc, err := createDynamoDBClient(ctx)
-	if err != nil {
-		log.Error("Unable to create DynamoDB client:", err)
-		return nil, err
-	}
-
-	table := os.Getenv("ARTICLES")
-	if table == "" {
-		table = "Test-Articles"
-	}
-	result, err := dbSvc.GetItem(ctx, &dynamodb.GetItemInput{
-		TableName: aws.String(table),
-		Key: map[string]types.AttributeValue{
-			"post-id": &types.AttributeValueMemberN{
-				Value: strconv.Itoa(id),
-			},
-		},
-	})
-
-	if err != nil {
-		log.Error(err.Error())
-		return nil, err
-	}
-
-	if result.Item == nil {
-		return nil, fmt.Errorf("article with ID %d not found", id)
-	}
-
-	item := Item{}
-	article := Article{}
-
-	err = attributevalue.UnmarshalMap(result.Item, &item)
-
-	if err != nil {
-		log.Error("Failed to unmarshal Record:", err)
-		return nil, fmt.Errorf("failed to unmarshal record: %v", err)
-	}
-
-	categories := []Category{}
-	for _, category := range strings.Split(item.Categories, ",") {
-		categories = append(categories, Category{category})
-	}
-
-	article.ArticlePicture = template.HTML(item.ArticlePicture)
-	article.Author = template.HTML(item.Author)
-	article.Categories = categories
-	article.CreatedDate = item.CreatedDate
-	article.Excerpt = template.HTML(item.Excerpt)
-	article.HTMLHold = template.HTML(item.HTMLHold)
-	article.ModifiedDate = item.ModifiedDate
-	article.PostID = item.PostID
-	article.PostTitle = item.PostTitle
-	article.ShortTitle = item.ShortTitle
-	article.PostType = item.PostType
-
-	return &article, nil
+	return ArticleByID(context.Background(), id)
 }

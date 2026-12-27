@@ -40,7 +40,8 @@ func GetRealtorListings() []Listing {
 	if listings, ok := fixtureListings(); ok {
 		return listings
 	}
-	ctx := context.TODO()
+	ctx, cancel := context.WithTimeout(context.Background(), DataTimeout)
+	defer cancel()
 
 	dbSvc, err := createDynamoDBClient(ctx)
 	if err != nil {
@@ -111,7 +112,8 @@ func GetRealtorListing(listing string) []Listing {
 		}
 		return out
 	}
-	ctx := context.TODO()
+	ctx, cancel := context.WithTimeout(context.Background(), DataTimeout)
+	defer cancel()
 
 	dbSvc, err := createDynamoDBClient(ctx)
 	if err != nil {

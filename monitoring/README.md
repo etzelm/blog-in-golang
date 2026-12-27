@@ -31,6 +31,24 @@ dashboard ever needs to write Library Panels). Created in Grafana under
 ```
 monitoring/
 ├── README.md
+├── alerts/
+│   ├── blog-slo.rules.yml       # SLO recording rules and alerts (docs/reliability/SLO.md)
+│   └── blog-slo.rules.test.yml  # promtool unit tests for the rules
 └── dashboards/
     └── blog.json     # uid blog-http-logs — HTTP metrics + Loki logs
+```
+
+## Alert rules
+
+`alerts/blog-slo.rules.yml` holds the SLO recording rules and the alerts, each
+with a `runbook` annotation pointing into `docs/reliability/runbooks/`. Nothing
+loads this file yet: the Studio Prometheus configuration lives outside this
+repository and has no Alertmanager (see docs/reliability/SLO.md, "How alerts
+reach Mitchell today"). Check and test the rules with any promtool, for example
+from the Prometheus image:
+
+```
+tar cf - -C monitoring/alerts . | docker run --rm -i --network none --entrypoint sh \
+  prom/prometheus:v3.17.0 -c 'mkdir /tmp/r && cd /tmp/r && tar xf - &&
+  promtool check rules blog-slo.rules.yml && promtool test rules blog-slo.rules.test.yml'
 ```

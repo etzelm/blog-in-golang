@@ -5,6 +5,10 @@ import { defineConfig, devices } from "@playwright/test";
 const appDir = process.env.APP_DIR || "/app";
 const PORT = 8080;
 const baseURL = `http://127.0.0.1:${PORT}`;
+// outage.spec.js: fake DynamoDB endpoint and the server that reads from it.
+const FAKE_DDB_PORT = 8151;
+const OUTAGE_PORT = 8081;
+const OUTAGE_URL = `http://127.0.0.1:${OUTAGE_PORT}`;
 const shots = process.env.SHOTS === "1";
 // The image sets CI=1, so these hold for every containerised run.
 const ci = !!process.env.CI;
@@ -71,19 +75,50 @@ export default defineConfig({
     trace: "off",
     screenshot: "only-on-failure",
   },
-  webServer: {
-    command: `${appDir}/blog-in-golang`,
-    cwd: appDir,
-    url: `${baseURL}/healthz`,
-    reuseExistingServer: false,
-    timeout: 30_000,
-    env: {
-      PORT: String(PORT),
-      ARTICLES_FIXTURE: process.env.ARTICLES_FIXTURE || `${appDir}/articles.json`,
-      LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR || `${appDir}/realtor-test-data`,
-      // recorded weather states served by ?state= (CI has no network)
-      WEATHER: "fixtures",
+  webServer: [
+    {
+      command: `${appDir}/blog-in-golang`,
+      cwd: appDir,
+      url: `${baseURL}/healthz`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: {
+        PORT: String(PORT),
+        ARTICLES_FIXTURE: process.env.ARTICLES_FIXTURE || `${appDir}/articles.json`,
+        LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR || `${appDir}/realtor-test-data`,
+        // recorded weather states served by ?state= (CI has no network)
+        WEATHER: "fixtures",
+      },
     },
-  },
+    // Data outage (outage.spec.js): a fake DynamoDB endpoint with switchable
+    // faults, and a second server that reads its articles from it. Loopback
+    // only; no AWS, no network.
+    {
+      command: `${appDir}/fakeaws -addr 127.0.0.1:${FAKE_DDB_PORT} -articles ${appDir}/articles.json`,
+      cwd: appDir,
+      port: FAKE_DDB_PORT,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
+      command: `${appDir}/blog-in-golang`,
+      cwd: appDir,
+      url: `${OUTAGE_URL}/healthz`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: {
+        PORT: String(OUTAGE_PORT),
+        ARTICLES_FIXTURE: "",
+        ARTICLES: "Test-Articles",
+        AWS_ENDPOINT_URL_DYNAMODB: `http://127.0.0.1:${FAKE_DDB_PORT}`,
+        AWS_ACCESS_KEY_ID: "fake-e2e",
+        AWS_SECRET_ACCESS_KEY: "fake-e2e",
+        AWS_REGION: "us-west-2",
+        AWS_EC2_METADATA_DISABLED: "true",
+        WEATHER: "fixtures",
+        LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR || `${appDir}/realtor-test-data`,
+      },
+    },
+  ],
   projects: shots ? shotProjects : suiteProjects,
 });
