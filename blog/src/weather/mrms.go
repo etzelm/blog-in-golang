@@ -33,13 +33,14 @@ const (
 	CellMissing    = 255
 )
 
-// Reflectivity cells: 0 = no echo (below 5 dBZ), else round(dBZ*2) in
-// [10, 200], i.e. 5 to 100 dBZ in 0.5 dB steps.
+// Reflectivity cells: 0 = no echo (below 5 dBZ, or the product's "missing"
+// code -99, which MRMS writes wherever no echo is detected), CellNoCoverage
+// for the "no coverage" code -999 (MRMS GRIB2 table: Missing -99, No Coverage
+// -999 for ReflectivityAtLowestAltitude), else round(dBZ*2) in [10, 200],
+// i.e. 5 to 100 dBZ in 0.5 dB steps.
 func encodeDBZ(v float32) byte {
 	switch {
 	case v <= -999:
-		return CellMissing
-	case v <= -99:
 		return CellNoCoverage
 	case math.IsNaN(float64(v)) || v < 5:
 		return 0

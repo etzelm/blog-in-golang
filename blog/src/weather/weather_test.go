@@ -168,7 +168,7 @@ func TestS3ListAndKeys(t *testing.T) {
 }
 
 func TestEncodeDBZ(t *testing.T) {
-	for in, want := range map[float32]byte{-999: CellMissing, -99: CellNoCoverage, -10: 0, 4.9: 0, 5: 10, 32.25: 65, 99: 198, 140: 200} {
+	for in, want := range map[float32]byte{-999: CellNoCoverage, -99: 0, -10: 0, 4.9: 0, 5: 10, 32.25: 65, 99: 198, 140: 200} {
 		if got := encodeDBZ(in); got != want {
 			t.Errorf("encodeDBZ(%v) = %d, want %d", in, got, want)
 		}
