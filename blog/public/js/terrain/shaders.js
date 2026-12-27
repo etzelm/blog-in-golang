@@ -256,7 +256,7 @@ varying float vSeed;
 void main() {
   vec2 c = aInst.xy;
   float g = hW(c);
-  float top = uTopKm > g + 0.3 ? uTopKm : g + 2.0;
+  float top = uTopKm > g + 0.3 ? uTopKm : g + 1.8;
   float hk = mix(g - 0.03, top, aCorner.y);
   vec2 lean = uSlant * (top - hk);
   vec3 to = uEye - vec3(c.x, 0.0, -c.y);

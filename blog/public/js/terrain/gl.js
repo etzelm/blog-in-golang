@@ -292,11 +292,11 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniformMatrix4fv(r.u.uMVP, false, f.mvp);
     gl.uniform1f(r.u.uExag, f.exag);
     gl.uniform3fv(r.u.uEye, f.eye);
-    gl.uniform1f(r.u.uTopKm, W.deckKm || 0);
+    gl.uniform1f(r.u.uTopKm, W.topKm || 0);
     gl.uniform1f(r.u.uWidth, wx.cell * 0.75);
     gl.uniform2fv(r.u.uSlant, W.slant || ZERO2);
     gl.uniform1f(r.u.uTime, f.time || 0);
-    gl.uniform1f(r.u.uSnowKm, f.snowKm);
+    gl.uniform1f(r.u.uSnowKm, W.snowKm || f.snowKm);
     gl.uniform3fv(r.u.uSun, L.sun);
     gl.uniform3fv(r.u.uAmb, L.amb);
     gl.uniform3fv(r.u.uFog, L.fog);

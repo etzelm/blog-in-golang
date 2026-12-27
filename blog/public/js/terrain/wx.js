@@ -180,13 +180,13 @@ export function scene(snap, opts) {
   }
   const src = [];
   if (b) src.push(`${b.station} ${clock(Date.parse(b.time), zone)}${b.stale ? " (stale)" : ""}`);
-  if (snap.radar) src.push(`radar ${ago(now - Date.parse(snap.radar.time))}`);
+  if (snap.radar) src.push(`radar ${ago(now - Date.parse(snap.radar.time))}${snap.radar.echo === 0 ? ", no echo (weak coverage east of the crest)" : ""}`);
   else src.push("radar unavailable");
   if (snap.precipSource === "station" || snap.precipSource === "radar+station") {
     src.push(`precipitation also from ${snap.localPrecip.map((p) => p.station).join(", ")} (radar shows none there)`);
   }
-  if (c && c.source === "forecast") src.push("cloud cover from the forecast");
-  src.push("data: NOAA");
+  if (c && c.source === "forecast") src.push("cloud cover: forecast");
+  src.push("NOAA");
   lines.push((out.fixture ? `Fixture "${out.fixture}" · ` : "") + src.join(" · "));
   out.lines = lines;
   return out;

@@ -13,7 +13,7 @@ export const SLOW_MS = 3000;
 export function animPlan(s) {
   if (!s.enabled || s.paused || s.hidden || s.reducedMotion || s.saveData || s.weak) return { mode: "stop", every: 0 };
   if (!s.focused || s.idleMs > IDLE_MS) return { mode: "slow", every: SLOW_MS };
-  return { mode: "run", every: 1000 / (s.coarse ? FPS_PHONE : FPS) };
+  return { mode: "run", every: 1000 / (s.fps || (s.coarse ? FPS_PHONE : FPS)) };
 }
 
 // formatters are costly to build: one per zone and kind, kept
