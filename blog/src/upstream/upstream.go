@@ -127,7 +127,9 @@ func NewClient(userAgent, dir string) *Client {
 		states:    map[string]*state{},
 	}
 	c.http = &http.Client{
-		Transport: &http.Transport{
+		// enableChaos returns its argument unless the binary was built with
+		// -tags chaos and ENV_NAME is exactly "dev" (see CHAOS.md).
+		Transport: enableChaos(&http.Transport{
 			Proxy:                  nil,
 			DialContext:            (&net.Dialer{Timeout: 4 * time.Second}).DialContext,
 			TLSHandshakeTimeout:    4 * time.Second,
@@ -136,7 +138,7 @@ func NewClient(userAgent, dir string) *Client {
 			MaxIdleConns:           4,
 			IdleConnTimeout:        60 * time.Second,
 			ForceAttemptHTTP2:      true,
-		},
+		}),
 		// No redirects at all: every URL we call is a known final URL.
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errRedirect
@@ -362,7 +364,7 @@ func checkURL(src *Source, rawURL string, allowHTTP bool) error {
 func (c *Client) fetch(ctx context.Context, src *Source, rawURL string, prev *Entry, version string) (*Entry, error) {
 	ctx, cancel := context.WithTimeout(ctx, src.Timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	req, err := http.NewRequestWithContext(withSource(ctx, src.Name), http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}

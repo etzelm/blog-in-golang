@@ -1,0 +1,49 @@
+# Fuzzing the weather and upstream parsers
+
+Every function that reads bytes from outside has a Go fuzz target. Each one
+must never panic, and when it accepts input the result must be inside the
+documented ranges (for example temperature -60..60 C, wind 0..360 km/h,
+visibility 0..200 km, forecast layers inside their own limits).
+
+| Package | Target | What it feeds |
+| --- | --- | --- |
+| `src/weather` | `FuzzParseObs` | NWS latest observation JSON |
+| `src/weather` | `FuzzParseGrid` | NWS forecast grid JSON |
+| `src/weather` | `FuzzDecodeS3List` | MRMS S3 listing XML |
+| `src/weather` | `FuzzParseValidTime` | ISO 8601 `start/duration` strings |
+| `src/weather` | `FuzzDecodeMRMS` | gzipped GRIB2 through the whole radar path |
+| `src/weather/grib2` | `FuzzDecodeSubset` | raw GRIB2 messages |
+| `src/upstream` | `FuzzStoreLoad` | the two disk cache files of one entry |
+| `src/upstream` | `FuzzHeaderParsers` | Cache-Control, Expires, Retry-After |
+
+## What CI does
+
+The Build job in `.github/workflows/studio-workflow.yml` runs each target for
+5 seconds after the unit tests. Plain `go test` also runs every seed once, so
+the seeds act as regression tests. A crash found by fuzzing is written to
+`testdata/fuzz/<Target>/` in the package; commit that file with the fix.
+
+## A longer local run
+
+From `blog/`:
+
+```sh
+# one target, ten minutes, all cores
+go test -run '^$' -fuzz '^FuzzParseObs$' -fuzztime=10m ./src/weather
+
+# the same with the large real samples as extra seeds
+WEATHER_FUZZ_SAMPLES=/path/to/samples \
+  go test -run '^$' -fuzz '^FuzzParseGrid$' -fuzztime=10m ./src/weather
+```
+
+`WEATHER_FUZZ_SAMPLES` is a directory. Files matching `obs-*.json`,
+`grid-*.json`, `*.xml` and `*.grib2.gz` in it are added as seeds to the
+matching targets (the 200 kB real forecast grid and the 1 MB real radar
+files are too big to commit).
+
+Go keeps the interesting inputs it finds in the fuzz cache
+(`go env GOCACHE`), not in the repo. To keep a good input, copy it to
+`testdata/fuzz/<Target>/<name>`.
+
+Fuzzing uses a lot of CPU. Do not run it on a machine that is serving
+traffic.
