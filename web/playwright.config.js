@@ -10,11 +10,12 @@ const shots = process.env.SHOTS === "1";
 const ci = !!process.env.CI;
 
 const smoke = { grep: /@smoke/, grepInvert: /@mobile-only/ };
-const full = { grepInvert: /@desktop-only/ };
+// @faults (faults.spec.js, layer 1 fault injection) runs once, on chromium-desktop
+const full = { grepInvert: /@desktop-only|@faults/ };
 const desktopFull = { grepInvert: /@mobile-only/ };
 // mobile-webkit runs the suite except the heavy world checks tagged @no-wk
 // (the Chromium projects run those; see world.spec.js).
-const webkitCore = { grepInvert: /@desktop-only|@no-wk/ };
+const webkitCore = { grepInvert: /@desktop-only|@no-wk|@faults/ };
 
 const suiteProjects = [
   { name: "chromium-desktop", use: { ...devices["Desktop Chrome"] }, ...desktopFull },
