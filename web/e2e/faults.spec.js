@@ -271,12 +271,17 @@ test.describe("@faults /api/weather", () => {
     test.skip(!live, "no WebGL2 in this browser");
     await expect.poll(() => n).toBeGreaterThan(0);
     await expect.poll(() => wxState(page)).toBe("unavailable");
+    await page.evaluate(() => { window.__sawOnline = false; addEventListener("online", () => { window.__sawOnline = true; }); });
     await context.setOffline(true);
-    await page.waitForFunction(() => navigator.onLine === false);
+    await page.waitForTimeout(300);
     await page.evaluate(() => document.querySelector("#experience").scrollIntoView());
     fail = false;
     await context.setOffline(false);
-    await page.waitForFunction(() => navigator.onLine === true);
+    await page.waitForTimeout(300);
+    // Chrome fires "online" here; the headless shell in the e2e image does not
+    // change navigator.onLine under emulation, so the event is sent by hand
+    // only when the browser did not send it
+    await page.evaluate(() => { if (!window.__sawOnline) dispatchEvent(new Event("online")); });
     await expect.poll(() => n, { timeout: 10_000 }).toBeGreaterThan(1);
     await expect.poll(() => wxState(page)).toBe("fixture");
     await readable(page);
