@@ -5,22 +5,25 @@ must never panic, and when it accepts input the result must be inside the
 documented ranges (for example temperature -60..60 C, wind 0..360 km/h,
 visibility 0..200 km, forecast layers inside their own limits).
 
-| Package | Target | What it feeds |
-| --- | --- | --- |
-| `src/weather` | `FuzzParseObs` | NWS latest observation JSON |
-| `src/weather` | `FuzzParseGrid` | NWS forecast grid JSON |
-| `src/weather` | `FuzzDecodeS3List` | MRMS S3 listing XML |
-| `src/weather` | `FuzzParseValidTime` | ISO 8601 `start/duration` strings |
-| `src/weather` | `FuzzDecodeMRMS` | gzipped GRIB2 through the whole radar path |
-| `src/weather/grib2` | `FuzzDecodeSubset` | raw GRIB2 messages |
-| `src/upstream` | `FuzzStoreLoad` | the two disk cache files of one entry |
-| `src/upstream` | `FuzzHeaderParsers` | Cache-Control, Expires, Retry-After |
+| Package | Target | What it feeds | In CI |
+| --- | --- | --- | --- |
+| `src/weather` | `FuzzParseObs` | NWS latest observation JSON | yes |
+| `src/weather` | `FuzzParseGrid` | NWS forecast grid JSON | yes |
+| `src/weather` | `FuzzDecodeS3List` | MRMS S3 listing XML | yes |
+| `src/weather` | `FuzzParseValidTime` | ISO 8601 `start/duration` strings | no |
+| `src/weather` | `FuzzDecodeMRMS` | gzipped GRIB2 through the whole radar path | no |
+| `src/weather/grib2` | `FuzzDecodeSubset` | raw GRIB2 messages | yes |
+| `src/upstream` | `FuzzStoreLoad` | the two disk cache files of one entry | yes |
+| `src/upstream` | `FuzzHeaderParsers` | Cache-Control, Expires, Retry-After | no |
 
 ## What CI does
 
-The Build job in `.github/workflows/studio-workflow.yml` runs each target for
-5 seconds after the unit tests. Plain `go test` also runs every seed once, so
-the seeds act as regression tests. A crash found by fuzzing is written to
+The Build job in `.github/workflows/studio-workflow.yml` runs the targets
+marked above for 5 seconds each (about 40 seconds in all) after the unit
+tests, with `-fuzzminimizetime=1s`. Without that flag a worker that finds new
+coverage spends up to a minute shrinking the input and the run does almost
+nothing else. Plain `go test` runs every seed of every target once, so the
+seeds act as regression tests. A crash found by fuzzing is written to
 `testdata/fuzz/<Target>/` in the package; commit that file with the fix.
 
 ## A longer local run
@@ -29,7 +32,7 @@ From `blog/`:
 
 ```sh
 # one target, ten minutes, all cores
-go test -run '^$' -fuzz '^FuzzParseObs$' -fuzztime=10m ./src/weather
+go test -run '^$' -fuzz '^FuzzParseObs$' -fuzztime=10m -fuzzminimizetime=5s ./src/weather
 
 # the same with the large real samples as extra seeds
 WEATHER_FUZZ_SAMPLES=/path/to/samples \

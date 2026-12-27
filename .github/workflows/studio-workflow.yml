@@ -80,11 +80,13 @@ jobs:
           retry 2 5 "go test -v -coverprofile=coverage.out ./..."
           go tool cover -func=coverage.out
 
-          # Fuzz smoke: every parser target for 5 s (seed corpora also run in
-          # the unit tests above). Not retried: a finding must fail the job.
-          # Longer local runs: blog/src/weather/FUZZING.md
-          for pt in ./src/weather:FuzzParseObs ./src/weather:FuzzParseGrid ./src/weather:FuzzDecodeS3List ./src/weather:FuzzParseValidTime ./src/weather:FuzzDecodeMRMS ./src/weather/grib2:FuzzDecodeSubset ./src/upstream:FuzzStoreLoad ./src/upstream:FuzzHeaderParsers; do
-            go test -run '^$' -fuzz "^${pt##*:}\$" -fuzztime=5s "${pt%%:*}"
+          # Fuzz smoke: the byte parsers for 5 s each, about 40 s in all (the
+          # seed corpora also run in the unit tests above). Not retried: a
+          # finding must fail the job. -fuzzminimizetime keeps the workers
+          # fuzzing instead of shrinking their first finds. The other
+          # targets and longer runs: blog/src/weather/FUZZING.md
+          for pt in ./src/weather:FuzzParseObs ./src/weather:FuzzParseGrid ./src/weather:FuzzDecodeS3List ./src/upstream:FuzzStoreLoad ./src/weather/grib2:FuzzDecodeSubset; do
+            go test -run '^$' -fuzz "^${pt##*:}\$" -fuzztime=5s -fuzzminimizetime=1s "${pt%%:*}"
           done
 
           # The chaos injector build (dev preview only, see

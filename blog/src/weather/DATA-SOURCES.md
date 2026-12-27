@@ -63,3 +63,15 @@ daily archive. Left for a later round.
 The elevation data (USGS 3DEP) and the star catalogue are assets built by the
 data tool and committed to the repo; see `public/terrain/NOTICE.md`. They are
 never fetched at runtime.
+
+## Endpoint latency
+
+`/api/weather` answers within `answerBudget` (1.5 s) plus serialization in
+every scenario. With a snapshot in memory it never waits on upstream: a
+request that finds the snapshot older than 30 s answers with it at once and
+starts one detached rebuild (single flight, 25 s limit, only on demand).
+On a cold start a request waits at most the budget; if the first build is
+not done it gets `{"status":"unavailable","reason":"warming"}` with
+`Cache-Control: no-store`, and the build carries on for the next request.
+Provider timestamps ahead of our clock (10 minutes for observations and the
+forecast, 2 minutes for radar) are rejected, never shown.
