@@ -88,12 +88,14 @@ describe("smoke aloft in the world", () => {
     }
   });
 
-  it("shows smoke even when the weather itself is unavailable", async () => {
+  it("draws the haze but keeps the readout hidden when the weather itself is unavailable", async () => {
     const t = await boot({ fetchOver: reply({ status: "unavailable", bend: undefined, radar: undefined, smoke: SMOKE }) });
     await flush(t);
     expect(t.root.dataset.worldWx).toBe("unavailable");
     expect(t.root.dataset.worldSmoke).toBe("heavy");
-    expect(text(t)).toHaveLength(1);
+    expect(t.doc.querySelector("[data-world-wx-text]").hidden).toBe(true);
+    redraw(t);
+    expect(lastV(t, "uniform2fv", "uFogK")[1]).toBeGreaterThan(0.014);
   });
 
   it("clears when the smoke goes away", async () => {

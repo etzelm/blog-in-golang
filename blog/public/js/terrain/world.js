@@ -998,7 +998,9 @@ export async function start(root, win = window) {
     const smWas = st.smokeK;
     st.smokeK = sm.k;
     set("worldSmoke", sm.state);
-    const lines = sm.line ? [...wx.lines, sm.line] : wx.lines;
+    // the smoke line joins a shown readout; with the weather unavailable the
+    // readout stays hidden (no box over the peak labels) and the haze is drawn
+    const lines = sm.line && wx.lines.length ? [...wx.lines, sm.line] : wx.lines;
     set("worldWx", wx.state);
     root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
     root.dataset.worldWxEcho = String(wx.active ? wx.echo : 0);
