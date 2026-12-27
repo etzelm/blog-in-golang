@@ -39,6 +39,9 @@ services:
       AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID}"
       AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY}"
       ENV_NAME: "gcp"
+      # Soft heap target below mem_limit, so the Go runtime collects harder
+      # before the kernel kills the container.
+      GOMEMLIMIT: "400MiB"
       ARTICLES: "Live-Articles"
       DEPLOYMENT: "GCP"
       DOMAIN: "gcp.mitchelletzel.com"
