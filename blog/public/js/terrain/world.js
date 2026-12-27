@@ -670,7 +670,21 @@ export async function start(root, win = window) {
 
   const onResize = () => { resize(); loop(); };
   const onPointer = (e) => { st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; st.lastInput = perf.now(); kick(); };
-  const onVis = () => { st.visible = doc.visibilityState !== "hidden"; schedule(0, false); wxVisible(); kick(); };
+  // a hidden page drops the frame and the timer already asked for, so no
+  // draw lands after it hides; kick() asks again once it is visible
+  const park = () => {
+    if (st.raf) win.cancelAnimationFrame(st.raf);
+    if (st.timer) win.clearTimeout(st.timer);
+    st.raf = 0;
+    st.timer = 0;
+  };
+  const onVis = () => {
+    st.visible = doc.visibilityState !== "hidden";
+    if (!st.visible) park();
+    schedule(0, false);
+    wxVisible();
+    kick();
+  };
   // any input restarts the full frame rate; focus and blur pick the budget
   const onInput = () => { st.lastInput = perf.now(); };
   const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
@@ -690,6 +704,7 @@ export async function start(root, win = window) {
   const onHide = (e) => {
     if (e.persisted) {
       st.visible = false;
+      park();
       return schedule(0, false);
     }
     win.removeEventListener("pagehide", onHide);
