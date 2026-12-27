@@ -30,10 +30,11 @@ async function readable(page, { still = true } = {}) {
   const text = (await page.locator("main").evaluate((m) => m.textContent)).replace(/\s+/g, " ");
   for (const w of resume.work.slice(0, 3)) expect(text).toContain(w.title);
   // scrolls, and the experience section is visible once scrolled to
-  const y0 = await page.evaluate(() => scrollY);
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   await page.evaluate(() => document.querySelector("#experience").scrollIntoView());
   await expect(page.locator("#experience h2")).toBeVisible();
-  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(y0);
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
   await page.evaluate(() => scrollTo(0, 0));
   // never a blank hero: live, or the still is displayed
   const world = await page.evaluate(() => document.documentElement.dataset.world);
