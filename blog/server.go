@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -279,8 +280,7 @@ func plainListeners(addr string, h http.Handler) ([]listener, error) {
 }
 
 // tlsListeners obtains or loads the certificate for domain with certmagic
-// (as certmagic.HTTPS did) and serves HTTPS on 443 plus the ACME challenge
-// and a redirect to HTTPS on 80.
+// (as certmagic.HTTPS did), then serves it with tlsServers on :80 and :443.
 func tlsListeners(ctx context.Context, domain string, h http.Handler) ([]listener, error) {
 	certmagic.DefaultACME.Agreed = true
 	certmagic.DefaultACME.Email = "etzelm@live.com"
@@ -288,23 +288,39 @@ func tlsListeners(ctx context.Context, domain string, h http.Handler) ([]listene
 	if err := cm.ManageSync(ctx, []string{domain}); err != nil {
 		return nil, fmt.Errorf("certificate for %s: %w", domain, err)
 	}
-	tlsCfg := cm.TLSConfig()
-	tlsCfg.NextProtos = append([]string{"h2", "http/1.1"}, tlsCfg.NextProtos...)
-	var redirect http.Handler = http.HandlerFunc(httpsRedirect)
-	if len(cm.Issuers) > 0 {
-		if am, ok := cm.Issuers[0].(*certmagic.ACMEIssuer); ok {
-			redirect = am.HTTPChallengeHandler(redirect)
+	return tlsServers(cm.TLSConfig(), redirectHandler(cm.Issuers), h,
+		fmt.Sprintf(":%d", certmagic.HTTPPort), fmt.Sprintf(":%d", certmagic.HTTPSPort))
+}
+
+// redirectHandler answers plain HTTP: the first issuer's ACME HTTP-01
+// challenge when it is an ACME issuer (as certmagic.HTTPS did), and a
+// redirect to HTTPS for everything else.
+func redirectHandler(issuers []certmagic.Issuer) http.Handler {
+	var h http.Handler = http.HandlerFunc(httpsRedirect)
+	if len(issuers) > 0 {
+		if am, ok := issuers[0].(*certmagic.ACMEIssuer); ok {
+			h = am.HTTPChallengeHandler(h)
 		}
 	}
+	return h
+}
+
+// tlsServers serves app over HTTPS on httpsAddr with a copy of tlsCfg that
+// offers h2 and http/1.1 ahead of the config's own protocols (so acme-tls/1
+// stays for the TLS-ALPN challenge), and redirect on httpAddr with short
+// timeouts. If the second listen fails, the first listener is closed.
+func tlsServers(tlsCfg *tls.Config, redirect, app http.Handler, httpAddr, httpsAddr string) ([]listener, error) {
+	tlsCfg = tlsCfg.Clone()
+	tlsCfg.NextProtos = append([]string{"h2", "http/1.1"}, tlsCfg.NextProtos...)
 	http80 := &http.Server{Handler: redirect, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second,
 		WriteTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: maxHeaderBytes}
-	https := newServer(h)
+	https := newServer(app)
 	https.TLSConfig = tlsCfg
-	ln80, err := net.Listen("tcp", fmt.Sprintf(":%d", certmagic.HTTPPort))
+	ln80, err := net.Listen("tcp", httpAddr)
 	if err != nil {
 		return nil, err
 	}
-	ln443, err := net.Listen("tcp", fmt.Sprintf(":%d", certmagic.HTTPSPort))
+	ln443, err := net.Listen("tcp", httpsAddr)
 	if err != nil {
 		ln80.Close()
 		return nil, err
