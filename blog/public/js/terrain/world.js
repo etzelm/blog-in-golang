@@ -15,6 +15,7 @@ import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
+import { scene as wxScene, dim as wxDim, texGeo, curtains } from "./wx.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
 export const SNOW_KM = 2.25;
@@ -37,6 +38,9 @@ const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
 const BAKE_DEG = 1.5;
 const BAKE_MS = 250;
 const TIME_EASE_MS = 1500;
+// live weather: fetched from our own origin (the server caches upstream);
+// refreshed this often while the page is visible
+export const WX_REFRESH_MS = 5 * 60000;
 // the camera's slow sway runs through the intro, then holds, so animated
 // frames that only move the light leave the page layout alone
 const SWAY_S = 7;
@@ -377,8 +381,17 @@ export async function start(root, win = window) {
     st.draws++;
     // layout reads first, before this frame writes anything
     const avoid = keepOut();
-    const { shot, c, L, climbing, sec, ms } = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
-    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim }, L);
+    const fr = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
+    const { shot, c, climbing, sec, ms } = fr;
+    const W = st.wx && st.wx.active ? st.wx : null;
+    let L = fr.L;
+    let fogK = small ? [8, 0.022] : [12, 0.014];
+    if (W) {
+      // measured: cloud cover dims the sun, fog and visibility thicken the air
+      L = { ...wxDim(L, W), valley: W.fog };
+      if (W.visKm != null && W.visKm < 12) fogK = [fogK[0] * Math.max(0.2, W.visKm / 12), fogK[1] * Math.min(6, 12 / Math.max(0.5, W.visKm))];
+    }
+    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -553,6 +566,7 @@ export async function start(root, win = window) {
     set("world", "static");
     set("worldReason", reason);
     canvas.remove();
+    wxStop();
     win.removeEventListener("scroll", kick);
     win.removeEventListener("pagehide", onHide);
     win.removeEventListener("pageshow", onShow);
@@ -569,7 +583,7 @@ export async function start(root, win = window) {
 
   const onResize = () => { resize(); loop(); };
   const onPointer = (e) => { st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; st.lastInput = perf.now(); kick(); };
-  const onVis = () => { st.visible = doc.visibilityState !== "hidden"; schedule(0, false); kick(); };
+  const onVis = () => { st.visible = doc.visibilityState !== "hidden"; schedule(0, false); wxVisible(); kick(); };
   // any input restarts the full frame rate; focus and blur pick the budget
   const onInput = () => { st.lastInput = perf.now(); };
   const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
@@ -746,6 +760,7 @@ export async function start(root, win = window) {
         st.timeAt = freeze ? -1e9 : now;
         st.timeMode = TIME_MODES[(TIME_MODES.indexOf(st.timeMode) + 1) % TIME_MODES.length];
         showTime();
+        applyWx();
         kick();
       });
     }
@@ -765,7 +780,90 @@ export async function start(root, win = window) {
     renderer.setGrid("core", t, cv, ct, EXAG);
     kick();
   }).catch(() => {});
-  st.afterProbe = loadCore;
+  // live weather, last: after the probe and the core grid request. One
+  // request to our own origin per WX_REFRESH_MS while visible; none when
+  // hidden, stopped, off (data-world-weather="0") or without animation.
+  const wxEl = doc.querySelector("[data-world-wx-text]");
+  const wxOn = st.anim && root.dataset.worldWeather === "1";
+  let wxAbort = null;
+  let wxTimer = 0;
+  st.snap = null;
+  st.wx = null;
+  function applyWx() {
+    const wx = wxScene(st.snap, { enabled: wxOn, mode: st.timeMode, now: wallNow() });
+    const was = st.wx;
+    st.wx = wx;
+    set("worldWx", wx.state);
+    root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
+    root.dataset.worldWxEcho = String(wx.active ? wx.echo : 0);
+    root.dataset.worldWxCloud = wx.active && wx.cover > 0 ? `${Math.round(wx.cover * 100)}% ${wx.baseKm != null ? Math.round(wx.baseKm * 1000) + " m" : "base unknown"}` : "none";
+    if (wxEl) {
+      wxEl.hidden = !wx.lines.length;
+      wxEl.textContent = wx.lines.join("\n");
+    }
+    if (wx.active && wx.tex) {
+      if (!was || was.tex !== wx.tex) {
+        const geo = texGeo(st.snap, wideT.lon0, wideT.lat0);
+        const block = small ? 2 : 1;
+        renderer.setWeather({ tex: wx.tex, geo, curtains: curtains(wx.tex, geo, block, small ? 800 : 4096), block });
+      }
+      const sl = wx.snowKm != null ? wx.snowKm : SNOW_KM;
+      const slant = wx.wind ? [(wx.wind[0] / Math.hypot(wx.wind[0], wx.wind[1] || 1e-9)) * 0.25, (wx.wind[1] / Math.hypot(wx.wind[0] || 1e-9, wx.wind[1])) * 0.25] : [0, 0];
+      st.wxFrame = { cover: wx.cover, deckKm: wx.baseKm || 0, snowKm: sl, slant };
+    } else {
+      if (was && was.active) renderer.setWeather(null);
+      st.wxFrame = null;
+    }
+    kick();
+  }
+  function wxFetch() {
+    wxTimer = 0;
+    if (!wxOn || st.lost || !st.visible) return;
+    wxAbort = new win.AbortController();
+    win.fetch(root.dataset.worldWeatherSrc || "/api/weather", { priority: "low", signal: wxAbort.signal, credentials: "omit" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((snap) => {
+        wxAbort = null;
+        if (st.lost) return;
+        st.snap = snap;
+        applyWx();
+        wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
+      })
+      .catch(() => {
+        wxAbort = null;
+        if (st.lost) return;
+        applyWx();
+        wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
+      });
+  }
+  function wxStop() {
+    if (wxAbort) wxAbort.abort();
+    if (wxTimer) win.clearTimeout(wxTimer);
+    wxAbort = null;
+    wxTimer = 0;
+  }
+  // hidden: stop asking; visible again: ask now if the copy is old
+  function wxVisible() {
+    if (!wxOn || !st.wxStarted) return;
+    if (!st.visible) return wxStop();
+    if (!wxAbort && !wxTimer) {
+      const age = st.snap ? wallNow() - Date.parse(st.snap.now) : Infinity;
+      if (age > WX_REFRESH_MS) wxFetch();
+      else wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS - age);
+    }
+  }
+  applyWx();
+  const startWx = () => {
+    st.wxStarted = true;
+    if (wxOn) wxFetch();
+  };
+  st.afterProbe = () => {
+    loadCore();
+    if (!st.wxStarted) startWx();
+  };
+  // a frozen page (tests, stills) draws on demand and may never finish the
+  // probe: ask for the weather right away
+  if (freeze) startWx();
 
   return { stop, state: st };
 }
