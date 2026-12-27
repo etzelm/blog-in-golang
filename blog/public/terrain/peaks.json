@@ -1,0 +1,150 @@
+{
+  "source": {
+    "dem": "USGS 3D Elevation Program (3DEP) 1 arc-second DEM",
+    "tiles": [
+      {
+        "file": "USGS_1_n45w122.tif",
+        "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n45w122/USGS_1_n45w122.tif",
+        "sha256": "36218c3232cd0c7526d794023ac64937f37458dbea350b02756d31d0efe36345",
+        "lastModified": "2026-02-02"
+      },
+      {
+        "file": "USGS_1_n44w122.tif",
+        "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n44w122/USGS_1_n44w122.tif",
+        "sha256": "b2e0ab2c0b40cf24a193559b97021ba9ed059e2d7a631ed9e0cb2ad917ca83fe",
+        "lastModified": "2026-10-30"
+      }
+    ],
+    "names": "USGS Geographic Names Information System (GNIS), Domestic Names, Oregon",
+    "namesFile": "DomesticNames_OR.txt",
+    "namesUrl": "https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/DomesticNames/DomesticNames_OR_Text.zip",
+    "namesSha256": "f42d245e73fd07aeb0eb40c18c53ce6cbdcb8456754acd2ac966a93042bc392d",
+    "downloaded": "2026-12-26",
+    "methods": [
+      "summit position and elevation: highest native DEM pixel centre within 250 m of the GNIS point (not a surveyed elevation)",
+      "place elevation: bilinear DEM sample at the GNIS point",
+      "x and y: local equirectangular metres about lon0, lat0 (x east, y north), sphere radius 6371008.8 m",
+      "grids: area mean of native pixels per 150 m and 300 m cell, quantised to 1 m, delta coded",
+      "elevFt = round(elevM / 0.3048)"
+    ]
+  },
+  "projection": {
+    "kind": "equirectangular",
+    "lon0": -121.62,
+    "lat0": 44.07,
+    "radiusM": 6371008.8,
+    "box": {
+      "west": -121.99,
+      "east": -121.25,
+      "south": 43.9,
+      "north": 44.24
+    },
+    "mainCellM": 150
+  },
+  "peaks": [
+    {
+      "id": "1147062",
+      "name": "North Sister",
+      "kind": "summit",
+      "gnisLat": 44.1666146,
+      "gnisLon": -121.7721256,
+      "lat": 44.167361,
+      "lon": -121.771528,
+      "elevM": 3062.9,
+      "elevFt": 10049,
+      "x": -12106,
+      "y": 10826.1
+    },
+    {
+      "id": "1146183",
+      "name": "Middle Sister",
+      "kind": "summit",
+      "gnisLat": 44.1484819,
+      "gnisLon": -121.7840419,
+      "lat": 44.148472,
+      "lon": -121.784028,
+      "elevM": 3057.7,
+      "elevFt": 10032,
+      "x": -13104.6,
+      "y": 8725.7
+    },
+    {
+      "id": "1150082",
+      "name": "South Sister",
+      "kind": "summit",
+      "gnisLat": 44.1035349,
+      "gnisLon": -121.7694803,
+      "lat": 44.103472,
+      "lon": -121.769306,
+      "elevM": 3154.9,
+      "elevFt": 10351,
+      "x": -11928.4,
+      "y": 3721.9
+    },
+    {
+      "id": "1138649",
+      "name": "Broken Top",
+      "kind": "summit",
+      "gnisLat": 44.0828379,
+      "gnisLon": -121.6993869,
+      "lat": 44.082639,
+      "lon": -121.699583,
+      "elevM": 2787.4,
+      "elevFt": 9145,
+      "x": -6358.1,
+      "y": 1405.4
+    },
+    {
+      "id": "1147672",
+      "name": "Pilot Butte",
+      "kind": "summit",
+      "gnisLat": 44.0605288,
+      "gnisLon": -121.2831788,
+      "lat": 44.060694,
+      "lon": -121.283194,
+      "elevM": 1261.7,
+      "elevFt": 4140,
+      "x": 26908.3,
+      "y": -1034.7
+    },
+    {
+      "id": "1137914",
+      "name": "Bend",
+      "kind": "place",
+      "gnisLat": 44.0581728,
+      "gnisLon": -121.3153096,
+      "lat": 44.058173,
+      "lon": -121.31531,
+      "elevM": 1104.9,
+      "elevFt": 3625,
+      "x": 24342.5,
+      "y": -1315.1
+    },
+    {
+      "id": "1151496",
+      "name": "Tumalo Mountain",
+      "kind": "summit",
+      "gnisLat": 44.0052414,
+      "gnisLon": -121.6427106,
+      "lat": 44.005139,
+      "lon": -121.642639,
+      "elevM": 2370.8,
+      "elevFt": 7778,
+      "x": -1808.7,
+      "y": -7212.2
+    },
+    {
+      "id": "1137377",
+      "name": "Mount Bachelor",
+      "kind": "summit",
+      "gnisLat": 43.979369,
+      "gnisLon": -121.6887809,
+      "lat": 43.979306,
+      "lon": -121.689028,
+      "elevM": 2763.3,
+      "elevFt": 9066,
+      "x": -5514.8,
+      "y": -10084.8
+    }
+  ]
+}

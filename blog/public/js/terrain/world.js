@@ -1,0 +1,771 @@
+// The home page world: a fixed full-viewport terrain the résumé scrolls over.
+// Loaded with a dynamic import after first paint; static section images stay
+// until the first frame is drawn.
+
+import { decode, heightAt } from "./format.js";
+import { vertices, triangles } from "./mesh.js";
+import { perspective, lookAt, multiply, invert, project } from "./mat.js";
+import { decide, readEnv, pixelRatio, slowFirstFrame, FIRST_FRAME_BUDGET_MS } from "./caps.js";
+import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
+import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
+import { resolve, resolveSky, themeBlend, firstLight } from "./light.js";
+import { skyState } from "./astro.js";
+import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
+import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
+import { occluded, worldPoint } from "./labels.js";
+import { solve, priorityOf, covered } from "./labelsolve.js";
+import { probe, prepare, createRenderer, rendererName } from "./gl.js";
+import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
+
+export const SNOW_KM = 2.25;
+export const TAKEOVER_MS = 600;
+const WARM = 3;
+const PROBE_FRAMES = 10;
+// one probe frame this slow (after the first, which pays for first use) ends
+// the probe at once: no need to block the page for ten of them
+const HARD_FRAME_MS = 4 * FIRST_FRAME_BUDGET_MS;
+const SLICE_ROWS = 24;
+// the canvas never draws more pixels than a 4K screen at 1x (fill rate on
+// big high-density screens)
+const MAX_PIXELS = 3840 * 2160;
+// what peak labels must stay clear of; in explore the panels are gone
+const KEEP_OUT = ".site-header, .hero-title, .hero-text, .terrain-readout, .world-ui, .world-time, main > .section, .vista-caption";
+const KEEP_OUT_EXPLORE = ".site-header, .world-ui, .world-time";
+const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
+// re-bake shadows once the sun or moon has moved this far (degrees), and not
+// more often than every BAKE_MS
+const BAKE_DEG = 1.5;
+const BAKE_MS = 250;
+const TIME_EASE_MS = 1500;
+// the camera's slow sway runs through the intro, then holds, so animated
+// frames that only move the light leave the page layout alone
+const SWAY_S = 7;
+// terrain-freeze without a time pins one: Bend at night for the dark theme,
+// at midday for the light theme (the 2026 winter solstice)
+export const FREEZE_TIMES = { dark: "2026-12-22T06:00:00Z", light: "2026-12-21T20:03:00Z" };
+const TIME_LABEL = { now: "Now", day: "Midday", golden: "Golden hour", night: "Night" };
+// space the hero framing keeps above the summits besides the label height:
+// leader, the solver gap and its hysteresis margin, and a little air
+const LABEL_ROOM = 14 + 8 + 6 + 12;
+
+// software rasterisers draw the scene on the CPU; they get the stills
+export const isSoftwareGL = (name) => /swiftshader|llvmpipe|softpipe|software/i.test(name);
+
+export const themeK = (doc) => (doc.documentElement.dataset.theme === "light" ? 1 : 0);
+
+// how far to move a label centred on x so it stays margin px inside 0..w
+export const clampShift = (x, half, w, margin) => Math.max(0, margin + half - x) - Math.max(0, x + half - (w - margin));
+
+// ink for text drawn straight on the sky: dark on a bright zenith
+export const inkFor = (z) => (0.2126 * z[0] + 0.7152 * z[1] + 0.0722 * z[2] > 0.3 ? "dark" : "light");
+
+// the visitor's choice to pause the animation, remembered across visits
+export function pausedPref(win) {
+  try {
+    return win.localStorage.getItem("terrain-anim") === "paused";
+  } catch (e) {
+    return false;
+  }
+}
+
+export function freezeOf(win) {
+  try {
+    const raw = win.localStorage.getItem("terrain-freeze");
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// anchorsFrom: one anchor per [data-shot] section and per [data-waypoint]
+// element, at the document y where its shot should be fully in place
+export function anchorsFrom(items, shots, climb, vh) {
+  const out = [];
+  for (const it of items) {
+    const shot = it.waypoint !== undefined ? climb[it.waypoint] : shots[it.shot];
+    if (!shot) continue;
+    out.push({ y: it.top + Math.min(it.height, vh) * (it.shot === "hero" ? 0 : 0.35), shot });
+  }
+  return out.sort((a, b) => a.y - b.y);
+}
+
+// compose: camera + matrices for one frame. The look point sits right of
+// centre on wide screens, where the panels leave the terrain open.
+// how far (px) to push the picture down so the highest summit clears the hero
+// panel by room px, never bringing it closer than floor px to the bottom edge;
+// weight blends it out as the page scrolls away from the hero shot
+export function frameDrop(top, panelBottom, h, room, floor, weight) {
+  if (!(weight > 0) || top === null || panelBottom === null) return 0;
+  return Math.max(0, Math.min(panelBottom + room - top, h - floor - top)) * weight;
+}
+
+export function compose(shot, size, o = {}) {
+  const exag = EXAG;
+  const aspect = size.w / Math.max(1, size.h);
+  const wide = size.w >= 1000;
+  const p = [o.panX || 0, o.panN || 0, 0];
+  const base = { eye: [shot.eye[0] + p[0], shot.eye[1] + p[1], shot.eye[2]], look: [shot.look[0] + p[0], shot.look[1] + p[1], shot.look[2]] };
+  const eyeR = orbit(base.eye, base.look, (o.yaw || 0) + (o.px || 0) * 0.035 + Math.sin((o.time || 0) * 0.06) * 0.01, (o.pitch || 0) + (o.py || 0) * 0.012, o.zoom || 1);
+  const eye = toWorld(eyeR, exag);
+  let look = base.look;
+  let fovY = (shot.fov * Math.PI) / 180 / Math.max(1, Math.min(1.35, 1.6 / aspect));
+  if (aspect < 0.9) {
+    // portrait phones: keep a usable horizontal angle and, for shots that
+    // carry phoneLift, aim higher so the skyline sits under the text
+    const hf = ((shot.hfovPhone || 46) * Math.PI) / 180;
+    fovY = Math.min(1.3, 2 * Math.atan(Math.tan(hf / 2) / aspect));
+    if (shot.phoneLift) {
+      const d = Math.hypot(look[0] - base.eye[0], look[1] - base.eye[1]);
+      look = [look[0], look[1], look[2] + d * shot.phoneLift];
+    }
+  }
+  const target = toWorld(look, exag);
+  const proj = perspective(fovY, aspect, 0.05, 220, -(o.drop || 0) / Math.max(1, size.h), wide && !o.free && !shot.center ? 0.22 : 0);
+  const view = lookAt(eye, target);
+  const mvp = multiply(proj, view);
+  return { eye, target, exag, mvp, inv: invert(mvp), fovY, eyeR };
+}
+
+export async function start(root, win = window) {
+  const doc = root.ownerDocument;
+  const host = doc.querySelector(".world");
+  const canvas = doc.createElement("canvas");
+  canvas.className = "world-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  let ctx = null;
+  const env = readEnv(win, () => (ctx = probe(canvas)));
+  let choice = decide(env);
+  if (choice.mode === "gl1" || (choice.mode === "gl2" && !ctx.vtf)) choice = { mode: "static", reason: "no-webgl2" };
+  // e2e pins the scene with terrain-freeze and runs on software GL in CI
+  else if (choice.mode === "gl2" && !freezeOf(win) && isSoftwareGL(rendererName(ctx.gl))) choice = { mode: "static", reason: "software-gl" };
+  // state on the hero (tests) and on <html> (CSS for the world layer)
+  const set = (k, v) => { root.dataset[k] = v; doc.documentElement.dataset[k] = v; };
+  set("worldReason", choice.reason);
+  if (choice.mode === "static") {
+    set("world", "static");
+    return null;
+  }
+  const small = env.coarse || win.innerWidth < 760;
+  const perf = win.performance;
+  const pause = (ms = 0) => new Promise((r) => win.setTimeout(r, ms));
+  const get = (u, kind) => win.fetch(u, { priority: "low" }).then((r) => (kind === "json" ? r.json() : r.arrayBuffer()));
+  const gl = ctx.gl;
+  const prep = prepare(gl);
+  const [wideBuf, peaksDoc] = await Promise.all([get(small ? root.dataset.worldWideSmall : root.dataset.worldWide), get(root.dataset.worldPeaks, "json")]);
+  const peaks = peaksDoc.peaks;
+  const wideT = decode(wideBuf);
+  await pause();
+  const build = async (t) => {
+    const v = new Float32Array(t.w * t.h * 6);
+    for (let r = 0; r < t.h; r += SLICE_ROWS) {
+      vertices(t, v, r, Math.min(t.h, r + SLICE_ROWS));
+      await pause();
+    }
+    const tri = triangles(t.w, t.h);
+    await pause();
+    return [v, tri];
+  };
+  const [wv, wt] = await build(wideT);
+  while (!prep.ready()) await pause(16);
+  const renderer = createRenderer(gl, prep.finish());
+  renderer.setGrid("wide", wideT, wv, wt, EXAG);
+  let coreT = null;
+  const hAt = (x, n) => (coreT && heightAt(coreT, x, n)) || heightAt(wideT, x, n);
+
+  // the route and its waypoints
+  const wpEls = [...doc.querySelectorAll("[data-waypoint]")];
+  const p3 = drape(catmull(ROUTE_PTS, 0.08), hAt);
+  const wps = waypoints(p3, wpEls.length);
+  renderer.setRoute(ribbon(p3, small ? 0.035 : 0.022));
+  const shots = sectionShots(peaks);
+  const climb = wps.map((w, i) => climbShot(w, i));
+  // waypoint markers and profile marks, built from the job text on the page
+  // (title and dates from resume.json); route index 0 is the oldest entry
+  const N = wpEls.length;
+  const wpList = doc.querySelector(".world-wps");
+  const markerEls = wpEls.map((el, p) => {
+    const i = N - 1 - p;
+    const title = el.querySelector(".tl-title, h4");
+    const dates = el.querySelector(".tl-dates, .tl-sub-dates");
+    const li = doc.createElement("li");
+    li.className = "wp";
+    li.dataset.wpMarker = String(i);
+    const a = doc.createElement("a");
+    a.href = "#" + el.id;
+    a.tabIndex = -1;
+    a.innerHTML = '<span class="wp-dot"></span><span class="wp-label"></span>';
+    a.querySelector(".wp-label").textContent = (title ? title.textContent.trim() : "") + (dates ? " · " + dates.textContent.trim() : "");
+    li.appendChild(a);
+    if (wpList) wpList.appendChild(li);
+    return li;
+  });
+  const strip = doc.querySelector("[data-route-profile]");
+  if (strip) {
+    const pr = profile(p3, wps, 600, 64);
+    strip.querySelector("path").setAttribute("d", pr.d);
+    const ns = "http://www.w3.org/2000/svg";
+    wpEls.forEach((el, p) => {
+      const i = N - 1 - p;
+      const pt = pr.points[i];
+      const g = doc.createElementNS(ns, "g");
+      g.setAttribute("data-mark", String(i));
+      g.setAttribute("transform", `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+      const c = doc.createElementNS(ns, "circle");
+      c.setAttribute("r", "3");
+      g.appendChild(c);
+      const dates = el.querySelector(".tl-dates, .tl-sub-dates");
+      const yr = dates && (dates.textContent.match(/\d{4}/) || [])[0];
+      if (yr && el.classList.contains("tl-item")) {
+        const tx = doc.createElementNS(ns, "text");
+        tx.setAttribute("y", "-8");
+        tx.textContent = yr;
+        g.appendChild(tx);
+      }
+      strip.appendChild(g);
+    });
+  }
+  host.insertBefore(canvas, host.firstChild);
+
+  const heroCard = doc.querySelector(".hero-text");
+  const peakEls = new Map();
+  doc.querySelectorAll("[data-peak]").forEach((el) => peakEls.set(el.dataset.peak, el));
+  const freeze = freezeOf(win);
+  // the wall clock: the real time, or the fixed time a test pins with
+  // terrain-freeze {"time": ISO}
+  const frozenAt = freeze && !freeze.animate ? Date.parse(freeze.time || FREEZE_TIMES[themeK(doc) ? "light" : "dark"]) : 0;
+  const wallNow = () => (freeze && !freeze.animate ? frozenAt : (win.Date || Date).now());
+  const fine = !!(win.matchMedia && win.matchMedia("(pointer: fine)").matches);
+  const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
+    day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
+    // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "",
+    // the star catalogue (night and twilight only), the limits for the sky and the visible count
+    cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true };
+  root.__world = st;
+
+  function measure() {
+    st.domKey = "";
+    // phones and tablets: the controls sit at the foot of the first screen,
+    // or just below the hero card when that runs past it
+    if (heroCard) {
+      const r = heroCard.getBoundingClientRect();
+      doc.documentElement.style.setProperty("--world-ui-top", `${Math.round(Math.max(win.innerHeight - 60, r.bottom + win.scrollY + 16))}px`);
+    }
+    const items = [];
+    doc.querySelectorAll("[data-shot]").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      items.push({ shot: el.dataset.shot, top: r.top + win.scrollY, height: r.height });
+    });
+    wpEls.forEach((el, p) => {
+      const r = el.getBoundingClientRect();
+      items.push({ waypoint: wpEls.length - 1 - p, top: r.top + win.scrollY, height: r.height });
+    });
+    st.anchors = anchorsFrom(items, shots, climb, win.innerHeight);
+  }
+
+  // label boxes measured once per layout: full (name over elevation) and
+  // compact (name only)
+  function measureLabels() {
+    st.domKey = "";
+    st.wpHalf = markerEls.map((el) => el.querySelector(".wp-label").offsetWidth / 2);
+    peakEls.forEach((el, id) => {
+      const lab = el.querySelector(".peak-label");
+      if (!lab) return st.labelSize.set(id, NO_SIZE);
+      const was = el.classList.contains("is-compact");
+      el.classList.remove("is-compact");
+      const w = lab.offsetWidth, h = lab.offsetHeight;
+      el.classList.add("is-compact");
+      st.labelSize.set(id, { w, h, cw: lab.offsetWidth, ch: lab.offsetHeight });
+      el.classList.toggle("is-compact", was);
+    });
+  }
+
+  function keepOut() {
+    const out = [];
+    doc.querySelectorAll(st.mode === "explore" ? KEEP_OUT_EXPLORE : KEEP_OUT).forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < st.h) out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
+    });
+    return out;
+  }
+
+  function resize() {
+    st.w = win.innerWidth;
+    st.h = win.innerHeight;
+    st.dpr = Math.min(st.dprCap || 3, pixelRatio(win.devicePixelRatio, env.coarse), Math.max(1, Math.sqrt(MAX_PIXELS / Math.max(1, st.w * st.h))));
+    canvas.width = Math.round(st.w * st.dpr);
+    canvas.height = Math.round(st.h * st.dpr);
+    measure();
+    measureLabels();
+    st.dirty = true;
+  }
+
+  // the highest summit on screen for a camera, or null
+  function summitTop(c) {
+    let top = null;
+    for (const p of peaks) {
+      if (p.kind !== "summit") continue;
+      const s = project(c.mvp, worldPoint({ ...p, elevM: p.elevM + 20 }, 0, c.exag), st.w, st.h);
+      if (s && s.x > 0 && s.x < st.w && (top === null || s.y < top)) top = s.y;
+    }
+    return top;
+  }
+
+  function frameAt(now, panelBottom = null) {
+    const sec = st.t0 ? (now - st.t0) / 1000 : 0;
+    const dt = st.prevNow ? Math.min(100, now - st.prevNow) : 16;
+    st.prevNow = now;
+    const y = freeze ? freeze.y || 0 : win.scrollY + st.h * 0.5;
+    const shot = st.mode === "explore" && st.base ? st.base : cameraAt(st.anchors, y);
+    // a new section eases any drag offset home so the story carries on
+    if (st.mode === "story" && shot.name !== st.last) {
+      if (st.last) st.homeUntil = now + 1600;
+      st.last = shot.name;
+    }
+    st.orbitMoving = step(st.orbit, dt, st.mode, st.mode === "story" && now < st.homeUntil);
+    st.day = themeBlend(st.dayFrom, st.dayTo, now - st.themeAt);
+    const o = st.orbit;
+    const opts = { px: st.mode === "story" ? st.px : 0, py: st.mode === "story" ? st.py : 0, time: freeze || st.mode === "explore" ? 0 : Math.min(sec, SWAY_S), yaw: o.yaw, pitch: o.pitch, zoom: o.zoom, panX: o.panX, panN: o.panN, free: st.mode === "explore" };
+    let c = compose(shot, { w: st.w, h: st.h }, opts);
+    // hero: keep the summits (and their labels) below the panel
+    if (st.mode === "story" && shot.frame > 0) {
+      let lh = 0;
+      st.labelSize.forEach((m) => (lh = Math.max(lh, m.h)));
+      const drop = frameDrop(summitTop(c), panelBottom, st.h, LABEL_ROOM + (lh || 38), 90, shot.frame);
+      if (drop > 0.5) c = compose(shot, { w: st.w, h: st.h }, { ...opts, drop });
+    }
+    const climbing = shot.waypoint !== undefined;
+    if (!st.anim) {
+      const glow = freeze ? 0 : firstLight(sec) * (1 - st.day);
+      return { shot, c, L: resolve(st.day, shot.dusk, glow), climbing, sec };
+    }
+    // the real sky over Bend for the time control's moment (eased when it changes)
+    const target = sceneMs(st.timeMode, wallNow());
+    const k = Math.min(1, Math.max(0, (now - st.timeAt) / TIME_EASE_MS));
+    const ms = st.timeFrom + (target - st.timeFrom) * k * k * (3 - 2 * k);
+    if (!(Math.abs(ms - st.skyMs) < 10000)) {
+      st.sky = skyState(ms);
+      st.skyMs = ms;
+      st.lim = skyLimits(st.sky);
+      st.starsDirty = true;
+    }
+    // the stars load only for a dark enough sky, once the probe frames are done
+    // (a pinned clock measures nothing, so it asks at once; the fetch lands after the first paint)
+    if (st.sky.sun.alt < 0 && (freeze || st.probe.length >= PROBE_FRAMES)) loadStars();
+    const starsUp = st.cat && st.lim.lim > -1.5;
+    if (starsUp) {
+      c.starRot = starFrame(ms);
+      c.starLim = st.lim.lim;
+      c.starDim = st.lim.dim;
+    }
+    if (st.starsDirty) {
+      st.starsDirty = false;
+      st.starN = starsUp ? visibleCount(st.cat, starFrame(ms), st.lim.lim) : 0;
+    }
+    const glow = freeze ? 0 : firstLight(sec) * (1 - st.sky.dayK);
+    const L = { ...resolveSky(st.sky, shot.dusk, glow), ...effects(st.sky) };
+    if (!st.baked || (now - st.bakedAt > BAKE_MS && L.bake.some((d, i) => angle(d, st.baked[i]) > BAKE_DEG))) {
+      renderer.setLights(L.bake);
+      st.baked = L.bake;
+      st.bakedAt = now;
+    }
+    c.time = freeze ? 0 : sec;
+    return { shot, c, L, climbing, sec, ms };
+  }
+
+  function draw(now) {
+    st.draws++;
+    // layout reads first, before this frame writes anything
+    const avoid = keepOut();
+    const { shot, c, L, climbing, sec, ms } = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
+    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim }, L);
+    if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
+    const ink = inkFor(L.zenith);
+    if (root.dataset.worldInk !== ink) set("worldInk", ink);
+    if (st.anim) {
+      if (root.dataset.worldSky !== st.sky.state) set("worldSky", st.sky.state);
+      if (root.dataset.worldStars !== String(st.starN)) set("worldStars", String(st.starN));
+      // the readout changes once a minute at most
+      const minute = Math.floor(ms / 60000);
+      if (timeEl && minute !== st.minute) {
+        st.minute = minute;
+        timeEl.textContent = st.clock = readout(ms, st.sky);
+      }
+    }
+    if (hudEl) {
+      const [lon, lat] = lonLat(c.eyeR[0], c.eyeR[1], wideT.lon0, wideT.lat0);
+      const g = hAt(c.eyeR[0], c.eyeR[1]);
+      const text = hud(lon, lat, (g === null ? 0 : g) / 0.3048, heading(c.eye, c.target));
+      if (text !== st.hud) hudEl.textContent = st.hud = text;
+    }
+    // DOM work only when the view moved: same camera, scroll and size means
+    // the markers, labels and HUD are already right
+    const key = [st.w, st.h, win.scrollY, st.mode, ...c.mvp].join();
+    if (key === st.domKey) return sec;
+    st.domKey = key;
+    if (strip) strip.querySelectorAll("[data-mark]").forEach((g) => g.classList.toggle("is-active", climbing && Number(g.dataset.mark) === shot.waypoint));
+    // markers: waypoints and peaks, real DOM positioned from projections
+    const size = { w: st.w, h: st.h };
+    const vis = (p) => {
+      const s = project(c.mvp, p, st.w, st.h);
+      return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !occluded(c.eye, p, hAt, 0, c.exag, 48) ? s : null;
+    };
+    markerEls.forEach((el) => {
+      const i = Number(el.dataset.wpMarker);
+      const w = wps[i];
+      const s = w && vis(toWorld([w.x, w.n, w.h + 0.03], c.exag));
+      const on = !!s && (climbing || shot.name === "high-vista");
+      if (on) {
+        el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
+        // keep the job label inside the screen
+        el.style.setProperty("--wx", `${clampShift(s.x, st.wpHalf[i] || 0, st.w, 8).toFixed(1)}px`);
+      }
+      el.classList.toggle("is-on", on);
+      el.classList.toggle("is-active", on && climbing && shot.waypoint === i);
+    });
+    // peaks: callouts placed by the label solver (labelsolve.js); they show in
+    // the wide shots and in explore, and on hover, tap or focus anywhere
+    const items = [];
+    for (const p of peaks) {
+      if (p.kind !== "summit" || !peakEls.has(p.id)) continue;
+      const wp = worldPoint({ ...p, elevM: p.elevM + 20 }, 0, c.exag);
+      const s = c.exag > 0.05 && vis(wp);
+      if (s && !covered(s, avoid)) items.push({ id: p.id, x: s.x, y: s.y, depth: Math.hypot(wp[0] - c.eye[0], wp[2] - c.eye[2]), prio: priorityOf(p.name), ...st.labelSize.get(p.id) });
+    }
+    const sol = solve(items, { view: size, keepOut: avoid, prev: st.labels });
+    st.labels = sol;
+    st.labelInput = { items, keepOut: avoid, view: size };
+    const showAll = !!shot.labels || st.mode === "explore";
+    const at = new Map(items.map((it, i) => [it.id, [it, sol.labels[i]]]));
+    peakEls.forEach((el, id) => {
+      const hitP = at.get(id);
+      el.classList.toggle("is-near", !!hitP);
+      if (!hitP) {
+        el.classList.remove("is-on");
+        return;
+      }
+      const [it, l] = hitP;
+      el.style.transform = `translate(${it.x.toFixed(1)}px, ${it.y.toFixed(1)}px)`;
+      el.style.setProperty("--lx", `${(l.box.x - it.x).toFixed(1)}px`);
+      el.style.setProperty("--ly", `${(l.box.y - it.y).toFixed(1)}px`);
+      el.style.setProperty("--lt", `${(l.leader.y0 - it.y).toFixed(1)}px`);
+      el.style.setProperty("--lead", `${(l.leader.y1 - l.leader.y0).toFixed(1)}px`);
+      el.classList.toggle("is-compact", l.shown && sol.compact);
+      el.classList.toggle("is-on", l.shown && showAll);
+      el.dataset.label = l.shown ? (sol.compact ? "compact" : "full") : "tucked";
+    });
+    return sec;
+  }
+
+  // the star catalogue, asked for once, after first paint and only when the
+  // sky at the scene time is dark (data-stars-src on the hero); no catalogue,
+  // no stars; the lowest live tier (1x pixels after a slow probe) skips them
+  function loadStars() {
+    if (st.starsReq || !root.dataset.starsSrc || st.dprCap === 1) return;
+    st.starsReq = true;
+    get(root.dataset.starsSrc).then((buf) => {
+      if (st.lost) return;
+      const cat = decodeStars(buf);
+      renderer.setStars(cat);
+      st.cat = cat;
+      st.starsDirty = true;
+      kick();
+    }).catch(() => {});
+  }
+
+  function tick(now) {
+    st.raf = 0;
+    if (!freeze && perf.now() < TAKEOVER_MS) return loop(true);
+    if (!st.t0) st.t0 = now;
+    st.px += (st.tx - st.px) * 0.08;
+    st.py += (st.ty - st.py) * 0.08;
+    const a = perf.now();
+    const sec = draw(now);
+    const n = st.probe.length;
+    if (n < PROBE_FRAMES) {
+      renderer.sync();
+      const ms = perf.now() - a;
+      st.probe.push(ms);
+      if (n === 0 && root.dataset.world !== "live") set("world", "live");
+      // quality ladder: one more try at 1x pixels before the static path
+      const slow = () => {
+        if (st.dpr > 1) {
+          st.dprCap = 1;
+          st.probe = [];
+          resize();
+          set("worldQuality", "1x");
+          return loop(true);
+        }
+        return stop("slow-first-frame");
+      };
+      if (n > 0 && ms > HARD_FRAME_MS && !freeze) {
+        set("worldFrameMs", ms.toFixed(2));
+        return slow();
+      }
+      if (n + 1 === PROBE_FRAMES) {
+        // median of the measured frames, robust to one-off stalls
+        const m = st.probe.slice(WARM).sort((x, y2) => x - y2);
+        const med = m[m.length >> 1];
+        set("worldFrameMs", med.toFixed(2));
+        if (slowFirstFrame(med) && !freeze) return slow();
+        if (st.afterProbe) {
+          const f = st.afterProbe;
+          st.afterProbe = null;
+          f();
+        }
+      }
+    }
+    // keep animating while something moves; otherwise wait for an event, or
+    // for the animation budget's next frame
+    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging;
+    loop(moving && !freeze);
+    schedule(perf.now() - a, n >= PROBE_FRAMES);
+  }
+
+  // the animation loop: a frame every plan.every ms while it runs
+  function schedule(spent, armed) {
+    // terrain-freeze {"animate": true} keeps the camera pinned but lets the loop run (e2e)
+    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, coarse: env.coarse });
+    if (plan.mode !== st.plan) set("worldAnim", (st.plan = plan.mode));
+    if (!armed || st.raf || st.timer || plan.mode === "stop") return;
+    st.timer = win.setTimeout(() => {
+      st.timer = 0;
+      kick();
+    }, Math.max(0, plan.every - spent));
+  }
+
+  function loop(again = true) {
+    if (again) st.dirty = true;
+    if (!st.raf && st.dirty && st.visible && !st.lost) {
+      st.dirty = false;
+      st.raf = win.requestAnimationFrame(tick);
+    }
+  }
+  const kick = () => { st.dirty = true; loop(); };
+
+  function stop(reason) {
+    if (st.raf) win.cancelAnimationFrame(st.raf);
+    if (st.timer) win.clearTimeout(st.timer);
+    st.timer = 0;
+    st.raf = 0;
+    st.lost = true;
+    renderer.dispose();
+    set("world", "static");
+    set("worldReason", reason);
+    canvas.remove();
+    win.removeEventListener("scroll", kick);
+    win.removeEventListener("pagehide", onHide);
+    win.removeEventListener("pageshow", onShow);
+    for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.removeEventListener(type, onInput);
+    win.removeEventListener("focus", onFocus);
+    win.removeEventListener("blur", onFocus);
+    win.removeEventListener("resize", onResize);
+    win.removeEventListener("pointermove", onPointer);
+    doc.removeEventListener("visibilitychange", onVis);
+    set("explore", "0");
+    mo.disconnect();
+    ro.disconnect();
+  }
+
+  const onResize = () => { resize(); loop(); };
+  const onPointer = (e) => { st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; st.lastInput = perf.now(); kick(); };
+  const onVis = () => { st.visible = doc.visibilityState !== "hidden"; schedule(0, false); kick(); };
+  // any input restarts the full frame rate; focus and blur pick the budget
+  const onInput = () => { st.lastInput = perf.now(); };
+  const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
+  const mo = new win.MutationObserver(() => {
+    const k = themeK(doc);
+    if (k !== st.dayTo) { st.dayFrom = st.day; st.dayTo = k; st.themeAt = perf.now(); kick(); }
+  });
+  mo.observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const ro = new win.ResizeObserver(() => { measure(); kick(); });
+  ro.observe(doc.body);
+  // the hero card can change size without the page changing height; labels
+  // and the hero framing follow it
+  if (heroCard) ro.observe(heroCard);
+  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop("context-lost"); });
+  // back/forward cache: a cached page only pauses and carries on when shown
+  // again; a page that is really going away lets go of the GPU
+  const onHide = (e) => {
+    if (e.persisted) {
+      st.visible = false;
+      return schedule(0, false);
+    }
+    win.removeEventListener("pagehide", onHide);
+    stop("pagehide");
+  };
+  const onShow = (e) => {
+    if (!e.persisted || st.lost) return;
+    st.visible = true;
+    kick();
+  };
+  win.addEventListener("pagehide", onHide);
+  win.addEventListener("pageshow", onShow);
+  win.addEventListener("scroll", kick, { passive: true });
+  for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.addEventListener(type, onInput, { passive: true });
+  win.addEventListener("focus", onFocus);
+  win.addEventListener("blur", onFocus);
+  win.addEventListener("resize", onResize);
+  // web fonts change label widths: measure again once they are in
+  if (doc.fonts) doc.fonts.ready.then(() => { measureLabels(); kick(); });
+  if (fine && !freeze) win.addEventListener("pointermove", onPointer, { passive: true });
+  doc.addEventListener("visibilitychange", onVis);
+
+  // interaction: drag in the open gaps (or anywhere in explore mode), keyboard,
+  // explore mode with pan and zoom, peak and waypoint controls
+  const hudEl = doc.querySelector("[data-world-hud]");
+  const timeEl = doc.querySelector("[data-world-time]");
+  const exploreBtn = doc.querySelector("[data-explore]");
+  const resetBtn = doc.querySelector("[data-world-reset]");
+  const blocked = (t) => !!(t && t.closest && t.closest(".section, .hero-text, .hero-title, a, button, input, textarea, select, label, .site-header, .site-footer, .palette, .terrain-readout, .world-ui"));
+  const ptrs = new Map();
+  let pinch = 0;
+  const onDown = (e) => {
+    if (st.lost || (st.mode === "story" && blocked(e.target)) || (st.mode === "explore" && e.target.closest && e.target.closest("button, a"))) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, touch: e.pointerType === "touch", shift: e.shiftKey || e.button === 2 });
+    st.orbit.dragging = true;
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      pinch = Math.hypot(a.x - b.x, a.y - b.y);
+    }
+  };
+  const onMove = (e) => {
+    const p = ptrs.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (ptrs.size === 2 && st.mode === "explore") {
+      p.x = e.clientX;
+      p.y = e.clientY;
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) zoomBy(st.orbit, pinch / d, "explore");
+      pinch = d;
+    } else if (p.shift && st.mode === "explore") {
+      pan(st.orbit, dx, dy, heading(...headingArgs()), 0.02, "explore");
+    } else {
+      // on touch in the story, only clearly horizontal drags turn the view
+      if (p.touch && st.mode === "story" && Math.abs(dy) > Math.abs(dx)) return;
+      drag(st.orbit, dx, dy, e.timeStamp - p.t, st.mode, p.touch);
+    }
+    p.x = e.clientX;
+    p.y = e.clientY;
+    p.t = e.timeStamp;
+    kick();
+  };
+  const onUp = (e) => {
+    ptrs.delete(e.pointerId);
+    pinch = 0;
+    if (!ptrs.size) st.orbit.dragging = false;
+    kick();
+  };
+  const headingArgs = () => {
+    const c = compose(st.base || cameraAt(st.anchors, win.scrollY + st.h * 0.5), { w: st.w, h: st.h }, st.orbit);
+    return [c.eye, c.target];
+  };
+  const onWheel = (e) => {
+    if (st.mode !== "explore") return;
+    e.preventDefault();
+    zoomBy(st.orbit, Math.exp(e.deltaY * 0.0015), "explore");
+    kick();
+  };
+  const onDbl = (e) => {
+    if (st.mode === "story" && blocked(e.target)) return;
+    reset(st.orbit);
+    kick();
+  };
+  const setMode = (mode, base = null) => {
+    st.mode = mode;
+    st.base = mode === "explore" ? base || cameraAt(st.anchors, win.scrollY + st.h * 0.5) : null;
+    reset(st.orbit);
+    set("explore", mode === "explore" ? "1" : "0");
+    if (exploreBtn) {
+      exploreBtn.setAttribute("aria-pressed", String(mode === "explore"));
+      exploreBtn.textContent = mode === "explore" ? "Back to the résumé" : "Explore the terrain";
+    }
+    if (resetBtn) resetBtn.hidden = mode !== "explore";
+    doc.querySelectorAll(".peak-btn, .wp a").forEach((b) => (b.tabIndex = mode === "explore" ? 0 : -1));
+    kick();
+  };
+  const onKey = (e) => {
+    if (st.mode !== "explore" || (e.target && e.target.closest && e.target.closest("input, textarea, select"))) return;
+    if (e.key === "Escape") {
+      setMode("story");
+      if (exploreBtn) exploreBtn.focus();
+      return;
+    }
+    if (key(st.orbit, e.key, "explore")) {
+      e.preventDefault();
+      kick();
+    }
+  };
+  win.addEventListener("pointerdown", onDown);
+  win.addEventListener("pointermove", onMove);
+  win.addEventListener("pointerup", onUp);
+  win.addEventListener("pointercancel", onUp);
+  win.addEventListener("dblclick", onDbl);
+  host.addEventListener("wheel", onWheel, { passive: false });
+  doc.addEventListener("keydown", onKey);
+  if (exploreBtn) exploreBtn.addEventListener("click", () => setMode(st.mode === "explore" ? "story" : "explore"));
+  if (resetBtn) resetBtn.addEventListener("click", () => { reset(st.orbit); kick(); });
+  doc.querySelectorAll("[data-map-wp]").forEach((b) => {
+    const el = b.closest("[data-waypoint]");
+    const i = wpEls.length - 1 - wpEls.indexOf(el);
+    b.addEventListener("click", () => setMode("explore", climb[i]));
+  });
+  doc.querySelectorAll(".peak-btn").forEach((b) => b.addEventListener("click", () => b.parentElement.classList.toggle("is-pinned")));
+  // animation controls: pause (remembered) and the scene's time of day
+  const pauseBtn = doc.querySelector("[data-world-pause]");
+  const timeBtn = doc.querySelector("[data-world-time-mode]");
+  const showPause = () => {
+    pauseBtn.setAttribute("aria-pressed", String(st.paused));
+    pauseBtn.textContent = st.paused ? "Play" : "Pause";
+    pauseBtn.setAttribute("aria-label", st.paused ? "Play animation" : "Pause animation");
+  };
+  const showTime = () => {
+    timeBtn.textContent = TIME_LABEL[st.timeMode];
+    timeBtn.setAttribute("aria-label", `Scene time: ${TIME_LABEL[st.timeMode]}`);
+    set("worldClock", st.timeMode);
+  };
+  if (st.anim) {
+    if (pauseBtn) {
+      pauseBtn.hidden = false;
+      showPause();
+      pauseBtn.addEventListener("click", () => {
+        st.paused = !st.paused;
+        try { win.localStorage.setItem("terrain-anim", st.paused ? "paused" : "on"); } catch (e) { /* storage blocked */ }
+        showPause();
+        kick();
+      });
+    }
+    if (timeBtn) {
+      timeBtn.hidden = false;
+      showTime();
+      timeBtn.addEventListener("click", () => {
+        const now = perf.now();
+        st.timeFrom = st.skyMs;
+        st.timeAt = freeze ? -1e9 : now;
+        st.timeMode = TIME_MODES[(TIME_MODES.indexOf(st.timeMode) + 1) % TIME_MODES.length];
+        showTime();
+        kick();
+      });
+    }
+  }
+  st.setMode = setMode;
+  resize();
+  loop();
+
+  // finer core grid once the probe frames are done (they must measure the
+  // steady state, not an upload)
+  const loadCore = () => get(small ? root.dataset.worldCoreSmall : root.dataset.worldCore).then(async (buf) => {
+    if (st.lost || !buf) return;
+    const t = decode(buf);
+    const [cv, ct] = await build(t);
+    if (st.lost) return;
+    coreT = t;
+    renderer.setGrid("core", t, cv, ct, EXAG);
+    kick();
+  }).catch(() => {});
+  st.afterProbe = loadCore;
+
+  return { stop, state: st };
+}

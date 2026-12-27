@@ -8,8 +8,14 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "json-summary"],
-      include: ["../blog/public/js/site.js", "../blog/public/js/theme-init.js"],
+      include: [
+        "../blog/public/js/site.js",
+        "../blog/public/js/theme-init.js",
+        "../blog/public/js/fx.js",
+        "../blog/public/js/terrain/*.js",
+      ],
       allowExternal: true,
+      thresholds: { statements: 100, branches: 100, functions: 100, lines: 100 },
     },
   },
 });

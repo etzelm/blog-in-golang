@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/etzelm/blog-in-golang/dev/fixture"
+	"github.com/etzelm/blog-in-golang/src/handlers"
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/etzelm/blog-in-golang/src/view"
 	"github.com/gin-gonic/gin"
@@ -107,10 +108,13 @@ func TestIntegrationHomeIsTheResume(t *testing.T) {
 	body := html.UnescapeString(w.Body.String())
 	for _, want := range []string{resume.Basics.Name, resume.Basics.Label, resume.Summary, `href="/contact"`,
 		`<meta name="description" content="` + resume.Summary + `">`, `<meta property="og:title" content="Mitchell Etzel">`,
-		`aria-current="page">Résumé`, `href="/posts"`, `href="/realtor"`} {
+		`aria-current="page">Résumé`, `href="/posts"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("home missing %q", want)
 		}
+	}
+	if strings.Contains(body, `href="/realtor"`) {
+		t.Error("home must not link /realtor in the nav, footer or page")
 	}
 	for _, job := range resume.Work {
 		if job.Company != "" && !strings.Contains(body, job.Company) {
@@ -136,7 +140,8 @@ func TestIntegrationAllFiveArticlesRenderInFull(t *testing.T) {
 		}
 		w := get(r, http.MethodGet, "/article/"+strconv.Itoa(it.PostID), "")
 		body := w.Body.String()
-		if !strings.Contains(body, string(view.LazyImages(template.HTML(it.HTMLHold)))) {
+		// stored HTML plus only lazy images and keyboard-reachable slide tracks
+		if !strings.Contains(body, string(view.FocusableSliders(view.LazyImages(template.HTML(it.HTMLHold))))) {
 			t.Errorf("article %d body not rendered verbatim", it.PostID)
 		}
 		if !strings.Contains(body, it.ArticlePicture) {
@@ -190,13 +195,20 @@ var assetRef = regexp.MustCompile(`(?:src|href)="(/public/[^"]+)"`)
 func TestIntegrationStaticAssets(t *testing.T) {
 	r, _ := integrationServer(t)
 	seen := map[string]bool{}
-	for _, page := range []string{"/", "/posts", "/article/4", "/contact"} {
+	for _, page := range []string{"/", "/posts", "/article/4", "/contact", "/article/999"} {
 		for _, m := range assetRef.FindAllStringSubmatch(get(r, http.MethodGet, page, "").Body.String(), -1) {
 			seen[html.UnescapeString(m[1])] = true
 		}
 	}
 	if len(seen) < 8 {
 		t.Fatalf("expected the pages to reference assets, found %v", seen)
+	}
+	fx := false
+	for asset := range seen {
+		fx = fx || strings.HasPrefix(asset, "/public/js/fx.js?v=")
+	}
+	if !fx {
+		t.Errorf("pages must reference /public/js/fx.js via the asset helper, found %v", seen)
 	}
 	for asset := range seen {
 		w := get(r, http.MethodGet, asset, "")
@@ -239,5 +251,57 @@ func TestIntegrationLocalURLList(t *testing.T) {
 	}
 	if n < 40 {
 		t.Errorf("only %d URLs checked", n)
+	}
+}
+
+// Only the reactRealtor article carries the live demo call to action: once
+// after the hero and once before the pager.
+func TestIntegrationLiveDemoOnlyOnReactRealtorArticle(t *testing.T) {
+	r, items := integrationServer(t)
+	for _, it := range items {
+		body := get(r, http.MethodGet, "/article/"+strconv.Itoa(it.PostID), "").Body.String()
+		got := strings.Count(body, `<aside class="live-demo" aria-label="Live demo">`) + strings.Count(body, `<aside class="live-demo live-demo--end" aria-label="Live demo, end of post">`)
+		// The stored article body already links /realtor once; count only the CTA links.
+		links := strings.Count(body, `live-demo-link" href="/realtor"`)
+		if it.PostID == handlers.ReactRealtorPostID {
+			if got != 2 || links != 2 {
+				t.Errorf("article %d: want 2 live demo blocks and 2 live demo links, got %d and %d", it.PostID, got, links)
+			}
+			for _, w := range []string{`<p class="live-demo-eyebrow">Live demo</p>`, "Realtor web app", "React and Vite front end served by this site&#39;s Go server.", `class="btn btn-primary live-demo-link" href="/realtor">Open the live demo</a>`} {
+				if !strings.Contains(body, w) {
+					t.Errorf("article %d missing %q", it.PostID, w)
+				}
+			}
+			if strings.Index(body, `class="live-demo"`) > strings.Index(body, `id="article-body"`) {
+				t.Error("first live demo block must come before the body")
+			}
+			continue
+		}
+		if got != 0 || links != 0 {
+			t.Errorf("article %d must not have a live demo (blocks %d, links %d)", it.PostID, got, links)
+		}
+	}
+}
+
+// Cached HTML pages revalidate in the browser and cache at the CDN, on the
+// first (rendered) hit and on the second (served by the cache store) hit.
+// The query string keeps each URL out of the store until its first request.
+func TestIntegrationCachedPagesSendHTMLCacheControl(t *testing.T) {
+	r, _ := integrationServer(t)
+	for _, path := range []string{"/", "/posts", "/article/4", "/category/Disciplines"} {
+		url := path + "?cachehdr=1"
+		for _, hit := range []string{"first", "second"} {
+			w := get(r, http.MethodGet, url, "")
+			if w.Code != http.StatusOK {
+				t.Fatalf("GET %s (%s hit) = %d", url, hit, w.Code)
+			}
+			if got := w.Header().Get("Cache-Control"); got != handlers.HTMLCacheControl {
+				t.Errorf("GET %s (%s hit): Cache-Control %q, want %q", url, hit, got, handlers.HTMLCacheControl)
+			}
+		}
+	}
+	const immutable = "public, max-age=31536000, immutable"
+	if got := get(r, http.MethodGet, "/public/site.webmanifest", "").Header().Get("Cache-Control"); got != immutable {
+		t.Errorf("/public Cache-Control %q, want %q", got, immutable)
 	}
 }

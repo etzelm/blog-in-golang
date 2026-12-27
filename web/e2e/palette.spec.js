@@ -34,6 +34,15 @@ test.describe("command palette", () => {
     await expect(page.locator("h1.article-title")).toContainText("Graph Store");
   });
 
+  test("has no realtor entry", async ({ page }) => {
+    await page.goto("/");
+    await opener(page).click();
+    await expect(page.locator("#palette .palette-item").first()).toBeVisible();
+    await expect(page.locator("#palette .palette-item", { hasText: /realtor/i })).toHaveCount(0);
+    await input(page).fill("realtor");
+    await expect(page.locator("#palette .palette-item", { hasText: /realtor/i })).toHaveCount(0);
+  });
+
   test("Escape closes it", async ({ page }) => {
     await page.goto("/");
     await opener(page).click();

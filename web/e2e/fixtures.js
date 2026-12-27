@@ -82,9 +82,38 @@ export const test = base.extend({
     await use(fn);
   },
 
-  page: async ({ page, context, allowFailure }, use, testInfo) => {
+  // Projects whose browser draws WebGL on a CPU rasteriser it does not name set
+  // metadata.softwareGL (playwright.config.js). In the container WebKit renders
+  // with Mesa's gallium software rasteriser but reports "Apple GPU", so the
+  // product cannot see it; real visitors on such a browser get the stills from
+  // the slow-first-frame check. The e2e freeze turns that check off, which made
+  // every WebKit world test draw the live scene on the CPU (about 3 cores per
+  // page) and stalled the run on a busy runner. On these projects the shim
+  // reports the real renderer and drops the freeze, so world.js takes its own
+  // software-GL path (the stills) at once. A test that must see the browser
+  // unchanged sets test.use({ glShim: false }).
+  glShim: [true, { option: true }],
+
+  page: async ({ page, context, allowFailure, glShim }, use, testInfo) => {
     const problems = [];
     const stubbed = [];
+    const softwareGL = testInfo.project.metadata?.softwareGL;
+    if (glShim && softwareGL) {
+      await context.addInitScript((name) => {
+        const UNMASKED_RENDERER_WEBGL = 0x9246;
+        for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+          if (!C) continue;
+          const get = C.prototype.getParameter;
+          C.prototype.getParameter = function (p) {
+            return p === UNMASKED_RENDERER_WEBGL ? name : get.call(this, p);
+          };
+        }
+        const getItem = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (k) {
+          return k === "terrain-freeze" ? null : getItem.call(this, k);
+        };
+      }, softwareGL);
+    }
 
     await context.exposeBinding("__e2eCsp", (_src, detail) => {
       problems.push(`CSP violation: ${detail}`);

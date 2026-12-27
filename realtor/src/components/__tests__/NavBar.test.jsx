@@ -100,7 +100,7 @@ describe('NavBar', () => {
     expect(screen.getByText('List Your Property')).toBeInTheDocument();
   });
 
-  it('renders a link back to the blog at "/"', () => {
+  it('renders a link to the reactRealtor article at "/article/3"', () => {
     render(
       <MemoryRouter>
         <NavBar
@@ -113,6 +113,6 @@ describe('NavBar', () => {
         />
       </MemoryRouter>
     );
-    expect(screen.getByRole('link', { name: 'Blog' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Blog' })).toHaveAttribute('href', '/article/3');
   });
 });

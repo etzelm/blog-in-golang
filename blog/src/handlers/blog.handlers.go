@@ -19,6 +19,13 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+// HTMLCacheControl is sent with the cached HTML pages. Browsers revalidate
+// every time (max-age=0), so a deploy shows up on the next visit; the CDN may
+// keep a copy until the deploy's CloudFront invalidation (/*), which is also
+// how long the server's own cache.CachePage store keeps a page. Static files
+// under /public keep their one-year immutable caching (content-hashed URLs).
+const HTMLCacheControl = "public, max-age=0, s-maxage=31536000, must-revalidate"
+
 // createAWSConfig creates AWS configuration with proper credentials
 func createAWSConfig(ctx context.Context) (aws.Config, error) {
 	aid := os.Getenv("AWS_ACCESS_KEY_ID")
@@ -52,7 +59,7 @@ func createDynamoDBClient(ctx context.Context) (*dynamodb.Client, error) {
 
 // PostPage : Gets All Article Panels and Dynamically Displays index.html Template
 func PostPage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HTMLCacheControl)
 	panels := models.GetArticlePanels()
 
 	// Call the HTML method of the Context to render a template
@@ -75,7 +82,7 @@ func PostPage(c *gin.Context) {
 
 // CategoryPage : Gets Category Article Panels and Dynamically Displays index.html Template
 func CategoryPage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HTMLCacheControl)
 	if category := c.Param("category"); category != "" {
 		panels := models.GetCategoryPageArticlePanels(category)
 
@@ -110,9 +117,35 @@ func CategoryPage(c *gin.Context) {
 
 }
 
+// ReactRealtorPostID is the stable PostID of the reactRealtor article (see
+// daemon/articles/reactRealtor). Only that post carries the live demo links.
+const ReactRealtorPostID = 3
+
+// LiveDemo describes the call to action shown on the reactRealtor article.
+type LiveDemo struct {
+	Href    string
+	Label   string
+	Heading string
+	Text    string
+}
+
+// liveDemoFor returns the live demo call to action for the reactRealtor
+// article and nil for every other post.
+func liveDemoFor(postID int) *LiveDemo {
+	if postID != ReactRealtorPostID {
+		return nil
+	}
+	return &LiveDemo{
+		Href:    "/realtor",
+		Label:   "Open the live demo",
+		Heading: "Realtor web app",
+		Text:    "React and Vite front end served by this site's Go server.",
+	}
+}
+
 // ArticlePage : Queries DynamoDB for a Specific Article and Dynamically Displays article.html
 func ArticlePage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HTMLCacheControl)
 	// Check if the article ID is valid
 	if articleID, err := strconv.Atoi(c.Param("article_id")); err == nil {
 		// Check if the article exists
@@ -136,6 +169,7 @@ func ArticlePage(c *gin.Context) {
 						"readingMinutes": readingMinutes(string(article.HTMLHold)),
 						"newer":          newer,
 						"older":          older,
+						"liveDemo":       liveDemoFor(article.PostID),
 					},
 				)
 			} else {
@@ -155,7 +189,7 @@ func ArticlePage(c *gin.Context) {
 // AboutPage : Renders the about.html résumé page from the resume.json single
 // source of truth (shared with the distributed PDF — see blog/data/resume.json).
 func AboutPage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HTMLCacheControl)
 	// Load the résumé data. On failure, log and fall back to an empty Resume so
 	// the home page still renders (degraded) rather than 500-ing — the static
 	// intro/photo/headers come from the template, not the data file.
@@ -163,6 +197,13 @@ func AboutPage(c *gin.Context) {
 	if err != nil {
 		log.WithError(err).Error("AboutPage: failed to load resume data; rendering without work history")
 		resume = &models.Resume{}
+	}
+	// The hero terrain is decoration: without its data the page renders the
+	// plain round 2 hero.
+	terrain, err := models.LoadTerrain(models.TerrainDir)
+	if err != nil {
+		log.WithError(err).Warn("AboutPage: no terrain data; rendering the hero without it")
+		terrain = nil
 	}
 	// Call the HTML method of the Context to render a template
 	c.HTML(
@@ -174,6 +215,7 @@ func AboutPage(c *gin.Context) {
 		gin.H{
 			"title":       "Mitchell Etzel",
 			"Resume":      resume,
+			"Terrain":     terrain,
 			"nav":         "resume",
 			"posts":       models.GetArticlePanels(),
 			"description": resume.Summary,
@@ -267,6 +309,11 @@ func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 		)
 	}
 	return gin.HandlerFunc(fn)
+}
+
+// NotFoundPage renders the styled 404 page for unmatched routes.
+func NotFoundPage(c *gin.Context) {
+	renderErrorPage(c, http.StatusNotFound, "404 (Not Found)", "There is no page at this address.")
 }
 
 func renderErrorPage(c *gin.Context, statusCode int, title, message string) {

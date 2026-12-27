@@ -1,0 +1,361 @@
+// Thin WebGL2 shell for the world: height textures, meshes, sky, route.
+// All maths lives in the pure modules; this file only talks to the GPU.
+
+import { source, starsSource } from "./shaders.js";
+import { PRESETS, dirFrom } from "./light.js";
+
+export function probe(canvas) {
+  const attrs = { antialias: true, alpha: false, depth: true, powerPreference: "high-performance", preserveDrawingBuffer: false };
+  const gl = canvas.getContext("webgl2", attrs);
+  if (gl) return { gl, gl2: true, gl1: false, uint: true, deriv: true, vtf: gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) > 1 };
+  const g1 = canvas.getContext("webgl", attrs);
+  return { gl: null, gl2: false, gl1: !!g1, uint: false, deriv: false, vtf: false };
+}
+
+// rendererName is the GPU the browser reports, unmasked where it allows that
+// (software rasterisers such as SwiftShader or llvmpipe name themselves here).
+export function rendererName(gl) {
+  const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+  return String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "");
+}
+
+// packHeights turns a decoded grid into RGBA8 texels (R high byte, G low byte
+// of the quantised height), rows north to south like the grid.
+export function packHeights(t) {
+  const out = new Uint8Array(t.w * t.h * 4);
+  for (let i = 0; i < t.w * t.h; i++) {
+    const q = Math.round((t.heights[i] - t.minM) / t.stepM);
+    out[i * 4] = q >> 8;
+    out[i * 4 + 1] = q & 255;
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+export function gridUniforms(t) {
+  return { geo: [t.x0 / 1000, t.y0 / 1000, t.cell / 1000], size: [t.w, t.h], range: [t.minM / 1000, t.stepM / 1000] };
+}
+
+function compile(gl, type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  return s;
+}
+
+function link(gl, name, src = source(name, true)) {
+  const { vs, fs } = src;
+  const p = gl.createProgram();
+  const shaders = [compile(gl, gl.VERTEX_SHADER, vs), compile(gl, gl.FRAGMENT_SHADER, fs)];
+  shaders.forEach((s) => gl.attachShader(p, s));
+  gl.linkProgram(p);
+  return { p, shaders };
+}
+
+function check(gl, l, attribs = ["aPos", "aK"]) {
+  if (!gl.getProgramParameter(l.p, gl.LINK_STATUS)) {
+    throw new Error("link: " + l.shaders.map((s) => gl.getShaderInfoLog(s)).join(" ") + " " + gl.getProgramInfoLog(l.p));
+  }
+  const u = {};
+  const n = gl.getProgramParameter(l.p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const info = gl.getActiveUniform(l.p, i);
+    u[info.name] = gl.getUniformLocation(l.p, info.name);
+  }
+  const a = {};
+  for (const n of attribs) a[n] = gl.getAttribLocation(l.p, n);
+  return { p: l.p, u, a };
+}
+
+export const PROGRAMS = ["surface", "sky", "route", "bake"];
+
+// prepare compiles every program; ready() is true once the driver is done
+// (KHR_parallel_shader_compile, immediately without it); finish() links.
+export function prepare(gl) {
+  const ext = gl.getExtension("KHR_parallel_shader_compile");
+  const links = {};
+  for (const n of PROGRAMS) links[n] = link(gl, n);
+  return {
+    ready: () => !ext || PROGRAMS.every((n) => gl.getProgramParameter(links[n].p, ext.COMPLETION_STATUS_KHR)),
+    finish: () => {
+      const out = {};
+      for (const n of PROGRAMS) out[n] = check(gl, links[n]);
+      return out;
+    },
+  };
+}
+
+function texture(gl, t) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.w, t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, packHeights(t));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+
+function buffer(gl, target, data) {
+  const b = gl.createBuffer();
+  gl.bindBuffer(target, b);
+  gl.bufferData(target, data, gl.STATIC_DRAW);
+  return b;
+}
+
+// a mesh: grid t plus its vertex and index arrays from mesh.js
+function mesh(gl, t, verts, tris) {
+  return { t, g: gridUniforms(t), tex: texture(gl, t), vbo: buffer(gl, gl.ARRAY_BUFFER, verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, tris), count: tris.length, shadow: null };
+}
+
+export const LIGHTS = ["night", "day", "dusk"].map((k) => dirFrom(PRESETS[k].az, PRESETS[k].alt));
+const ZERO2 = new Float32Array(2);
+
+export function createRenderer(gl, progs = prepare(gl).finish()) {
+  const sky = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]));
+  let wide = null;
+  let core = null;
+  let route = null;
+  let stars = null;
+  const dead = [];
+  let lights = LIGHTS;
+  let exagNow = 1;
+
+  // bake renders the cast shadows of the three preset lights into an RGB
+  // texture with one texel per cell of grid m, marching over the wide grid
+  function bake(m, exag) {
+    exagNow = exag;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, m.t.w, m.t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.viewport(0, 0, m.t.w, m.t.h);
+    gl.disable(gl.DEPTH_TEST);
+    const b = progs.bake;
+    gl.useProgram(b.p);
+    gl.uniform1f(b.u.uExag, exag);
+    gl.uniform3fv(b.u.uL0, lights[0]);
+    gl.uniform3fv(b.u.uL1, lights[1]);
+    gl.uniform3fv(b.u.uL2, lights[2]);
+    gl.uniform3fv(b.u.uTGeo, m.g.geo);
+    gl.uniform2fv(b.u.uTSize, m.g.size);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, wide.tex);
+    gl.uniform1i(b.u.uW, 0);
+    gl.uniform3fv(b.u.uWGeo, wide.g.geo);
+    gl.uniform2fv(b.u.uWSize, wide.g.size);
+    gl.uniform2fv(b.u.uWRange, wide.g.range);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sky);
+    gl.enableVertexAttribArray(b.a.aPos);
+    gl.vertexAttribPointer(b.a.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(b.a.aPos);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    m.shadow = tex;
+  }
+
+  function setGrid(which, t, verts, tris, exag) {
+    const m = mesh(gl, t, verts, tris);
+    if (which === "core") {
+      if (core) dead.push(core);
+      core = m;
+    } else {
+      if (wide) dead.push(wide);
+      wide = m;
+    }
+    bake(m, exag);
+    if (which !== "core" && core) bake(core, exag);
+    free();
+  }
+
+  // setLights bakes the shadows again for new night, day and dusk directions
+  // (the real moon and sun); one GPU pass per grid, no CPU work to speak of
+  function setLights(dirs) {
+    lights = dirs;
+    for (const m of [wide, core]) {
+      if (!m) continue;
+      gl.deleteTexture(m.shadow);
+      bake(m, exagNow);
+    }
+  }
+
+  // setStars uploads the catalogue (stars.js decodeStars) and compiles the
+  // sprite program the first time; a night sky only
+  function setStars(cat) {
+    if (!stars) stars = { prog: check(gl, link(gl, "stars", starsSource(true)), ["aDir", "aMag", "aBv"]), vbo: null, n: 0 };
+    if (stars.vbo) gl.deleteBuffer(stars.vbo);
+    stars.vbo = buffer(gl, gl.ARRAY_BUFFER, cat.data);
+    stars.n = cat.n;
+  }
+
+  function drawStars(f) {
+    const p = stars.prog;
+    gl.useProgram(p.p);
+    gl.uniformMatrix4fv(p.u.uMVP, false, f.mvp);
+    gl.uniform3fv(p.u.uEye, f.eye);
+    gl.uniformMatrix3fv(p.u.uStarRot, false, f.starRot);
+    gl.uniform1f(p.u.uLim, f.starLim);
+    gl.uniform1f(p.u.uDim, f.starDim);
+    gl.uniform1f(p.u.uScale, Math.min(2.5, Math.max(1, gl.drawingBufferHeight / 900)));
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.bindBuffer(gl.ARRAY_BUFFER, stars.vbo);
+    gl.enableVertexAttribArray(p.a.aDir);
+    gl.vertexAttribPointer(p.a.aDir, 3, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(p.a.aMag);
+    gl.vertexAttribPointer(p.a.aMag, 1, gl.FLOAT, false, 20, 12);
+    gl.enableVertexAttribArray(p.a.aBv);
+    gl.vertexAttribPointer(p.a.aBv, 1, gl.FLOAT, false, 20, 16);
+    gl.drawArrays(gl.POINTS, 0, stars.n);
+    gl.disableVertexAttribArray(p.a.aDir);
+    gl.disableVertexAttribArray(p.a.aMag);
+    gl.disableVertexAttribArray(p.a.aBv);
+    gl.disable(gl.BLEND);
+  }
+
+  function setRoute(data) {
+    if (route) gl.deleteBuffer(route.vbo);
+    route = { vbo: buffer(gl, gl.ARRAY_BUFFER, data), count: data.length / 4 };
+  }
+
+  function free() {
+    while (dead.length) {
+      const m = dead.pop();
+      gl.deleteTexture(m.tex);
+      if (m.shadow) gl.deleteTexture(m.shadow);
+      gl.deleteBuffer(m.vbo);
+      gl.deleteBuffer(m.ibo);
+    }
+  }
+
+  function bindGrids(pr) {
+    const u = pr.u;
+    const set = (n, m, unit) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, m.tex);
+      gl.uniform1i(u["u" + n], unit);
+      gl.uniform3fv(u["u" + n + "Geo"], m.g.geo);
+      gl.uniform2fv(u["u" + n + "Size"], m.g.size);
+      gl.uniform2fv(u["u" + n + "Range"], m.g.range);
+    };
+    set("W", wide, 0);
+    set("C", core || wide, 1);
+    gl.uniform1f(u.uHasCore, core ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, wide.shadow);
+    gl.uniform1i(u.uSW, 2);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, (core || wide).shadow);
+    gl.uniform1i(u.uSC, 3);
+  }
+
+  // f: frame from compose(); L: light from light.js
+  function draw(f, L) {
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.clearColor(L.horizon[0], L.horizon[1], L.horizon[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const s = progs.sky;
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(s.p);
+    gl.uniformMatrix4fv(s.u.uInvVP, false, f.inv);
+    gl.uniform3fv(s.u.uZenith, L.zenith);
+    gl.uniform3fv(s.u.uHorizon, L.horizon);
+    gl.uniform3fv(s.u.uLight, L.dir);
+    gl.uniform3fv(s.u.uSunCol, L.sunDisc);
+    gl.uniform1f(s.u.uSunK, L.sunK);
+    gl.uniform3fv(s.u.uGlowCol, L.glowCol);
+    gl.uniform1f(s.u.uGlow, L.glow);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sky);
+    gl.enableVertexAttribArray(s.a.aPos);
+    gl.vertexAttribPointer(s.a.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(s.a.aPos);
+    // before the terrain: opaque mountain pixels cover the stars behind them
+    if (stars && f.starRot && f.starLim > -1.5) drawStars(f);
+
+    if (!wide) return;
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    const p = progs.surface;
+    const u = p.u;
+    gl.useProgram(p.p);
+    gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
+    gl.uniform3fv(u.uEye, f.eye);
+    gl.uniform1f(u.uExag, f.exag);
+    gl.uniform3fv(u.uLight, L.dir);
+    gl.uniform3fv(u.uShadowW, L.shadowW);
+    gl.uniform3fv(u.uSun, L.sun);
+    gl.uniform3fv(u.uAmb, L.amb);
+    gl.uniform3fv(u.uFog, L.fog);
+    gl.uniform2fv(u.uFogK, f.fogK);
+    gl.uniform3fv(u.uInk, L.ink);
+    gl.uniform1f(u.uInkK, L.inkK);
+    gl.uniform1f(u.uSnowKm, f.snowKm);
+    gl.uniform1f(u.uGlow, L.glow);
+    gl.uniform3fv(u.uGlowCol, L.glowCol);
+    gl.uniform1f(u.uContour, f.contour);
+    gl.uniform1f(u.uTime, f.time || 0);
+    gl.uniform2fv(u.uWind, f.wind || ZERO2);
+    gl.uniform1f(u.uCloud, L.cloud || 0);
+    gl.uniform1f(u.uValley, L.valley || 0);
+    bindGrids(p);
+    for (const m of core ? [wide, core] : [wide]) {
+      gl.uniform1f(u.uLower, m === wide && core ? 0.09 : 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
+      gl.enableVertexAttribArray(p.a.aPos);
+      gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 24, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ibo);
+      gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+    }
+    gl.disableVertexAttribArray(p.a.aPos);
+
+    if (route && f.route > 0) {
+      const r = progs.route;
+      gl.useProgram(r.p);
+      gl.uniformMatrix4fv(r.u.uMVP, false, f.mvp);
+      gl.uniform1f(r.u.uExag, f.exag);
+      gl.uniform3fv(r.u.uRouteCol, L.route);
+      gl.uniform1f(r.u.uProgress, f.routeProgress);
+      gl.bindBuffer(gl.ARRAY_BUFFER, route.vbo);
+      gl.enableVertexAttribArray(r.a.aPos);
+      gl.vertexAttribPointer(r.a.aPos, 3, gl.FLOAT, false, 16, 0);
+      gl.enableVertexAttribArray(r.a.aK);
+      gl.vertexAttribPointer(r.a.aK, 1, gl.FLOAT, false, 16, 12);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, route.count);
+      gl.disableVertexAttribArray(r.a.aPos);
+      gl.disableVertexAttribArray(r.a.aK);
+    }
+  }
+
+  const px = new Uint8Array(4);
+  function sync() {
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  }
+
+  function dispose() {
+    if (wide) dead.push(wide);
+    if (core) dead.push(core);
+    wide = core = null;
+    free();
+    if (route) gl.deleteBuffer(route.vbo);
+    route = null;
+    if (stars) {
+      gl.deleteBuffer(stars.vbo);
+      gl.deleteProgram(stars.prog.p);
+      stars = null;
+    }
+    gl.deleteBuffer(sky);
+    for (const k in progs) gl.deleteProgram(progs[k].p);
+  }
+
+  return { setGrid, setLights, setRoute, setStars, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route }) };
+}

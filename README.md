@@ -94,7 +94,7 @@ docker compose --file blog/docker-compose.yml up -d
 docker compose -f blog/docker-compose.yml run --rm blog-test
 ```
 
-**Live Demo:** [mitchelletzel.com](https://mitchelletzel.com) | [Realtor App](https://mitchelletzel.com/realtor)
+**Live Demo:** [mitchelletzel.com](https://mitchelletzel.com) | [Realtor App](https://mitchelletzel.com/realtor) (the demo that accompanies the "Go & React" post)
 
 ## Features
 

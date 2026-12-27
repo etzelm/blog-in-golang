@@ -20,6 +20,12 @@ test.describe("accessibility (axe)", () => {
         await page.goto(url);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await expect(page.locator(".reveal:not(.is-visible)")).toHaveCount(0);
+        // Let WebKit finish its first style pass before sampling colors. Under
+        // parallel load mobile-webkit could be read mid-pass: axe saw its
+        // built-in dark defaults (#ffffff text, #9e9eff links) on a light page
+        // in 4 of 200 stress runs; with this wait 0 of 200 (Chromium 0 of 200
+        // either way). The assertions below are unchanged.
+        await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
         const { violations } = await new AxeBuilder({ page }).analyze();
         for (const v of violations) {
           const tag = KNOWN.has(v.id) ? "KNOWN " : "";

@@ -13,18 +13,18 @@ test.describe("realtor demo", () => {
     }
   });
 
-  test("the Blog nav link points back to /", async ({ page }) => {
+  test("the Blog nav link points to the reactRealtor article", async ({ page }) => {
     await page.goto("/realtor");
     const blog = page.locator("nav a", { hasText: /^Blog$/ });
     await expect(blog).toHaveCount(1);
-    await expect(blog).toHaveAttribute("href", "/");
+    await expect(blog).toHaveAttribute("href", "/article/3");
   });
 
-  test("the Blog nav link returns to the résumé @desktop-only", async ({ page }) => {
+  test("the Blog nav link reaches the reactRealtor article @desktop-only", async ({ page }) => {
     await page.goto("/realtor");
     await page.locator("nav a", { hasText: /^Blog$/ }).click();
-    await expect(page).toHaveURL((url) => url.pathname === "/");
-    await expect(page.locator("h1.hero-title")).toBeVisible();
+    await expect(page).toHaveURL((url) => url.pathname === "/article/3");
+    await expect(page.locator("h1.article-title")).toHaveText("Go & React: A 1, 2 Punch Combo");
   });
 
   test("a listing opens from its tile", async ({ page }) => {

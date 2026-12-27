@@ -21,18 +21,36 @@
                     {{- with .readingMinutes }}<li><b>{{ . }} min read</b></li>{{ end }}
                 </ul>
             </header>
+            <div class="divider" aria-hidden="true"><span class="profile"></span></div>
 
             <div class="article-hero">{{ .payload.ArticlePicture }}</div>
+            {{- with .liveDemo }}
+            <aside class="live-demo" aria-label="Live demo">
+                <p class="live-demo-eyebrow">Live demo</p>
+                <h2 class="live-demo-title">{{ .Heading }}</h2>
+                <p class="live-demo-text">{{ .Text }}</p>
+                <a class="btn btn-primary live-demo-link" href="{{ .Href }}">{{ .Label }}</a>
+            </aside>
+            {{- end }}
 
             <div class="article-layout">
                 <div class="prose" id="article-body">
-                    {{ lazy .payload.HTMLHold }}
+                    {{ sliders (lazy .payload.HTMLHold) }}
                 </div>
                 <aside class="toc" aria-labelledby="toc-title" hidden data-toc>
                     <p class="label" id="toc-title">On this page</p>
                     <ol></ol>
                 </aside>
             </div>
+
+            {{- with .liveDemo }}
+            <aside class="live-demo live-demo--end" aria-label="Live demo, end of post">
+                <p class="live-demo-eyebrow">Live demo</p>
+                <h2 class="live-demo-title">{{ .Heading }}</h2>
+                <p class="live-demo-text">{{ .Text }}</p>
+                <a class="btn btn-primary live-demo-link" href="{{ .Href }}">{{ .Label }}</a>
+            </aside>
+            {{- end }}
 
             {{- if or .newer .older }}
             <nav class="pager" aria-label="More posts">

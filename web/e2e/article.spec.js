@@ -1,5 +1,28 @@
 import { test, expect } from "./fixtures.js";
 
+test.describe("live demo call to action", () => {
+  test("article 3 shows it, and it opens the realtor app", async ({ page }) => {
+    await page.goto("/article/3");
+    const ctas = page.locator("aside.live-demo");
+    await expect(ctas).toHaveCount(2);
+    await expect(ctas.first().locator(".live-demo-eyebrow")).toHaveText("Live demo");
+    const link = ctas.first().getByRole("link", { name: "Open the live demo" });
+    await expect(link).toBeVisible();
+    await expect(ctas.last().getByRole("link", { name: "Open the live demo" })).toHaveAttribute("href", "/realtor");
+    await link.click();
+    await expect(page).toHaveURL(/\/realtor\/?$/);
+    await expect(page.locator("a.navbar-brand")).toHaveText("realtor webpage.");
+    await expect(page.locator('a[data-testid^="tile-"]')).toHaveCount(5);
+  });
+
+  test("other articles have no live demo", async ({ page }) => {
+    for (const id of [0, 2, 4, 5]) {
+      await page.goto(`/article/${id}`);
+      await expect(page.locator("aside.live-demo")).toHaveCount(0);
+    }
+  });
+});
+
 test.describe("article features", () => {
   for (const id of [2, 5]) {
     test(`table of contents on article ${id}, links update the hash @desktop-only`, async ({ page }) => {

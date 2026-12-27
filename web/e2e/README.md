@@ -22,9 +22,13 @@ Playwright suite for the blog and the realtor demo. CI runs it in the
 |---|---|---|
 | chromium-desktop | Desktop Chrome | full (minus @mobile-only) |
 | mobile-chromium | Pixel 7 | full (minus @desktop-only) |
-| mobile-webkit | iPhone 15 | full (minus @desktop-only) |
+| mobile-webkit | iPhone 15 | full (minus @desktop-only and @no-wk, the heavy world checks) |
 | firefox-desktop | Desktop Firefox | @smoke |
 | webkit-desktop | Desktop Safari | @smoke |
+
+The run uses 3 workers. `warm-cache.js` requests every cached page once before
+they start, because parallel first hits on one uncached URL corrupt the server's
+page cache.
 
 Every page visited must log no console errors and no CSP violations; axe runs
 on `/`, `/posts` and `/article/4` in both themes and fails on serious or

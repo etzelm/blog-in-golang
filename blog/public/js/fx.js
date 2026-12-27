@@ -1,0 +1,260 @@
+/* fx.js: visual effects for mitchelletzel.com (count-up, timeline, spotlight,
+   floating nav, sliding highlights, hero
+   pausing, post-to-article view transitions). Loaded as a separate ES module.
+   Every effect is optional: without this file all content is visible and
+   static. Pointer effects only run for fine pointers, motion effects only
+   without prefers-reduced-motion. Work happens in requestAnimationFrame and
+   only writes CSS custom properties or classes. Tested in web/test/fx.test.js. */
+
+const $$ = (sel, ctx) => Array.from(ctx.querySelectorAll(sel));
+const mq = (win, q) => !!(win.matchMedia && win.matchMedia(q).matches);
+export const reducedMotion = (win) => mq(win, "(prefers-reduced-motion: reduce)");
+export const finePointer = (win) => mq(win, "(hover: hover) and (pointer: fine)");
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/* ---------- rAF-throttled callback ---------- */
+export function rafThrottle(win, fn) {
+  let queued = false;
+  let lastArgs = [];
+  return (...args) => {
+    lastArgs = args;
+    if (queued) return;
+    queued = true;
+    win.requestAnimationFrame(() => { queued = false; fn(...lastArgs); });
+  };
+}
+
+/* ---------- count-up: animate only the numbers, end on the exact text ---------- */
+// "~40-50% a month" -> pieces ["~", 40, "-", 50, "% a month"]
+export function parseCount(text) {
+  const src = String(text == null ? "" : text);
+  const re = /\d[\d,]*(?:\.\d+)?/g;
+  const parts = [];
+  let last = 0, m;
+  while ((m = re.exec(src)) !== null) {
+    if (m.index > last) parts.push(src.slice(last, m.index));
+    const raw = m[0];
+    const dot = raw.indexOf(".");
+    parts.push({ value: Number(raw.replace(/,/g, "")), commas: raw.includes(","), decimals: dot === -1 ? 0 : raw.length - dot - 1 });
+    last = m.index + raw.length;
+  }
+  if (last < src.length) parts.push(src.slice(last));
+  return { src, parts };
+}
+
+export function formatNumber(n, commas, decimals) {
+  const fixed = n.toFixed(decimals);
+  if (!commas) return fixed;
+  const [i, f] = fixed.split(".");
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (f ? "." + f : "");
+}
+
+export function countText(parsed, t) {
+  if (t >= 1) return parsed.src;
+  const k = clamp(t, 0, 1);
+  return parsed.parts.map((p) => (typeof p === "string" ? p : formatNumber(p.value * k, p.commas, p.decimals))).join("");
+}
+
+export const easeOutExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+
+export function initCountUp(doc, win, duration = 1600) {
+  const els = $$("[data-countup]", doc);
+  if (!els.length || reducedMotion(win) || !("IntersectionObserver" in win)) return [];
+  const runs = els.map((el) => {
+    const parsed = parseCount(el.textContent.trim());
+    const src = doc.createElement("span");
+    src.className = "countup-src";
+    src.textContent = parsed.src;
+    const live = doc.createElement("span");
+    live.className = "countup-live";
+    live.setAttribute("aria-hidden", "true");
+    live.textContent = countText(parsed, 0);
+    el.textContent = "";
+    el.append(src, live);
+    el.classList.add("countup-armed");
+    let started = false;
+    const finish = () => { live.textContent = parsed.src; };
+    const start = () => {
+      if (started) return;
+      started = true;
+      const t0 = win.performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - t0) / duration);
+        live.textContent = countText(parsed, easeOutExpo(t));
+        if (t < 1) win.requestAnimationFrame(step); else finish();
+      };
+      win.requestAnimationFrame(step);
+    };
+    return { el, parsed, live, start, finish };
+  });
+  const io = new win.IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      const r = runs.find((x) => x.el === en.target);
+      if (r) r.start();
+      io.unobserve(en.target);
+    });
+  }, { threshold: 0.15 });
+  runs.forEach((r) => io.observe(r.el));
+  win.addEventListener("beforeprint", () => runs.forEach((r) => r.finish()));
+  return runs;
+}
+
+/* ---------- pause decorative animation while off-screen ---------- */
+export function initOffscreen(doc, win, selector = "[data-hero]") {
+  const els = $$(selector, doc);
+  if (!els.length || !("IntersectionObserver" in win)) return els;
+  const io = new win.IntersectionObserver((entries) => {
+    entries.forEach((en) => en.target.classList.toggle("is-offscreen", !en.isIntersecting));
+  });
+  els.forEach((el) => io.observe(el));
+  return els;
+}
+
+/* ---------- experience timeline: line fills, nodes light up ---------- */
+export function timelineProgress(top, height, viewport) {
+  if (height <= 0) return 1;
+  return clamp((viewport * 0.6 - top) / height, 0, 1);
+}
+
+export function initTimeline(doc, win) {
+  const wrap = doc.querySelector("[data-timeline]");
+  if (!wrap || reducedMotion(win)) return null;
+  doc.documentElement.classList.add("fx");
+  const items = $$(".tl-item", wrap);
+  const update = () => {
+    const vh = win.innerHeight;
+    const r = wrap.getBoundingClientRect();
+    wrap.style.setProperty("--tl-p", timelineProgress(r.top, r.height, vh).toFixed(4));
+    items.forEach((it) => it.classList.toggle("is-lit", it.getBoundingClientRect().top < vh * 0.6));
+  };
+  const onScroll = rafThrottle(win, update);
+  win.addEventListener("scroll", onScroll, { passive: true });
+  win.addEventListener("resize", onScroll, { passive: true });
+  win.addEventListener("beforeprint", () => doc.documentElement.classList.remove("fx"));
+  update();
+  return update;
+}
+
+/* ---------- spotlight cards: radial light follows the pointer ---------- */
+export function initSpotlight(doc, win) {
+  if (!finePointer(win)) return [];
+  const cards = $$(".spot", doc);
+  cards.forEach((card) => {
+    const set = rafThrottle(win, (x, y) => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty("--mx", (x - r.left).toFixed(1) + "px");
+      card.style.setProperty("--my", (y - r.top).toFixed(1) + "px");
+    });
+    card.addEventListener("pointermove", (e) => set(e.clientX, e.clientY), { passive: true });
+  });
+  return cards;
+}
+
+/* ---------- floating nav shrinks once the page scrolls ---------- */
+export function initNavScroll(doc, win) {
+  const root = doc.documentElement;
+  const update = () => root.classList.toggle("is-scrolled", (win.scrollY || 0) > 12);
+  win.addEventListener("scroll", rafThrottle(win, update), { passive: true });
+  update();
+  return update;
+}
+
+/* ---------- sliding highlight under nav links and category chips ---------- */
+export function initSlideGroups(doc, win) {
+  return $$("[data-slide-group]", doc).map((group) => {
+    let ind = group.querySelector(".nav-indicator, .chip-indicator");
+    if (!ind) {
+      ind = doc.createElement("span");
+      ind.className = "chip-indicator";
+      ind.setAttribute("aria-hidden", "true");
+      group.prepend(ind);
+    }
+    const links = $$("a", group);
+    const current = () => links.find((a) => a.getAttribute("aria-current") === "page");
+    let placed = false;
+    const moveTo = (a) => {
+      if (!a) { group.classList.remove("has-indicator"); return; }
+      // first placement jumps into position instead of growing from zero
+      if (!placed) ind.style.transition = "none";
+      ind.style.setProperty("--ind-x", a.offsetLeft + "px");
+      ind.style.setProperty("--ind-y", a.offsetTop + "px");
+      ind.style.setProperty("--ind-w", a.offsetWidth + "px");
+      ind.style.setProperty("--ind-h", a.offsetHeight + "px");
+      group.classList.add("has-indicator");
+      if (!placed) { void ind.offsetWidth; ind.style.transition = ""; placed = true; }
+    };
+    links.forEach((a) => {
+      a.addEventListener("pointerenter", () => moveTo(a));
+      a.addEventListener("focus", () => moveTo(a));
+    });
+    group.addEventListener("pointerleave", () => moveTo(current()));
+    group.addEventListener("focusout", (e) => { if (!group.contains(e.relatedTarget)) moveTo(current()); });
+    win.addEventListener("resize", rafThrottle(win, () => moveTo(current())), { passive: true });
+    moveTo(current());
+    return { group, ind, moveTo, current };
+  });
+}
+
+/* ---------- post card -> article hero shared-element transition ---------- */
+export function initCardTransitions(doc, win) {
+  const cards = $$(".post-card, [data-vt-card]", doc);
+  const clear = () => cards.forEach((c) => c.classList.remove("vt-source"));
+  cards.forEach((card) => {
+    card.addEventListener("click", (e) => {
+      const a = e.target.closest && e.target.closest('a[href^="/article/"]');
+      if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
+      clear();
+      card.classList.add("vt-source");
+    });
+  });
+  win.addEventListener("pageshow", clear);
+  return cards;
+}
+
+/* ---------- terrain: theme-matched static image, lazy live view ---------- */
+// The static stills pick light or dark by prefers-color-scheme (works with
+// no JS); this follows a manual theme choice instead.
+export function syncTerrainTheme(doc) {
+  const theme = doc.documentElement.dataset.theme === "light" ? "light" : "dark";
+  $$(".still source[data-theme]", doc).forEach((s) => {
+    s.media = s.dataset.theme === theme ? s.dataset.media : "not all";
+  });
+  return theme;
+}
+
+// initTerrain loads the WebGL module only on pages with a terrain hero, after
+// load and when the browser is idle, so it never competes with first paint.
+export function initTerrain(doc, win, load = (src) => import(src)) {
+  const root = doc.querySelector("[data-terrain-src]");
+  if (!root) return null;
+  syncTerrainTheme(doc);
+  const mo = new win.MutationObserver(() => syncTerrainTheme(doc));
+  mo.observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const go = () => load(root.dataset.terrainSrc).then((m) => m.start(root, win)).catch(() => {
+    root.dataset.terrain = "static";
+    root.dataset.terrainReason = "error";
+  });
+  const idle = () => (win.requestIdleCallback ? win.requestIdleCallback(go, { timeout: 2000 }) : win.setTimeout(go, 200));
+  if (doc.readyState === "complete") idle();
+  else win.addEventListener("load", idle, { once: true });
+  return { root, observer: mo };
+}
+
+/* ---------- boot ---------- */
+export function init(doc, win) {
+  return {
+    nav: initNavScroll(doc, win),
+    slide: initSlideGroups(doc, win),
+    countUp: initCountUp(doc, win),
+    offscreen: initOffscreen(doc, win),
+    timeline: initTimeline(doc, win),
+    spotlight: initSpotlight(doc, win),
+    cards: initCardTransitions(doc, win),
+    terrain: initTerrain(doc, win),
+  };
+}
+
+if (typeof window !== "undefined" && typeof document !== "undefined" && !window.__SITE_NO_AUTO_INIT__) {
+  init(document, window);
+}
