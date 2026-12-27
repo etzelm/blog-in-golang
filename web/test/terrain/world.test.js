@@ -238,6 +238,19 @@ describe("live path", () => {
     expect(t.root.dataset.world).toBe("live");
   });
 
+  it("keeps the canvas within 4K pixels on big high-density screens", async () => {
+    const t = await boot();
+    t.win.innerWidth = 3840;
+    t.win.innerHeight = 2160;
+    t.fire("resize");
+    const canvas = t.doc.querySelector("canvas");
+    expect([canvas.width, canvas.height]).toEqual([3840, 2160]);
+    t.win.innerWidth = 2560;
+    t.win.innerHeight = 1600;
+    t.fire("resize");
+    expect(canvas.width).toBe(3643);
+  });
+
   it("names software rasterisers", () => {
     expect(["SwiftShader Device", "llvmpipe", "softpipe", "Microsoft Basic Render Driver (software)"].every(isSoftwareGL)).toBe(true);
     expect(["Apple M3 Ultra", "ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)", "Adreno (TM) 642L", ""].some(isSoftwareGL)).toBe(false);

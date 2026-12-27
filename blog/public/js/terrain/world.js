@@ -24,6 +24,9 @@ const PROBE_FRAMES = 10;
 // the probe at once: no need to block the page for ten of them
 const HARD_FRAME_MS = 4 * FIRST_FRAME_BUDGET_MS;
 const SLICE_ROWS = 24;
+// the canvas never draws more pixels than a 4K screen at 1x (fill rate on
+// big high-density screens)
+const MAX_PIXELS = 3840 * 2160;
 // what peak labels must stay clear of; in explore the panels are gone
 const KEEP_OUT = ".site-header, .hero-title, .hero-text, .terrain-readout, .world-ui, .world-time, main > .section, .vista-caption";
 const KEEP_OUT_EXPLORE = ".site-header, .world-ui, .world-time";
@@ -286,7 +289,7 @@ export async function start(root, win = window) {
   function resize() {
     st.w = win.innerWidth;
     st.h = win.innerHeight;
-    st.dpr = Math.min(st.dprCap || 3, pixelRatio(win.devicePixelRatio, env.coarse));
+    st.dpr = Math.min(st.dprCap || 3, pixelRatio(win.devicePixelRatio, env.coarse), Math.max(1, Math.sqrt(MAX_PIXELS / Math.max(1, st.w * st.h))));
     canvas.width = Math.round(st.w * st.dpr);
     canvas.height = Math.round(st.h * st.dpr);
     measure();
