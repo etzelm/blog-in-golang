@@ -331,6 +331,81 @@ func TestStaleServedOn5xxWithinMaxStaleOnly(t *testing.T) {
 	}
 }
 
+// waitOnLeader starts n requests for path, waits (bounded) until one renders
+// and the rest wait on it, releases the render and returns the responses.
+func waitOnLeader(t *testing.T, pc *Cache, p *page, srv *httptest.Server, path string, n int) []resp {
+	t.Helper()
+	p.gate = make(chan struct{})
+	defer func() { p.gate = nil }()
+	start := p.calls.Load()
+	out := make([]resp, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) { defer wg.Done(); out[i] = do(t, "GET", srv.URL+path, nil) }(i)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for (p.calls.Load()-start != 1 || pc.waiting.Load() != int32(n-1)) && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if p.calls.Load()-start != 1 || pc.waiting.Load() != int32(n-1) {
+		t.Fatalf("calls %d waiting %d", p.calls.Load()-start, pc.waiting.Load())
+	}
+	close(p.gate)
+	wg.Wait()
+	return out
+}
+
+func TestWaitersShareTheLeadersOutageResponse(t *testing.T) {
+	pc := New(Options{})
+	p := newPage(longBody("partial"))
+	p.setHdr = func(c *gin.Context) { MarkDegraded(c) }
+	srv := server(t, pc, p)
+	for i, r := range waitOnLeader(t, pc, p, srv, "/page/o", 10) {
+		if r.status != 200 || string(r.body) != longBody("partial") || r.h.Get("Cache-Control") != "no-store" || r.h.Get(HeaderState) != "degraded" {
+			t.Errorf("request %d: %d %q %q %d bytes", i, r.status, r.h.Get("Cache-Control"), r.h.Get(HeaderState), len(r.body))
+		}
+	}
+	if p.calls.Load() != 1 || pc.Len() != 0 {
+		t.Errorf("handler ran %d times, len %d", p.calls.Load(), pc.Len())
+	}
+	// A 5xx is shared the same way and is never cacheable downstream.
+	p.setHdr = nil
+	p.status.Store(503)
+	for i, r := range waitOnLeader(t, pc, p, srv, "/page/o5", 4) {
+		if r.status != 503 || r.h.Get("Cache-Control") != "no-store" {
+			t.Errorf("5xx request %d: %d %q", i, r.status, r.h.Get("Cache-Control"))
+		}
+	}
+	if p.calls.Load() != 2 {
+		t.Errorf("handler ran %d times in total, want 2", p.calls.Load())
+	}
+	// A failure that carries a cookie is per request: waiters render alone.
+	p.setHdr = func(c *gin.Context) { c.Header("Set-Cookie", "s=1") }
+	waitOnLeader(t, pc, p, srv, "/page/oc", 2)
+	if p.calls.Load() != 4 {
+		t.Errorf("handler ran %d times in total, want 4", p.calls.Load())
+	}
+}
+
+func TestWaitersShareTheStalePageWhenTheLeaderFails(t *testing.T) {
+	clk := newClock()
+	pc := New(Options{TTL: time.Hour, MaxStale: time.Hour, Now: clk.Now})
+	p := newPage(longBody("whole"))
+	srv := server(t, pc, p)
+	do(t, "GET", srv.URL+"/page/s", nil)
+	clk.Add(90 * time.Minute)
+	p.status.Store(500)
+	for i, r := range waitOnLeader(t, pc, p, srv, "/page/s", 6) {
+		if r.status != 200 || string(r.body) != longBody("whole") || r.h.Get(HeaderState) != "stale" {
+			t.Errorf("request %d: %d %q %d bytes", i, r.status, r.h.Get(HeaderState), len(r.body))
+		}
+	}
+	if p.calls.Load() != 2 {
+		t.Errorf("handler ran %d times, want 2", p.calls.Load())
+	}
+}
+
 func TestDegradedResponsesAreNeverStoredAndPreferAStoredPage(t *testing.T) {
 	clk := newClock()
 	var results []Result

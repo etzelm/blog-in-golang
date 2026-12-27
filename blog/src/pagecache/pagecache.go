@@ -99,6 +99,12 @@ func (e *entry) size() int { return len(e.body) + len(e.gz) }
 type call struct {
 	done  chan struct{}
 	entry *entry // set when the leader stored a page
+
+	// Set when the leader's render failed because a dependency was down
+	// (degraded or 5xx), so waiters share that outcome instead of each
+	// spending another upstream budget. At most one of the two is set.
+	stale  *entry    // expired stored page the leader served
+	outage *captured // uncached failure response, already marked no-store
 }
 
 // Cache is safe for concurrent use.
@@ -282,8 +288,19 @@ func (pc *Cache) Handler() gin.HandlerFunc {
 				pc.writeEntry(c, cl.entry, Coalesced)
 				return
 			}
-			// The leader's response was not storable (an error page, for
-			// example): render this request on its own.
+			if cl.stale != nil {
+				pc.observe(Stale)
+				pc.writeEntry(c, cl.stale, Stale)
+				return
+			}
+			if cl.outage != nil {
+				pc.observe(Degraded)
+				pc.writeCaptured(c, cl.outage, Degraded)
+				return
+			}
+			// The leader's response was not storable for a reason that may
+			// differ per request (a 404 or a Set-Cookie, for example): render
+			// this request on its own.
 			resp := capture(c)
 			pc.finishUncached(c, resp, Miss)
 			return
@@ -308,10 +325,17 @@ func (pc *Cache) Handler() gin.HandlerFunc {
 			pc.writeEntry(c, ne, Miss)
 			return
 		}
-		if (degraded || resp.status >= 500) && stale != nil && now.Sub(stale.stored) < pc.opt.TTL+pc.opt.MaxStale {
+		outage := degraded || resp.status >= 500
+		if outage && stale != nil && now.Sub(stale.stored) < pc.opt.TTL+pc.opt.MaxStale {
+			cl.stale = stale
 			pc.observe(Stale)
 			pc.writeEntry(c, stale, Stale)
 			return
+		}
+		if outage && len(resp.header.Values("Set-Cookie")) == 0 {
+			// Nothing from an outage may be cached downstream either.
+			resp.header.Set("Cache-Control", "no-store")
+			cl.outage = resp // published to waiters when cl.done closes
 		}
 		pc.finishUncached(c, resp, Miss)
 	}
@@ -447,7 +471,7 @@ func (pc *Cache) writeEntry(c *gin.Context, e *entry, state Result) {
 func (pc *Cache) writeCaptured(c *gin.Context, resp *captured, state Result) {
 	h := c.Writer.Header()
 	for k, v := range resp.header {
-		h[k] = v
+		h[k] = append([]string(nil), v...)
 	}
 	h.Set("Vary", "Accept-Encoding")
 	h.Set(HeaderState, string(state))
