@@ -6,8 +6,10 @@ import { test, expect } from "./fixtures.js";
 
 test.use({ reducedMotion: "no-preference" });
 
+// the camera pinned but the loop running: the water is asked for after the
+// probe frames, which a fully frozen page never runs
 async function open(page) {
-  await page.addInitScript(() => { if (!localStorage.getItem("terrain-freeze")) localStorage.setItem("terrain-freeze", JSON.stringify({ y: 1, time: "2026-12-21T20:03:00Z" })); });
+  await page.addInitScript(() => { if (!localStorage.getItem("terrain-freeze")) localStorage.setItem("terrain-freeze", JSON.stringify({ y: 1, animate: true })); });
   await page.goto("/");
   await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
   return page.evaluate(() => document.documentElement.dataset.world);
