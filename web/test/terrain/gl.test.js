@@ -174,20 +174,98 @@ describe("createRenderer", () => {
     gl.calls.length = 0;
     r.draw(frame(), L);
     const u = (fn, name) => called(gl, fn).filter((c) => c[1].name === name).map((c) => (c[2] instanceof Float32Array || Array.isArray(c[2]) ? Array.from(c[2]) : c[2]));
-    const rotOf = () => called(gl, "uniformMatrix3fv").filter((c) => c[1].name === "uStarRot").map((c) => c[3]);
-    expect(rotOf().map((m) => Array.from(m))).toEqual([[1, 0, 0, 0, 1, 0, 0, 0, 1]]);
+    // the sky shader no longer carries stars: no star matrix goes out without a catalogue
+    expect(called(gl, "uniformMatrix3fv")).toHaveLength(0);
     expect(u("uniform1f", "uTime")).toEqual([0]);
     expect(u("uniform2fv", "uWind")).toEqual([[0, 0]]);
     expect(u("uniform1f", "uCloud")).toEqual([0]);
     expect(u("uniform1f", "uValley")).toEqual([0]);
     gl.calls.length = 0;
-    const rot = new Float32Array([0, 1, 0, -1, 0, 0, 0, 0, 1]);
-    r.draw(frame({ time: 12, wind: [0.03, 0.01], starRot: rot }), { ...L, cloud: 0.8, valley: 0.4 });
-    expect(rotOf()).toEqual([rot]);
+    r.draw(frame({ time: 12, wind: [0.03, 0.01] }), { ...L, cloud: 0.8, valley: 0.4 });
     expect(u("uniform1f", "uTime")).toEqual([12]);
     expect(u("uniform2fv", "uWind")).toEqual([[0.03, 0.01]]);
     expect(u("uniform1f", "uCloud")).toEqual([0.8]);
     expect(u("uniform1f", "uValley")).toEqual([0.4]);
+  });
+
+  describe("stars", () => {
+    const cat = { n: 3, cut: 5.8, data: new Float32Array(15) };
+    const rot = new Float32Array([0, 1, 0, -1, 0, 0, 0, 0, 1]);
+    const night = (o = {}) => frame({ starRot: rot, starLim: 4.5, starDim: 0.8, ...o });
+    const u = (gl, fn, name) => called(gl, fn).filter((c) => c[1].name === name).map((c) => (c[2] instanceof Float32Array || Array.isArray(c[2]) ? Array.from(c[2]) : c[2]));
+
+    it("compiles the sprite program only when a catalogue arrives, and draws points before the terrain", () => {
+      const { gl, r, t, v, tri } = setup();
+      r.setGrid("wide", t, v, tri, 1.25);
+      expect(called(gl, "linkProgram")).toHaveLength(4);
+      r.draw(night(), L);
+      expect(called(gl, "drawArrays").filter((c) => c[1] === "POINTS")).toHaveLength(0);
+      r.setStars(cat);
+      expect(called(gl, "linkProgram")).toHaveLength(5);
+      gl.calls.length = 0;
+      r.draw(night(), L);
+      const order = gl.calls.map((c) => c[0] + (c[1] === "POINTS" ? ":points" : ""));
+      expect(order.indexOf("drawArrays:points")).toBeGreaterThan(-1);
+      expect(order.indexOf("drawArrays:points")).toBeLessThan(order.indexOf("drawElements"));
+      expect(called(gl, "drawArrays").filter((c) => c[1] === "POINTS")[0]).toEqual(["drawArrays", "POINTS", 0, 3]);
+      expect(called(gl, "uniformMatrix3fv").filter((c) => c[1].name === "uStarRot").map((c) => c[3])).toEqual([rot]);
+      expect(u(gl, "uniform1f", "uLim")).toEqual([4.5]);
+      expect(u(gl, "uniform1f", "uDim")).toEqual([0.8]);
+      // the stars and then the terrain
+      expect(u(gl, "uniform3fv", "uEye")).toEqual([[0, 0, 0], [0, 0, 0]]);
+      // 800 px tall buffer: the sprite scale never goes below 1
+      expect(u(gl, "uniform1f", "uScale")).toEqual([1]);
+      expect(called(gl, "blendFunc")[0].slice(1)).toEqual(["ONE", "ONE"]);
+      expect(called(gl, "enable").filter((c) => c[1] === "BLEND")).toHaveLength(1);
+      expect(called(gl, "disable").filter((c) => c[1] === "BLEND")).toHaveLength(1);
+    });
+
+    it("scales the sprites with the drawing buffer, up to 2.5", () => {
+      const { gl, r } = setup();
+      r.setStars(cat);
+      gl.drawingBufferHeight = 1800;
+      gl.calls.length = 0;
+      r.draw(night(), L);
+      expect(u(gl, "uniform1f", "uScale")).toEqual([2]);
+      gl.drawingBufferHeight = 5000;
+      gl.calls.length = 0;
+      r.draw(night(), L);
+      expect(u(gl, "uniform1f", "uScale")).toEqual([2.5]);
+    });
+
+    it("draws nothing by day, or without a star matrix, and draws on a bare sky", () => {
+      const { gl, r } = setup();
+      r.setStars(cat);
+      for (const f of [night({ starLim: -9 }), night({ starRot: undefined }), frame()]) {
+        gl.calls.length = 0;
+        r.draw(f, L);
+        expect(called(gl, "drawArrays").filter((c) => c[1] === "POINTS")).toHaveLength(0);
+      }
+      gl.calls.length = 0;
+      r.draw(night(), L);
+      expect(called(gl, "drawArrays").filter((c) => c[1] === "POINTS")).toHaveLength(1);
+    });
+
+    it("replaces the catalogue buffer and frees the buffer and program on dispose", () => {
+      const { gl, r } = setup();
+      r.setStars(cat);
+      gl.calls.length = 0;
+      r.setStars({ ...cat, n: 2 });
+      expect(called(gl, "deleteBuffer")).toHaveLength(1);
+      expect(called(gl, "linkProgram")).toHaveLength(0);
+      gl.calls.length = 0;
+      r.dispose();
+      // sky + stars buffers, five programs
+      expect(called(gl, "deleteBuffer")).toHaveLength(2);
+      expect(called(gl, "deleteProgram")).toHaveLength(5);
+    });
+
+    it("throws when the sprite program does not link", () => {
+      const gl = mockGL();
+      const r = createRenderer(gl);
+      gl.getProgramParameter = (p, n) => (n === "LINK_STATUS" ? false : 0);
+      expect(() => r.setStars(cat)).toThrow("link:");
+    });
   });
 
   it("syncs with a one pixel read", () => {

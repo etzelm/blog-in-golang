@@ -90,6 +90,7 @@ func TestWorldHeroCarriesTheTerrainAttributes(t *testing.T) {
 		"data-world-core":       "/public/terrain/terrain-core.bin",
 		"data-world-core-small": "/public/terrain/terrain-core-small.bin",
 		"data-world-peaks":      "/public/terrain/peaks.json",
+		"data-stars-src":        "/public/terrain/stars.bin",
 	} {
 		m := regexp.MustCompile(` ` + attr + `="([^"]*)"`).FindStringSubmatch(hero)
 		if m == nil {

@@ -10,7 +10,8 @@ import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
 import { resolve, resolveSky, themeBlend, firstLight } from "./light.js";
 import { skyState } from "./astro.js";
-import { animPlan, sceneMs, readout, starRotation, effects, angle, WIND, TIME_MODES } from "./anim.js";
+import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
+import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer } from "./gl.js";
@@ -226,7 +227,9 @@ export async function start(root, win = window) {
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "" };
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "",
+    // the star catalogue (night and twilight only), the limits for the sky and the visible count
+    cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true };
   root.__world = st;
 
   function measure() {
@@ -332,6 +335,21 @@ export async function start(root, win = window) {
     if (!(Math.abs(ms - st.skyMs) < 10000)) {
       st.sky = skyState(ms);
       st.skyMs = ms;
+      st.lim = skyLimits(st.sky);
+      st.starsDirty = true;
+    }
+    // the stars load only for a dark enough sky, once the probe frames are done
+    // (a pinned clock measures nothing, so it asks at once; the fetch lands after the first paint)
+    if (st.sky.sun.alt < 0 && (freeze || st.probe.length >= PROBE_FRAMES)) loadStars();
+    const starsUp = st.cat && st.lim.lim > -1.5;
+    if (starsUp) {
+      c.starRot = starFrame(ms);
+      c.starLim = st.lim.lim;
+      c.starDim = st.lim.dim;
+    }
+    if (st.starsDirty) {
+      st.starsDirty = false;
+      st.starN = starsUp ? visibleCount(st.cat, starFrame(ms), st.lim.lim) : 0;
     }
     const glow = freeze ? 0 : firstLight(sec) * (1 - st.sky.dayK);
     const L = { ...resolveSky(st.sky, shot.dusk, glow), ...effects(st.sky) };
@@ -341,7 +359,6 @@ export async function start(root, win = window) {
       st.bakedAt = now;
     }
     c.time = freeze ? 0 : sec;
-    c.starRot = starRotation(ms);
     return { shot, c, L, climbing, sec, ms };
   }
 
@@ -350,12 +367,13 @@ export async function start(root, win = window) {
     // layout reads first, before this frame writes anything
     const avoid = keepOut();
     const { shot, c, L, climbing, sec, ms } = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
-    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: WIND, starRot: c.starRot }, L);
+    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK: small ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
     if (st.anim) {
       if (root.dataset.worldSky !== st.sky.state) set("worldSky", st.sky.state);
+      if (root.dataset.worldStars !== String(st.starN)) set("worldStars", String(st.starN));
       // the readout changes once a minute at most
       const minute = Math.floor(ms / 60000);
       if (timeEl && minute !== st.minute) {
@@ -426,6 +444,22 @@ export async function start(root, win = window) {
       el.dataset.label = l.shown ? (sol.compact ? "compact" : "full") : "tucked";
     });
     return sec;
+  }
+
+  // the star catalogue, asked for once, after first paint and only when the
+  // sky at the scene time is dark (data-stars-src on the hero); no catalogue,
+  // no stars
+  function loadStars() {
+    if (st.starsReq || !root.dataset.starsSrc) return;
+    st.starsReq = true;
+    get(root.dataset.starsSrc).then((buf) => {
+      if (st.lost) return;
+      const cat = decodeStars(buf);
+      renderer.setStars(cat);
+      st.cat = cat;
+      st.starsDirty = true;
+      kick();
+    }).catch(() => {});
   }
 
   function tick(now) {

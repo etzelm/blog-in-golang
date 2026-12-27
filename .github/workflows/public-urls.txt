@@ -24,6 +24,7 @@ https://mitchelletzel.com/public/js/main.js
 https://mitchelletzel.com/public/js/theme-init.js
 https://mitchelletzel.com/public/js/site.js
 https://mitchelletzel.com/public/js/fx.js
+https://mitchelletzel.com/public/terrain/stars.bin
 https://mitchelletzel.com/public/site.webmanifest
 https://mitchelletzel.com/public/images/logo.svg
 https://mitchelletzel.com/public/images/awesome.png

@@ -68,3 +68,40 @@ test("@desktop-only pause stops the loop, is remembered, and a hidden tab stops 
   await page.waitForTimeout(3500);
   expect(await page.evaluate(() => document.querySelector("[data-hero]").__world.draws)).toBe(draws);
 });
+
+// The star sky: with the pinned night clock the scene reports how many catalogue stars are above
+// the horizon and bright enough (data-world-stars); by day it reports 0 and never asks for the
+// catalogue. The expected number is recomputed in the page with the shipped modules (the unit tests
+// check the maths against the US Naval Observatory), and one literal guards the pinned night.
+const NIGHT = "2026-12-22T06:00:00Z";
+const STARS_AT_NIGHT = 852;
+
+test("@desktop-only the pinned night shows the real star count, loaded after first paint", async ({ page }) => {
+  const asked = [];
+  page.on("request", (r) => { if (/\/public\/terrain\/stars\.bin/.test(r.url())) asked.push(r.url()); });
+  if ((await open(page, { y: 1, time: NIGHT })) !== "live") return staticOnly(page);
+  await expect(page.locator("html")).toHaveAttribute("data-world-sky", "night");
+  await expect(page.locator("html")).not.toHaveAttribute("data-world-stars", "0");
+  const shown = Number(await page.locator("html").getAttribute("data-world-stars"));
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toMatch(/stars\.bin\?v=[0-9a-f]{10}$/);
+  const want = await page.evaluate(async (iso) => {
+    const hero = document.querySelector("[data-hero]");
+    const base = new URL(hero.dataset.terrainSrc, location.href);
+    const [st, as] = await Promise.all([import(new URL("stars.js", base)), import(new URL("astro.js", base))]);
+    const cat = st.decodeStars(await (await fetch(hero.dataset.starsSrc)).arrayBuffer());
+    const ms = Date.parse(iso);
+    return st.visibleCount(cat, st.starFrame(ms), st.skyLimits(as.skyState(ms)).lim);
+  }, NIGHT);
+  expect(shown).toBe(want);
+  expect(shown).toBe(STARS_AT_NIGHT);
+});
+
+test("@desktop-only the pinned day shows no stars and never asks for the catalogue", async ({ page }) => {
+  const asked = [];
+  page.on("request", (r) => { if (/stars\.bin/.test(r.url())) asked.push(r.url()); });
+  if ((await open(page, { y: 1, time: "2026-12-21T20:03:00Z" })) !== "live") return staticOnly(page);
+  await expect(page.locator("html")).toHaveAttribute("data-world-sky", "day");
+  await expect(page.locator("html")).toHaveAttribute("data-world-stars", "0");
+  expect(asked).toHaveLength(0);
+});

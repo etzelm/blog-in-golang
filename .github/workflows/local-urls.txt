@@ -24,6 +24,7 @@ http://$STUDIO_ADDR:85/public/js/main.js
 http://$STUDIO_ADDR:85/public/js/theme-init.js
 http://$STUDIO_ADDR:85/public/js/site.js
 http://$STUDIO_ADDR:85/public/js/fx.js
+http://$STUDIO_ADDR:85/public/terrain/stars.bin
 http://$STUDIO_ADDR:85/public/site.webmanifest
 http://$STUDIO_ADDR:85/public/images/logo.svg
 http://$STUDIO_ADDR:85/public/images/awesome.png
