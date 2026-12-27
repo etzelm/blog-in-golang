@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -8,10 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caddyserver/certmagic"
 	"github.com/etzelm/blog-in-golang/src/handlers"
 	"github.com/etzelm/blog-in-golang/src/pagecache"
-	"github.com/etzelm/blog-in-golang/src/view"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-contrib/static"
 	"github.com/gin-gonic/gin"
@@ -127,61 +126,39 @@ func init() {
 var RandomOne int = randRange(1, 9)
 var RandomTwo int = randRange(1, 9)
 
+// exit is os.Exit; tests replace it so a failed start does not end the test
+// binary.
+var exit = os.Exit
+
+// main starts the server (see run in server.go). A configuration or start
+// failure exits non-zero with a clear message, so the container restart
+// policy and the deploy smoke test see it.
+//
+// Notes kept from the earlier main:
+//   - gin.New() instead of gin.Default(): Default() adds Gin's text-format
+//     access logger, which Loki's `| json` parser can't read. The JSON access
+//     log lives in accessLogMiddleware; recoveryMiddleware logs panics.
+//   - Template helpers (asset cache busting, lazy images) must be registered
+//     before the templates are parsed (newEngine does that).
 func main() {
-
 	log.Info("Server is starting...")
-	gin.SetMode(gin.ReleaseMode)
-	// gin.New() instead of gin.Default() — Default() auto-registers Gin's
-	// own text-format access logger and writes lines like
-	//   [GIN] 2026/05/28 - 20:15:28 | 200 | 64.417µs | ::1 | GET "/healthz"
-	// which Loki's `| json` parser can't read, defeating the structured-log
-	// work in init(). Recovery() still gets us panic protection; the
-	// equivalent of Default()'s Logger() lives in accessLogMiddleware below
-	// and emits one JSON line per request via logrus.
-	httpServer := gin.New()
-	httpServer.Use(gin.Recovery())
-	// Template helpers (asset cache busting, lazy images) must be registered
-	// before the templates are parsed.
-	httpServer.SetFuncMap(view.Funcs())
-	httpServer.LoadHTMLGlob("templates/*")
-	// Middlewares MUST be registered before routes — Gin snapshots
-	// engine.Handlers into each route's frozen handler chain at registration
-	// time (combineHandlers). Use() called AFTER routes are registered only
-	// affects the 404/405 handlers (rebuild404Handlers / rebuild405Handlers),
-	// not the real routes — which is why CSP, X-Frame-Options, Permissions-
-	// Policy, etc. were silently NOT being applied to any 200 response.
-	//
-	// metricsMiddleware is registered FIRST (in LoadMiddlewares) so it
-	// observes total end-to-end request time, including downstream middleware.
-	LoadMiddlewares(httpServer)
-	LoadStaticFileRoutes(httpServer)
-	LoadServerRoutes(httpServer)
-	// Don't log the *gin.Engine as a structured field — it embeds
-	// `gin.HandlerFunc` slices that json.Marshal can't serialize, so
-	// JSONFormatter / lokirus drop the line with
-	//   "failed to marshal fields to JSON, json: unsupported type: gin.HandlerFunc".
-	log.Info("Gin server created.")
-
-	go func() {
-		for range time.Tick(time.Hour * 3) {
-			go func() {
-				RandomOne = randRange(1, 9)
-				RandomTwo = randRange(1, 9)
-			}()
-		}
-	}()
-
-	env := os.Getenv("DEPLOYMENT")
-	domain := os.Getenv("DOMAIN")
-	if env == "NAS" || env == "GCP" {
-		certmagic.DefaultACME.Agreed = true
-		certmagic.DefaultACME.Email = "etzelm@live.com"
-		log.Info(certmagic.HTTPS([]string{domain}, httpServer))
-	} else {
-		httpServer.Run()
+	if err := run(context.Background(), os.Getenv); err != nil {
+		log.WithError(err).Error("server stopped")
+		exit(1)
 	}
-
 }
+
+// Middlewares MUST be registered before routes — Gin snapshots
+// engine.Handlers into each route's frozen handler chain at registration
+// time (combineHandlers). Use() called AFTER routes are registered only
+// affects the 404/405 handlers (rebuild404Handlers / rebuild405Handlers),
+// not the real routes — which is why CSP, X-Frame-Options, Permissions-
+// Policy, etc. were silently NOT being applied to any 200 response.
+//
+// metricsMiddleware is registered FIRST (in LoadMiddlewares) so it
+// observes total end-to-end request time, including downstream middleware.
+// Don't log the *gin.Engine as a structured field: it embeds gin.HandlerFunc
+// slices that json.Marshal can't serialize.
 
 // LoadStaticFileRoutes loads all api routes that serve static paths to server files.
 func LoadStaticFileRoutes(server *gin.Engine) {
@@ -240,6 +217,7 @@ func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 func LoadMiddlewares(server *gin.Engine) {
 
 	server.Use(metricsMiddleware())
+	server.Use(bodyLimitMiddleware())
 	server.Use(accessLogMiddleware())
 	server.Use(securityHeadersMiddleware())
 	server.Use(staticCacheMiddleware())
