@@ -8,6 +8,14 @@
 // independent of whatever fonts happen to be installed.
 
 #let data = json("resume.json")
+// Vertical rhythm, tuned so the page holds every section on one US Letter
+// page (CI fails the build if it ever spills to a second page).
+#let SEC_ABOVE = 17pt  // gap above a section header
+#let SEC_RULE = 8pt    // header text to its rule
+#let SEC_BELOW = 11pt  // rule to the section's first line
+#let JOB_GAP = 6pt     // job title row to its bullets
+#let JOB_AFTER = 10pt  // last bullet to the next job
+#let EDU_GAP = 6pt     // between education rows
 #let b = data.basics
 
 #set document(title: b.name + " — Résumé", author: b.name)
@@ -26,14 +34,13 @@
 // Pretty date ranges: "December 2024 - February 2026" -> en dash.
 #let pretty(s) = s.replace(" - ", " – ")
 
-// Section header with an underline rule.
-#let section(title) = {
-  v(5.5pt)
-  text(size: 13pt, weight: "bold", fill: rgb("#0b5cad"))[#upper(title)]
-  v(1.5pt)
-  line(length: 100%, stroke: 0.6pt + rgb("#9aa0a6"))
-  v(3.5pt)
-}
+// Section header with an underline rule. One block with its own spacing so
+// typst's default paragraph and block gaps do not stack around the header.
+#let section(title) = block(above: SEC_ABOVE, below: SEC_BELOW, sticky: true, width: 100%)[
+  #set block(spacing: SEC_RULE)
+  #text(size: 13pt, weight: "bold", fill: rgb("#0b5cad"))[#upper(title)]
+  #line(length: 100%, stroke: 0.6pt + rgb("#9aa0a6"))
+]
 
 // ── Header ───────────────────────────────────────────────────────────────
 #text(size: 21pt, weight: "bold")[#b.name]
@@ -53,35 +60,28 @@
 
 // ── Featured (optional) ──────────────────────────────────────────────────
 // The lead block from resume.json "featured" (the website shows the same
-// block first after the hero). Absent key: nothing is printed. Links print
-// without scheme and query string to stay short; the target is the full URL.
-#let compact(url) = url.replace("https://", "").split("?").at(0)
+// block first after the hero). Absent key: nothing is printed. Printed in the
+// Experience style to keep the one-page budget: one bullet per item, the title
+// bold and linked (no printed URL), then the role and the detail. An item's
+// optional "pdf.detail" is the shorter PDF wording of "detail".
 #if "featured" in data {
   let f = data.featured
   section(f.title)
   if "intro" in f and f.intro != "" {
     text(size: 9.5pt)[#f.intro]
-    v(2pt)
   }
-  for it in f.items {
-    block(breakable: false, width: 100%)[
-      #grid(
-        columns: (1fr, auto),
-        [#text(weight: "bold")[#it.title]#if "meta" in it and it.meta != "" [ #h(4pt) #text(size: 9pt, fill: rgb("#555555"))[#it.meta]]],
-        text(size: 8.5pt)[#link(it.link)[#compact(it.link)]],
-      )
-      #v(-3pt)
-      #text(size: 9.5pt)[#it.detail]
-    ]
-    v(3pt)
-  }
+  list(..f.items.map(it => {
+    let detail = if "pdf" in it and "detail" in it.pdf { it.pdf.detail } else { it.detail }
+    [#link(it.link)[#text(weight: "bold")[#it.title]]#if "meta" in it and it.meta != "" [ (#it.meta)]: #detail]
+  }))
 }
 
 // ── Experience ───────────────────────────────────────────────────────────
 #section("Experience")
 #for job in data.work {
   if job.pdf.include {
-    block(breakable: false, width: 100%)[
+    block(breakable: false, width: 100%, below: JOB_AFTER)[
+      #set block(spacing: JOB_GAP)
       #grid(
         columns: (1fr, auto),
         align: (left, right),
@@ -93,20 +93,18 @@
       // keyword matching and get flagged by AI-detection scanners.
       #list(..job.pdf.bullets)
     ]
-    v(4pt)
   }
 }
 
 // ── Education ─────────────────────────────────────────────────────────────
 #section("Education")
 #for ed in data.education {
-  grid(
+  block(below: EDU_GAP, grid(
     columns: (1fr, auto),
     align: (left, right),
     [#text(weight: "bold")[#ed.degree] #h(8pt) #text(size: 9.5pt, fill: rgb("#444444"))[#ed.school]],
     text(size: 9.5pt, fill: rgb("#444444"))[#pretty(ed.dates)],
-  )
-  v(2pt)
+  ))
 }
 
 // ── Computer Skills ───────────────────────────────────────────────────────
