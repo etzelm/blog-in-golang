@@ -67,6 +67,36 @@ export async function proxy(upPort, { probe = true } = {}) {
   };
 }
 
+// The longest main-thread tasks of a trace and the functions they spent their
+// time in, from the trace's processor samples: time inside a function with
+// everything it calls, then the time of its own lines alone. Times as they ran
+// here: Lighthouse counts them four times over for a phone, so 12.5 ms is "long".
+export function longTasks(trace, site, top = 10) {
+  const ev = trace.traceEvents || [], nodes = new Map(), hits = [], profiles = new Map();
+  for (const e of ev) {
+    const d = e.args && e.args.data, key = `${e.pid}:${e.id}`; if (!d) continue;
+    if (e.name === "Profile") profiles.set(key, { at: d.startTime, tid: e.tid });
+    if (e.name !== "ProfileChunk" || !d.cpuProfile) continue;
+    const p = profiles.get(key); if (!p) continue;
+    for (const n of d.cpuProfile.nodes || []) nodes.set(`${key}:${n.id}`, { f: n.callFrame, up: n.parent === undefined ? null : `${key}:${n.parent}` });
+    (d.cpuProfile.samples || []).forEach((id, i) => { p.at += (d.timeDeltas || [])[i] || 0; hits.push({ ts: p.at, tid: p.tid, pid: e.pid, node: `${key}:${id}`, us: 0 }); });
+  }
+  hits.sort((a, b) => a.pid - b.pid || a.tid - b.tid || a.ts - b.ts);
+  hits.forEach((h, i) => { const n = hits[i + 1]; h.us = n && n.pid === h.pid && n.tid === h.tid ? Math.max(0, n.ts - h.ts) : 0; });
+  const nameOf = (f) => `${f.functionName || "(unnamed)"}${f.url ? ` ${f.url.replace(site, "").split("?")[0].split("/").pop()}:${f.lineNumber + 1}` : ""}`;
+  const best = (m) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, us]) => `${n} ${Math.round(us / 1000)} ms`);
+  const threads = new Set([...profiles.entries()].map(([k, p]) => `${k.split(":")[0]}:${p.tid}`)), origin = Math.min(...hits.map((h) => h.ts));
+  return ev.filter((e) => e.name === "RunTask" && e.dur > 12500 && threads.has(`${e.pid}:${e.tid}`)).sort((a, b) => b.dur - a.dur).slice(0, top).map((t) => {
+    const inside = new Map(), own = new Map();
+    for (const h of hits) {
+      if (h.pid !== t.pid || h.tid !== t.tid || h.ts < t.ts || h.ts > t.ts + t.dur) continue;
+      const seen = new Set(); let n = nodes.get(h.node); if (n) own.set(nameOf(n.f), (own.get(nameOf(n.f)) || 0) + h.us);
+      for (; n; n = n.up && nodes.get(n.up)) { const k = nameOf(n.f); if (n.f.url && !seen.has(k)) { seen.add(k); inside.set(k, (inside.get(k) || 0) + h.us); } }
+    }
+    return { startMs: Math.round((t.ts - origin) / 1000), ms: Math.round(t.dur / 1000), inside: best(inside), ownTime: best(own) };
+  });
+}
+
 // redraws a second between two moments of a timeline (ms since the page began)
 export function drawRate(samples, from, to) {
   const s = samples.filter((x) => x[1] !== null && x[0] >= from && x[0] <= to);

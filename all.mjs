@@ -29,8 +29,9 @@ let ending = null;
 const end = (code) => (ending ||= (async () => {
   if (child) child.kill("SIGTERM");
   if (server) { server.kill("SIGTERM"); await Promise.race([new Promise((r) => server.once("exit", r)), sleep(6000)]); if (server.exitCode === null && server.signalCode === null) server.kill("SIGKILL"); }
-  if (out) { saveRun(); console.log(build(out).text); }
-  process.exit(code);
+  let missed = false;
+  if (out) { saveRun(); const r = build(out); missed = r.result.mustMisses > 0; console.log(r.text); }
+  process.exit(code === 0 && missed ? 3 : code);
 })());
 for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => { if (stopping) return; stopping = true; note("stopped early by " + s); if (!out) console.log("NOT RUN: stopped while the site was being built"); end(130); });
 
@@ -49,11 +50,12 @@ async function clone() {
   const to = path.join(work, "clone"); await must("git clone", "git", [...noHelper, "clone", "-q", "--no-checkout", REPO, to], { env: gitEnv }); return to;
 }
 async function buildSite() {
-  // fetches one branch into a name of its own (refs/blogkit/target): the branches
+  // fetches one branch into a name of its own (removed again below): the branches
   // and whatever is checked out in that clone stay as they are
-  const git = await clone(), full = /^[0-9a-f]{40}$/i.test(ref), sha = /^[0-9a-f]{7,40}$/i.test(ref), at = (n) => sh("git", ["-C", git, "rev-parse", "--verify", "-q", n + "^{commit}"]);
-  let c = { ok: false }; const got = await sh("git", ["-C", git, ...noHelper, "fetch", "-q", REPO, full ? ref : `+refs/heads/${ref}:refs/blogkit/target`], { env: gitEnv, timeout: 300000 });
-  if (got.ok) c = await at(full ? ref : "refs/blogkit/target"); else if (sha) c = await at(ref);
+  const git = await clone(), target = "refs/blogkit/" + path.basename(work).split(".").pop(), full = /^[0-9a-f]{40}$/i.test(ref), sha = /^[0-9a-f]{7,40}$/i.test(ref), at = (n) => sh("git", ["-C", git, "rev-parse", "--verify", "-q", n + "^{commit}"]);
+  let c = { ok: false }; const got = await sh("git", ["-C", git, ...noHelper, "fetch", "-q", REPO, full ? ref : `+refs/heads/${ref}:${target}`], { env: gitEnv, timeout: 300000 });
+  if (got.ok) c = await at(full ? ref : target); else if (sha) c = await at(ref);
+  if (got.ok && !full) await sh("git", ["-C", git, "update-ref", "-d", target]);
   if (!c.ok) throw new Error(/couldn't find remote ref|not our ref/i.test(got.err) ? `no branch or commit "${ref}" on GitHub${sha && !full ? " (give all 40 characters of a commit)" : ""}` : `GitHub could not be read: ${got.err.trim().split("\n").pop().slice(0, 160)}`);
   commit = c.out.trim();
   const src = path.join(work, "src"), app = path.join(work, "app"); fs.mkdirSync(src); fs.mkdirSync(app);
@@ -146,7 +148,7 @@ async function safariLoads(port, name, open, keep) {
         let over = false; const kept = keep ? keep(() => over) : null, v = await px.wait(label, 200000); over = true; const k = await kept;
         const bad = good(v); r.tries.push([label, bad || "ok", k || undefined]); log(`${label}: ${bad || "ok"} ${JSON.stringify(k || {})}`);
         if (v) fs.writeFileSync(path.join(out, `${label}.json`), JSON.stringify(v));
-        if (!bad && !r[kind]) r[kind] = { ...v, startRate: drawRate(v.timeline.samples, 4900, 30100), restRate: drawRate(v.timeline.samples, 29900, 55000) };
+        if (!bad && !r[kind]) r[kind] = { ...v, startRate: drawRate(v.timeline.samples, 4900, 30100), restRate: drawRate(v.timeline.samples, 29900, 55000), perFiveSeconds: Array.from({ length: 11 }, (_, i) => drawRate(v.timeline.samples, i * 5000, i * 5000 + 5999)) };
         if (bad) r.why = bad;
         await sleep(3000);
       }
@@ -208,7 +210,7 @@ try {
   const port = await startSite(b), site = `http://127.0.0.1:${port}`;
   const only = ["lh", "use"].filter(need), chromeParts = ["phone", "memory", "visits", "redraw"].filter(need);
   if (only.length) await chromePart("chrome", ["measure.mjs", site, "--out", out, "--only", only.join(","), "--runs", runs, "--types", types], 45);
-  for (const p of chromeParts) await chromePart(p, ["extra.mjs", p, site, out], p === "visits" ? 12 : 8);
+  for (const p of chromeParts) await chromePart(p, ["extra.mjs", p, site, out], p === "visits" ? 16 : 8);
   if (need("safari")) await macSafari(port);
   if (need("iphone")) await simulator(port, "iphone", "iPhone", "iPhone 17");
   if (need("ipad")) await simulator(port, "ipad", "iPad", "iPad Pro 11-inch (M5)");

@@ -110,12 +110,12 @@ export function build(dir) {
     answers.push({ q: "memory", text: `Memory: ${on.start.heapMB} to ${on.end.heapMB} MB with the back-button cache, ${off.start.heapMB} to ${off.end.heapMB} without: ${say}.` });
   }
   if (fv) {
-    const m = fv.median, t = (s) => m[s] && m[s].tbt, f = t("first"), th = t("third"), re = t("restarted"), em = t("graphics cache emptied"), many = fv.rounds.length;
+    const m = fv.median, t = (s) => m[s] && m[s].tbt, f = t("first"), th = t("third"), re = t("restarted"), em = t("graphics cache emptied");
     if (num(f) && num(th)) {
       const whole = fv.rounds.filter((r) => ["first", "second", "third", "restarted", "graphics cache emptied"].every((s) => r.some((x) => x.step === s && num(x.tbt)))).length, top = fv.rounds.flat().find((x) => x.step === "first" && x.longest && x.longest[0]), where = top ? ` The longest task is in ${top.longest[0].from.split("?")[0].split("/").pop() || "the page"}.` : "";
       const mid = (f + th) / 2, emptied = fv.rounds.flat().some((x) => (x.emptied || []).length);
       const say = whole < 3 ? "too few rounds to say why" : f - th <= 200 ? "no real difference" : !num(re) || !num(em) || !emptied ? "slower first, cause not settled" : re > mid ? "slow again after each browser start" : em > mid ? "slow again once Chrome's graphics cache is emptied" : "slow on a new profile only; macOS keeps a shader cache of its own, so the cause is open";
-      answers.push({ q: "first visit", text: `First visit, home phone: score ${m.first.performance}, then ${m.second.performance ?? "-"}, ${m.third.performance}; blocking ${f}, ${t("second") ?? "-"}, ${th} ms (${many} round${many > 1 ? "s" : ""}): ${say}.${where}` });
+      answers.push({ q: "first visit", text: `First visit, home phone: score ${m.first.performance}, then ${m.second.performance ?? "-"}, ${m.third.performance}; blocking ${f}, ${t("second") ?? "-"}, ${th} ms (${whole} full round${whole === 1 ? "" : "s"}): ${say}.${where}` });
     }
   }
   const st = safOk && live(safOk) && safOk.timeline.samples, seen = rc && rc.state.world === "live", cs = seen ? rc.startRate : null, cr = seen ? rc.restRate : null;
@@ -131,13 +131,26 @@ export function build(dir) {
   const loads = [["Mac", saf], ...Object.entries(sims).map(([n, s]) => [n + " SIM", s])].filter(([, s]) => s.cold && s.cold.result).map(([n, s]) => `${n} ${s.cold.result.kib} KiB ${s.cold.timeline.lcpMs ?? "?"} ms, warm ${s.warm && s.warm.result ? `${s.warm.result.kib} KiB ${s.warm.timeline.lcpMs ?? "?"} ms` : "-"}`);
   if (loads.length) answers.push({ q: "Safari loads", text: `Safari, bytes and largest paint, cold load: ${loads.join("; ")}.` });
 
+  // ---- what the fixes need, in the same file: names, not only numbers
+  const audits = {}, heaviest = {};
+  for (const [k, e] of Object.entries(lh)) {
+    const l = gz((e.runs.find((r) => num(r.performance)) || {}).file || ""); if (!l) continue; const items = (a) => ((l.audits[a] || {}).details || {}).items || [], a = {};
+    const old = items("deprecations").map((x) => `${String(x.value).slice(0, 200)} @ ${x.source ? `${String(x.source.url).replace(/^https?:\/\/[^/]+/, "").split("?")[0]}:${x.source.line + 1}` : "?"}`), con = items("color-contrast").slice(0, 12).map((x) => ({ selector: String((x.node || {}).selector).slice(0, 160), why: String((x.node || {}).explanation).replace(/\s+/g, " ").slice(0, 260) }));
+    if (old.length) a.deprecations = old.slice(0, 12); if (con.length) a.contrast = con; if (Object.keys(a).length) audits[k] = a;
+  }
+  for (const t of TYPES) { const net = gz(`use-${t}-network.json.gz`); if (net) heaviest[t] = net.filter((x) => x.bytes).sort((a, b) => b.bytes - a.bytes).slice(0, 10).map((x) => `${r0(x.bytes / 1024)} KiB ${String(x.path).slice(0, 120)}`); }
+  if (phone) heaviest["home phone"] = phone.network.filter((x) => x.bytes).sort((a, b) => b.bytes - a.bytes).slice(0, 10).map((x) => `${r0(x.bytes / 1024)} KiB ${String(x.path).slice(0, 120)}`);
+  const pick = (v) => v && { startRate: v.startRate, restRate: v.restRate, perFiveSeconds: v.perFiveSeconds, pointerMoved: v.timeline.pointerMoved, pointerSame: v.timeline.pointerSame, bodySizeChanges: v.timeline.events.bodySize || 0 };
+  const details = { audits, heaviest, firstVisit: fv && { medians: fv.median, eachFirst: fv.rounds.flat().filter((x) => x.step === "first").map((x) => ({ performance: x.performance, tbt: x.tbt, lcp: x.lcp })), longTasks: fv.longTasksFirstVisit }, memory: mem && Object.fromEntries(["cacheOn", "cacheOff"].map((k) => [k, mem[k].failed ? mem[k] : { heapMB: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.heapMB), buffersMB: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.buffersMB), documents: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.documents), restoredFromCache: mem[k].restoredFromCache, heapByKind: mem[k].heapByKind }])), safari: { cold: pick(saf.cold), warm: pick(saf.warm) }, chromeRedraws: rc && { startRate: rc.startRate, restRate: rc.restRate } };
+
   const same = crypto.createHash("sha256").update(fs.readFileSync(path.join(KIT, "limits.md"))).digest("hex") === LIMITS_SHA;
   if (!same) notes.unshift("limits.md differs from the one this table was written for");
   if (sum.failed) notes.push("Chrome run stopped early: " + String(sum.failed).split("\n")[0]);
   for (const [t, u] of Object.entries(use)) if (u.errors && u.errors.length) notes.push(`script errors on ${t}: ${u.errors[0]}`);
   const asked = run.parts || null, shown = asked ? rows.filter((r) => r.part.split(" ").some((p) => asked.includes(p)) || (r.status !== "unmeasured")) : rows;
+  const must = shown.filter((r) => r.status === "miss" && !/\(info/.test(r.check)).length;
   const count = (s) => shown.filter((r) => r.status === s).length;
-  const result = { kit: 2, commit: run.commit || null, ref: run.ref || null, at: run.at || null, minutes: run.minutes ?? null, complete: !!run.complete, parts: asked || "all", machine: sum.machine || run.machine || null, power: run.power || null, limits: same ? "unchanged" : "CHANGED", counts: { pass: count("pass"), miss: count("miss"), unmeasured: count("unmeasured") }, table: shown.map(({ part, ...x }) => x), answers, misses, notes };
+  const result = { kit: 2, commit: run.commit || null, ref: run.ref || null, at: run.at || null, minutes: run.minutes ?? null, complete: !!run.complete, parts: asked || "all", machine: sum.machine || run.machine || null, power: run.power || null, limits: same ? "unchanged" : "CHANGED", counts: { pass: count("pass"), miss: count("miss"), unmeasured: count("unmeasured") }, mustMisses: must, table: shown.map(({ part, ...x }) => x), answers, misses, details, notes };
   fs.writeFileSync(path.join(dir, "results.json"), JSON.stringify(result, null, 1));
 
   // ---- at most 40 lines

@@ -4,7 +4,7 @@
 // profiles inside KIT_TMP and removes them at the end.
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import puppeteer from "puppeteer-core";
-import { sleep, median, proxy, drawRate, gpuBytes } from "./lib.mjs";
+import { sleep, median, proxy, drawRate, gpuBytes, longTasks } from "./lib.mjs";
 
 const [part, site, out] = process.argv.slice(2);
 const chrome = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => fs.existsSync(p));
@@ -46,6 +46,15 @@ async function phone() {
   } finally { await browser.close().catch(() => {}); drop(profile); }
 }
 
+// the heap by constructor: how many and their own size (not what they keep alive)
+async function byKind(cdp) {
+  let text = ""; const on = (e) => { text += e.chunk; };
+  cdp.on("HeapProfiler.addHeapSnapshotChunk", on); await cdp.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false }); cdp.off("HeapProfiler.addHeapSnapshotChunk", on);
+  const s = JSON.parse(text), f = s.snapshot.meta.node_fields, kinds = s.snapshot.meta.node_types[0], [T, N, S] = ["type", "name", "self_size"].map((k) => f.indexOf(k)), sum = new Map();
+  for (let i = 0; i < s.nodes.length; i += f.length) { const t = kinds[s.nodes[i + T]], k = t === "object" || t === "native" ? s.strings[s.nodes[i + N]].slice(0, 60) : `(${t})`, v = sum.get(k) || [0, 0]; v[0]++; v[1] += s.nodes[i + S]; sum.set(k, v); }
+  return [...sum].sort((a, b) => b[1][1] - a[1][1]).slice(0, 15).map(([k, [n, b]]) => `${k}: ${n}, ${(b / 1e6).toFixed(2)} MB`);
+}
+
 // ---- ten visits home and away, with Chrome's back-button cache on and off
 async function visits(cacheOn, n) {
   const profile = newProfile(), browser = await start(profile, cacheOn ? [] : ["--disable-features=BackForwardCache"]);
@@ -60,6 +69,7 @@ async function visits(cacheOn, n) {
       r.each.push(await heap(cdp));
     }
     await sleep(27000); r.end = await heap(cdp);
+    if (cacheOn) r.heapByKind = await byKind(cdp).catch((e) => [String(e)]);
     // is the cache really on or off? Go away, press back, ask the page.
     await page.goto(site + "/posts", { waitUntil: "load" }); await page.evaluate(() => { setTimeout(() => history.back(), 0); }); await sleep(3000);
     r.restoredFromCache = await page.evaluate(() => (location.pathname === "/" ? !!window.__restored : null)).catch(() => null);
@@ -73,9 +83,15 @@ async function memory() {
 
 // ---- first visit against repeat visits: Lighthouse on home, phone profile.
 // A new profile: runs 1, 2, 3. Then the browser starts again on that profile
-// (run 4), and once more with its graphics cache emptied (run 5).
+// (run 4), and once more with its graphics cache emptied (run 5). Three such
+// rounds, two more first visits, and one first visit with the profiler on, which
+// names the functions in the long tasks and doesn't count in the numbers.
 async function firstVisits() {
   const { default: lighthouse } = await import("lighthouse"), all = [];
+  const keep = () => {
+    const by = (s, k) => median(all.flat().filter((r) => r.step === s).map((r) => r[k]));
+    write("visits.json", { rounds: all, longTasksFirstVisit: profiled, median: Object.fromEntries(["first", "second", "third", "restarted", "graphics cache emptied"].map((s) => [s, { performance: by(s, "performance"), tbt: by(s, "tbt"), lcp: by(s, "lcp") }])) });
+  };
   const run = async (browser, step) => {
     const page = (await browser.pages())[0], cdp = await page.createCDPSession();
     await cdp.send("Network.clearBrowserCache"); await cdp.send("Storage.clearDataForOrigin", { origin: new URL(site).origin, storageTypes: "local_storage,indexeddb,cache_storage,service_workers" }).catch(() => {}); await cdp.detach();
@@ -83,11 +99,14 @@ async function firstVisits() {
     const items = (k) => ((l.audits[k] || {}).details || {}).items || [], num = (k) => Math.round((l.audits[k] || {}).numericValue ?? NaN);
     return { step, performance: Math.round(l.categories.performance.score * 100), tbt: num("total-blocking-time"), lcp: num("largest-contentful-paint"), tti: num("interactive"), work: Object.fromEntries(items("mainthread-work-breakdown").map((x) => [x.group, Math.round(x.duration)])), longest: items("long-tasks").sort((a, b) => b.duration - a.duration).slice(0, 3).map((x) => ({ from: String(x.url).replace(site, ""), start: Math.round(x.startTime), ms: Math.round(x.duration) })) };
   };
-  for (let i = 0; i < (rounds || 3); i++) {
+  const whole = rounds || 3; let profiled = null;
+  for (let i = 0; i < whole + (rounds ? 0 : 2); i++) {
     const profile = newProfile(); let browser = null; const runs = [];
     try {
       browser = await start(profile);
-      for (const s of ["first", "second", "third"]) runs.push(await run(browser, s));
+      runs.push(await run(browser, "first"));
+      if (i >= whole) continue;
+      for (const s of ["second", "third"]) runs.push(await run(browser, s));
       await browser.close(); browser = await start(profile);
       runs.push(await run(browser, "restarted"));
       await browser.close(); browser = null;
@@ -95,11 +114,16 @@ async function firstVisits() {
       for (const d of fs.readdirSync(profile, { recursive: true, withFileTypes: true })) if (d.isDirectory() && /^(GPUCache|ShaderCache|GrShaderCache|GraphiteDawnCache|DawnCache|DawnGraphiteCache|DawnWebGPUCache|GPUPersistentCache)$/.test(d.name)) { emptied.push(d.name); drop(path.join(d.parentPath, d.name)); }
       browser = await start(profile);
       runs.push({ ...(await run(browser, "graphics cache emptied")), emptied });
-    } catch (e) { runs.push({ failed: String(e) }); } finally { if (browser) await browser.close().catch(() => {}); drop(profile); }
-    all.push(runs);
-    const by = (s, k) => median(all.flat().filter((r) => r.step === s).map((r) => r[k]));
-    write("visits.json", { rounds: all, median: Object.fromEntries(["first", "second", "third", "restarted", "graphics cache emptied"].map((s) => [s, { performance: by(s, "performance"), tbt: by(s, "tbt") }])) });
+    } catch (e) { runs.push({ failed: String(e) }); } finally { if (browser) await browser.close().catch(() => {}); drop(profile); all.push(runs); }
+    keep();
   }
+  const profile = newProfile(); let browser = null;
+  try {
+    browser = await start(profile);
+    const { artifacts: a } = await lighthouse(site + "/", { port: Number(new URL(browser.wsEndpoint()).port), output: "json", logLevel: "error", disableStorageReset: true, onlyCategories: ["performance"], additionalTraceCategories: "disabled-by-default-v8.cpu_profiler" });
+    profiled = longTasks(a.Trace || (a.traces && a.traces.defaultPass) || {}, site);
+  } catch (e) { profiled = [{ failed: String(e).slice(0, 200) }]; } finally { if (browser) await browser.close().catch(() => {}); drop(profile); }
+  keep();
 }
 
 // ---- redraws a second from the page's start, the same recording Safari gets

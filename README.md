@@ -22,12 +22,12 @@ It takes the newest `develop`, builds the site with recorded data, starts it on 
 | `lh`, `use` | `measure.mjs`: Lighthouse, network logs, traces, frame times, memory, processor use in Chrome |
 | `phone` | home on an emulated phone: weight in 30 s, heap |
 | `memory` | ten visits home and away, with Chrome's back-button cache on and off, heap after a forced clean-up |
-| `visits` | Lighthouse on home with a new profile, repeated, after a browser restart, and with Chrome's graphics cache emptied, three rounds |
+| `visits` | Lighthouse on home with a new profile, repeated, after a browser restart, and with Chrome's graphics cache emptied, three rounds; two more first visits; one with the profiler on, to name the functions |
 | `redraw` | redraws a second in Chrome from the start of the page, and graphics memory |
 | `safari` | `probe.js` in Safari on the Mac, a cold and a warm load, and the same redraw recording |
 | `iphone`, `ipad` | the same in two simulators the kit makes and deletes. They draw with the Mac's graphics card, so they say nothing about real devices |
 
-Every run gets its own folder in `~/blog-dev-evidence`; `results.json` there holds the table, the misses and their causes. `node report.mjs FOLDER` prints a table again. The limits are in `limits.md`, an unchanged copy; a number that is missing reads "unmeasured", never "pass". Exit code 0: it ran to the end, misses or not. 1: it could not. 130: it was stopped.
+Every run gets its own folder in `~/blog-dev-evidence`; `results.json` there is the one file to pass on (under 100 KB): the table, the misses, and what the fixes need to know (old browser features and contrast by place, the ten heaviest files a page, long tasks by function, heap after every visit, Safari's redraws in blocks of five seconds). `node report.mjs FOLDER` prints a table again. The limits are in `limits.md`, an unchanged copy; a number that is missing reads "unmeasured", never "pass". Exit code 0: it ran to the end and no must-pass limit was missed. 3: it ran to the end with misses. 1: it could not run. 130: it was stopped.
 
 How it stays out of the way: no sudo, no settings changed, nothing installed but Lighthouse and puppeteer-core in this folder, nothing uploaded. The server listens on every network in the site's own code; the build swaps that one line for this test (`go build -overlay`), without touching the clone. Each Safari run uses a new port, so the first load is cold without clearing Safari's cache. A run that was killed outright is tidied up by the next start.
 
