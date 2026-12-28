@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as T from "../../../blog/public/js/terrain/town.js";
 import { classAt, decodeLandCover, URBAN, WATER } from "../../../blog/public/js/terrain/landcover.js";
+import { decodeLamps, lampPoints } from "../../../blog/public/js/terrain/lights.js";
 import { TILE_KM } from "../../../blog/public/js/terrain/trees.js";
 import { start } from "../../../blog/public/js/terrain/world.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
@@ -196,6 +197,47 @@ describe("houses along the streets", () => {
   });
   it("thin out where one is under three pixels wide", () => {
     expect([1 / T.HOUSE_KM, 2 / T.HOUSE_KM, 9 / T.HOUSE_KM].map(T.houseKeep)).toEqual([0, 0.5, 1]);
+  });
+});
+
+describe("lights along the streets", () => {
+  // one street 1 km long, running east at 0.1 km north
+  const P = cut(T.decodeRoads(rds([[1, [0, 50], [500, 50]]]).buffer));
+  const some = (n) => Array.from({ length: n }, (_, i) => [T.hash(i, 1, 1), T.hash(i, 2, 2)]);
+  it("puts street lamps beside it at even steps, one to a post, and all the others at the houses", () => {
+    const place = all(T.streetLights(P));
+    const got = some(400).map(([a, b]) => place(0.5, 0.15, a, b));
+    const post = ([, n]) => n > 0.1 && n < 0.106;
+    const lamps = got.filter(post);
+    expect(new Set(lamps.map(String)).size).toBe(lamps.length);
+    // no more than fit on what is near
+    expect(lamps.length).toBeGreaterThan(8);
+    expect(lamps.length).toBeLessThan(1 / T.LAMP_STEP_KM + 2);
+    expect(got.every(([x]) => x > 0.2 && x < 0.8)).toBe(true);
+    const homes = got.filter((g) => !post(g));
+    expect(homes.every(([, n]) => Math.abs(Math.abs(n - 0.1) - T.SETBACK_KM) < 1e-6)).toBe(true);
+    const north = homes.filter(([, n]) => n > 0.1).length / homes.length;
+    expect(Math.abs(north - 0.5)).toBeLessThan(0.1);
+  });
+  it("leaves a light where no street is near", () => {
+    const place = all(T.streetLights(P));
+    expect(place(0.5, 0.1 + T.LAMP_KM + 0.01, 0.5, 0.1)).toEqual([0.5, 0.1 + T.LAMP_KM + 0.01]);
+    expect(place(9, 9, 0.5, 0.1)).toEqual([9, 9]);
+  });
+  it("keeps the light the satellite measured, place by place, on the real streets", () => {
+    const g = decodeLamps(bin("lights.bin")), wide = decode(bin("terrain-wide.bin"));
+    const roads = cut(T.decodeRoads(bin("roads.bin")));
+    const before = lampPoints(g, () => 1000, wide.lon0, wide.lat0), after = lampPoints(g, () => 1000, wide.lon0, wide.lat0, 40, all(T.streetLights(roads)));
+    expect(after.length).toBe(before.length);
+    let moved = 0;
+    for (let i = 0; i < before.length; i += 5) {
+      const d = Math.hypot(after[i] - before[i], after[i + 2] - before[i + 2]);
+      expect(d).toBeLessThan(0.35);
+      expect(after[i + 3]).toBe(before[i + 3]);
+      moved += d > 1e-6;
+    }
+    // most lights are in Bend and Redmond; the streets of the other towns are not in the file
+    expect(moved / (before.length / 5)).toBeGreaterThan(0.5);
   });
 });
 

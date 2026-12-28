@@ -59,8 +59,17 @@ export const RAD_PER_LAMP = 0.8;
 
 // lampPoints: the ground lights as points [x, height km, z, brightness, warmth],
 // z = -north. height(x, n) gives metres, or null outside the terrain (no
-// point there). cap limits the points of one cell (the tier).
-export function lampPoints(g, height, lon0, lat0, cap = 40) {
+// point there). cap limits the points of one cell (the tier). place(x, n, a, b),
+// with two random numbers 0 to 1, moves a light to its street (town.js
+// streetLights).
+export function lampPoints(...args) {
+  const it = lampSteps(...args);
+  let s = it.next();
+  while (!s.done) s = it.next();
+  return s.value;
+}
+// the same a few cells at a time, for a page that cannot wait
+export function* lampSteps(g, height, lon0, lat0, cap = 40, place = (x, n) => [x, n]) {
   const p = planeOf(g, lon0, lat0);
   const out = [];
   for (let j = 0; j < g.h; j++) {
@@ -70,13 +79,13 @@ export function lampPoints(g, height, lon0, lat0, cap = 40) {
       const count = Math.min(cap, Math.ceil(L / RAD_PER_LAMP));
       for (let k = 0; k < count; k++) {
         const id = (j * g.w + i) * 64 + k;
-        const x = p.x0 + (i + hash(id, 1)) * p.dx;
-        const n = p.n0 - (j + hash(id, 2)) * p.dn;
+        const [x, n] = place(p.x0 + (i + hash(id, 1)) * p.dx, p.n0 - (j + hash(id, 2)) * p.dn, hash(id, 5), hash(id, 6));
         const m = height(x, n);
         if (m == null) continue;
         const bright = Math.min(1, 0.22 + 0.17 * Math.log2(1 + L / count)) * (0.55 + 0.45 * hash(id, 3));
         out.push(x, m / 1000, -n, bright, hash(id, 4));
       }
+      if (i % 24 === 0) yield;
     }
   }
   return new Float32Array(out);

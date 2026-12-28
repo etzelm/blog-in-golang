@@ -158,6 +158,57 @@ function lookup() {
   };
 }
 
+// Lights stand along streets, not anywhere in a town. The satellite's cells
+// (half a kilometre) say how much light there is; streetLights puts each point
+// of it on a piece of street that comes within LAMP_KM: LAMP_STREET of them are
+// street lamps, one to a stretch of LAMP_STEP_KM, the others, and those that find
+// their lamp post taken, windows and porches beside it. None is lost.
+// Where no street is near the light stays. Which lamp stands where is a drawing
+// choice.
+export const LAMP_KM = 0.2, LAMP_STEP_KM = 0.045, LAMP_STREET = 0.6;
+export function* streetLights(P) {
+  const side = 0.25;
+  const at = new Map();
+  const t = (v) => Math.floor(v / side);
+  const key = (i, j) => i * 65536 + j;
+  for (let p = 0; p < P.length; p += PIECE) {
+    const k = key(t((P[p] + P[p + 2]) / 2), t((P[p + 1] + P[p + 3]) / 2));
+    at.has(k) ? at.get(k).push(p) : at.set(k, [p]);
+    if (p % (STEP * PIECE) === 0) yield;
+  }
+  const taken = new Set();
+  return (x, n, a, b) => {
+    const near = [];
+    let km = 0;
+    for (let j = t(n) - 1; j <= t(n) + 1; j++) {
+      for (let i = t(x) - 1; i <= t(x) + 1; i++) {
+        for (const p of at.get(key(i, j)) || []) {
+          if (pieceDist(P, p, x, n) > LAMP_KM) continue;
+          near.push(p);
+          km += Math.hypot(P[p + 2] - P[p], P[p + 3] - P[p + 1]);
+        }
+      }
+    }
+    if (!near.length) return [x, n];
+    // a place along all of them end to end
+    let d = a * km, p = near[0], l = 0;
+    for (p of near) {
+      l = Math.hypot(P[p + 2] - P[p], P[p + 3] - P[p + 1]);
+      if (d < l) break;
+      d -= l;
+    }
+    let f = Math.min(1, d / l), off = (b * 64) % 1 < 0.5 ? SETBACK_KM : -SETBACK_KM;
+    const slots = Math.max(1, Math.round(l / LAMP_STEP_KM)), slot = Math.min(slots - 1, Math.floor(f * slots));
+    if (b < LAMP_STREET && !taken.has(p * 8 + slot)) {
+      taken.add(p * 8 + slot);
+      f = (slot + 0.5) / slots;
+      off = ROAD_KM[P[p + 4]] / 2;
+    }
+    const [dx, dn] = [P[p + 2] - P[p], P[p + 3] - P[p + 1]];
+    return [P[p] + f * dx - (dn / l) * off, P[p + 1] + f * dn + (dx / l) * off];
+  };
+}
+
 // createTown sorts the road pieces (cut) into square tiles of `size` km
 export function* createTown(P, land, size) {
   const tiles = new Map();

@@ -322,6 +322,8 @@ Modifications and build (`go run ./dev/cmd/water -src <dir> -out public/terrain/
   After the planets and the water were merged, experience-narrow-dark,
   experience-wide-dark and writing-wide-dark were rendered once more (2026-12-27) so they
   show both.
+  All of them, hero-wide-dark.webp too, were rendered again on 2026-12-28 with the streets,
+  haze, trees and snow, the dark ones also with the lights along the streets.
 
 ## Town lights and sky glow (lights.bin)
 
@@ -364,7 +366,9 @@ How it is drawn (blog/public/js/terrain/lights.js):
 
 * Ground lights: small warm points, at most 8, 20 or 40 per cell by quality tier, only in
   cells of 1.5 nW/cm2/sr or more. Their places inside a cell are random (a fixed hash): the
-  satellite does not resolve single lamps. They come on as the sun sets (0 to 6 degrees below
+  satellite does not resolve single lamps. Where streets are loaded (tiers 2 and 3) each
+  light then moves to one nearby (at most about 0.3 km): lamp posts 45 m apart, the rest at
+  the houses. Which light stands where is a drawing choice; how much light a place has is not. They come on as the sun sets (0 to 6 degrees below
   the horizon) and go off at dawn. They do not light the ground around them.
 * Sky glow (tiers 2 and 3): Walker's law (M. F. Walker, PASP 89, 405, 1977): 45 degrees up
   toward a town of P people d km away the sky is brighter than natural by 0.01 P d^-2.5.
