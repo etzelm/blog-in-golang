@@ -43,7 +43,7 @@ scrape configuration).
 
 ## Rollback
 
-See [Rollback](README.md#rollback) in the runbook index.
+    .github/scripts/rollback.sh studio-prod
 
 ## Escalation
 

@@ -203,6 +203,7 @@ jobs:
           set -e
           set -o pipefail
           IMAGE="$REGISTRY/blog:develop"
+          SHA_IMAGE="$REGISTRY/blog:dev-${GITHUB_SHA::12}"
           echo "BUILDING $IMAGE (native arm64)"
           BUILD_OK=false
           for i in 1 2; do
@@ -211,7 +212,7 @@ jobs:
                 --build-arg GAPI="$GAPI" \
                 --secret id=aws_access_key_id,env=AWS_ACCESS_KEY_ID \
                 --secret id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY \
-                -t "$IMAGE" -f blog/Dockerfile .; then
+                -t "$IMAGE" -t "$SHA_IMAGE" -f blog/Dockerfile .; then
               BUILD_OK=true
               break
             fi
@@ -228,6 +229,7 @@ jobs:
           fi
           echo "PUSHING $IMAGE TO THE NAS REGISTRY"
           docker push "$IMAGE"
+          docker push "$SHA_IMAGE"
           docker system prune -f
       - name: Build & Push (master, arm64 for Studio prod + amd64 buildx for GCP tarball)
         if: github.ref == 'refs/heads/master' && (steps.changed-build-files.outputs.any_changed == 'true' || github.event.inputs.force_deploy == 'true')
@@ -236,6 +238,7 @@ jobs:
           set -e
           set -o pipefail
           IMAGE_ARM="$REGISTRY/blog:latest"
+          SHA_ARM="$REGISTRY/blog:sha-${GITHUB_SHA::12}"
           IMAGE_AMD="blog:latest-amd64"
 
           # ── arm64 build → push to NAS registry (Studio prod pulls this) ──
@@ -249,7 +252,7 @@ jobs:
                 --build-arg GAPI="$GAPI" \
                 --secret id=aws_access_key_id,env=AWS_ACCESS_KEY_ID \
                 --secret id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY \
-                -t "$IMAGE_ARM" -f blog/Dockerfile .; then
+                -t "$IMAGE_ARM" -t "$SHA_ARM" -f blog/Dockerfile .; then
               ARM_OK=true
               break
             fi
@@ -260,6 +263,7 @@ jobs:
           $ARM_OK || { echo "arm64 build ultimately failed."; exit 1; }
           echo "PUSHING $IMAGE_ARM TO THE NAS REGISTRY"
           docker push "$IMAGE_ARM"
+          docker push "$SHA_ARM"
 
           # ── amd64 buildx cross-build → local image (deploy job will save it) ──
           # blog/Dockerfile pins the Go + React builder stages to $BUILDPLATFORM
@@ -336,6 +340,27 @@ jobs:
             do go run app.go $i
           done
           popd
+      # First step that touches Docker. The deploy steps use
+      # `docker compose up --wait --wait-timeout`. A compose without them
+      # would fail after the pull, so stop here before anything changes.
+      - name: Preflight (docker compose supports --wait)
+        if: needs.build-push.outputs.build_changed == 'true' || github.event.inputs.force_deploy == 'true'
+        shell: bash
+        run: |
+          set -e
+          set -o pipefail
+          if ! docker compose version; then
+            echo "::error::docker compose (v2 plugin) is missing on the runner. Nothing was pulled or changed."
+            exit 1
+          fi
+          help=$(docker compose up --help 2>&1)
+          for flag in --wait --wait-timeout; do
+            if ! grep -qE -- "(^|[[:space:]])$flag([[:space:]]|$)" <<<"$help"; then
+              echo "::error::docker compose up has no $flag on the runner (needs compose v2.17 or later). Nothing was pulled or changed."
+              exit 1
+            fi
+          done
+          echo "docker compose up supports --wait and --wait-timeout"
       - name: Deploy (develop -> Studio dev)
         id: deploy
         if: github.ref == 'refs/heads/develop' && (needs.build-push.outputs.build_changed == 'true' || github.event.inputs.force_deploy == 'true')
@@ -344,10 +369,20 @@ jobs:
           set -e
           set -o pipefail
           COMPOSE=.github/docker-compose/studio.develop.yml
+          # Registry host as named in the compose file's image.
+          REGISTRY=$(docker compose -f "$COMPOSE" config --images | head -1)
+          REGISTRY=${REGISTRY%/blog:*}
           echo "PULLING blog:develop FROM THE NAS REGISTRY"
           docker compose -p blog-develop -f "$COMPOSE" pull
           echo "DEPLOYING blog:develop ON THE STUDIO"
-          docker compose -p blog-develop -f "$COMPOSE" up -d --force-recreate
+          if ! docker compose -p blog-develop -f "$COMPOSE" up -d --force-recreate --wait --wait-timeout 120; then
+            docker compose -p blog-develop -f "$COMPOSE" ps || true
+            docker compose -p blog-develop -f "$COMPOSE" logs --tail 50 || true
+            exit 1
+          fi
+          # Keep the 5 newest dev-* images (prod has its own sha-* tags in the same repository).
+          docker images "$REGISTRY/blog" --format '{{.Tag}}' | grep '^dev-' | tail -n +6 \
+            | xargs -r -I{} docker rmi "$REGISTRY/blog:{}" || true
           docker system prune -f
       - name: Deploy (master -> Studio prod)
         id: deploy-master-studio
@@ -361,8 +396,27 @@ jobs:
           COMPOSE=.github/docker-compose/studio.master.yml
           echo "PULLING $REGISTRY/blog:latest FROM THE NAS REGISTRY"
           docker compose -p blog-master -f "$COMPOSE" pull
+          # Keep the image that is running now as :previous so a bad deploy
+          # can be undone with .github/scripts/rollback.sh studio-prod. Only a
+          # healthy container counts, and only when the image is changing: a
+          # re-run, or the deploy after a failed one, must not overwrite the
+          # last good image with a bad or identical one.
+          PREV_ID=$(docker inspect --format '{{.Image}}' blog-in-golang-master 2>/dev/null || true)
+          PREV_HEALTH=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' blog-in-golang-master 2>/dev/null || true)
+          NEW_ID=$(docker image inspect --format '{{.Id}}' "$REGISTRY/blog:latest")
+          if [ -n "$PREV_ID" ] && [ "$PREV_HEALTH" = healthy ] && [ "$PREV_ID" != "$NEW_ID" ]; then
+            docker tag "$PREV_ID" "$REGISTRY/blog:previous"
+          fi
           echo "DEPLOYING blog:latest ON STUDIO PROD (port 84)"
-          docker compose -p blog-master -f "$COMPOSE" up -d --force-recreate
+          # --wait fails the step if the container is not healthy in time.
+          if ! docker compose -p blog-master -f "$COMPOSE" up -d --force-recreate --wait --wait-timeout 120; then
+            docker compose -p blog-master -f "$COMPOSE" ps || true
+            docker compose -p blog-master -f "$COMPOSE" logs --tail 50 || true
+            echo "::error::blog-in-golang-master is not healthy. Roll back: .github/scripts/rollback.sh studio-prod"
+            exit 1
+          fi
+          docker images "$REGISTRY/blog" --format '{{.Tag}}' | grep '^sha-' | tail -n +6 \
+            | xargs -r -I{} docker rmi "$REGISTRY/blog:{}" || true
           docker system prune -f
       - name: Deploy (master -> GCP)
         id: deploy-master-gcp
@@ -386,6 +440,7 @@ jobs:
           set -e
           set -o pipefail
           IMAGE_AMD="blog:latest-amd64"
+          SHA_TAG="sha-${GITHUB_SHA::12}"
           TARBALL=/tmp/blog-gcp.tar
           # docker save the amd64 image build-push produced, then gzip — the
           # image is ~30-50MB compressed, the bandwidth to GCP is the slow
@@ -398,11 +453,27 @@ jobs:
           SSH_ARGS="-i /home/docker/.ssh/gcp_rsa -o StrictHostKeyChecking=no $GCP_ARGS"
           SSH_DEST="$GCP_USER@$GCP_ADDR"
 
+          # Preflight before the first change on GCP: rollback.sh gcp needs
+          # `docker compose up --wait --wait-timeout` there.
+          if ! GCP_COMPOSE=$(ssh $SSH_ARGS "$SSH_DEST" "$GCP_BIN/docker compose version && $GCP_BIN/docker compose up --help" 2>&1); then
+            echo "$GCP_COMPOSE" | head -5
+            echo "::error::docker compose is missing or failing on GCP. Nothing on GCP was changed."
+            exit 1
+          fi
+          grep -m1 -i "compose version" <<<"$GCP_COMPOSE" || true
+          for flag in --wait --wait-timeout; do
+            if ! grep -qE -- "(^|[[:space:]])$flag([[:space:]]|$)" <<<"$GCP_COMPOSE"; then
+              echo "::error::docker compose up on GCP has no $flag (needs compose v2.17 or later). Nothing on GCP was changed."
+              exit 1
+            fi
+          done
+
           # scp the tarball + the canonical compose to GCP (we ship the
           # compose every deploy so a config-only change reaches prod too).
           echo "SCP TARBALL + COMPOSE TO GCP"
           scp $SSH_ARGS "$TARBALL.gz" "$SSH_DEST:$GCP_DIR/blog.tar.gz"
           scp $SSH_ARGS .github/docker-compose/gcp.master.yml "$SSH_DEST:$GCP_DIR/docker-compose.yml"
+          scp $SSH_ARGS .github/scripts/rollback.sh "$SSH_DEST:$GCP_DIR/rollback.sh"
 
           # Load the image on GCP, re-tag from blog:latest-amd64 → blog:latest
           # so gcp.master.yml (which references plain blog:latest) finds it,
@@ -413,7 +484,16 @@ jobs:
             cd $GCP_DIR
             gunzip -f blog.tar.gz
             $GCP_BIN/docker load -i blog.tar
+            # Keep the running image as :previous (only if the container is up
+            # and has never restarted, and the image is changing) and add a
+            # commit tag, so rollback.sh gcp can undo this deploy offline.
+            if [ \"\$($GCP_BIN/docker inspect -f '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' blog-in-golang 2>/dev/null)\" = 'true false 0' ]; then
+              if [ \"\$($GCP_BIN/docker image inspect -f '{{.Id}}' blog:latest)\" != \"\$($GCP_BIN/docker image inspect -f '{{.Id}}' $IMAGE_AMD)\" ]; then
+                $GCP_BIN/docker tag blog:latest blog:previous
+              fi
+            fi
             $GCP_BIN/docker tag $IMAGE_AMD blog:latest
+            $GCP_BIN/docker tag $IMAGE_AMD blog:$SHA_TAG
             rm -f blog.tar
             # The container_name 'blog-in-golang' (set in gcp.master.yml) is
             # a global identifier in Docker — it can collide across compose
@@ -433,6 +513,11 @@ jobs:
             export LOKI_USERNAME='$LOKI_USERNAME'
             export LOKI_PASSWORD='$LOKI_PASSWORD'
             $GCP_BIN/docker compose -p blog-master -f docker-compose.yml up -d --force-recreate
+            sleep 10
+            # Running alone is not enough: a crash loop is 'running' between restarts.
+            [ \"\$($GCP_BIN/docker inspect -f '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' blog-in-golang)\" = 'true false 0' ]
+            $GCP_BIN/docker images blog --format '{{.Tag}}' | grep '^sha-' | tail -n +6 \
+              | xargs -r -I{} $GCP_BIN/docker rmi blog:{} || true
             $GCP_BIN/docker system prune -f
           "
           rm -f "$TARBALL.gz"
@@ -451,7 +536,11 @@ jobs:
             exit 0
           fi
           echo "INVALIDATING CLOUDFRONT CACHE (/*)"
-          aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID1" --paths "/*"
+          INV_ID=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID1" --paths "/*" --query 'Invalidation.Id' --output text)
+          echo "invalidation $INV_ID"
+          # The smoke checks below must see the new build, not cached pages.
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION_ID1" --id "$INV_ID" \
+            || echo "::warning::CloudFront invalidation $INV_ID not confirmed complete; the checks below may see cached pages"
       - name: Test (develop -> local-urls.txt via STUDIO_ADDR)
         if: github.ref == 'refs/heads/develop' && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'skipped')
         shell: bash
@@ -482,6 +571,25 @@ jobs:
             echo "$url"
             check "$url"
           done < $TEST
+          # One page without Accept-Encoding (crawlers and uptime checks do
+          # not ask for gzip): it must be complete, uncompressed and list at
+          # least one article (an empty or missing article table fails here).
+          plain_check() {
+            url="$1"
+            for attempt in 1 2 3 4 5; do
+              hdrs=$(mktemp); body=$(mktemp)
+              if curl --fail --silent --show-error --max-time 30 -D "$hdrs" -o "$body" "$url" \
+                 && ! grep -qi '^content-encoding:' "$hdrs" && grep -q '</html>' "$body" \
+                 && grep -q 'href="/article/' "$body"; then
+                echo "  plain OK: $(wc -c < "$body") bytes"; rm -f "$hdrs" "$body"; return 0
+              fi
+              echo "  plain attempt $attempt failed for $url ($(wc -c < "$body") bytes)"; rm -f "$hdrs" "$body"
+              sleep $((attempt * 5))
+            done
+            echo "::error::$url without gzip is not a complete page"
+            return 1
+          }
+          plain_check "http://$STUDIO_ADDR:85/posts"
       - name: Test (master -> public-urls.txt via CloudFront)
         if: github.ref == 'refs/heads/master' && (steps.deploy-master-gcp.outcome == 'success' || steps.deploy-master-gcp.outcome == 'skipped')
         shell: bash
@@ -514,6 +622,24 @@ jobs:
             echo "$line"
             check "$line"
           done < $TEST
+          # One page without Accept-Encoding: it must be complete and
+          # uncompressed (see the develop step).
+          plain_check() {
+            url="$1"
+            for attempt in 1 2 3 4 5; do
+              hdrs=$(mktemp); body=$(mktemp)
+              if curl --fail --silent --show-error --max-time 30 -D "$hdrs" -o "$body" "$url" \
+                 && ! grep -qi '^content-encoding:' "$hdrs" && grep -q '</html>' "$body" \
+                 && grep -q 'href="/article/' "$body"; then
+                echo "  plain OK: $(wc -c < "$body") bytes"; rm -f "$hdrs" "$body"; return 0
+              fi
+              echo "  plain attempt $attempt failed for $url ($(wc -c < "$body") bytes)"; rm -f "$hdrs" "$body"
+              sleep $((attempt * 5))
+            done
+            echo "::error::$url without gzip is not a complete page"
+            return 1
+          }
+          plain_check "https://mitchelletzel.com/posts"
 
   # Provisions blog-owned Grafana dashboards (monitoring/dashboards/*.json) to
   # the Studio's Grafana via its HTTP API on every develop push that touches
@@ -591,12 +717,23 @@ jobs:
               overwrite: true,
               message: $msg
             }' > /tmp/grafana-payload.json
-            response=$(curl -fsSL -X POST \
+            code=$(curl -sSL -o /tmp/grafana-response.json -w '%{http_code}' -X POST \
               -H "Authorization: Bearer $GRAFANA_TOKEN" \
               -H "Content-Type: application/json" \
               --data @/tmp/grafana-payload.json \
               "$GRAFANA_URL/api/dashboards/db")
-            echo "$response" | jq -r '"  ok: " + .url + "  v" + (.version|tostring)'
+            msg=$(jq -r '.message // empty' /tmp/grafana-response.json 2>/dev/null || true)
+            if [ "$code" = 200 ]; then
+              jq -r '"  ok: " + .url + "  v" + (.version|tostring)' /tmp/grafana-response.json
+            elif [ "$code" = 400 ] && [ "$msg" = "Cannot save provisioned dashboard" ]; then
+              # Grafana loads this uid from a file provider (studio-configs
+              # since 2026-12-26), and file-provisioned dashboards refuse API
+              # saves. Grafana shows the provisioned copy; update it there.
+              echo "::warning::$f is file-provisioned in Grafana; the API save was refused and skipped. Update the provisioned copy instead."
+            else
+              echo "::error::$f: Grafana answered HTTP $code: $(head -c 500 /tmp/grafana-response.json)"
+              exit 1
+            fi
           done
 
   # ───────────────────────────── Résumé PDF ─────────────────────────────

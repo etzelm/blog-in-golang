@@ -80,7 +80,7 @@ result, and fix or accepted risk.
 - Hypothesis: the server fits in 48 MiB, or it is killed and restarted.
 - Observation: idle RSS 30 MB. Under 50 connections RSS reached the limit, the container was killed for memory (exit 137) and restarted 7 times; most requests in that run failed. It recovered by itself afterwards.
 - Result: refuted for 48 MiB; restart confirmed.
-- Fix or accepted risk: 48 MiB is too small. The GCP container keeps its 512 MB limit and sets `GOMEMLIMIT=400MiB` with the deploy PR, so the Go runtime collects harder before the kernel kills it. The Studio containers have no limit (proposal P9). The cause of the 54 MB peak at 50 connections was not isolated.
+- Fix or accepted risk: 48 MiB is too small. The GCP container keeps its 512 MB limit and now sets `GOMEMLIMIT=400MiB`, so the Go runtime collects harder before the kernel kills it. The Studio containers have no limit (proposal P9). The cause of the 54 MB peak at 50 connections was not isolated.
 
 ### (g) Network delay and loss (`tc netem` inside the drill container)
 - Hypothesis: cold pages slower but complete.
