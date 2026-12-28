@@ -1,0 +1,154 @@
+// Compares what is in a run's folder with limits.md and makes the table.
+//   node report.mjs <run folder>     prints it again for a finished run
+// The limits below are the ones in limits.md; its checksum is checked, so a
+// changed limits.md can't pass unnoticed.
+import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import crypto from "node:crypto";
+import { fileURLToPath } from "node:url"; import { KIT, drawRate } from "./lib.mjs";
+
+const LIMITS_SHA = "a962516c54c94e807de27fbac9a73111d19bfe1b349694e75e63e0fee755b05b";
+const TYPES = ["home", "posts", "category", "article", "contact"], FORMS = [["mobile", "phone"], ["desktop", "desktop"]];
+const WIDTH = 112, LINES = 40;
+const r0 = (x) => Math.round(x), sec = (ms) => (ms / 1000).toFixed(2), max = (a) => Math.max(...a);
+const cut = (s, n) => (s.length > n ? s.slice(0, n - 2) + ".." : s);
+
+export function build(dir) {
+  const json = (n) => { try { return JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")); } catch (e) { return null; } };
+  const gz = (n) => { try { return JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, n))).toString()); } catch (e) { return null; } };
+  const run = json("run.json") || {}, WANT = run.types || TYPES, sum = json("summary.json") || {}, lh = sum.lighthouse || {}, use = sum.use || {};
+  const phone = json("phone.json"), mem = json("memory.json"), fv = json("visits.json"), rc = json("redraw-chrome.json");
+  const saf = json("safari.json") || {}, sims = { iPhone: json("iphone.json") || {}, iPad: json("ipad.json") || {} };
+  const rows = [], misses = [], notes = [...(run.notes || [])];
+  // one row: a number that is missing is unmeasured, never a pass
+  const row = (id, check, limit, result, ok, part) => rows.push({ id, check, limit, result: ok === null ? result || "no result" : result, status: ok === null ? "unmeasured" : ok ? "pass" : "miss", part });
+  const num = (x) => typeof x === "number" && Number.isFinite(x);
+
+  // ---- Lighthouse: every page type and form against the limit, medians of the runs
+  const reasons = (type, form, cat) => {
+    const e = lh[`${type} ${form}`], l = e && gz(e.runs[e.runs.length - 1].file || ""); if (!l) return [];
+    if (cat === "lcp") { const it = JSON.stringify(((l.audits["lcp-breakdown-insight"] || l.audits["largest-contentful-paint-element"] || {}).details) || {}).match(/"snippet":"((?:[^"\\]|\\.)*)"/); return it ? [JSON.parse(`"${it[1]}"`).slice(0, 160)] : []; }
+    const c = l.categories[cat]; return c ? c.auditRefs.filter((x) => x.weight > 0 && l.audits[x.id] && l.audits[x.id].score !== null && l.audits[x.id].score < 0.9).map((x) => x.id) : [];
+  };
+  const lab = (id, name, key, limit, ok, show, cat) => {
+    const all = []; for (const t of TYPES) for (const [f, label] of FORMS) { const e = lh[`${t} ${f}`]; if (e && num(e.median[key])) all.push({ t, f, label, v: e.median[key], n: e.runs.filter((r) => num(r[key])).length }); }
+    if (!all.length) return row(id, name, limit, "", null, "lh");
+    const bad = all.filter((x) => !ok(x.v)), higher = key === "performance" || cat && cat !== "lcp" && key === cat, sorted = [...all].sort((a, b) => (higher ? a.v - b.v : b.v - a.v)), pages = new Set(all.map((x) => x.t)).size;
+    for (const x of bad) misses.push({ id, page: x.t, form: x.label, value: x.v, limit, why: reasons(x.t, x.f, cat || key) });
+    const list = (bad.length ? sorted.filter((x) => bad.includes(x)) : sorted.slice(0, 1)).map((x) => `${show(x.v)} ${x.t} ${x.label}`);
+    let text = bad.length ? list.slice(0, 2).join(", ") + (list.length > 2 ? `, +${list.length - 2} more` : "") : "worst " + list[0];
+    if (pages < TYPES.length) text += ` (${pages} of ${TYPES.length} pages)`;
+    // a page that was asked for and gave nothing: the rest can't pass for it
+    const full = WANT.every((t) => FORMS.every(([f]) => all.some((x) => x.t === t && x.f === f)));
+    const few = Math.min(...all.map((x) => x.n)); if (few < 5) text += ` (${few} run${few > 1 ? "s" : ""})`;
+    row(id, name, limit, text, bad.length ? false : full && few >= 5 ? true : null, "lh");
+  };
+  lab("L1", "Lighthouse performance", "performance", "90+", (v) => v >= 90, r0, "performance");
+  lab("L2", "Lighthouse accessibility", "accessibility", "90+", (v) => v >= 90, r0, "accessibility");
+  lab("L3", "Lighthouse best practices", "best-practices", "90+", (v) => v >= 90, r0, "best-practices");
+  lab("L4", "Lighthouse SEO", "seo", "90+", (v) => v >= 90, r0, "seo");
+  lab("L5", "Largest paint, lab", "lcp", "2.5 s", (v) => v <= 2500, (v) => sec(v) + " s", "lcp");
+  lab("L6", "Layout shift, lab", "cls", "0.1", (v) => v <= 0.1, (v) => +v.toFixed(3));
+  lab("L7", "Blocking time, lab (info)", "tbt", "200 ms", (v) => v <= 200, (v) => r0(v) + " ms");
+
+  // ---- in use, Chrome on this Mac
+  const worst = (id, name, limit, get, top, show, types = TYPES) => {
+    const a = types.filter((t) => use[t]).map((t) => ({ t, v: get(use[t]) })).filter((x) => num(x.v)); if (!a.length) return row(id, name, limit, "", null, "use");
+    a.sort((x, y) => y.v - x.v); const bad = a.filter((x) => x.v > top);
+    for (const x of bad) misses.push({ id, page: x.t, value: x.v, limit });
+    row(id, name, limit, (bad.length ? bad : a.slice(0, 1)).slice(0, 3).map((x) => `${show(x.v)} ${x.t}`).join(", ") + (a.length < types.length ? ` (${a.length} of ${types.length} pages)` : ""), bad.length ? false : types.filter((t) => WANT.includes(t)).every((t) => a.some((x) => x.t === t)) ? true : null, "use");
+  };
+  const slow = (o, k) => { const v = ["scroll", "pointer", "explore"].map((x) => o && o[x] && o[x][k]).filter(num); return v.length ? max(v) : null; };
+  const wasLocked = !!((run.windows || {}).chrome || {}).locked, home = use.home || {}, safOk = saf.warm || saf.cold, live = (v) => v && v.state && v.state.world === "live" && v.result && v.result.before.world === "live" && v.result.after.world === "live";
+  worst("U1", "Slowest interaction (no menu or link)", "200 ms", (u) => u.interactionMs && u.interactionMs.middle, 200, (v) => v + " ms");
+  worst("U2", "Layout shift, whole visit", "0.1", (u) => u.shiftWholeVisit, 0.1, (v) => v);
+  const cf = !wasLocked && home.world && home.world.state === "live" ? slow(home, "middleMs") : null, sf = live(safOk) ? slow(safOk.result, "middleMs") : null;
+  row("U3", "Middle frame moving, Chrome on Mac", "33 ms", num(cf) ? cf + " ms" : wasLocked ? "the screen was locked" : home.world ? "scene not live: " + (home.world.why || home.world.state) : "", num(cf) ? cf <= 33 : null, "use");
+  row("U3", "Middle frame moving, Safari on Mac", "33 ms", num(sf) ? sf + " ms" : safOk ? "scene not live" : saf.why || "", num(sf) ? sf <= 33 : null, "safari");
+  const p95 = [!wasLocked && home.world && home.world.state === "live" ? slow(home, "p95Ms") : null, live(safOk) ? slow(safOk.result, "p95Ms") : null];
+  row("U4", "Slowest 5% of frames (info)", "50 ms", `Chrome ${p95[0] ?? "-"}, Safari ${p95[1] ?? "-"} ms`, p95.filter(num).some((v) => v > 50) ? false : p95.every(num) ? true : null, "use safari");
+  worst("U5", "Longest task, first 30 s (info)", "200 ms", (u) => u.longestTaskMs, 200, (v) => v + " ms");
+
+  // ---- weight
+  row("W1", "Home on a phone (emulated)", "1600 KiB", phone ? `${phone.kib} KiB, tier ${phone.world.tier || "-"}` : "", phone ? phone.kib <= 1600 : null, "phone");
+  { const v = home.weightKiB && home.weightKiB.all, tier = home.world && home.world.tier, top = tier === "3"; // the limit is for the highest quality
+    if (num(v) && v > 2667) misses.push({ id: "W2", page: "home", value: v, limit: "2667 KiB" });
+    row("W2", "Home on a desktop, highest quality", "2667 KiB", num(v) ? `${v} KiB${top ? "" : `, only quality ${tier || "still"}`}` : "", num(v) ? (v > 2667 ? false : top ? true : null) : null, "use"); }
+  worst("W3", "Posts, category, article, contact", "1000 KiB", (u) => u.weightKiB && u.weightKiB.all, 1000, (v) => v + " KiB", TYPES.slice(1));
+  worst("W4", "JavaScript on any page", "170 KiB", (u) => u.weightKiB && u.weightKiB.js, 170, (v) => v + " KiB");
+  { const net = gz("use-home-network.json.gz"), doc = net && net.find((x) => x.type === "Document"), v = doc && num(home.lcpMs) && home.lcpMs > 0 ? r0(net.filter((x) => x.end && x.end <= doc.start + home.lcpMs / 1000).reduce((a, x) => a + (x.bytes || 0), 0) / 1024) : null;
+    row("W5", "Home before the largest paint (info)", "500 KiB", num(v) ? v + " KiB" : "", num(v) ? v <= 500 : null, "use"); }
+
+  // ---- memory
+  const grew = (a, b) => (num(a) && num(b) ? b <= a * 1.1 || b - a < 5 : null), on = mem && !mem.cacheOn.failed ? mem.cacheOn : null, off = mem && !mem.cacheOff.failed ? mem.cacheOff : null;
+  row("R1", "Heap, home, phone (emulated)", "50 MB", phone ? phone.heapMB + " MB" : "", phone ? phone.heapMB <= 50 : null, "phone");
+  worst("R1", "Heap, home, desktop", "100 MB", (u) => u.heapMB, 100, (v) => v + " MB", ["home"]);
+  row("R2", "Heap growth, ten scrolls", "10% or <5 MB", num(home.heapAfterScrollsMB) ? `${home.heapMB} to ${home.heapAfterScrollsMB} MB` : "", grew(home.heapMB, home.heapAfterScrollsMB), "use");
+  const inScene = (m) => m.world.state === "live", few = mem && mem.visits < 10 ? ` (${mem.visits} visits)` : "";
+  row("R2", "Heap growth, ten visits, as shipped", "10% or <5 MB", on ? `${on.start.heapMB} to ${on.end.heapMB} MB${few}` : "", on && inScene(on) ? grew(on.start.heapMB, on.end.heapMB) : null, "memory");
+  row("R2", "Same, back-button cache off", "10% or <5 MB", off ? `${off.start.heapMB} to ${off.end.heapMB} MB${few}` : "", off && inScene(off) && off.restoredFromCache === false ? grew(off.start.heapMB, off.end.heapMB) : null, "memory");
+  row("R4", "Graphics memory, home (info, whole Mac)", "1024 MB", rc && num(rc.graphicsMB) ? `about ${rc.graphicsMB} MB more` : "", rc && num(rc.graphicsMB) && rc.graphicsMB > 0 ? rc.graphicsMB <= 1024 : null, "redraw");
+
+  // ---- at rest
+  worst("P1", "Home at rest, main thread", "2% of a core", (u) => u.rest && u.rest.mainPct, 2, (v) => v + "%", ["home"]);
+  worst("P2", "Home at rest, all processes", "10% of a core", (u) => u.rest && u.rest.allProcessesPct, 10, (v) => v + "%", ["home"]);
+  worst("P3", "Other pages at rest", "1% of a core", (u) => u.rest && u.rest.mainPct, 1, (v) => v + "%", TYPES.slice(1));
+  row("P4", "Hidden tab draws nothing", "0 frames", num(home.hiddenDraws) ? home.hiddenDraws + " frames" + (home.wasHidden && home.drawsBeforeHiding > 0 ? "" : ", but the test did not hold") : "", num(home.hiddenDraws) && home.wasHidden && home.drawsBeforeHiding > 0 ? home.hiddenDraws === 0 : null, "use");
+
+  // ---- Safari and the devices nobody can script
+  const why = safOk && ((safOk.result && safOk.result.after.why) || safOk.state.why);
+  row("B3", "Scene in Safari on Mac", "live, stays live", safOk ? (live(safOk) ? `live, tier ${safOk.result.after.tier}` : `${safOk.state.world || "not started"}: ${why}`) : saf.why || "", safOk ? !!live(safOk) : null, "safari");
+  const simText = Object.entries(sims).map(([n, s]) => { const v = s.warm || s.cold; return v ? `${n} ${live(v) ? slow(v.result, "middleMs") + " ms" : v.state.world}` : null; }).filter(Boolean);
+  row("U3+", "Real iPhone and iPad: U3 R3 P5 B3", "limits.md", simText.length ? `SIMULATORS only: ${simText.join(", ")}` : Object.values(sims).map((s) => s.why).filter(Boolean)[0] || "needs the devices", null, "iphone ipad");
+  row("B1+", "B1 B2 G1-G7 K1-K3 V1", "limits.md", "not in this script", null, "");
+
+  // ---- the open questions, answered from the numbers and never beyond them
+  const answers = [];
+  if (on && off) {
+    const steady = off.each.length > 3 ? off.each[off.each.length - 1].heapMB - off.each[2].heapMB : null, right = on.restoredFromCache === true && off.restoredFromCache === false, both = inScene(on) && inScene(off) && mem.visits >= 10;
+    const say = !both ? "the scene was not live in both, or too few visits: not settled" : !right ? "the cache setting could not be confirmed, so not settled" : grew(off.start.heapMB, off.end.heapMB) && !grew(on.start.heapMB, on.end.heapMB) ? "pages kept for the back button, no leak seen" : !grew(off.start.heapMB, off.end.heapMB) ? (steady !== null && steady < 5 ? "grows once, then stays level" : "still grows without that cache: a leak is likely") : "no growth this time";
+    answers.push({ q: "memory", text: `Memory: ${on.start.heapMB} to ${on.end.heapMB} MB with the back-button cache, ${off.start.heapMB} to ${off.end.heapMB} without: ${say}.` });
+  }
+  if (fv) {
+    const m = fv.median, t = (s) => m[s] && m[s].tbt, f = t("first"), th = t("third"), re = t("restarted"), em = t("graphics cache emptied"), many = fv.rounds.length;
+    if (num(f) && num(th)) {
+      const whole = fv.rounds.filter((r) => ["first", "second", "third", "restarted", "graphics cache emptied"].every((s) => r.some((x) => x.step === s && num(x.tbt)))).length, top = fv.rounds.flat().find((x) => x.step === "first" && x.longest && x.longest[0]), where = top ? ` The longest task is in ${top.longest[0].from.split("?")[0].split("/").pop() || "the page"}.` : "";
+      const mid = (f + th) / 2, emptied = fv.rounds.flat().some((x) => (x.emptied || []).length);
+      const say = whole < 3 ? "too few rounds to say why" : f - th <= 200 ? "no real difference" : !num(re) || !num(em) || !emptied ? "slower first, cause not settled" : re > mid ? "slow again after each browser start" : em > mid ? "slow again once Chrome's graphics cache is emptied" : "slow on a new profile only; macOS keeps a shader cache of its own, so the cause is open";
+      answers.push({ q: "first visit", text: `First visit, home phone: score ${m.first.performance}, then ${m.second.performance ?? "-"}, ${m.third.performance}; blocking ${f}, ${t("second") ?? "-"}, ${th} ms (${many} round${many > 1 ? "s" : ""}): ${say}.${where}` });
+    }
+  }
+  const st = safOk && safOk.timeline.samples, seen = rc && rc.state.world === "live", cs = seen ? rc.startRate : null, cr = seen ? rc.restRate : null;
+  if (st) {
+    const moved = st.filter((x) => x[0] >= 4900 && x[0] <= 55000).map((x) => x[5] || 0), mouse = moved.length && moved[moved.length - 1] > moved[0];
+    const s1 = drawRate(st, 4900, 30100), s2 = drawRate(st, 29900, 55000);
+    if (num(s1) && num(s2)) {
+      const say = mouse ? "the mouse moved over the page, so not settled" : s2 <= 0.5 ? (s1 >= 1 ? "the opening camera move was counted, not rest" : "quiet from the start") : num(cr) && cr > 0.5 ? "both redraw at rest" : "Safari really redraws more at rest; see events in safari.json";
+      answers.push({ q: "Safari redraws", text: `Safari redraws a second: ${s1} at 5 to 30 s, ${s2} after 30 s; Chrome ${cs ?? "-"} and ${cr ?? "-"}: ${say}.` });
+    }
+  }
+  const loads = [["Mac", saf], ...Object.entries(sims).map(([n, s]) => [n + " SIM", s])].filter(([, s]) => s.cold && s.cold.result).map(([n, s]) => `${n} ${s.cold.result.kib} KiB ${s.cold.result.lcp ?? s.cold.fcpMs} ms, warm ${s.warm && s.warm.result ? `${s.warm.result.kib} KiB ${s.warm.result.lcp ?? s.warm.fcpMs} ms` : "-"}`);
+  if (loads.length) answers.push({ q: "Safari loads", text: `Safari cold load: ${loads.join("; ")}.` });
+
+  const same = crypto.createHash("sha256").update(fs.readFileSync(path.join(KIT, "limits.md"))).digest("hex") === LIMITS_SHA;
+  if (!same) notes.unshift("limits.md differs from the one this table was written for");
+  if (sum.failed) notes.push("Chrome run stopped early: " + String(sum.failed).split("\n")[0]);
+  for (const [t, u] of Object.entries(use)) if (u.errors && u.errors.length) notes.push(`script errors on ${t}: ${u.errors[0]}`);
+  const asked = run.parts || null, shown = asked ? rows.filter((r) => r.part.split(" ").some((p) => asked.includes(p)) || (r.status !== "unmeasured")) : rows;
+  const count = (s) => shown.filter((r) => r.status === s).length;
+  const result = { kit: 2, commit: run.commit || null, ref: run.ref || null, at: run.at || null, minutes: run.minutes ?? null, complete: !!run.complete, parts: asked || "all", machine: sum.machine || run.machine || null, power: run.power || null, limits: same ? "unchanged" : "CHANGED", counts: { pass: count("pass"), miss: count("miss"), unmeasured: count("unmeasured") }, table: shown.map(({ part, ...x }) => x), answers, misses, notes };
+  fs.writeFileSync(path.join(dir, "results.json"), JSON.stringify(result, null, 1));
+
+  // ---- at most 40 lines
+  const head = [`Mac check: ${(run.ref || "?")} ${String(run.commit || "").slice(0, 7)}, ${count("pass")} pass, ${count("miss")} miss, ${count("unmeasured")} unmeasured${run.complete ? "" : ", STOPPED EARLY"}${run.power ? ", on " + run.power : ""}`];
+  const line = (a, b, c, d, e) => `${a.padEnd(4)}${cut(b, 40).padEnd(41)}${c.padEnd(17)}${(e || "").padEnd(11)}${d}`.trimEnd();
+  const body = [line("id", "check", "limit", "result", "status"), ...shown.map((r) => line(r.id, r.check, r.limit, r.result, r.status))];
+  const tail = [...answers.map((a) => a.text)], last = `files: ${dir}`;
+  // what limits the numbers comes first; when the lines run out, the rest share the last one
+  const heavy = /limits\.md|network|locked|covered|front|stopped|killed|npm|used the page/, sorted = [...notes.filter((n) => heavy.test(n)), ...notes.filter((n) => !heavy.test(n))];
+  const room = Math.max(1, LINES - head.length - body.length - tail.length - 1), extra = sorted.length > room ? [...sorted.slice(0, room - 1), sorted.slice(room - 1).join("; ")] : sorted;
+  return { result, text: [...head, ...body, ...tail, ...extra.map((n) => "note: " + n), last].map((l) => cut(l, l === last ? 400 : l.startsWith("Memory") || l.startsWith("First") || l.startsWith("Safari") || l.startsWith("note") ? 260 : WIDTH + 18)).slice(0, LINES).join("\n") };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const dir = process.argv[2]; if (!dir || !fs.existsSync(dir)) { console.error("usage: node report.mjs <run folder>"); process.exit(2); }
+  console.log(build(path.resolve(dir)).text);
+}

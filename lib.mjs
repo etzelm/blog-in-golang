@@ -1,0 +1,76 @@
+// Shared helpers: commands with time limits, the front window, the local proxy.
+import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import crypto from "node:crypto";
+import { execFile } from "node:child_process"; import { fileURLToPath } from "node:url";
+export const KIT = path.dirname(fileURLToPath(import.meta.url));
+export const MAC = process.platform === "darwin" || !!process.env.KIT_FAKE_MAC;
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const median = (a) => { const s = a.filter((x) => typeof x === "number").sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
+
+// a command with a time limit; never throws
+export const sh = (cmd, args, o = {}) => new Promise((done) => {
+  execFile(cmd, args, { timeout: 60000, killSignal: "SIGKILL", maxBuffer: 1 << 27, ...o }, (e, out, err) => done({ ok: !e, code: e ? (e.code ?? "stopped") : 0, out: String(out || ""), err: String(err || (e && e.message) || "") }));
+});
+
+// ---- the front window. No Apple Events: they would raise a permission prompt.
+export async function front() {
+  const asn = (await sh("lsappinfo", ["front"], { timeout: 5000 })).out.trim();
+  if (!asn) return { name: null, pid: null };
+  const [n, p] = await Promise.all([sh("lsappinfo", ["info", "-only", "name", asn], { timeout: 5000 }), sh("lsappinfo", ["info", "-only", "pid", asn], { timeout: 5000 })]);
+  const name = n.out.match(/^\s*"([^"=]+)"\s+ASN/m) || n.out.match(/"(?:LSDisplayName|name)"\s*=\s*"([^"]+)"/), pid = p.out.match(/"?\bpid"?\s*=\s*(\d+)/);
+  return { name: name ? name[1] : null, pid: pid ? +pid[1] : null };
+}
+export const raise = (pid) => sh("osascript", ["-l", "JavaScript", "-e", `ObjC.import("AppKit"); var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${Number(pid)}); if (a) a.activateWithOptions(3);`], { timeout: 5000 });
+export const locked = async () => /CGSSessionScreenIsLocked"?\s*=\s*(Yes|1|true)/i.test((await sh("ioreg", ["-n", "Root", "-d", "1", "-w", "0"], { timeout: 5000 })).out);
+// graphics memory in use by the whole Mac, in bytes (Apple graphics report it without sudo)
+export async function gpuBytes() {
+  const m = [...(await sh("ioreg", ["-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"], { timeout: 5000 })).out.matchAll(/"In use system memory"\s*=\s*(\d+)/g)];
+  return m.length ? Math.max(...m.map((x) => +x[1])) : null;
+}
+
+// ---- a proxy on 127.0.0.1, on a port nobody used before, so Safari has nothing
+// stored for it and the first load is a cold one. It adds one script to the home page.
+export async function proxy(upPort, { probe = true } = {}) {
+  const token = crypto.randomBytes(12).toString("hex"), got = new Map(), waiting = new Map();
+  const probeText = fs.readFileSync(path.join(KIT, "probe.js"), "utf8").trim().replace(/;$/, "");
+  const script = fs.readFileSync(path.join(KIT, "inject.js"), "utf8").replace("__CFG__", () => JSON.stringify({ token, probe })).replace("__PROBE__", () => (probe ? probeText : "0"));
+  const server = http.createServer((req, res) => {
+    const p = req.url.split("?")[0];
+    if (p === `/__kit/${token}.js`) { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }); return res.end(script); }
+    if (p === `/__kit/${token}` && req.method === "POST") {
+      let b = "", big = false;
+      req.on("data", (c) => { b += c; if (b.length > 4e6) { big = true; req.destroy(); } });
+      return req.on("end", () => { res.end("ok"); if (big) return; let v; try { v = JSON.parse(b); } catch (e) { return; } got.set(v.label, v); const w = waiting.get(v.label); if (w) w(v); });
+    }
+    const home = p === "/" && req.method === "GET", headers = { ...req.headers, host: `127.0.0.1:${upPort}` };
+    // cookies don't know about ports: whatever Safari holds for 127.0.0.1 stays out of the site
+    delete headers.cookie; delete headers.authorization;
+    if (home) { headers["accept-encoding"] = "identity"; delete headers["if-none-match"]; delete headers["if-modified-since"]; }
+    const up = http.request({ host: "127.0.0.1", port: upPort, method: req.method, path: req.url, headers }, (r) => {
+      delete r.headers["set-cookie"];
+      if (!home || !/text\/html/.test(r.headers["content-type"] || "")) { res.writeHead(r.statusCode, r.headers); return r.pipe(res); }
+      const parts = []; r.on("data", (c) => parts.push(c)); r.on("end", () => {
+        const at = `<script src="/__kit/${token}.js" defer></script>`, t = Buffer.concat(parts).toString("utf8"), i = t.toLowerCase().lastIndexOf("</body>");
+        let body = Buffer.from(i < 0 ? t + at : t.slice(0, i) + at + t.slice(i));
+        const h = { ...r.headers }; for (const k of ["content-length", "etag", "last-modified", "content-encoding", "transfer-encoding"]) delete h[k];
+        if (/\bgzip\b/.test(req.headers["accept-encoding"] || "")) { body = zlib.gzipSync(body); h["content-encoding"] = "gzip"; }
+        h["content-length"] = body.length; res.writeHead(r.statusCode, h); res.end(body);
+      });
+    });
+    up.on("error", () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+    req.pipe(up);
+  });
+  await new Promise((r, no) => { server.on("error", no); server.listen(0, "127.0.0.1", r); });
+  return {
+    url: (label) => `http://127.0.0.1:${server.address().port}/?kit=${label}`,
+    wait: (label, ms) => new Promise((r) => { if (got.has(label)) return r(got.get(label)); const t = setTimeout(() => { waiting.delete(label); r(null); }, ms); waiting.set(label, (v) => { clearTimeout(t); r(v); }); }),
+    close: () => { server.closeAllConnections(); server.close(); },
+  };
+}
+
+// redraws a second between two moments of a timeline (ms since the page began)
+export function drawRate(samples, from, to) {
+  const s = samples.filter((x) => x[1] !== null && x[0] >= from && x[0] <= to);
+  if (s.length < 5) return null;
+  const a = s[0], b = s[s.length - 1];
+  return b[0] - a[0] < (to - from) * 0.6 ? null : +(((b[1] - a[1]) / (b[0] - a[0])) * 1000).toFixed(2);
+}

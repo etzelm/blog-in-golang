@@ -1,0 +1,4 @@
+#!/bin/bash
+# stand-in: one listener, on the address in FAKE_LISTEN
+echo "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME"
+echo "blog 1 me 3u IPv4 0x0 0t0 TCP ${FAKE_LISTEN:-127.0.0.1}:1 (LISTEN)"

@@ -1,0 +1,78 @@
+{
+ "devicetypes": [
+  {
+   "name": "iPhone 17",
+   "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17"
+  },
+  {
+   "name": "iPhone 18 Pro",
+   "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
+  },
+  {
+   "name": "iPad Pro 11-inch (M5)",
+   "identifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5"
+  },
+  {
+   "name": "iPad (A16)",
+   "identifier": "com.apple.CoreSimulator.SimDeviceType.iPad-A16"
+  }
+ ],
+ "runtimes": [
+  {
+   "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2",
+   "version": "27.2",
+   "name": "iOS 27.2",
+   "isAvailable": true,
+   "supportedDeviceTypes": [
+    {
+     "name": "iPhone 17",
+     "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17"
+    },
+    {
+     "name": "iPhone 18 Pro",
+     "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
+    },
+    {
+     "name": "iPad Pro 11-inch (M5)",
+     "identifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5"
+    },
+    {
+     "name": "iPad (A16)",
+     "identifier": "com.apple.CoreSimulator.SimDeviceType.iPad-A16"
+    }
+   ]
+  },
+  {
+   "identifier": "com.apple.CoreSimulator.SimRuntime.watchOS-13-0",
+   "version": "28.0",
+   "name": "watchOS 28.0",
+   "isAvailable": true,
+   "supportedDeviceTypes": []
+  },
+  {
+   "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-3",
+   "version": "27.3",
+   "name": "iOS 27.3",
+   "isAvailable": true,
+   "supportedDeviceTypes": [
+    {
+     "name": "iPhone 17",
+     "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17"
+    },
+    {
+     "name": "iPhone 18 Pro",
+     "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
+    },
+    {
+     "name": "iPad Pro 11-inch (M5)",
+     "identifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5"
+    },
+    {
+     "name": "iPad (A16)",
+     "identifier": "com.apple.CoreSimulator.SimDeviceType.iPad-A16"
+    }
+   ]
+  }
+ ],
+ "devices": {}
+}
