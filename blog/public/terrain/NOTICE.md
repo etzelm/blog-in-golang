@@ -133,8 +133,9 @@ heasarc_bsc5p.tdat.gz -out public/terrain/stars.bin -mag 5.8`):
   aberration and refraction are not applied; checked against the US Naval Observatory
   celestial navigation service, the altitudes and azimuths agree within 0.03 degrees.
 * Mercury, Venus, Mars, Jupiter and Saturn are drawn with the stars (see Planets below).
-  The Moon and the Sun are drawn by the same code as before, and the sky shows no meteors,
-  no Milky Way and no star that is not in the catalogue.
+  The Moon is a true-size disc (see The Moon below). The Sun is drawn by the same code as
+  before, and the sky shows no meteors, no Milky Way and no star that is not in the
+  catalogue.
 
 The dark stills in stills/ (the page for visitors without WebGL, JavaScript or with reduced
 motion) show the real star sky over Bend, Oregon, on 27 December 2026 at 9:00 PM PST
@@ -143,7 +144,10 @@ motion) show the real star sky over Bend, Oregon, on 27 December 2026 at 9:00 PM
 no stars. At that moment Saturn (33 degrees up, south-west) and Jupiter (3 degrees up,
 east-north-east) are above the horizon; a planet is in frame only in experience-narrow-dark,
 experience-wide-dark and writing-wide-dark, so only those three were rendered again
-(2026-12-27). The others are unchanged.
+(2026-12-27). The others are unchanged. At that moment the Moon is 5.4 degrees below the
+horizon, so no still shows it. Six dark stills (hero, about and education, wide and narrow,
+and hero-wide-dark.webp) were rendered again on 2026-12-27 because the old moon glow, a
+lobe drawn at a fixed place in the night theme, reached into their sky; it is gone now.
 
 ## Planets (computed, no data file)
 
@@ -172,6 +176,32 @@ How it is used (blog/public/js/terrain/planets.js):
   others near white). The stars do not twinkle and neither do the planets.
 * The Table 1 elements are valid until 2050. After that the errors grow slowly; Table 2 of
   the same page would be needed.
+
+## The Moon (computed, no data file)
+
+| Data | Name and URL | Read | Licence |
+| --- | --- | --- | --- |
+| Position and phase | Astronomical Almanac low-precision lunar series (about 0.3 degrees), already in astro.js | n/a | formulas, credited in astro.js |
+| Test values | JPL Horizons API (https://ssd.jpl.nasa.gov/api/horizons.api): the Moon from Bend (44.0582 N, 121.3153 W, 1.1 km), airless apparent, at 7 moments in December 2026 (the USNO new, first quarter, full and last quarter times, two dates between them and 2026-12-28 05:00 UT): RA/Dec, azimuth and elevation, illuminated fraction, angular diameter, sub-solar position angle, PsAng and hour angle. Fetched once with a contact User-Agent; saved raw in web/test/terrain/fixtures/horizons/moon-bend.json | 2026-12-27 | test data only, never fetched by the page |
+
+How it is drawn (blog/public/js/terrain/moon.js, shaders.js skyFS):
+
+* A disc of the mean angular diameter, 0.518 degrees (the real size runs from about 0.49 to
+  0.56). At the hero view (30 degree field of view) that is 15.2 device pixels wide at
+  1440x900 and 30.4 at twice the pixel density; on a 390x844 phone (73 degrees) 5.1 CSS
+  pixels, 15.4 device pixels at three times. It is never drawn under 2.5 device pixels and
+  is antialiased over one pixel. No surface detail and no image.
+* The phase comes from the geometry: a point on the disc is lit where the Moon's sphere
+  faces the Sun's direction. Against Horizons the lit fraction is within 0.008 and the
+  bright limb within 1.2 degrees, except at new and full moon, where its angle is barely
+  defined (5.6 and 14 degrees off). The dark side has a trace of earthshine (1.2 percent).
+* A small halo: half brightness at 0.5 degrees from the centre, under 1 percent of its peak
+  past 2.1 degrees, scaled by the phase; smoke spreads it.
+* Like the stars and planets it is hidden by the terrain and drawn behind the cloud deck;
+  cloud cover and smoke dim it the way they dim the Sun. By day it stays visible but pale.
+  It is part of the sky pass, so it is off only where that pass is off. A theme sky
+  without a real time has no Moon.
+* The moonlight on the terrain and the lakes is unchanged.
 
 ## Lakes and rivers (water.bin)
 
