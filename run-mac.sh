@@ -6,4 +6,4 @@ command -v node >/dev/null || { echo "Node 22 or newer is needed (brew install n
 npm install --no-audit --no-fund
 mkdir -p "$out"; pmset -g batt > "$out/power.txt" 2>/dev/null || true
 caffeinate -dims node measure.mjs "$site" --out "$out" 2>&1 | tee "$out/measure.log"
-(cd "$HOME" && rm -f blog-dev-evidence.zip && zip -qr blog-dev-evidence.zip blog-dev-evidence) && ls -lh "$HOME/blog-dev-evidence.zip"
+node pack.mjs
