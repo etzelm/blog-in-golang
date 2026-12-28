@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { probe, rendererName, packHeights, gridUniforms, prepare, createRenderer, PROGRAMS, WX_PROGRAMS, LIGHTS } from "../../../blog/public/js/terrain/gl.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
 import { chunksFor, meshOf } from "../../../blog/public/js/terrain/mesh.js";
@@ -302,6 +302,13 @@ describe("createRenderer", () => {
     const { gl, r } = setup();
     r.sync();
     expect(called(gl, "readPixels")[0].slice(1, 6)).toEqual([0, 0, 1, 1, "RGBA"]);
+  });
+
+  it("reads the mean colour of a row of pixels", () => {
+    const { gl, r } = setup();
+    gl.readPixels = vi.fn((x, y, w, h, f, t, out) => out.set([10, 20, 30, 255, 20, 40, 61, 255]));
+    expect(r.rowColor(3, 4, 2)).toEqual([15, 30, 46]);
+    expect(gl.readPixels.mock.calls[0].slice(0, 4)).toEqual([3, 4, 2, 1]);
   });
 
   it("releases everything on dispose", () => {
