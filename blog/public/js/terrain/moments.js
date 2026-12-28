@@ -179,7 +179,10 @@ export function open(o) {
       try {
         d.data = await o.get(new URL(d.file, new URL(o.index, doc.baseURI)).href);
       } catch (e) {
-        if (!shut && mine === turn) note.textContent = "This day could not be loaded. Pick it again to retry.";
+        if (shut || mine !== turn) return;
+        // the day still shown is marked again: a marked radio cannot be picked twice
+        days.querySelector(`[value="${day.id}"]`).checked = true;
+        note.textContent = "This day could not be loaded. Pick it again to retry.";
         return;
       }
       if (shut || mine !== turn) return;
