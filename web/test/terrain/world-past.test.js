@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { start } from "../../../blog/public/js/terrain/world.js";
 import { VIEWS } from "../../../blog/public/js/terrain/moments.js";
-import { decode } from "../../../blog/public/js/terrain/format.js";
+import { decode, heightAt } from "../../../blog/public/js/terrain/format.js";
 import { toKm } from "../../../blog/public/js/terrain/wx.js";
 import { bin } from "./data.js";
 import { build, fakePast, withPast, MARKUP } from "./harness.js";
@@ -371,6 +371,20 @@ describe("the line of live readings", () => {
   it("names the snow line from the station fit", async () => {
     const t = await boot({ snap: extra({ snow: { source: "snotel", time: iso(NOW - HOUR), fit: { n: 7, mmPerM: 0.5, zeroM: 1500 } } }) });
     expect(nowLine(t)).toEqual(["31°F", "snow line 5,100 ft"]);
+  });
+
+  it("finds the snow line in the model's cells with the scene's own heights", async () => {
+    // the grid of a day with snow above 1,700 m, 44.4 N 121.9 W to 43.8 N 121.1 W
+    const T = decode(bin("terrain-wide-small.bin"));
+    const g = { rows: 60, cols: 80, step: 0.01, north: 44.4, west: -121.9 };
+    const depth = Array.from({ length: g.rows * g.cols }, (_, i) => {
+      const h = heightAt(T, ...toKm(g.west + ((i % g.cols) + 0.5) * g.step, g.north - (Math.floor(i / g.cols) + 0.5) * g.step, T.lon0, T.lat0));
+      return h > 1700 ? 40 : 0;
+    });
+    expect(depth.filter(Boolean).length).toBeGreaterThan(100);
+    const snow = { source: "snodas", date: "2026-12-28", time: "2026-12-28T05:00:00Z", ...g, depth: btoa(String.fromCharCode(...depth)) };
+    // 1,700 m is 5,577 ft
+    expect(nowLine(await boot({ snap: extra({ snow }) }))).toEqual(["31°F", "snow line 5,600 ft"]);
   });
 
   it("calls recorded test data by its name", async () => {
