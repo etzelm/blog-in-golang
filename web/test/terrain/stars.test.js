@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { bin } from "./data.js";
 import { decodeStars, precession, starFrame, worldDir, skyLimits, visibleCount } from "../../../blog/public/js/terrain/stars.js";
+import { nelm, NATURAL_SQM } from "../../../blog/public/js/terrain/lights.js";
 import { BEND, gmst, horizontal, toward, julian } from "../../../blog/public/js/terrain/astro.js";
 import { perspective, lookAt, multiply, project } from "../../../blog/public/js/terrain/mat.js";
 import usno from "./fixtures/usno-celnav.json";
@@ -228,6 +229,10 @@ describe("handedness", () => {
 });
 
 describe("limits of the sky", () => {
+  it("ends the night at the naked-eye limit of a natural sky (lights.js nelm)", () => {
+    expect(skyLimits({ sun: { alt: -40 }, moon: { alt: -20, frac: 0 } }).lim).toBeCloseTo(nelm(NATURAL_SQM), 1);
+  });
+
   const sky = (sunAlt, moonAlt = -20, frac = 0) => ({ sun: { alt: sunAlt }, moon: { alt: moonAlt, frac } });
   it("shows nothing in daylight and builds up through twilight", () => {
     expect(skyLimits(sky(30)).lim).toBe(-9);
@@ -238,8 +243,8 @@ describe("limits of the sky", () => {
     expect(civil).toBeGreaterThan(0.5);
     expect(civil).toBeLessThan(2.5);
     expect(nautical).toBeGreaterThan(civil + 1.5);
-    expect(astro).toBeCloseTo(6, 6);
-    expect(skyLimits(sky(-50)).lim).toBeCloseTo(6, 6);
+    expect(astro).toBeCloseTo(6.6, 6);
+    expect(skyLimits(sky(-50)).lim).toBeCloseTo(6.6, 6);
     expect(skyLimits(sky(-6)).dim).toBe(1);
   });
 
@@ -247,8 +252,8 @@ describe("limits of the sky", () => {
     const dark = skyLimits(sky(-40, 50, 0));
     const full = skyLimits(sky(-40, 50, 1));
     const set = skyLimits(sky(-40, -5, 1));
-    expect(dark.lim).toBe(6);
-    expect(full.lim).toBeCloseTo(5, 1);
+    expect(dark.lim).toBeCloseTo(6.6, 6);
+    expect(full.lim).toBeCloseTo(5.6, 1);
     expect(full.dim).toBeCloseTo(0.65, 2);
     expect(set).toEqual({ lim: dark.lim, dim: 1 });
     expect(skyLimits(sky(-40, 3, 1)).lim).toBeGreaterThan(full.lim);

@@ -9,6 +9,7 @@ import { probe, createRenderer } from "/public/js/terrain/gl.js";
 import { skyState } from "/public/js/terrain/astro.js";
 import { moonLight } from "/public/js/terrain/moon.js";
 import { decodeStars, starFrame, skyLimits } from "/public/js/terrain/stars.js";
+import { decodeMilkyWay, galacticFrame, mwStrength } from "/public/js/terrain/milkyway.js";
 import { planetsAt, planetData } from "/public/js/terrain/planets.js";
 import { compose, SNOW_KM } from "/public/js/terrain/world.js";
 import { decodeWater, lakeMesh, riverMesh } from "/public/js/terrain/water.js";
@@ -52,6 +53,8 @@ if (theme !== "light") {
   // the real sky of that moment, the same catalogue, planets and maths as the live page
   r.setStars(decodeStars(await (await fetch("/public/terrain/stars.bin")).arrayBuffer()));
   r.setPlanets(planetData(planetsAt(skyMs)));
+  r.setMilkyWay(decodeMilkyWay(await (await fetch("/public/terrain/milkyway.bin")).arrayBuffer()));
+  Object.assign(frame, { galRot: galacticFrame(starFrame(skyMs)), mwK: mwStrength(skyState(skyMs), 0, 0) });
   const lim = skyLimits(skyState(skyMs));
   Object.assign(frame, { starRot: starFrame(skyMs), starLim: lim.lim, starDim: lim.dim });
   // the moon at that moment, true size and phase (clear sky, no smoke)

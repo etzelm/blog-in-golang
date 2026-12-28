@@ -28,6 +28,7 @@ http://$STUDIO_ADDR:85/public/js/terrain/anim.js
 http://$STUDIO_ADDR:85/public/js/terrain/astro.js
 http://$STUDIO_ADDR:85/public/js/terrain/caps.js
 http://$STUDIO_ADDR:85/public/js/terrain/detail.js
+http://$STUDIO_ADDR:85/public/js/terrain/extinction.js
 http://$STUDIO_ADDR:85/public/js/terrain/format.js
 http://$STUDIO_ADDR:85/public/js/terrain/gl.js
 http://$STUDIO_ADDR:85/public/js/terrain/interact.js
@@ -36,6 +37,7 @@ http://$STUDIO_ADDR:85/public/js/terrain/labelsolve.js
 http://$STUDIO_ADDR:85/public/js/terrain/light.js
 http://$STUDIO_ADDR:85/public/js/terrain/mat.js
 http://$STUDIO_ADDR:85/public/js/terrain/mesh.js
+http://$STUDIO_ADDR:85/public/js/terrain/milkyway.js
 http://$STUDIO_ADDR:85/public/js/terrain/moon.js
 http://$STUDIO_ADDR:85/public/js/terrain/planets.js
 http://$STUDIO_ADDR:85/public/js/terrain/route.js
@@ -57,6 +59,7 @@ http://$STUDIO_ADDR:85/public/terrain/peaks.json
 http://$STUDIO_ADDR:85/public/terrain/skyline.json
 http://$STUDIO_ADDR:85/public/terrain/skyline.svg
 http://$STUDIO_ADDR:85/public/terrain/stars.bin
+http://$STUDIO_ADDR:85/public/terrain/milkyway.bin
 http://$STUDIO_ADDR:85/public/terrain/stills/about-narrow-dark.avif
 http://$STUDIO_ADDR:85/public/terrain/stills/about-narrow-light.avif
 http://$STUDIO_ADDR:85/public/terrain/stills/about-wide-dark.avif

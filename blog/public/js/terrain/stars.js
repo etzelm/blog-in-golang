@@ -8,6 +8,7 @@
 // motion is not applied (at most about 1 arcminute by 2026 for the stars kept).
 
 import { BEND, gmst, julian } from "./astro.js";
+import { extraMag } from "./extinction.js";
 import { FormatError, viewOf } from "./format.js";
 
 const RAD = Math.PI / 180;
@@ -71,21 +72,25 @@ export function worldDir(stars, M, i) {
 }
 
 // the faintest magnitude the sky shows for a light state (astro.js skyState):
-// none by day, the brightest stars at the end of civil twilight, nearly all of
-// the catalogue by the end of astronomical twilight (sun 18 degrees down); a
+// none by day, the brightest stars at the end of civil twilight, and by the end
+// of astronomical twilight (sun 18 degrees down) 6.6, the naked-eye limit under
+// a natural sky (lights.js nelm at 21.9 mag/arcsec2); air and town glow then
+// take their share by direction, and the catalogue itself ends near 6. A
 // bright moon above the horizon takes up to a magnitude off and dims the rest
 export function skyLimits(sky) {
   const x = Math.min(1, Math.max(0, (-sky.sun.alt - 0.8) / 17.2));
   const glow = sky.moon.alt > 0 ? sky.moon.frac * smooth(0, 15, sky.moon.alt) : 0;
-  return { lim: x === 0 ? -9 : -1.5 + 7.5 * Math.pow(x, 0.7) - glow, dim: 1 - 0.35 * glow };
+  return { lim: x === 0 ? -9 : -1.5 + 8.1 * Math.pow(x, 0.7) - glow, dim: 1 - 0.35 * glow };
 }
 
-// how many stars are above the horizon and bright enough for the limit
+// how many stars are above the horizon and bright enough for the limit after
+// the air has dimmed them (extinction.js)
 export function visibleCount(stars, M, lim) {
   let n = 0;
   for (let i = 0; i < stars.n; i++) {
     if (stars.data[5 * i + 3] > lim) break;
-    if (M[1] * stars.data[5 * i] + M[4] * stars.data[5 * i + 1] + M[7] * stars.data[5 * i + 2] > 0) n++;
+    const up = M[1] * stars.data[5 * i] + M[4] * stars.data[5 * i + 1] + M[7] * stars.data[5 * i + 2];
+    if (up > 0 && stars.data[5 * i + 3] + extraMag(up) <= lim) n++;
   }
   return n;
 }

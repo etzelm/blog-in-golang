@@ -5,6 +5,7 @@ import { header, source, starsSource } from "./shaders.js";
 import { discRad, pixelRad } from "./moon.js";
 import { IDENTITY } from "./sky.js";
 import { waterSource } from "./water.js";
+import { milkyWaySource } from "./milkyway.js";
 import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { PRESETS, dirFrom } from "./light.js";
 
@@ -128,6 +129,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let core = null;
   let route = null;
   let stars = null;
+  let milky = null;
   let water = null;
   let lamps = null;
   const dead = [];
@@ -223,6 +225,49 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     if (stars.pvbo) gl.deleteBuffer(stars.pvbo);
     stars.pvbo = buffer(gl, gl.ARRAY_BUFFER, data);
     stars.pn = data.length / 5;
+  }
+
+  // the Milky Way map (milkyway.js decodeMilkyWay): one texture and one pass;
+  // null takes it away again
+  function setMilkyWay(map) {
+    if (milky) {
+      gl.deleteTexture(milky.tex);
+      gl.deleteProgram(milky.prog.p);
+      milky = null;
+    }
+    if (!map) return;
+    const prog = check(gl, link(gl, "milkyway", milkyWaySource(true)), ["aPos"]);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, map.w, map.h, 0, gl.RED, gl.UNSIGNED_BYTE, map.data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    // longitude wraps round, latitude does not
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    milky = { prog, tex };
+  }
+
+  // added on top of whatever sky colour the sky pass drew
+  function drawMilkyWay(f) {
+    const p = milky.prog;
+    gl.useProgram(p.p);
+    gl.uniformMatrix4fv(p.u.uInvVP, false, f.inv);
+    gl.uniformMatrix3fv(p.u.uGal, false, f.galRot);
+    gl.uniform1f(p.u.uK, f.mwK);
+    setTownGlow(p.u, f);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, milky.tex);
+    gl.uniform1i(p.u.uMap, 0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sky);
+    gl.enableVertexAttribArray(p.a.aPos);
+    gl.vertexAttribPointer(p.a.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(p.a.aPos);
+    gl.disable(gl.BLEND);
   }
 
   // lakes and rivers (water.js lakeMesh, riverMesh): the programs are
@@ -638,6 +683,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.vertexAttribPointer(s.a.aPos, 2, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disableVertexAttribArray(s.a.aPos);
+    if (milky && f.mwK > 0) drawMilkyWay(f);
     // before the terrain: opaque mountain pixels cover the stars behind them
     if (stars && f.starRot && f.starLim > -1.5) drawStars(f);
 
@@ -774,6 +820,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.deleteProgram(stars.prog.p);
       stars = null;
     }
+    setMilkyWay(null);
     gl.deleteBuffer(sky);
     if (atm) gl.deleteTexture(atm.tex);
     atm = null;
@@ -799,5 +846,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setPlanets, setLamps, setWater, setWeather, setSnow, setDetail, setFine, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setPlanets, setMilkyWay, setWater, setWeather, setSnow, setDetail, setFine, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

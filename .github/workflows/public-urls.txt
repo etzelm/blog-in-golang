@@ -28,6 +28,7 @@ https://mitchelletzel.com/public/js/terrain/anim.js
 https://mitchelletzel.com/public/js/terrain/astro.js
 https://mitchelletzel.com/public/js/terrain/caps.js
 https://mitchelletzel.com/public/js/terrain/detail.js
+https://mitchelletzel.com/public/js/terrain/extinction.js
 https://mitchelletzel.com/public/js/terrain/format.js
 https://mitchelletzel.com/public/js/terrain/gl.js
 https://mitchelletzel.com/public/js/terrain/interact.js
@@ -36,6 +37,7 @@ https://mitchelletzel.com/public/js/terrain/labelsolve.js
 https://mitchelletzel.com/public/js/terrain/light.js
 https://mitchelletzel.com/public/js/terrain/mat.js
 https://mitchelletzel.com/public/js/terrain/mesh.js
+https://mitchelletzel.com/public/js/terrain/milkyway.js
 https://mitchelletzel.com/public/js/terrain/moon.js
 https://mitchelletzel.com/public/js/terrain/planets.js
 https://mitchelletzel.com/public/js/terrain/route.js
@@ -57,6 +59,7 @@ https://mitchelletzel.com/public/terrain/peaks.json
 https://mitchelletzel.com/public/terrain/skyline.json
 https://mitchelletzel.com/public/terrain/skyline.svg
 https://mitchelletzel.com/public/terrain/stars.bin
+https://mitchelletzel.com/public/terrain/milkyway.bin
 https://mitchelletzel.com/public/terrain/stills/about-narrow-dark.avif
 https://mitchelletzel.com/public/terrain/stills/about-narrow-light.avif
 https://mitchelletzel.com/public/terrain/stills/about-wide-dark.avif

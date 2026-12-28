@@ -16,6 +16,7 @@ import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
+import { decodeMilkyWay, galacticFrame, mwStrength } from "./milkyway.js";
 import { decodeLamps, lampPoints, glowSources, glowProfile, lampsOn, glowOn } from "./lights.js";
 import { decodeLandCover, landTexture } from "./landcover.js";
 import { occluded, worldPoint } from "./labels.js";
@@ -306,7 +307,7 @@ export async function start(root, win = window) {
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
     anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
-    cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
+    cat: null, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
     lampsReq: false, lampGrid: null, sources: null, ground: null, town: null };
   root.__world = st;
@@ -422,6 +423,7 @@ export async function start(root, win = window) {
     // the stars load only for a dark enough sky, once the probe frames are done
     // (a pinned clock measures nothing, so it asks at once; the fetch lands after the first paint)
     if (st.sky.sun.alt < 0 && (freeze || st.probe.length >= PROBE_FRAMES)) loadStars();
+    if (st.sky.sun.alt < -12 && (freeze || st.probe.length >= PROBE_FRAMES)) loadMilkyWay();
     const starsUp = st.cat && st.lim.lim > -1.5;
     if (starsUp) {
       c.starRot = starFrame(ms);
@@ -468,8 +470,12 @@ export async function start(root, win = window) {
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
     // the moon at its true size and phase, dimmed by cloud and smoke like the sun
-    if (st.anim) L = { ...L, ...moonLight(st.sky, W ? W.cover : 0, st.smokeK) };
-    renderer.draw({ mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null, snow: st.snowFrame }, L);
+    const cover = W ? W.cover : 0;
+    if (st.anim) L = { ...L, ...moonLight(st.sky, cover, st.smokeK) };
+    // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
+    const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
+    const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
+    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null, snow: st.snowFrame }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -477,6 +483,8 @@ export async function start(root, win = window) {
       if (root.dataset.worldSky !== st.sky.state) set("worldSky", st.sky.state);
       if (root.dataset.worldStars !== String(st.starN)) set("worldStars", String(st.starN));
       if (root.dataset.worldPlanets !== st.planetsUp) set("worldPlanets", st.planetsUp);
+      const mw = mwK > 0.005 ? "1" : "0";
+      if (root.dataset.worldMilkyway !== mw) set("worldMilkyway", mw);
       // the readout changes once a minute at most
       const minute = Math.floor(ms / 60000);
       if (timeEl && minute !== st.minute) {
@@ -561,6 +569,20 @@ export async function start(root, win = window) {
       renderer.setStars(cat);
       st.cat = cat;
       st.starsDirty = true;
+      kick();
+    }).catch(() => {});
+  }
+
+  // the Milky Way map, asked for once and only under a dark sky (data-milkyway-src
+  // on the hero); not on the lowest live tier; no map, no band
+  function loadMilkyWay() {
+    if (st.mwReq || !root.dataset.milkywaySrc || !TIERS[st.tier].milkyWay || st.dprCap === 1) return;
+    st.mwReq = true;
+    get(root.dataset.milkywaySrc).then((buf) => {
+      if (st.lost || !TIERS[st.tier].milkyWay) return;
+      renderer.setMilkyWay(decodeMilkyWay(buf));
+      if (renderer.oom()) return stop("gpu-oom");
+      st.mw = true;
       kick();
     }).catch(() => {});
   }
@@ -967,6 +989,7 @@ export async function start(root, win = window) {
     }
     if (!TIERS[t].detail) { renderer.setDetail(null); st.detailTier = 0; set("worldDetail", "none"); }
     else loadDetail();
+    if (!TIERS[t].milkyWay && st.mwReq) { renderer.setMilkyWay(null); st.mw = false; st.mwReq = false; }
     kick();
   }
   st.setTier = setTier;

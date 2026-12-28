@@ -14,6 +14,8 @@
 // Meeus, Astronomical Algorithms, 2nd ed., ch. 41. The B-V colour indices are
 // approximate published values; they only give the light tint stars get.
 
+import { extraMag } from "./extinction.js";
+
 const RAD = Math.PI / 180;
 const OBLIQUITY = 23.43928 * RAD;
 
@@ -90,7 +92,12 @@ export function planetData(list) {
 export const altAz = (w) => ({ alt: Math.asin(Math.max(-1, Math.min(1, w[1]))) / RAD, az: ((Math.atan2(w[0], -w[2]) / RAD) + 360) % 360 });
 
 // the planets above the horizon and bright enough for the sky's limit
-// (stars.js skyLimits), by name: the rule visibleCount uses for stars
+// (stars.js skyLimits) after extinction, by name: the rule visibleCount uses
 export function planetsUp(list, M, lim) {
-  return list.filter((p) => p.mag <= lim && M[1] * p.dir[0] + M[4] * p.dir[1] + M[7] * p.dir[2] > 0).map((p) => p.name);
+  return list
+    .filter((p) => {
+      const up = M[1] * p.dir[0] + M[4] * p.dir[1] + M[7] * p.dir[2];
+      return up > 0 && p.mag + extraMag(up) <= lim;
+    })
+    .map((p) => p.name);
 }

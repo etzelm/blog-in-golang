@@ -4,6 +4,8 @@ Attribution line: Terrain: USGS 3DEP 1 and 1/3 arc-second DEMs. Names: USGS GNIS
 
 Stars attribution line: Stars: Yale Bright Star Catalogue, 5th revised ed. (Hoffleit and Warren, 1991), via NASA HEASARC table BSC5P (CDS V/50).
 
+Milky Way attribution line: Milky Way: ESO/S. Brunier (CC BY 4.0), modified.
+
 Planets attribution line: Planets: JPL Solar System Dynamics, Keplerian elements for approximate positions (Standish and Williams).
 
 Land cover attribution line: Land cover: USGS Annual NLCD 2024 (MRLC) and LANDFIRE 2024; colours from USGS The National Map orthoimagery. Public domain.
@@ -138,8 +140,8 @@ heasarc_bsc5p.tdat.gz -out public/terrain/stars.bin -mag 5.8`):
   celestial navigation service, the altitudes and azimuths agree within 0.03 degrees.
 * Mercury, Venus, Mars, Jupiter and Saturn are drawn with the stars (see Planets below).
   The Moon is a true-size disc (see The Moon below). The Sun is drawn by the same code as
-  before, and the sky shows no meteors, no Milky Way and no star that is not in the
-  catalogue.
+  before, and the sky shows no meteors and no star that is not in the catalogue (the Milky
+  Way is a separate layer, below).
 
 The dark stills in stills/ (the page for visitors without WebGL, JavaScript or with reduced
 motion) show the real star sky over Bend, Oregon, on 27 December 2026 at 9:00 PM PST
@@ -152,6 +154,57 @@ experience-wide-dark and writing-wide-dark, so only those three were rendered ag
 horizon, so no still shows it. Six dark stills (hero, about and education, wide and narrow,
 and hero-wide-dark.webp) were rendered again on 2026-12-27 because the old moon glow, a
 lobe drawn at a fixed place in the night theme, reached into their sky; it is gone now.
+
+## Milky Way (milkyway.bin)
+
+| Data | Name and URL | Fetched | SHA-256 |
+| --- | --- | --- | --- |
+| All-sky photograph | ESO, "The Milky Way panorama", image eso0932a: https://www.eso.org/public/images/eso0932a/ (large JPEG https://cdn.eso.org/images/large/eso0932a.jpg, 6000x3000, 8228817 bytes, Last-Modified 2024-03-02) | 2026-12-27 | 60400c92c54b7c1bd12299c69e83b16e5b6256e7dabacc478c021758ecd28179 |
+
+Credit: **ESO/S. Brunier**. Licence: Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/), as ESO applies it to the images on its
+public website (https://www.eso.org/public/outreach/copyright/, read 2026-12-27). That page
+asks for the credit to be clear and visible and for modifications to be stated: the credit
+is in the page footer, and the changes are listed here. ESO and S. Brunier do not endorse
+this site.
+
+Not used: NASA SVS Deep Star Maps 2020 (its Milky Way layer is drawn from Gaia DR2, whose
+data ESA distributes under CC BY-NC 3.0 IGO) and Axel Mellinger's panorama (all rights
+reserved by its author).
+
+Modifications and build (`go run ./dev/cmd/milkyway -src eso0932a.jpg -out
+public/terrain/milkyway.bin`):
+
+* Reduced to luminance on a 720 by 360 grid in galactic coordinates (half a degree a cell).
+  Each cell is the median of the photograph under it, then a second median (2.5 degrees
+  across away from the plane, 1.5 near it) takes out stars and planets, and one 3x3 smoothing
+  pass takes out grain. The level of the sky more than 60 degrees from the plane is
+  subtracted, and the 99.9th percentile is scaled to 255.
+* The photograph is turned a little against true galactic coordinates: 19 bright stars
+  and galaxies sat 1.5 to 4 degrees from their catalogue places, and one rotation of 3.8
+  degrees (PanoramaRotation in blog/dev/terrain/milkyway.go) brings them within 0.5 (rms
+  0.27). The map is sampled through that rotation.
+* Stored as MWY1 (blog/dev/terrain/milkyway.go): 259208 bytes, 45 kB gzipped, SHA-256
+  49f2e07203ddf5dbb0cb6a2398e4d73297c0f54807d231232fdbe6f6d15b9328.
+
+How it is drawn (blog/public/js/terrain/milkyway.js): added to the sky by its own pass,
+under the stars, at the place for Bend and the scene time (J2000 equatorial to galactic by
+the Hipparcos matrix). Its brightness is not photometry: the photograph's tones are scaled
+so the brightest star cloud adds 0.22 of full white and the Cassiopeia band about a fifth of
+that. It appears only as the Sun goes from 12 to 18 degrees below the horizon, is washed out
+by moonlight (a full Moon makes the sky about 33 times brighter, Krisciunas and Schaefer
+1991; other phases by Allen's lunar phase law), cloud, smoke and, by
+direction, the glow of the towns, and dims with airmass like the stars. Not on the lowest tier.
+
+## Atmospheric extinction (computed, no data file)
+
+Stars, planets and the Milky Way dim and redden toward the horizon
+(blog/public/js/terrain/extinction.js). Airmass: Kasten and Young, Applied Optics 28, 4735
+(1989). Coefficients for 1.1 km: D. W. E. Green, International Comet Quarterly 14, 55 (1992),
+http://www.icq.eps.harvard.edu/ICQExtinct.html (read 2026-12-27): 0.20 magnitudes an airmass
+at 510 nm; by colour 0.12 red, 0.16 green, 0.29 blue. Catalogue magnitudes are drawn as at the
+zenith, so only the extra airmass counts. These are average clear-night values, not measured
+for the night shown.
 
 ## Planets (computed, no data file)
 
