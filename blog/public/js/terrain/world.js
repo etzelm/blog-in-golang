@@ -27,6 +27,7 @@ import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detail
 import { scene as wxScene, dim as wxDim, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
+import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
 import { waterScene, riverAttr, lakeState, iceLine, snowAt, validFlow, validTemps } from "./flow.js";
 import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
@@ -490,7 +491,7 @@ export async function start(root, win = window) {
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
-    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer }, L);
+    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -1199,6 +1200,8 @@ export async function start(root, win = window) {
       st.wxFrame = null;
       st.snowFrame = null;
       st.smokeK = 0;
+      st.fireTex = null;
+      try { renderer.setFires(null); } catch (e2) { /* nothing was drawn */ }
       st.inv = null;
       st.aurora = null;
       try { renderer.setWeather(null); } catch (e2) { /* nothing was drawn */ }
@@ -1226,6 +1229,13 @@ export async function start(root, win = window) {
     const smWas = st.smokeK;
     st.smokeK = sm.k;
     set("worldSmoke", sm.state);
+    // active fires (NASA FIRMS): a glow at each detection's pixel
+    const fi = fireScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode, now: wallNow(), lon0: wideT.lon0, lat0: wideT.lat0, tier: st.tier });
+    const fiWas = st.fireTex || null;
+    st.fireTex = fi.tex;
+    if (fiWas !== fi.tex) renderer.setFires(fi.tex);
+    set("worldFires", fi.state);
+    set("worldFireCount", String(fi.count));
     // a valley inversion (data-world-inversion="0" turns it off)
     const iv = inversionScene(snap, { enabled: wx.active && root.dataset.worldInversion !== "0", mode: st.timeMode });
     const ivWas = st.inv;
@@ -1238,7 +1248,7 @@ export async function start(root, win = window) {
     const au = auroraScene(snap, { enabled: wx.active || wx.state === "moment", mode: st.timeMode });
     const auWas = st.aurora;
     st.aurora = au;
-    const extra = [iv.line, sn.line, sm.line, au.line, ...wa.lines].filter(Boolean);
+    const extra = [iv.line, sn.line, sm.line, fi.line, au.line, ...wa.lines].filter(Boolean);
     const lines = extra.length && wx.lines.length ? [...wx.lines, ...extra] : wx.lines;
     set("worldWx", wx.state);
     root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
@@ -1272,7 +1282,7 @@ export async function start(root, win = window) {
       st.wxFrame = null;
     }
     // redraw only for a real change, and never for a hidden page
-    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k || wa.changed || (ivWas && ivWas.line) !== iv.line) kick();
+    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k || fiWas !== fi.tex || wa.changed || (ivWas && ivWas.line) !== iv.line) kick();
     else if (st.visible && (!auWas || auWas.state !== au.state || auWas.k !== au.k || auWas.green !== au.green)) kick();
   }
   function wxFetch() {
@@ -1298,6 +1308,8 @@ export async function start(root, win = window) {
         if (sv) v.snow = sv;
         const smv = validSmoke(snap.smoke, Date.parse(v.now), v.status === "fixture");
         if (smv) v.smoke = smv;
+        const fv = validFires(snap.fires, Date.parse(v.now), v.status === "fixture");
+        if (fv) v.fires = fv;
         const ivv = validInversion(snap.inversion, Date.parse(v.now), v.status === "fixture");
         if (ivv) v.inversion = ivv;
         const fl = validFlow(snap.flow, Date.parse(v.now), v.status === "fixture");

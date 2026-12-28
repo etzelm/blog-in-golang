@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/etzelm/blog-in-golang/src/weather/fires"
 	"github.com/etzelm/blog-in-golang/src/weather/smoke"
 	"github.com/etzelm/blog-in-golang/src/weather/snow"
 )
@@ -29,6 +30,7 @@ import (
 // that day; it is after the recorded moment, so its polygons are dropped as
 // future and only show that a real file parses to "none").
 //
+//go:embed fixtures/*.json fixtures/*.bin fixtures/*.kml fixtures/*.csv
 //go:embed fixtures/*.json fixtures/*.bin fixtures/*.kml fixtures/*.tsv
 var fixtureFS embed.FS
 
@@ -42,7 +44,12 @@ var fixtureFS embed.FS
 // polygon over the whole box), smoke-heavy (heavy over Bend inside medium
 // and light), smoke-missing (no HMS file); they carry the recorded snow.
 // The weather and snow states carry no smoke data.
-var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "inversion", "inversion-haze", "water-open", "water-frozen"}
+// Fires: fires is clear weather on bare ground with the NASA FIRMS archive
+// detections over the box for the 24 hours to 2024-09-10 22:00 UTC (a real
+// Central Oregon fire day; the snapshot carries that moment as fires.asOf);
+// fires-none is the NOAA-20 24 hour file of 2026-12-27, which has nothing
+// over the box. No other state carries fire data.
+var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "inversion", "inversion-haze", "water-open", "water-frozen", "fires", "fires-none"}
 
 // auroraStates are the northern lights states (fixtureaurora.go). They are
 // kept apart because their moment is a night in May 2024, without snow or
@@ -162,6 +169,8 @@ func (f *fixture) fixtureSnow(in *Inputs) {
 		}
 	}
 	switch f.name {
+	case "fires":
+		scale(0, 0) // a September day
 	case "snow-deep":
 		// deep winter: the recorded pattern doubled, plus 20 cm everywhere
 		scale(2, 200)
@@ -188,6 +197,7 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	}
 	f.fixtureSnow(&in)
 	in.Smoke = f.fixtureSmoke()
+	in.Fires, in.FiresAsOf = f.fixtureFires()
 	f.fixtureWater(&in)
 	if f.name == "unavailable" {
 		return in
@@ -210,7 +220,7 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	flags := &RadarGrid{Product: productPF, Time: radar.Time, Rows: BoxRows, Cols: BoxCols, North: BoxNorth, West: BoxWest, Step: BoxStep, Cells: make([]byte, BoxRows*BoxCols)}
 	bend := in.Obs["KBDN"]
 	switch f.name {
-	case "clear", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "water-open", "water-frozen":
+	case "clear", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "water-open", "water-frozen", "fires", "fires-none":
 		bend.Text = "Clear"
 		bend.Clouds = []CloudLayer{{Amount: "CLR"}}
 		bend.CloudsRep = true
@@ -297,6 +307,34 @@ func (f *fixture) fixtureSmoke() *[]smoke.Polygon {
 		return nil
 	}
 	return &ps
+}
+
+// fixtureFires is the fire input of a state: nil, or recorded detections and
+// the moment they are recorded for.
+func (f *fixture) fixtureFires() (*[]fires.Detection, time.Time) {
+	var files []string
+	var asOf time.Time
+	switch f.name {
+	case "fires":
+		files, asOf = []string{"firms-viirs-20240910.csv", "firms-modis-20240910.csv"}, time.Date(2024, 9, 10, 22, 0, 0, 0, time.UTC)
+	case "fires-none":
+		files = []string{"firms-noaa20-20261227.csv"}
+	default:
+		return nil, asOf
+	}
+	all := []fires.Detection{}
+	for _, name := range files {
+		b, err := fixtureFS.ReadFile("fixtures/" + name)
+		if err != nil {
+			return nil, asOf
+		}
+		ds, err := fires.Parse(b, inFireBox)
+		if err != nil {
+			return nil, asOf
+		}
+		all = append(all, ds...)
+	}
+	return &all, asOf
 }
 
 // Inversion states: clear weather with the station values and SNOTEL air

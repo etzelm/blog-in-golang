@@ -30,6 +30,7 @@ type liveProvider struct {
 	c     *upstream.Client
 	snow  *snowFetch
 	smoke bool // HMS smoke polygons (WEATHER_SMOKE); off in test providers
+	fires bool // FIRMS fire detections (WEATHER_FIRES); off in test providers
 	// SNOTEL air temperatures for inversions (WEATHER_INVERSION); off in
 	// test providers
 	inversion bool
@@ -111,6 +112,18 @@ func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
 		mu.Lock()
 		in.Smoke = sm.Smoke
 		for k, v := range sm.Stale {
+			in.Stale[k] = v
+		}
+		mu.Unlock()
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		fi := Inputs{Stale: map[string]bool{}}
+		p.gatherFires(ctx, &fi)
+		mu.Lock()
+		in.Fires = fi.Fires
+		for k, v := range fi.Stale {
 			in.Stale[k] = v
 		}
 		mu.Unlock()
@@ -222,6 +235,7 @@ func newService(p provider, mode string) *Service {
 //	WEATHER_SMOKE=hms (default) | off   smoke aloft from NOAA HMS; any
 //	                       other value turns smoke off (a ground air-quality
 //	                       source such as AirNow would be a new value here)
+//	WEATHER_FIRES=off      no satellite fire detections (NASA FIRMS)
 //	WEATHER_FLOW=off       no river gauges (OWRD, USGS)
 //	WEATHER_ICE=off        no season temperatures, so no lake ice
 //	WEATHER_AURORA=swpc (default) | off   northern lights from NOAA SWPC;
@@ -280,6 +294,7 @@ func FromEnv(userAgent string) *Service {
 		if os.Getenv("WEATHER_SNOW") != "off" {
 			lp.snow = &snowFetch{}
 		}
+		lp.fires = os.Getenv("WEATHER_FIRES") != "off"
 		lp.flow = os.Getenv("WEATHER_FLOW") != "off"
 		lp.ice = os.Getenv("WEATHER_ICE") != "off"
 		switch sm := os.Getenv("WEATHER_SMOKE"); sm {
