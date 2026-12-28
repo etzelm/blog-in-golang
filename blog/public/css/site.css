@@ -835,6 +835,7 @@ body:has(.world-now:not([hidden])) .terrain-readout { display: none; }
 .past-row { display: flex; align-items: center; gap: var(--space-3); }
 .past-range { flex: 1; min-width: 0; height: 1.75rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .past-when { min-width: 4rem; text-align: right; color: var(--heading); font-variant-numeric: tabular-nums; }
+.past-range[hidden] + .past-when { min-width: 0; min-height: 1.75rem; line-height: 1.75rem; }
 .past-note { margin: 0; min-height: 1.5em; color: var(--text); }
 .past-more summary { cursor: pointer; width: fit-content; min-height: 1.5rem; }
 .past-facts { max-height: max(6rem, min(12rem, 18svh)); overflow: auto; overscroll-behavior: contain; }
