@@ -1564,7 +1564,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     if (wx.active && (wx.tex || wx.sat)) {
       if (!was || was.tex !== wx.tex || was.sat !== wx.sat || st.wxTier !== st.tier) {
         st.wxTier = st.tier;
-        const geo = texGeo(st.snap, wideT.lon0, wideT.lat0);
+        const geo = texGeo(snap, wideT.lon0, wideT.lat0);
         const tier = TIERS[st.tier];
         const block = Math.max(tier.rainBlock, small ? 2 : 1);
         renderer.setWeather(wx.tex ? { tex: wx.tex, geo, curtains: curtains(wx.tex, geo, block, tier.rainMax), block } : null);
