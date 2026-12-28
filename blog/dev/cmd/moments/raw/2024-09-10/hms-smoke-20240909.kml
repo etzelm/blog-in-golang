@@ -1,0 +1,4 @@
+<kml><Document>
+<Placemark><description>Start Time: 2024253 2000 UTC End Time: 2024254 0020 UTC Density: light</description><Polygon><outerBoundaryIs><LinearRing><coordinates>-119.95,45.45 -119.95,42.7 -123.4,42.7 -123.4,45.45</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+<Placemark><description>Start Time: 2024253 2000 UTC End Time: 2024254 0020 UTC Density: medium</description><Polygon><outerBoundaryIs><LinearRing><coordinates>-121.3947,44.6838 -119.95,44.9338 -119.95,43.68 -120.0464,43.6726 -120.2571,43.4619 -120.5941,43.3355 -121.3104,43.6304 -121.8582,44.0939 -121.9846,44.3889 -121.6896,44.5153 -121.6896,44.5153</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+</Document></kml>
