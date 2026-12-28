@@ -92,29 +92,30 @@ the normal workflow (force_deploy).
 
 ### G6. Rollback drill
 
-- Hypothesis: `rollback.sh studio-dev` returns dev to the previous image in
-  under a minute, without pulling from the registry.
+- Hypothesis: `rollback.sh studio-dev dev-<12 hex>` returns dev to an older
+  develop image in under a minute, without pulling from the registry.
 - Injection: note the current image (`docker inspect -f '{{.Image}}' blog-in-golang-develop`),
-  then `time .github/scripts/rollback.sh studio-dev sha-<12 hex of an older develop build>`.
+  then `time .github/scripts/rollback.sh studio-dev dev-<12 hex of an older develop build>`.
 - Observe: the container runs the older image, `blog_build_info` shows the
   older version, the elapsed time; repeat with the registry unreachable if
   Mitchell agrees (the script uses `--pull never`).
-- Rollback: `rollback.sh studio-dev sha-<current>` or a normal develop deploy.
+- Rollback: `rollback.sh studio-dev dev-<current>` or a normal develop deploy.
 
 ### G7. Bad image caught by the health wait
 
 - Hypothesis: an image that cannot start (templates missing) fails
   `compose up --wait`, so the deploy step goes red before the smoke check and
   before any CDN work.
-- Injection: build `blog:r5b-broken` locally from the develop image with
+- Injection: build `<registry>/blog:r5b-broken` locally from the develop image with
   `templates/` removed (`FROM <develop image>` plus `RUN rm -rf /app/templates`),
   then `BLOG_TAG=r5b-broken docker compose -p blog-develop -f "$DEV" up -d --force-recreate --wait --wait-timeout 60`
   (requires the compose file to read the image tag from `BLOG_TAG`, as in this
   branch).
 - Observe: the container exits with "no templates match"; `up --wait` returns
   non-zero; the restart loop is visible in the restart count.
-- Rollback: `rollback.sh studio-dev previous` or a develop deploy; remove the
-  broken image (`docker rmi blog:r5b-broken`).
+- Rollback: `rollback.sh studio-dev dev-<12 hex of the last good build>` (develop
+  has no `previous`) or a develop deploy; remove the broken image
+  (`docker rmi <registry>/blog:r5b-broken`).
 
 ## After the day
 
