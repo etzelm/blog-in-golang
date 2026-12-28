@@ -87,7 +87,7 @@ export function resolve(dayK, duskK = 0, glow = 0) {
 
 // resolveSky: the light for the real sky (astro.js skyState) instead of the
 // theme: day and night presets by the sun's altitude, warm colours near the
-// horizon, moonlight scaled by the moon's phase and height. dir points at the
+// horizon, moonlight on ground and air by the moon's phase and height. dir points at the
 // sun by day and the moon by night; bake holds the directions the shadows are
 // baked for (night = moon, day = sun, dusk = the preset).
 const smooth = (a, b, x) => {
@@ -98,6 +98,21 @@ const unit = (v) => {
   const l = Math.hypot(v[0], v[1], v[2]);
   return [v[0] / l, v[1] / l, v[2] / l];
 };
+
+// moonlight against the full moon's, by the lit fraction of the disc: a half
+// moon gives a tenth, not a half, because low light on the moon falls into its
+// own shadows (K. Krisciunas and B. E. Schaefer, "A model of the brightness of
+// moonlight", PASP 103, 1033, 1991, eq. 20)
+export function moonPhaseLight(frac) {
+  const phase = (Math.acos(Math.min(1, Math.max(-1, 2 * frac - 1))) * 180) / Math.PI;
+  return Math.pow(10, -0.4 * (0.026 * phase + 4e-9 * phase ** 4));
+}
+// what a high full moon adds to the night sky, as screen values: moonlight is
+// sunlight, so the air it lights is blue too. A clear full-moon sky is about 25
+// times brighter than a moonless one (same paper), which the picture, like the
+// eye, compresses to a deep blue. The levels are our choice
+export const MOON_SKY = { zenith: [0.02, 0.045, 0.1], horizon: [0.05, 0.08, 0.14] };
+
 export function resolveSky(sky, duskK = 0, glow = 0) {
   const dayK = sky.dayK;
   const golden = smooth(8, 1, sky.sun.alt) * smooth(-6, -1, sky.sun.alt);
@@ -110,8 +125,16 @@ export function resolveSky(sky, duskK = 0, glow = 0) {
   let p = mixPreset(PRESETS.night, { ...PRESETS.day, ...light }, dayK);
   if (dk > 0) p = mixPreset(p, { ...PRESETS.dusk, ...light }, dk);
   const moonUp = sky.moon.alt > 0;
-  const moonK = moonUp ? (0.3 + 0.7 * sky.moon.frac) * smooth(-2, 10, sky.moon.alt) : 0;
-  const nightLight = 0.35 + 0.65 * moonK;
+  // as screen values, like the presets
+  const moonK = moonUp ? Math.pow(moonPhaseLight(sky.moon.frac), 1 / 2.2) * smooth(-2, 10, sky.moon.alt) : 0;
+  // a third is left without a moon, so the peaks can still be made out
+  const nightLight = 0.35 + 0.43 * moonK;
+  // twilight outshines the moonlit air until the sun is well down
+  const airK = moonK * smooth(-6, -14, sky.sun.alt);
+  const air = (v, add) => v.map((c, i) => c + add[i] * airK);
+  p.zenith = air(p.zenith, MOON_SKY.zenith);
+  p.horizon = air(p.horizon, MOON_SKY.horizon);
+  p.fog = air(p.fog, MOON_SKY.horizon);
   p.sun = p.sun.map((c) => c * (dayK + (1 - dayK) * nightLight));
   const lit = dayK + (1 - dayK) * moonK;
   p.sunK = p.sunK * lit;
