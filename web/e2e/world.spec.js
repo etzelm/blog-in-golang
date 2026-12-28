@@ -111,7 +111,7 @@ test.describe("first paint", () => {
     let served = 0;
     await page.route("**/public/js/terrain/world.js*", (route) => {
       served++;
-      return route.fulfill({ status: 200, contentType: "application/javascript", body: "export function start() { return null; }" });
+      return route.fulfill({ status: 200, contentType: "application/javascript", body: "globalThis.startScene = () => null;" });
     });
     await page.goto("/");
     await expectHeroPainted(page);

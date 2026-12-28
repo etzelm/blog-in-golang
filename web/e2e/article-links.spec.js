@@ -13,6 +13,22 @@ test("a section link lands on its section while the pictures load @smoke", async
     came++;
   });
   await page.goto("/article/3");
+  // Right after the load the page may still be settling: Firefox puts the web
+  // fonts in a moment late, and Safari's engine, whose scripts can run before the
+  // style sheet is in, leaves the text at the old size until its next look at the
+  // styles. Neither is what this test is about, so take that look and let the
+  // reader press once the text has stood still.
+  await page.evaluate(() => new Promise((ok) => {
+    const prose = document.querySelector("#article-body"), text = prose.firstElementChild, size = (e) => getComputedStyle(e).fontSize;
+    let last = 0, since = performance.now();
+    const look = () => {
+      if (size(text) !== size(prose)) { prose.style.display = "none"; prose.getBoundingClientRect(); prose.style.display = ""; }
+      const h = document.documentElement.scrollHeight, now = performance.now();
+      if (h !== last) { last = h; since = now; }
+      if (now - since > 400) ok(); else setTimeout(look, 20);
+    };
+    look();
+  }));
   const id = await page.evaluate(() => [...document.querySelectorAll("#article-body h2[id], #article-body h3[id]")].pop().id);
   const before = came;
   await page.evaluate((h) => { location.hash = h; }, id);
