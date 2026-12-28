@@ -20,7 +20,7 @@ const LIGHT_MOVE = 0.35, MAP_MOVE = 0.03, SHADE_MOVE = 0.06, SUN_TURN = 0.0045;
 
 export function createClouds(gl, late, tri) {
   let progs = null, noise = null, volume = null, shade = null, data = null, pic = null;
-  let maps = null, lit = null, shaded = null, mapped = null, marched = "", passes = 0;
+  let maps = null, lit = null, shaded = null, mapped = null, marched = "", drawn = "", passes = 0;
   // how far the wind has carried the invented detail (km)
   const blown = { upper: [0, 0], lower: [0, 0] };
   let blownAt = 0;
@@ -115,7 +115,7 @@ export function createClouds(gl, late, tri) {
     use(10, gl.TEXTURE_2D, detailed ? maps.lower : data.lower, u.uL);
     if (u.uN) use(11, gl.TEXTURE_3D, noise, u.uN);
     gl.uniform4f(u.uMap, d.mid[0], d.mid[1], d.half / Math.sinh(d.warp), d.warp);
-    gl.uniform4f(u.uMove, ...(detailed ? [0, 0, 0, 0] : [...now.up, ...now.low]));
+    gl.uniform4f(u.uMove, ...(detailed ? [now.up[0] - mapped.up[0], now.up[1] - mapped.up[1], now.low[0] - mapped.low[0], now.low[1] - mapped.low[1]] : [...now.up, ...now.low]));
     gl.uniform4f(u.uBlow, ...now.blowUp, ...now.blowLow);
     gl.uniform4f(u.uFlow, ...unit(d.upper.wind), ...unit(d.lower.wind));
     gl.uniform4f(u.uKindU, d.upper.ice, d.upper.broken, d.upper.wave, 0);
@@ -125,9 +125,8 @@ export function createClouds(gl, late, tri) {
   }
 
   // the grid drawn finer; between two scans again for every moment
-  function finer(ms) {
+  function finer(ms, k) {
     const { d, to, raws } = data;
-    const k = to ? Math.max(0, Math.min(1, (ms - d.time) / (to.time - d.time))) : 0;
     if (data.at >= 0 && Math.abs(k - data.at) < 0.004) return;
     data.at = k;
     lit = shaded = mapped = null;
@@ -179,7 +178,8 @@ export function createClouds(gl, late, tri) {
     marched = "";
   }
 
-  // C = f.clouds: { ms, tier, moving, cover }; ground(p, h) draws the wide height
+  // C = f.clouds: { ms, tier, moving, under (overLand at the eye's height), clear
+  // (km around the eye kept free of cloud), mix (0..1 from this scan to the next) }; ground(p, h) draws the wide height
   // mesh with program p; setSky, setHaze fill in the sky's and the haze's uniforms
   function prepare(f, L, C, hooks) {
     if (!data || !C) return false;
@@ -187,10 +187,10 @@ export function createClouds(gl, late, tri) {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     if (!progs) setup();
-    if (data.to || data.at < 0) finer(C.ms);
-    const d = (data.now = between(data.d, data.to, C.ms));
+    const d = (data.now = between(data.d, data.to, C.ms, C.mix));
+    if (data.to || data.at < 0) finer(C.ms, d.k || 0);
     const s = (C.ms - d.time) / 1000;
-    const light = cloudLight(L, d.down, d.beam);
+    const light = cloudLight(L, C.under.down, C.under.beam);
     // the pattern inside the layers goes on with the wind from scan to scan
     const step = Math.abs(C.ms - blownAt) < 3600000 ? (C.ms - blownAt) / 1e6 : 0;
     blownAt = C.ms;
@@ -241,7 +241,10 @@ export function createClouds(gl, late, tri) {
     const k = Math.min(0.6, Math.sqrt((C.pixels || (C.moving ? Q.move : Q.rest)) / full)) * (f.scale || 1);
     const w = Math.max(16, Math.round(gl.drawingBufferWidth * k)), h = Math.max(16, Math.round(gl.drawingBufferHeight * k));
     target(w, h);
-    const key = [...f.mvp, ...now.up, ...now.low, ...now.blowUp, ...now.blowLow, data.at, light.exposure, C.tier].map((v) => v.toFixed(4)).join();
+    // a new view starts afresh; clouds that only drift are blended on, a few
+    // pixels a second, so the picture stays fine while they move
+    const key = [...f.mvp, light.exposure, C.tier, C.burst ? C.ms : 0].map((v) => v.toFixed(4)).join();
+    const air = [...now.up, ...now.low, ...now.blowUp, ...now.blowLow, data.at].map((v) => v.toFixed(3)).join();
     if (key !== marched) {
       marched = key;
       passes = 0;
@@ -258,7 +261,9 @@ export function createClouds(gl, late, tri) {
     }
     // a still picture gets better with every pass: the same rays sampled in
     // between, all of equal weight
-    const want = Math.min(PASSES, passes + (C.burst || 1));
+    const drifted = air !== drawn;
+    drawn = air;
+    const want = drifted ? passes + (C.burst || 1) : Math.max(passes, Math.min(PASSES, passes + (C.burst || 1)));
     if (passes < want) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, pic.fb);
       gl.viewport(0, 0, w, h);
@@ -283,6 +288,7 @@ export function createClouds(gl, late, tri) {
       gl.uniform3fv(u.uSkyE, light.sky);
       gl.uniform3fv(u.uGroundE, light.ground);
       gl.uniform4fv(u.uMurk, light.murk);
+      gl.uniform1f(u.uClear, C.clear || 0.01);
       gl.uniform1f(u.uExpo, light.exposure);
       gl.uniform1f(u.uStep, C.step || Q.step);
       gl.uniform3fv(u.uZenith, L.zenith);
@@ -290,7 +296,7 @@ export function createClouds(gl, late, tri) {
       for (; passes < want; passes++) {
         gl.uniform1f(u.uPass, (passes * 0.618034) % 1);
         if (passes) gl.enable(gl.BLEND);
-        gl.blendColor(0, 0, 0, 1 / (passes + 1));
+        gl.blendColor(0, 0, 0, 1 / Math.min(PASSES, passes + 1));
         gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
         quad(p);
       }

@@ -98,3 +98,15 @@ func LeeWaves(p *Profile) Waves {
 	w.K = ramp(9, 16, eff) * ramp(0.006, 0.010, w.N) * ramp(0.7, 1.0, up/math.Max(w.Speed, 1))
 	return w
 }
+
+// SunAlt is the sun's height in degrees at a place, to a few hundredths.
+func SunAlt(t time.Time, lat, lon float64) float64 {
+	const r = rad
+	d := float64(t.Unix())/86400 + 2440587.5 - 2451545
+	g, q := (357.529+0.98560028*d)*r, 280.459+0.98564736*d
+	l := (q + 1.915*math.Sin(g) + 0.02*math.Sin(2*g)) * r
+	e := 23.439 * r
+	ra, dec := math.Atan2(math.Cos(e)*math.Sin(l), math.Cos(l)), math.Asin(math.Sin(e)*math.Sin(l))
+	ha := (280.46061837+360.98564736629*d+lon)*r - ra
+	return math.Asin(math.Sin(lat*r)*math.Sin(dec)+math.Cos(lat*r)*math.Cos(dec)*math.Cos(ha)) / r
+}

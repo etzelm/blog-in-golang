@@ -167,7 +167,7 @@ func (f *Field) Encode(air time.Time) ([]byte, error) {
 	if len(f.Upper.Cells) != N*N || len(f.Lower.Cells) != N*N {
 		return nil, errors.New("clouds: wrong size")
 	}
-	h, err := json.Marshal(Head{V: 1, Time: f.Time, Air: air.UTC(), N: N, Half: HalfKm, Warp: warp, Mid: []float64{MidX, MidN}, Cover: round(f.Cover, 3), Night: f.Night,
+	h, err := json.Marshal(Head{V: 1, Time: f.Time, Air: air.UTC().Truncate(time.Second), N: N, Half: HalfKm, Warp: warp, Mid: []float64{MidX, MidN}, Cover: round(f.Cover, 3), Night: f.Night,
 		Upper: f.Upper.head(), Lower: f.Lower.head(), Wave: round(f.Waves.K, 2), Crest: []float64{round(f.Waves.Across, 1), round(math.Sqrt(math.Max(0, f.Waves.Speed*f.Waves.Speed-f.Waves.Across*f.Waves.Across)), 1)}, Notes: f.Notes})
 	if err != nil {
 		return nil, err

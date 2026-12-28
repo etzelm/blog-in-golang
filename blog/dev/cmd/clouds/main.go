@@ -241,17 +241,6 @@ func sheet(s *clouds.Scan, file string, t time.Time, st []clouds.Station) ([]byt
 	return json.Marshal(out)
 }
 
-func sunAlt(t time.Time, lat, lon float64) float64 {
-	r := math.Pi / 180
-	d := float64(t.Unix())/86400 + 2440587.5 - 2451545
-	g, q := (357.529+0.98560028*d)*r, 280.459+0.98564736*d
-	l := (q + 1.915*math.Sin(g) + 0.02*math.Sin(2*g)) * r
-	e := 23.439 * r
-	ra, dec := math.Atan2(math.Cos(e)*math.Sin(l), math.Cos(l)), math.Asin(math.Sin(e)*math.Sin(l))
-	ha := (280.46061837+360.98564736629*d+lon)*r - ra
-	return math.Asin(math.Sin(lat*r)*math.Sin(dec)+math.Cos(lat*r)*math.Cos(dec)*math.Cos(ha)) / r
-}
-
 func main() {
 	at := flag.String("time", "", "moment, RFC 3339")
 	metar := flag.String("metar", "", "file of raw METAR lines")
@@ -268,7 +257,7 @@ func main() {
 		_ = os.MkdirAll(*cache, 0o755)
 	}
 	s := &clouds.Scan{}
-	alt := sunAlt(t, 44.06, -121.31)
+	alt := clouds.SunAlt(t, 44.06, -121.31)
 	for k, p := range clouds.Products {
 		if (k == "vis" || k == "depth") && alt < 5 {
 			continue

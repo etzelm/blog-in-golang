@@ -75,21 +75,27 @@ export function decodeClouds(buf) {
     }
     tex[name] = px;
   }
-  return { n, half, warp, mid, time, ...overLand(tex, n, half, warp, mid), cover: head.cover, night: head.night === true, wave: head.wave, upper: { ...upper, span: span.upper, px: tex.upper }, lower: { ...lower, span: span.lower, px: tex.lower } };
+  return { n, half, warp, mid, time, cover: head.cover, night: head.night === true, wave: head.wave, upper: { ...upper, span: span.upper, px: tex.upper }, lower: { ...lower, span: span.lower, px: tex.lower } };
 }
 
-// what the clouds over the terrain leave of the light: down = of all of it,
-// beam = of the sun's own beam
+// what the clouds over the terrain leave of the light at height z (km): down = of
+// all of it, beam = of the sun's own beam. From over the clouds it is all there
 const LAND_KM = 55;
-function overLand(tex, n, half, warp, mid) {
+export function overLand(d, z = 0) {
+  const { n, half, warp, mid } = d;
   let down = 0, beam = 0, k = 0;
   const at = (i) => (half * Math.sinh((((i + 0.5) / n) * 2 - 1) * warp)) / Math.sinh(warp);
+  const part = (px, i) => {
+    if (!px[i + 2]) return 0;
+    const top = (px[i] / 255) * HEIGHT_KM, base = (px[i + 1] / 255) * HEIGHT_KM;
+    return tauOf(px[i + 2]) * Math.max(0, Math.min(1, (top - z) / Math.max(0.05, top - base)));
+  };
   for (let r = 0; r < n; r++) {
     if (Math.abs(mid[1] - at(r)) > LAND_KM) continue;
     for (let c = 0; c < n; c++) {
       if (Math.abs(mid[0] + at(c)) > LAND_KM) continue;
-      const i = (r * n + c) * 4 + 2;
-      const tau = tauOf(tex.upper[i]) + tauOf(tex.lower[i]);
+      const i = (r * n + c) * 4;
+      const tau = part(d.upper.px, i) + part(d.lower.px, i);
       // cells lie closer together in the middle: count each by its size
       const size = Math.cosh((((r + 0.5) / n) * 2 - 1) * warp) * Math.cosh((((c + 0.5) / n) * 2 - 1) * warp);
       down += size / (1 + 0.105 * tau);
@@ -98,6 +104,14 @@ function overLand(tex, n, half, warp, mid) {
     }
   }
   return k ? { down: down / k, beam: beam / k } : { down: 1, beam: 1 };
+}
+
+// is the point (km east, north, up) inside a cloud one can't see far in?
+export function within(d, x, n, z) {
+  const m = d.half / Math.sinh(d.warp);
+  const cell = (v) => Math.min(d.n - 1, Math.max(0, Math.floor(((Math.asinh(v / m) / d.warp) * 0.5 + 0.5) * d.n)));
+  const i = (cell(d.mid[1] - n) * d.n + cell(x - d.mid[0])) * 4;
+  return [d.upper.px, d.lower.px].some((px) => tauOf(px[i + 2]) > 0.5 && z > (px[i + 1] / 255) * HEIGHT_KM - 0.3 && z < (px[i] / 255) * HEIGHT_KM + 0.1);
 }
 export const tauOf = (code) => 0.1 * (Math.pow(2, code / DEPTH_K) - 1);
 
@@ -110,12 +124,12 @@ export function carried(l, s) {
 }
 
 // what holds for the whole sky at a moment between two scans
-export function between(d, to, ms) {
+export function between(d, to, ms, mix = Math.max(0, Math.min(1, (ms - d.time) / (to ? to.time - d.time : 1)))) {
   if (!to) return d;
-  const k = Math.max(0, Math.min(1, (ms - d.time) / (to.time - d.time)));
+  const k = mix;
   const m = (a, b) => a + (b - a) * k;
   const l = (a, b) => ({ ice: m(a.ice, b.ice), broken: m(a.broken, b.broken), wave: m(a.wave, b.wave), wind: [m(a.wind[0], b.wind[0]), m(a.wind[1], b.wind[1])], any: a.any || b.any, span: [Math.min(a.span[0], b.span[0]), Math.max(a.span[1], b.span[1])] });
-  return { ...d, k, down: m(d.down, to.down), beam: m(d.beam, to.beam), cover: m(d.cover, to.cover), upper: l(d.upper, to.upper), lower: l(d.lower, to.lower) };
+  return { ...d, k, cover: m(d.cover, to.cover), upper: l(d.upper, to.upper), lower: l(d.lower, to.lower) };
 }
 
 const DIRS = [[4, 0.12], [14, 0.2], [30, 0.27], [50, 0.24], [74, 0.17]];
@@ -461,7 +475,7 @@ float left(vec2 p, float z) {
     // the layer is where the ray meets it, not over the point: look twice
     vec2 at = p;
     for (int j = 0; j < 3; j++) {
-      here = k == 0 ? column(uU, at) : column(uL, at);
+      here = k == 0 ? column(uU, at - uMove.xy) : column(uL, at - uMove.zw);
       at = p + uSunDir.xz * vec2(1.0, -1.0) / max(uSunDir.y, 0.03) * (max(mix(here.x, here.y, 0.4) - z, 0.0)) * uExag;
     }
     float n = 8.0;
@@ -471,7 +485,7 @@ float left(vec2 p, float z) {
       vec2 q = p + uSunDir.xz * vec2(1.0, -1.0) / max(uSunDir.y, 0.03) * (h - z) * uExag;
       vec3 P = vec3(q, h);
       float r;
-      float d = k == 0 ? densU(P, column(uU, q), 0.25, false, r) : densL(P, column(uL, q), 0.25, false, r);
+      float d = k == 0 ? densU(P, column(uU, q - uMove.xy), 0.25, false, r) : densL(P, column(uL, q - uMove.zw), 0.25, false, r);
       s += d * (here.y - here.x) / n / max(uSunDir.y, 0.12);
     }
   }
@@ -505,6 +519,7 @@ uniform float uExpo;
 uniform float uStep;
 uniform float uPass;
 uniform vec4 uMurk;
+uniform float uClear;
 uniform sampler2D uUk;
 uniform sampler2D uLk;
 uniform vec3 uZenith;
@@ -598,12 +613,12 @@ void main() {
     if (go > 0.0) { t += max(go + ds * jit * 0.5, 0.02); continue; }
     vec2 far2 = abs(P.xy - uMap.xy);
     if (max(far2.x, far2.y) > uMap.z * sinh(uMap.w) * 1.02) { if (hit > 9e4) break; t = 1e5; continue; }
-    vec3 cu = column(uU, P.xy), cl = column(uL, P.xy);
+    vec3 cu = column(uU, P.xy - uMove.xy), cl = column(uL, P.xy - uMove.zw);
     // clear air here: on by how far the nearest cloud over or under can be
     float gap = min(apart(cu, P.z), apart(cl, P.z));
     if (gap > 0.0) {
       last = 0.0;
-      float hop = max(ds, 0.7 * min(gap / (abs(up) + 0.35), 1.2 + 0.12 * length(far2)));
+      float hop = max(ds, 0.8 * min(gap / (abs(up) + 0.9), 1.2 + 0.12 * length(far2)));
       t += hop > ds * 1.5 ? hop * (0.85 + 0.15 * jit) : ds;
       continue;
     }
@@ -612,7 +627,9 @@ void main() {
     P = vec3(w.x, -w.z, w.y / uExag + bend(length(w.xz - uEye.xz)));
     float hu, hl;
     float du = densU(P, cu, ds, true, hu), dl = densL(P, cl, ds, true, hl);
-    float dens = du + dl;
+    // from inside a cloud there would be nothing to see: the air close by is
+    // kept clear
+    float dens = (du + dl) * smoothstep(0.25 * uClear, uClear, s);
     last = dens;
     if (dens > 0.001) {
       bool low = dl > du;
@@ -634,7 +651,7 @@ void main() {
       vec2 lv = textureLod(uV, vec3(gridUv(V.xy), ((low ? 0.5 : 8.5) + hv * 7.0) / ${LIGHT_Z.toFixed(1)}), 0.0).rg;
       // the light volume holds the measured layers; the detail over this point
       // thickens and thins them
-      float k = 4.0 * (low ? textureLod(uLk, gridUv(P.xy), 0.0).r : textureLod(uUk, gridUv(P.xy), 0.0).r);
+      float k = 4.0 * (low ? textureLod(uLk, gridUv(P.xy - uMove.zw), 0.0).r : textureLod(uUk, gridUv(P.xy - uMove.xy), 0.0).r);
       ts += dec(lv.x) * k;
       float tu = dec(textureLod(uV, vec3(gridUv(P.xy), ((low ? 0.5 : 8.5) + clamp(h, 0.0, 1.0) * 7.0) / ${LIGHT_Z.toFixed(1)}), 0.0).g) * k;
       float under = low ? cl.z * h : cu.z * h + cl.z;
