@@ -636,6 +636,12 @@ a.chip:hover { color: var(--heading); background: var(--hover); }
 .prose blockquote cite { display: block; margin-top: var(--space-3); font-style: normal; font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); overflow-wrap: anywhere; }
 .prose .pull-quote { font-size: 1.15em; }
 .prose img { border-radius: var(--radius); }
+/* the stored pictures have no size: keep their room before they load (the post
+   pictures are 2 to 1, "auto" takes the real shape once it is in). Without it the
+   text moves by a whole picture under a reader who jumped to a section */
+.prose img:not([width]) { aspect-ratio: auto 2; }
+.prose img[srcset]:not([width]) { width: 100%; }
+.prose img.center-image-small { aspect-ratio: auto 1; }
 .prose .media-wrap { margin-block: 2em; }
 .prose .media-wrap img, .prose > .entry__content > img:not(.center-image-small), .prose .entry__content p > img:not(.center-image-small) { border: 1px solid var(--border); }
 .prose .center-text { text-align: center; }
