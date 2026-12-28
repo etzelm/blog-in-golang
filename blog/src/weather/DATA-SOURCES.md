@@ -362,9 +362,15 @@ oval's edge toward the equator is at 66 degrees magnetic latitude at Kp 0 and
 moves about 2 degrees per Kp, to 48 at Kp 9. The edge is turned into a latitude
 at Bend's longitude in a dipole field with the IGRF-14 pole (80.8 N 72.8 W) and
 written as `edgeLat`; that night it was at 42 to 44 N, at or south of Bend,
-throughout, so the scene draws the lights overhead: a green layer at 120 km and
-a red one at 250 km over all the ground north of the edge. Their rays and
-colours are a look. The probability north of it is our
+throughout, so the scene draws the lights overhead (record.js): curtains on the
+magnetic field (dip 66, 14 degrees east of north) from that edge to the north,
+green near 110 km, red from 200 km up. Their rays, movement and strength are a
+drawing, as a camera catches such lights. Watchers all over the world reported
+red, pink and green, many by eye (Grandin et al. 2024,
+https://gc.copernicus.org/articles/7/297/2024/); an observer at 47 N in
+Washington saw them slow and over the whole sky, with rays running together
+overhead, and in Oregon phones caught far more color than most eyes (Willamette
+Week, The Oregonian). The probability north of it is our
 own rule, a look: 10 percent at Kp 6.67 (the live threshold) rising in a
 straight line to 60 at Kp 9, where the scene is at full brightness.
 

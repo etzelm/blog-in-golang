@@ -351,6 +351,12 @@ describe("on a phone", () => {
     await t.past.open(t);
     q(t, "button[data-explore]").click();
     expect([ds(t).worldPast, t.st.mode]).toEqual(["open", "story"]);
+    // with a recorded day in it, the present comes back too
+    q(t, "button[data-explore]").click();
+    btn(t).click();
+    (await t.past.open(t)).travel(STORM_AT, storm());
+    q(t, "button[data-explore]").click();
+    expect([ds(t).worldPast, t.st.mode, t.st.trip]).toEqual(["", "story", null]);
   });
 });
 

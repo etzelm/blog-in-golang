@@ -6,7 +6,7 @@
 // nobody has on record is said in the panel, from the day's own list.
 
 import { skyState } from "./astro.js";
-export { layer, fronts } from "./record.js";
+export { layer, fronts, ACTIVE_MIN } from "./record.js";
 
 const DAY = 86400000;
 const STEP = 10 * 60000;
@@ -75,13 +75,13 @@ export function caption(day, x, o = {}) {
   if (r.aurora) {
     if (o.low) return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9. The lights are not drawn at low quality.`;
     if (o.bright) return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9, but the sky is still too bright to see the lights.`;
-    return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9. Colors as a camera saw them.`;
+    return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9. Drawn as strong as a camera catches it.`;
   }
   if (r.bend && r.bend.tempF != null) return `Bend airport at ${fmt("time", Date.parse(r.bend.time))}: ${r.bend.tempF}°F${r.bend.visMi != null ? `, sight ${r.bend.visMi} mi` : ""}.`;
   return "No airport report here for this hour.";
 }
 
-const GROUPS = [["recorded", "Recorded"], ["modelled", "From a weather model"], ["computed", "Calculated"], ["unknown", "Not on record"]];
+const GROUPS = [["recorded", "Recorded"], ["modelled", "From a weather model"], ["computed", "Calculated"], ["drawn", "Drawn by us"], ["unknown", "Not on record"]];
 
 function el(doc, tag, cls, text) {
   const e = doc.createElement(tag);
@@ -130,7 +130,7 @@ const TODAY = [
   { kind: "unknown", text: "Weather is measured only for now, so another hour of today shows a clear sky.", source: "", url: "" },
 ];
 
-const LEFT_OUT = { kind: "computed", text: "The view stands above the low clouds that the airport reported. They are left out, because they would hide the fires.", source: "", url: "" };
+const LEFT_OUT = { kind: "drawn", text: "The view stands about as high as the low clouds that the airport reported. They are left out, because they would hide the fires.", source: "", url: "" };
 
 // open(o) fills o.panel and returns { close }. o: { panel, button, index
 // (address of the list of days), get (address -> JSON), now(), travel(ms,
@@ -164,7 +164,10 @@ export function open(o) {
   note.setAttribute("role", "status");
   const more = el(doc, "details", "past-more");
   more.append(el(doc, "summary", "", "What is real here"));
-  panel.append(head, row, note, more);
+  // for those who cannot see the card go
+  const aside = el(doc, "p", "visually-hidden");
+  aside.setAttribute("role", "status");
+  panel.append(head, row, note, more, aside);
 
   const say = (d, ms) => `${d.today ? "Today" : fmt("date", ms)}, ${fmt("time", ms)}`;
   function put(ms, ease) {
@@ -210,6 +213,7 @@ export function open(o) {
     range.hidden = range.max - range.min < STEP;
     const ms = d.today ? o.now() : Date.parse(d.at);
     range.value = String(ms);
+    aside.textContent = d.today ? "" : "The rest of the page is hidden while a recorded day is shown. Back to now brings it back.";
     facts(d.today ? TODAY : d.data.frames.some((f) => hides(d.data, f)) ? [...d.data.facts, LEFT_OUT] : d.data.facts);
     if (d.today && !panel.dataset.moved) {
       // opening the panel changes nothing in the picture

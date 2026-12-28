@@ -3,21 +3,21 @@
 // smoke over them. It loads with the time machine (moments.js), so a visit that
 // never opens it pays nothing. Pure, apart from layer().
 import { header, NOISE, HAZE } from "./shaders.js";
-import { MAG_NORTH_DEG } from "./aurora.js";
 import { radiusKm } from "./fires.js";
 import { toKm } from "./wx.js";
 
 const f1 = (x) => x.toFixed(4);
 
 // ---- the lights
-// Curtains of light stand on the magnetic field, which dips 66 degrees at Bend,
-// so the rays run together at the magnetic zenith, a little south of overhead.
+// Curtains of light stand on the magnetic field, which dips 66 degrees at Bend
+// and points 14 degrees east of north, so the rays run together at the magnetic
+// zenith, a little south of overhead.
 // Each curtain is a sheet at a distance to magnetic north (negative: south)
 // that a line of sight meets once: how high that is gives the colour (oxygen
 // green near 110 km, red from 200 km up, nitrogen's violet over both), and how
 // far east the ray. Heights and colours are physics; the pattern is a drawing.
 export const CURTAINS = 7;
-export const DIP = 66;
+export const DIP = 66, DECLINATION = 14;
 const lightsVS = `
 attribute vec2 aPos;
 varying vec2 vNdc;
@@ -29,7 +29,7 @@ uniform float uSouth;
 uniform float uTime;
 varying vec2 vNdc;
 ${NOISE}
-const vec2 MAG = vec2(${f1(Math.cos((MAG_NORTH_DEG * Math.PI) / 180))}, ${f1(Math.sin((MAG_NORTH_DEG * Math.PI) / 180))});
+const vec2 MAG = vec2(${f1(Math.cos((DECLINATION * Math.PI) / 180))}, ${f1(Math.sin((DECLINATION * Math.PI) / 180))});
 const float TILT = ${f1(1 / Math.tan((DIP * Math.PI) / 180))};
 // how much light leaves a height (km): green, red, violet; top: this ray's reach
 vec3 glowAt(float h, float top) {
@@ -56,8 +56,11 @@ void main() {
     float t = y0 / along;
     float x = t * e;
     y0 += 150.0 * (vnoise(vec2(x * 0.0035 + s * 7.3, s * 3.1 + uTime * 0.004)) - 0.5) + 34.0 * (vnoise(vec2(x * 0.017 + s * 5.1, uTime * 0.012)) - 0.5);
+    // never farther south than the storm's Kp puts them
+    y0 = max(y0, -uSouth);
     t = y0 / along;
     x = t * e;
+    float px = abs(dFdx(x)) + abs(dFdy(x));
     if (t <= 0.0 || t > 2600.0) continue;
     // the ground falls away with distance
     float h = t * up + t * t * (1.0 - up * up) / 12742.0;
@@ -66,7 +69,6 @@ void main() {
     float drift = uTime * (0.10 + 0.05 * s);
     float broad = vnoise(vec2((x + drift) * 0.012 + s * 11.0, uTime * 0.010));
     float fine = vnoise(vec2((x + drift) * 0.060 + s * 23.0, uTime * 0.015));
-    float px = abs(dFdx(x)) + abs(dFdy(x));
     float ray = mix(broad * (0.35 + 1.3 * fine * fine), broad * 0.75, smoothstep(4.0, 16.0, px));
     ray = smoothstep(0.06, 1.05, ray);
     // a sheet seen along its own plane is a blur without rays, not a line
@@ -74,10 +76,11 @@ void main() {
     float thick = min(0.55 / (abs(along) + 0.12), 1.7) * edge;
     col += glowAt(h, 70.0 + 190.0 * vnoise(vec2(x * 0.008 + s * 3.0, 4.0))) * ray * thick;
   }
-  // the glow between the curtains: red all over, green low in the north
+  // the glow between the curtains: red, at 280 km, as far south as the curtains
+  // reach up there, and green low in the north
   float el = asin(clamp(dir.y, 0.0, 1.0));
   float north = 0.5 + 0.5 * n / max(length(vec2(n, e)), 1e-4);
-  col += vec3(0.34, 0.045, 0.13) * (0.45 + 0.8 * vnoise(vec2(e, n) / (up + 0.35) * 1.3 + uTime * 0.002));
+  col += vec3(0.34, 0.045, 0.13) * smoothstep(-uSouth - 120.0, -uSouth + 120.0, 280.0 * along / up) * (0.45 + 0.8 * vnoise(vec2(e, n) / (up + 0.35) * 1.3 + uTime * 0.002));
   col += vec3(0.05, 0.30, 0.15) * north * north * exp(-el * el / 0.05);
   // more air low down
   col *= exp(-0.10 / (sin(el) + 0.06)) * smoothstep(-0.01, 0.03, dir.y);

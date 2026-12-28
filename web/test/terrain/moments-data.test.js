@@ -85,7 +85,7 @@ describe.each(index.days.map((d) => [d.id, doc(d.file)]))("%s", (id, m) => {
 
   it("says where each thing comes from", () => {
     for (const f of m.facts) {
-      expect(["recorded", "modelled", "computed", "unknown"]).toContain(f.kind);
+      expect(["recorded", "modelled", "computed", "drawn", "unknown"]).toContain(f.kind);
       expect(f.text).toMatch(/^[A-Z][^-–—]*\.$/);
       if (f.url) expect(f.url).toMatch(/^https:\/\//);
     }

@@ -97,8 +97,8 @@ func checkIndex(t *testing.T, files []outFile) {
 }
 
 var (
-	kinds = []string{recorded, modelled, computed, unknown}
-	whats = []string{"temperature", "sky", "skyrest", "visibility", "wind", "smoke", "aurora", "colors", "kp", "fires", "flames", "snow", "river", "inversion", "sunmoon"}
+	kinds = []string{recorded, modelled, computed, drawn, unknown}
+	whats = []string{"temperature", "sky", "skyrest", "visibility", "wind", "smoke", "aurora", "colors", "rays", "kp", "fires", "flames", "snow", "river", "inversion", "sunmoon"}
 	reISO = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`)
 )
 
@@ -219,8 +219,8 @@ func checkKinds(t *testing.T, days map[string]*moment, want map[string]string) {
 func TestBuildWithoutArchives(t *testing.T) {
 	days := buildAll(t, fstest.MapFS{})
 	checkKinds(t, days, map[string]string{
-		"2024-05-10": "kp recorded, aurora computed, colors recorded, colors computed, temperature unknown, sky unknown, visibility unknown, wind unknown, smoke unknown, snow unknown, river unknown, sunmoon computed",
-		"2024-09-10": "fires recorded, flames computed, fires unknown, temperature unknown, sky unknown, visibility unknown, wind unknown, smoke unknown, snow unknown, river unknown, sunmoon computed",
+		"2024-05-10": "kp recorded, aurora computed, colors recorded, rays drawn, temperature unknown, sky unknown, visibility unknown, wind unknown, smoke unknown, snow unknown, river unknown, sunmoon computed",
+		"2024-09-10": "fires recorded, flames drawn, fires unknown, temperature unknown, sky unknown, visibility unknown, wind unknown, smoke unknown, snow unknown, river unknown, sunmoon computed",
 		"2026-12-20": "inversion computed, temperature recorded, sky recorded, visibility recorded, wind unknown, smoke unknown, snow unknown, river unknown, sunmoon computed",
 	})
 	// what is unknown is not in the frames either
@@ -388,8 +388,8 @@ func TestFetchThenBuild(t *testing.T) {
 
 	days := buildAll(t, os.DirFS(dir))
 	checkKinds(t, days, map[string]string{
-		"2024-05-10": "kp recorded, aurora computed, colors recorded, colors computed, temperature recorded, sky recorded, visibility recorded, wind recorded, smoke recorded, snow modelled, river recorded, sunmoon computed",
-		"2024-09-10": "fires recorded, flames computed, fires unknown, temperature recorded, sky recorded, visibility recorded, wind recorded, smoke recorded, snow unknown, river recorded, sunmoon computed",
+		"2024-05-10": "kp recorded, aurora computed, colors recorded, rays drawn, temperature recorded, sky recorded, visibility recorded, wind recorded, smoke recorded, snow modelled, river recorded, sunmoon computed",
+		"2024-09-10": "fires recorded, flames drawn, fires unknown, temperature recorded, sky recorded, visibility recorded, wind recorded, smoke recorded, snow unknown, river recorded, sunmoon computed",
 		// one smoke file and the snow model are missing
 		"2026-12-20": "inversion computed, temperature recorded, sky recorded, visibility recorded, wind recorded, smoke unknown, snow computed, river recorded, sunmoon computed",
 	})

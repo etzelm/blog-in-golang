@@ -486,11 +486,8 @@ export async function start(root, win = window, load = (u) => import(u)) {
     // a recorded day may have its own place to stand: from the hero's view (or
     // explore) the camera goes there and back; the other sections keep theirs
     const page = shot;
-    if (st.view) {
-      const top = cameraAt(st.anchors, st.h * 0.5).frame;
-      const share = st.mode === "explore" ? 1 : Math.min(1, (shot.frame || 0) / top);
-      if (share > 0) shot = { ...mixShot(shot, st.view, share), labels: true };
-    }
+    // a recorded day is looked at with the card aside, from any section
+    if (st.view) shot = { ...mixShot(shot, st.view, 1), labels: true };
     // on the way there, back, or from one such place to the next
     if (st.viewFrom) {
       const u = freeze ? 1 : (now - st.viewAt) / VIEW_MS;
@@ -1076,7 +1073,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     kick();
   };
   const setMode = (mode, base = null) => {
-    if (mode === "story" && st.pastOpen && (st.alone || st.w <= 760 || st.h <= 500)) st.pastOpen.close();
+    if (mode === "story" && st.pastOpen && (st.alone || st.w <= 760 || st.h <= 500 || (st.trip && st.trip.snap))) st.pastOpen.close();
     st.mode = mode;
     st.base = mode === "explore" ? base || cameraAt(st.anchors, win.scrollY + st.h * 0.5) : null;
     reset(st.orbit);
@@ -1092,8 +1089,9 @@ export async function start(root, win = window, load = (u) => import(u)) {
   const onKey = (e) => {
     if (st.mode !== "explore" || (e.target && e.target.closest && e.target.closest("input, textarea, select"))) return;
     if (e.key === "Escape") {
+      const from = st.alone ? timeBtn : exploreBtn;
       setMode("story");
-      if (exploreBtn) exploreBtn.focus();
+      if (from) from.focus();
       return;
     }
     if (key(st.orbit, e.key, "explore")) {
@@ -1147,10 +1145,10 @@ export async function start(root, win = window, load = (u) => import(u)) {
   // of today without weather, or undefined to keep the one shown. ease in ms
   function travel(ms, raw, ease = 0, view) {
     if (view !== undefined) turnTo(view);
-    if (raw !== undefined && st.aside) st.aside(!!raw);
     const was = st.trip;
     const snap = raw === undefined && was ? was.snap : raw ? vet({ status: "fixture", ...raw }, ms) : null;
     st.trip = { ms, snap };
+    if (raw !== undefined && st.aside) st.aside(!!raw);
     st.timeFrom = easeStart(st.skyMs, ms);
     st.timeAt = freeze || !ease ? -1e9 : perf.now();
     st.timeEase = ease || 1;
@@ -1613,8 +1611,11 @@ export async function start(root, win = window, load = (u) => import(u)) {
     st.fireTex = fi.tex;
     if (fiWas !== fi.tex) renderer.setFires(fi.tex);
     // a recorded day burns along the edge of the marks (record.js)
-    if (st.record && (fiWas !== fi.tex || !!st.front !== !!(past && fi.tex))) {
-      st.front = past && fi.tex ? st.record.fronts(snap.fires.d, wideT.lon0, wideT.lat0, hAt) : null;
+    // rebuilt when the marks change, and when one is too old to burn
+    const alight = past && fi.tex && st.record ? past.fires.d.filter((v) => v[4] <= st.record.ACTIVE_MIN).length : -1;
+    if (st.record && (fiWas !== fi.tex || st.alight !== alight)) {
+      st.alight = alight;
+      st.front = alight >= 0 ? st.record.fronts(past.fires.d, wideT.lon0, wideT.lat0, hAt) : null;
       renderer.setFront(st.front);
     }
     set("worldFires", fi.state);

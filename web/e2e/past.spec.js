@@ -68,7 +68,7 @@ test.describe("with motion allowed", () => {
     expect(await page.evaluate(() => [...window.__moved])).toEqual([]);
     expect(await page.evaluate(() => [scrollY, document.activeElement === document.body, document.querySelectorAll("dialog[open]").length])).toEqual([0, true, 0]);
     expect(await page.locator(".world-past").isHidden()).toBe(true);
-    expect(asked.filter((u) => /moments/.test(u))).toEqual([]);
+    expect(asked.filter((u) => /moments|record/.test(u))).toEqual([]);
   });
 
   test("the first key goes straight to the present @no-wk", async ({ page, baseURL }) => {
@@ -108,6 +108,8 @@ test.describe("with motion allowed", () => {
     expect(asked.filter((u) => /moments/.test(u)).map((u) => u.split("/").pop())).toEqual(["moments.js", "index.json"]);
     for (const [day, note, clock] of [["Northern lights", /^May 1[01], 2024\. .*Kp \d\.\d of 9/, "recorded"], ["Wildfires", /^September 10, 2024\. Satellites had marked [\d,]+ hot spots/, "recorded"], ["Valley fog", /^December 20, 2026\. /, "recorded"]]) {
       await page.getByRole("radio", { name: day }).check({ force: true });
+      // the card leaves the sky to the day
+      await expect(page.locator(".hero-title")).toBeHidden();
       await expect(page.locator(".past-note")).toHaveText(note);
       await expect(html(page)).toHaveAttribute("data-world-clock", clock);
       await expect(page.locator("p[data-world-time]")).toHaveText(/^Bend \w+ \d+, 20\d\d, /);
@@ -119,6 +121,7 @@ test.describe("with motion allowed", () => {
     await expect(html(page)).toHaveAttribute("data-world-clock", "now");
     await expect(page.locator(".world-past")).toBeHidden();
     await live(page);
+    await expect(page.locator(".hero-title")).toBeVisible();
     await expect(page.locator(".hero-title")).toBeInViewport();
     expect(await page.evaluate(() => scrollY)).toBe(y);
   });
@@ -144,5 +147,5 @@ test("reduced motion: no opening, no time machine, the page as it was @smoke", a
   expect(await page.evaluate(() => document.documentElement.dataset.worldOpening)).not.toBe("on");
   if (!on) await expect(page.locator("[data-world-time-mode]")).toBeHidden();
   await expect(page.locator(".world-past")).toBeHidden();
-  expect(asked.filter((u) => /moments/.test(u))).toEqual([]);
+  expect(asked.filter((u) => /moments|record/.test(u))).toEqual([]);
 });

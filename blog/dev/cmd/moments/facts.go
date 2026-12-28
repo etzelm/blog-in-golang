@@ -27,24 +27,25 @@ const (
 	recorded = "recorded"
 	modelled = "modelled"
 	computed = "computed"
+	drawn    = "drawn"
 	unknown  = "unknown"
 )
 
 type source struct{ name, url string }
 
 var (
-	none         = source{}
-	srcASOS      = source{"Iowa Environmental Mesonet", "https://mesonet.agron.iastate.edu/request/download.phtml"}
-	srcNCEI      = source{"NOAA NCEI hourly archive", "https://www.ncei.noaa.gov/products/global-historical-climatology-network-hourly"}
-	srcKp        = source{"GFZ Potsdam (CC BY 4.0)", "https://kp.gfz.de/en/"}
-	srcSurvey    = source{"Geoscience Communication, 2024", "https://gc.copernicus.org/articles/7/297/2024/"}
-	srcOregonian = source{"The Oregonian", "https://www.oregonlive.com/weather/2024/05/northern-lights-put-on-a-show-above-oregon-washington.html"}
-	srcSWPC      = source{"NOAA SWPC", "https://www.spaceweather.gov/content/tips-viewing-aurora"}
-	srcHMS       = source{"NOAA HMS", "https://www.ospo.noaa.gov/products/land/hms.html"}
-	srcFIRMS     = source{"NASA FIRMS", "https://firms.modaps.eosdis.nasa.gov/"}
-	srcSnodas    = source{"NOAA SNODAS via NSIDC", "https://nsidc.org/data/g02158/versions/1"}
-	srcSnotel    = source{"USDA NRCS SNOTEL, provisional", "https://wcc.sc.egov.usda.gov/awdbRestApi/"}
-	srcOWRD      = source{"Oregon Water Resources Department, provisional", "https://apps.wrd.state.or.us/apps/sw/hydro_near_real_time/"}
+	none      = source{}
+	srcASOS   = source{"Iowa Environmental Mesonet", "https://mesonet.agron.iastate.edu/request/download.phtml"}
+	srcNCEI   = source{"NOAA NCEI hourly archive", "https://www.ncei.noaa.gov/products/global-historical-climatology-network-hourly"}
+	srcKp     = source{"GFZ Potsdam (CC BY 4.0)", "https://kp.gfz.de/en/"}
+	srcSurvey = source{"Geoscience Communication, 2024", "https://gc.copernicus.org/articles/7/297/2024/"}
+	srcWWeek  = source{"Willamette Week", "https://wweek.com/culture/2024/05/11/solar-storm-makes-northern-lights-visible-over-portlands-night-skies"}
+	srcSWPC   = source{"NOAA SWPC", "https://www.spaceweather.gov/content/tips-viewing-aurora"}
+	srcHMS    = source{"NOAA HMS", "https://www.ospo.noaa.gov/products/land/hms.html"}
+	srcFIRMS  = source{"NASA FIRMS", "https://firms.modaps.eosdis.nasa.gov/"}
+	srcSnodas = source{"NOAA SNODAS via NSIDC", "https://nsidc.org/data/g02158/versions/1"}
+	srcSnotel = source{"USDA NRCS SNOTEL, provisional", "https://wcc.sc.egov.usda.gov/awdbRestApi/"}
+	srcOWRD   = source{"Oregon Water Resources Department, provisional", "https://apps.wrd.state.or.us/apps/sw/hydro_near_real_time/"}
 )
 
 func say(what, kind string, s source, format string, a ...any) fact {
@@ -81,9 +82,9 @@ func (r *records) kpFacts() []fact {
 	}
 	return []fact{
 		say("kp", recorded, srcKp, "The planet's magnetic storm index Kp stood between %.1f and %.1f, on a scale that ends at 9.", lo, hi),
-		say("aurora", computed, srcSWPC, "How far south the lights reach is computed from Kp with NOAA's rule of thumb. Their rays and their movement are our own drawing."),
+		say("aurora", computed, srcSWPC, "How far south the lights reach is computed from Kp with NOAA's rule of thumb."),
 		say("colors", recorded, srcSurvey, "Watchers around the world reported red, pink and green light that night, many of them by eye."),
-		say("colors", computed, srcOregonian, "The colors are drawn as strong as a camera catches them. By eye they were paler."),
+		say("rays", drawn, srcWWeek, "The rays, their colors and their movement are a drawing, as strong as a camera catches such lights. By eye they were paler, and some people in Oregon saw only faint streaks."),
 	}
 }
 
@@ -100,7 +101,7 @@ func (r *records) fireFacts() []fact {
 	first := local(ds[0].Time)
 	return []fact{
 		say("fires", recorded, srcFIRMS, "Satellites marked %d hot spots on this map in %d passes, the first at %s. Marks of low confidence are left out, and one fire can be marked in several passes.", len(ds), passes, first),
-		say("flames", computed, srcFIRMS, "The fire lines follow the edge of the pixels that satellites marked in the 12 hours before, and burn brighter where more heat was measured. Where in a pixel the fire stood is not known. The smoke columns over them are our own drawing."),
+		say("flames", drawn, srcFIRMS, "The fire lines follow the edge of the pixels that satellites marked in the 12 hours before, and burn brighter where more heat was measured. Where in a pixel the fire stood is not known, so their gaps, the embers and the smoke columns are a drawing."),
 		say("fires", unknown, none, "Fires before %s: no satellite pass in this record.", first),
 	}
 }
