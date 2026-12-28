@@ -12,6 +12,7 @@ import { FormatError } from "./format.js";
 // water is known to send back about this share of red, green and blue, and
 // whatever the imagery shows above it is haze, the same over every class.
 export const WATER = 1;
+export const URBAN = 2;
 export const PONDEROSA = 6;
 export const CONIFER = 7;
 export const JUNIPER = 8;
@@ -45,6 +46,16 @@ export function decodeLandCover(buf) {
   }
   if (p !== buf.byteLength) throw new FormatError("land cover length");
   return { palette, layers };
+}
+
+// classAt: the land cover class at x km east, n km north (decodeLandCover),
+// from the fine layer where it reaches
+export function classAt(land, x, n) {
+  for (const l of [land.layers[1], land.layers[0]]) {
+    const c = Math.round((x * 1000 - l.x0) / l.cell), r = Math.round((l.y0 - n * 1000) / l.cell);
+    if (c >= 0 && r >= 0 && c < l.w && r < l.h) return l.data[r * l.w + c];
+  }
+  return 0;
 }
 
 // colour and canopy of each class as RGBA bytes, with the haze taken out

@@ -14,7 +14,8 @@
 
 import { header, grid, SHINE } from "./shaders.js";
 import { frustum, inView } from "./mesh.js";
-import { PONDEROSA, CONIFER, JUNIPER } from "./landcover.js";
+import { houseKeep, HOUSE_KM, HOUSE_STRIDE, NEAR_PX } from "./town.js";
+import { classAt, URBAN, PONDEROSA, CONIFER, JUNIPER } from "./landcover.js";
 
 export const TILE_KM = 0.96;
 // cells along a tile's side, 15 m each
@@ -44,8 +45,10 @@ export const FAR_WIDE = 1.4;
 // and there they need not hide the ground as well: this share of the cover is left
 export const FAR_COVER = 0.45;
 export const wideAt = (px) => 1 + FAR_WIDE * Math.min(1, Math.max(0, 1 - (px - FADE_PX[0]) / (FAR_PX - FADE_PX[0])));
-// higher above the ground than this, the ground colour does the job
+// higher above the ground than this, the ground colour does the job; the trees
+// thin out over the last part of it (the houses go by their size alone)
 export const MAX_ABOVE_KM = 2.2;
+export const THIN_ABOVE_KM = 1.6;
 // a tile first drawn grows its trees over this long
 export const GROW_MS = 700;
 // kept tiles; the ones longest out of the picture go first
@@ -70,16 +73,6 @@ export function vnoise(x, y) {
   return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
 }
 
-// classAt: the land cover class at x km east, n km north (decodeLandCover),
-// from the fine layer where it reaches
-export function classAt(land, x, n) {
-  for (const l of [land.layers[1], land.layers[0]]) {
-    const c = Math.round((x * 1000 - l.x0) / l.cell), r = Math.round((l.y0 - n * 1000) / l.cell);
-    if (c >= 0 && r >= 0 && c < l.w && r < l.h) return l.data[r * l.w + c];
-  }
-  return 0;
-}
-
 // what grows: height (km), half width as a share of it, how much of a spire it
 // is (else a rounded crown), and its colour
 export const KINDS = {
@@ -88,11 +81,19 @@ export const KINDS = {
   [JUNIPER]: { tall: 0.0075, half: 0.42, spire: 0.08, rgb: [0.235, 0.25, 0.192] },
 };
 
+// in the yards of a town: some old pines, junipers, and broad street trees
+export const YARD = [
+  { tall: 0.017, half: 0.2, spire: 0.6, rgb: [0.19, 0.222, 0.146] },
+  { tall: 0.007, half: 0.42, spire: 0.08, rgb: [0.225, 0.24, 0.18] },
+  { tall: 0.0095, half: 0.46, spire: 0, rgb: [0.215, 0.215, 0.155] },
+];
+export const YARD_SHARE = 0.6;
+
 // plant: the trees of tile (ti, tj) as instance data, STRIDE bytes each: x km,
 // height km, z km (= -north) as floats, then eight bytes: rank, height, half
 // width, spire; red, green, blue, canopy share. Sorted by rank; only ranks
-// under `level` are worked out.
-export function plant(land, height, ti, tj, level) {
+// under `level` are worked out. busy(x, n): is there a house or a road?
+export function plant(land, height, ti, tj, level, busy = () => false) {
   const s = TILE_KM / SIDE;
   const found = [];
   for (let j = 0; j < SIDE; j++) {
@@ -112,13 +113,14 @@ export function plant(land, height, ti, tj, level) {
     // the edge of a stand is ragged (landcover.js landEdge)
     const ex = x + (vnoise(x * 11, n * 11) - 0.5) * 0.06, en = n + (vnoise(x * 11 + 37.2, n * 11 + 37.2) - 0.5) * 0.06;
     const c = classAt(land, ex, en);
-    const kind = KINDS[c];
-    if (!kind) continue;
+    const yard = c === URBAN;
+    const kind = yard ? YARD[Math.floor(vhash(cx + 9.3, cy + 9.3) * YARD.length)] : KINDS[c];
+    if (!kind || busy(x, n)) continue;
     const canopy = land.palette[c * 4 + 3] / 255;
     // stands have gaps and thickets; open woodland comes in clumps
     const clump = vnoise(x * 5, n * 5) * 0.6 + vnoise(x * 17 + 3.1, n * 17 + 3.1) * 0.4;
     const open = Math.min(1, Math.max(0, (clump - 0.38) / 0.34));
-    const share = canopy * (open * open * (3 - 2 * open) * 1.3 * (1 - canopy) + (0.6 + 0.6 * clump) * canopy);
+    const share = yard ? YARD_SHARE * (0.4 + 1.2 * clump) : canopy * (open * open * (3 - 2 * open) * 1.3 * (1 - canopy) + (0.6 + 0.6 * clump) * canopy);
     if (vhash(cx + 41.7, cy + 41.7) > share) continue;
     const h = height(x, n);
     if (h === null) continue;
@@ -146,22 +148,23 @@ export function plant(land, height, ti, tj, level) {
 }
 
 // count: how many of a tile's trees (sorted by rank) lie under `keep`
-export function count(tile, keep) {
+export function count(tile, keep, stride = STRIDE, at = 12) {
   if (keep >= 1) return tile.n;
   let a = 0, b = tile.n;
   const r = keep * 255;
   while (a < b) {
     const m = (a + b) >> 1;
-    if (tile.data[m * STRIDE + 12] < r) a = m + 1;
+    if (tile.data[m * stride + at] < r) a = m + 1;
     else b = m;
   }
   return a;
 }
 
 // createForest keeps the tiles. land: decodeLandCover, height(x, n): metres or
-// null, clock(): milliseconds
-export function createForest(land, height, clock) {
+// null, clock(): milliseconds, wood: false = no trees, only the town
+export function createForest(land, height, clock, wood = true) {
   const tiles = new Map();
+  let town = null;
   let frame = 0;
   let last = null;
   const R = (TILE_KM * Math.SQRT2) / 2;
@@ -220,7 +223,7 @@ export function createForest(land, height, clock) {
       const cover = F.cover * (1 - ((1 - FAR_COVER) * (wide - 1)) / FAR_WIDE);
       const keep = Math.min(1, (cover * sin * (TILE_KM / SIDE) ** 2) / (TREE_AREA * exag * wide));
       const key = s.ti + "," + s.tj, tile = tiles.get(key);
-      list.push({ ...s, key, near: Math.max(0, d - R), keep, share: tile ? tile.share : 0.4 });
+      list.push({ ...s, key, near: Math.max(0, d - R), keep, homes: town ? houseKeep((exag * pxKm) / d) : 0, whole: (HOUSE_KM * exag * pxKm) / d > NEAR_PX, share: tile ? tile.share : 0.4 });
     }
     return list;
   }
@@ -230,7 +233,8 @@ export function createForest(land, height, clock) {
   function pick(cam, groundKm, tier, screenH, now, all = false) {
     const F = FOREST[tier];
     const above = cam.eye[1] - groundKm * cam.exag;
-    if (!F || !(above > 0) || above > MAX_ABOVE_KM * cam.exag) return { list: [], pending: 0, total: 0 };
+    const thin = Math.min(1, (MAX_ABOVE_KM - above / cam.exag) / (MAX_ABOVE_KM - THIN_ABOVE_KM));
+    if (!F || !(above > 0) || (thin <= 0 && !town)) return { list: [], pending: 0, total: 0, homes: 0 };
     // the same view again, with nothing left to plant or grow
     const key = [tier, screenH, groundKm, ...cam.mvp, ...cam.eye].join();
     if (last && last.key === key) return last.got;
@@ -240,17 +244,21 @@ export function createForest(land, height, clock) {
     // more than the tier may draw: thin all of it, so the forest has no edge
     const want = seen.reduce((sum, v) => sum + v.keep * v.share, 0) * SIDE * SIDE;
     if (want > F.max) for (const v of seen) v.keep *= F.max / want;
+    for (const v of seen) v.keep *= Math.max(0, thin);
     const start = clock();
-    const list = [];
-    let pending = 0, total = 0, planted = 0;
+    const list = [], gone = [];
+    let pending = 0, total = 0, planted = 0, homes = 0;
     for (const s of seen) {
       let tile = tiles.get(s.key);
       if (!tile || tile.level < s.keep) {
         if (all || clock() - start < F.ms) {
           const level = s.keep > 0.5 ? 1 : s.keep > 0.2 ? 0.5 : 0.2;
           const born = tile ? tile.born : all ? -Infinity : now;
-          const fresh = plant(land, height, s.ti, s.tj, level);
-          tile = { ...fresh, level, share: fresh.n / (SIDE * SIDE * level), born, old: tile && (tile.gpu || tile.old) };
+          // the buildings stay when only more trees are wanted
+          const built = tile && tile.level ? tile.homes : town ? town.houses(s.ti, s.tj, height) : null;
+          if (tile && tile.homes && tile.homes !== built) gone.push({ homes: tile.homes });
+          const fresh = plant(land, height, s.ti, s.tj, wood ? level : 0, built ? built.busy : undefined);
+          tile = { ...fresh, homes: built, level, share: fresh.n / (SIDE * SIDE * level), born, old: tile && (tile.gpu || tile.old) };
           tiles.set(s.key, tile);
           planted++;
         } else {
@@ -262,12 +270,13 @@ export function createForest(land, height, clock) {
       const grow = Math.min(1, (now - tile.born) / GROW_MS);
       if (grow < 1) pending++;
       const n = count(tile, s.keep);
-      if (!n) continue;
+      const m = tile.homes ? count(tile.homes, s.homes, HOUSE_STRIDE, 18) : 0;
+      if (!n && !m) continue;
       total += n;
-      list.push({ tile, count: n, keep: s.keep, grow, near: s.near });
+      homes += m;
+      list.push({ tile, count: n, keep: s.keep, grow, near: s.near, homes: m, homesKeep: s.homes, whole: s.whole });
     }
     // let go of the tiles longest out of the picture
-    const gone = [];
     if (tiles.size > KEEP_TILES) {
       const old = [...tiles].filter(([, v]) => v.used !== frame).sort((a, b) => a[1].used - b[1].used);
       for (const [k, v] of old.slice(0, tiles.size - KEEP_TILES)) {
@@ -275,7 +284,7 @@ export function createForest(land, height, clock) {
         gone.push(v);
       }
     }
-    const got = { list, pending, gone, total, pxKm, tiles: tiles.size };
+    const got = { list, pending, gone, total, homes, pxKm, tiles: tiles.size };
     // a tile just planted changes how much of the others may be drawn
     last = pending || planted ? null : { key, got: { ...got, gone: [] } };
     return got;
@@ -287,6 +296,11 @@ export function createForest(land, height, clock) {
     last = null;
     for (const t of tiles.values()) t.level = 0;
   }
+  // the streets arrived (town.js createTown)
+  function setTown(t) {
+    town = t;
+    reground();
+  }
   // forget every tile; they are handed back for their buffers to be freed
   function clear() {
     last = null;
@@ -294,7 +308,7 @@ export function createForest(land, height, clock) {
     tiles.clear();
     return gone;
   }
-  return { pick, reground, clear };
+  return { pick, reground, setTown, clear };
 }
 
 const vs = `

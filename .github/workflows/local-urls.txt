@@ -109,6 +109,7 @@ http://$STUDIO_ADDR:85/public/terrain/terrain-wide.bin
 http://$STUDIO_ADDR:85/public/terrain/water.bin
 http://$STUDIO_ADDR:85/public/terrain/lights.bin
 http://$STUDIO_ADDR:85/public/terrain/landcover.bin
+http://$STUDIO_ADDR:85/public/terrain/roads.bin
 http://$STUDIO_ADDR:85/public/site.webmanifest
 http://$STUDIO_ADDR:85/public/images/logo.svg
 http://$STUDIO_ADDR:85/public/images/awesome.png

@@ -1,8 +1,8 @@
 // Standing trees (trees.js): what grows where, which patches of ground are
 // drawn for a camera, how the renderer draws them, and when the page asks.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { classAt, count, createForest, FADE_PX, FAR_PX, FAR_WIDE, FOREST, KEEP_TILES, KINDS, MAX_ABOVE_KM, plant, SIDE, STRIDE, TILE_KM, TREE_KM, treeSource, vhash, vnoise, wideAt } from "../../../blog/public/js/terrain/trees.js";
-import { CONIFER, decodeLandCover, JUNIPER, PONDEROSA } from "../../../blog/public/js/terrain/landcover.js";
+import { count, createForest, FADE_PX, FAR_PX, FAR_WIDE, FOREST, KEEP_TILES, KINDS, MAX_ABOVE_KM, THIN_ABOVE_KM, plant, SIDE, STRIDE, TILE_KM, TREE_KM, treeSource, vhash, vnoise, wideAt } from "../../../blog/public/js/terrain/trees.js";
+import { classAt, CONIFER, decodeLandCover, JUNIPER, PONDEROSA, URBAN } from "../../../blog/public/js/terrain/landcover.js";
 import { compose, start } from "../../../blog/public/js/terrain/world.js";
 import { EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
@@ -147,7 +147,7 @@ describe("the tiles a camera needs", () => {
   });
   it("has none on the lowest tier, high up, underground, or past the map", () => {
     const f = createForest(landOf(CONIFER), flat, () => 0);
-    const none = { list: [], pending: 0, total: 0 };
+    const none = { list: [], pending: 0, total: 0, homes: 0 };
     expect(pick(f, cam(), { tier: 1 })).toEqual(none);
     expect(pick(f, cam({ eye: [0, 0, 1.1 + MAX_ABOVE_KM] }))).toEqual(none);
     expect(pick(f, cam(), { ground: 2 })).toEqual(none);
@@ -195,6 +195,62 @@ describe("the tiles a camera needs", () => {
     expect(f.clear()).toEqual([]);
   });
 });
+
+describe("a town in the forest", () => {
+  // a stand-in for createTown: five houses on every tile, nothing grows east of 0
+  const homes = () => ({ n: 5, data: new Uint8Array(5 * 20), busy: (x) => x > 0 });
+  it("has trees in its yards, none where a house or a road is", () => {
+    const all = trees(plant(landOf(URBAN), flat, 0, 0, 1));
+    expect(all.length).toBeGreaterThan(1000);
+    // street trees, junipers and pines
+    expect(all.some((t) => t.spire < 0.2) && all.some((t) => t.spire > 0.5)).toBe(true);
+    expect(plant(landOf(URBAN), flat, 0, 0, 1, () => true).n).toBe(0);
+  });
+  it("keeps its houses when only more trees are wanted, and builds again on new ground", () => {
+    const f = createForest(landOf(CONIFER), flat, () => 0);
+    const built = vi.fn(homes);
+    const c = cam();
+    pick0(f, c);
+    f.setTown({ houses: built });
+    const got = pick0(f, c);
+    expect(got.homes).toBeGreaterThan(20);
+    expect(got.list.every((t) => t.tile.homes)).toBe(true);
+    const n = built.mock.calls.length;
+    // closer: more trees on the same tiles, the same houses
+    const before = new Map(got.list.map((t) => [t.tile.data, t.tile.homes]));
+    pick0(f, cam({ eye: [0, 6, 1.3] }));
+    expect(before.size).toBeGreaterThan(10);
+    const seen = built.mock.calls.map((k) => k.slice(0, 2).join());
+    expect(new Set(seen).size).toBe(seen.length);
+    f.reground();
+    const again = pick0(f, c);
+    expect(built.mock.calls.length).toBeGreaterThan(n);
+    // the old houses are handed back to be freed
+    expect(again.gone.filter((t) => t.homes).length).toBeGreaterThan(10);
+  });
+  it("stays in sight from higher up, where the trees thin out and stop", () => {
+    const f = createForest(landOf(CONIFER), flat, () => 0);
+    f.setTown({ houses: homes });
+    const from = (up) => pick0(f, cam({ eye: [0, 0, 1 + up], look: [0, 12, 1] }));
+    pick0(f, cam({ eye: [0, 0, 1 + THIN_ABOVE_KM], look: [0, 12, 1] }));
+    const [low, mid, high] = [THIN_ABOVE_KM, (THIN_ABOVE_KM + MAX_ABOVE_KM) / 2, MAX_ABOVE_KM + 0.1].map(from);
+    expect(mid.total).toBeLessThan(0.7 * low.total);
+    expect(mid.total).toBeGreaterThan(0.3 * low.total);
+    expect(high.total).toBe(0);
+    expect(high.homes).toBeGreaterThan(0.8 * mid.homes);
+    // two faces of a house do where it is small
+    expect(low.list.some((t) => t.whole) && low.list.some((t) => t.homes && !t.whole)).toBe(true);
+  });
+  it("stands without a forest too", () => {
+    const f = createForest(landOf(CONIFER), flat, () => 0, false);
+    f.setTown({ houses: (i, j) => (i < 0 ? null : homes(i, j)) });
+    const got = pick0(f, cam());
+    expect(got.total).toBe(0);
+    expect(got.homes).toBeGreaterThan(20);
+    expect(got.list.every((t) => t.tile.homes && t.count === 0)).toBe(true);
+  });
+});
+const pick0 = (f, c) => f.pick(c, 1, 3, 900, 1000, true);
 
 describe("the forest over time", () => {
   it("answers a still view from the last frame, and works again when anything changes", () => {
@@ -309,7 +365,7 @@ describe("trees in the world", () => {
   it("plants them above the lowest tier only, and not when switched off", async () => {
     expect(Number((await boot("high")).trees())).toBeGreaterThan(1000);
     expect((await boot("low")).trees()).toBeUndefined();
-    expect((await boot("high", { off: true })).trees()).toBeUndefined();
+    expect((await boot("high", { off: true })).trees()).toBe("0");
   });
   it("does not keep a page busy that dropped to the lowest tier while planting", async () => {
     const t = await boot("high");
