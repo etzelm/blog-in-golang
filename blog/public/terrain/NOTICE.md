@@ -143,17 +143,13 @@ heasarc_bsc5p.tdat.gz -out public/terrain/stars.bin -mag 5.8`):
   before, and the sky shows no meteors and no star that is not in the catalogue (the Milky
   Way is a separate layer, below).
 
-The dark stills in stills/ (the page for visitors without WebGL, JavaScript or with reduced
-motion) show the real star sky over Bend, Oregon, on 27 December 2026 at 9:00 PM PST
-(2026-12-28 05:00 UTC), drawn by the same catalogue and code as the live page
-(blog/dev/terrain-demo/world-snap.js, web/scripts/terrain-snapshot.mjs). The light stills have
-no stars. At that moment Saturn (33 degrees up, south-west) and Jupiter (3 degrees up,
-east-north-east) are above the horizon; a planet is in frame only in experience-narrow-dark,
-experience-wide-dark and writing-wide-dark, so only those three were rendered again
-(2026-12-27). The others are unchanged. At that moment the Moon is 5.4 degrees below the
-horizon, so no still shows it. Six dark stills (hero, about and education, wide and narrow,
-and hero-wide-dark.webp) were rendered again on 2026-12-27 because the old moon glow, a
-lobe drawn at a fixed place in the night theme, reached into their sky; it is gone now.
+The stills in stills/ (the page for visitors without WebGL, JavaScript or with reduced
+motion) show the real sky and light over Bend, Oregon, on 27 December 2026: the dark ones at
+9:00 PM PST (2026-12-28 05:00 UTC), the light ones at 10:30 AM PST. They are drawn by the
+same assets and code as the live page at its best quality, without live weather or snow data
+(blog/dev/terrain-demo/world-snap.js, web/scripts/terrain-snapshot.mjs). In the dark ones the
+Moon is 5.4 degrees below the horizon, so none shows it. All 28, and hero-wide-dark.webp,
+were rendered again on 2026-12-28.
 
 ## Milky Way (milkyway.bin)
 
