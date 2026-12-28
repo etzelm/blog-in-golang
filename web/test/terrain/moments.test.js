@@ -388,7 +388,7 @@ describe("what is real", () => {
     expect(items(box)).toEqual([`${x} ${x}`]);
   });
 
-  it("names the gaps in one line, and what is drawn in their place for clouds", () => {
+  it("names the gaps in one line, and what is drawn in their place for clouds and snow", () => {
     const gap = (w) => fact({ kind: "unknown", text: `${w}: no record here yet.`, source: "", url: "" });
     expect(items(list([gap("Air temperature"), gap("Wind")]))).toEqual(["Air temperature, wind."]);
     for (const g of [[gap("Clouds"), gap("Wind")], [gap("Wind"), gap("Clouds")]]) {
@@ -396,6 +396,8 @@ describe("what is real", () => {
       expect(li).toHaveLength(2);
       expect(li[1]).toMatch(/^Without a record of clouds the sky is drawn clear/);
     }
+    expect(items(list([gap("Clouds at other times of this day")]))[1]).toMatch(/^Without a record of clouds/);
+    expect(items(list([gap("Snow on the ground")]))[1]).toMatch(/^Without a record of snow the snow line is only drawn/);
   });
 
   it("covers every fact of the days that ship, each source with its link", () => {

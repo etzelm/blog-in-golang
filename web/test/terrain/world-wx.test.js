@@ -88,6 +88,22 @@ describe("live weather in the world", () => {
     expect(t.reqs()).toHaveLength(0);
   });
 
+  it("asks again at once when the page was hidden before the answer came", async () => {
+    let fail, reply = () => new Promise((_, no) => { fail = no; });
+    const t = await boot({ hold: 10000, fetchOver: { "/api/weather": () => reply() } });
+    expect(t.reqs()).toHaveLength(1);
+    hide(t);
+    expect(t.reqs()[0][1].signal.aborted).toBe(true);
+    fail(new Error("aborted"));
+    await flush(t);
+    expect(t.pending()).toHaveLength(0);
+    reply = () => Promise.resolve({ ok: true, json: async () => snap() });
+    show(t);
+    expect(t.reqs()).toHaveLength(2);
+    await flush(t);
+    expect(ds(t).worldWx).toBe("live");
+  });
+
   it("asks once at the start, shows the readout and the state, and draws the sheet and the rain", async () => {
     const t = await boot();
     expect(t.reqs()).toHaveLength(1);

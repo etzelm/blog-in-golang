@@ -1684,16 +1684,18 @@ export async function start(root, win = window, load = (u) => import(u)) {
       })
       .catch(() => {
         // 5xx, bad JSON, timeout, offline: keep the last good copy (the scene
-        // drops it once it is older than wx.MAX_AGE_MS) and ask again later
+        // drops it once it is older than wx.MAX_AGE_MS) and ask again later.
+        // Called off because the page was hidden: no failure, wxVisible asks
+        const off = ac.signal.reason === "hidden";
         done();
-        if (st.lost) return;
+        if (st.lost || off) return;
         st.wxFailed = true;
         applyWx();
         wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
       });
   }
   function wxStop() {
-    if (wxAbort) wxAbort.abort();
+    if (wxAbort) wxAbort.abort("hidden");
     if (wxTimer) win.clearTimeout(wxTimer);
     wxAbort = null;
     wxTimer = 0;
