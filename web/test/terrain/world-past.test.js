@@ -172,12 +172,16 @@ describe("travel", () => {
     expect([ds(t).worldPast, nowLine(t)]).toEqual(["", ["31°F, clear"]]);
   });
 
-  it("tells the panel when the lights are not drawn: at the lowest quality", async () => {
+  it("draws a recorded storm at the lowest quality too, with fewer curtains", async () => {
     const t = await boot();
     const o = await t.past.open(t);
-    expect([o.low(), o.now(), o.index]).toEqual([false, NOW, "/t/moments/index.json"]);
+    expect([o.now(), o.index]).toEqual([NOW, "/t/moments/index.json"]);
+    o.travel(STORM_AT, storm());
+    t.run(2, 300);
+    expect(sent(t, "uniform1f", "uLow").at(-1)).toBe(0);
     t.st.setTier(1, "choice-low", false);
-    expect(o.low()).toBe(true);
+    t.run(2, 300);
+    expect([sent(t, "uniform1f", "uLow").at(-1), ds(t).worldAurora]).toEqual([1, "visible"]);
   });
 });
 

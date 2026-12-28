@@ -30,9 +30,9 @@ function page(o = {}) {
   document.body.innerHTML = '<div data-panel hidden></div><button data-b>Time machine</button><button data-other>other</button>';
   const panel = document.querySelector("[data-panel]"), button = document.querySelector("[data-b]");
   const answers = { "/public/terrain/moments/index.json?v=1": async () => INDEX, [LIGHTS_URL]: async () => LIGHTS, [FIRES_URL]: async () => FIRES, ...o.answers };
-  const s = { panel, button, asked: [], went: [], closed: vi.fn(), low: false };
+  const s = { panel, button, asked: [], went: [], closed: vi.fn() };
   s.m = open({
-    panel, button, index: "/public/terrain/moments/index.json?v=1", now: () => NOW, low: () => s.low, closed: s.closed,
+    panel, button, index: "/public/terrain/moments/index.json?v=1", now: () => NOW, closed: s.closed,
     get: (u) => { s.asked.push(u); return answers[u](); },
     travel: (ms, raw, ease, view) => s.went.push({ ms, raw, ease, view }),
   });
@@ -106,7 +106,7 @@ describe("another hour of today", () => {
     await ready();
     p.slide(utc("2026-12-29T02:00:00"));
     expect(p.last()).toEqual({ ms: utc("2026-12-29T02:00:00"), raw: null, ease: 0, view: undefined });
-    expect(p.note()).toBe("Today's sky at this hour, without weather.");
+    expect(p.note()).toBe("Today's sky at this hour, worked out, without weather.");
     expect(p.range.getAttribute("aria-valuetext")).toBe("Today, 6:00 PM");
     expect(p.panel.querySelector(".past-when").textContent).toBe("6:00 PM");
   });
@@ -116,8 +116,8 @@ describe("another hour of today", () => {
     await pick("2024-09-10");
     await pick("today");
     expect(p.last()).toEqual({ ms: NOW, raw: null, ease: EASE_MS, view: null });
-    expect(p.note()).toBe("Today's sky at this hour, without weather.");
-    expect(p.panel.querySelector("details").textContent).toContain("another hour of today shows a clear sky");
+    expect(p.note()).toBe("Today's sky at this hour, worked out, without weather.");
+    expect(p.panel.querySelector("details").hidden).toBe(true);
   });
 });
 
@@ -151,15 +151,12 @@ describe("a recorded day", () => {
     expect(p.last().raw.aurora.kp).toBe(9);
   });
 
-  it("says why the lights cannot be seen: twilight, or low quality", async () => {
+  it("says when the lights cannot be seen for the twilight", async () => {
     await ready();
     await pick("2024-05-10");
     expect(p.note()).toBe("May 10, 2024. Storm strength Kp 8.3 of 9. Drawn as strong as a camera catches it.");
     p.slide(utc("2024-05-11T03:20:00")); // 8:20 PM: the sun has just set
     expect(p.note()).toBe("May 10, 2024. Storm strength Kp 8.3 of 9, but the sky is still too bright to see the lights.");
-    p.low = true;
-    p.slide(utc("2024-05-11T06:50:00"));
-    expect(p.note()).toBe("May 10, 2024. Storm strength Kp 8.3 of 9. The lights are not drawn at low quality.");
   });
 
   it("does not write the same sentence again, which a screen reader would repeat", async () => {
@@ -318,7 +315,7 @@ describe("midnight in Bend", () => {
     for (const [now, hours] of [["2026-03-08T20:00:00", 23], ["2026-11-01T20:00:00", 25]]) {
       document.body.innerHTML = '<div data-panel></div><button data-b>x</button>';
       const panel = document.querySelector("[data-panel]");
-      open({ panel, button: document.querySelector("[data-b]"), index: "/i", now: () => utc(now), get: async () => ({ days: [] }), travel() {}, low: () => false, closed() {} });
+      open({ panel, button: document.querySelector("[data-b]"), index: "/i", now: () => utc(now), get: async () => ({ days: [] }), travel() {}, closed() {} });
       const r = panel.querySelector("input[type=range]");
       expect(Number(r.max) - Number(r.min)).toBe(hours * HOUR - MIN);
     }

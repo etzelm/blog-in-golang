@@ -73,7 +73,6 @@ export function caption(day, x, o = {}) {
   const r = x.raw;
   if (day.fires) return x.fires ? `Satellites had marked ${x.fires.toLocaleString("en-US")} hot spots by now.` : "No satellite pass in this record yet. The fires were already burning.";
   if (r.aurora) {
-    if (o.low) return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9. The lights are not drawn at low quality.`;
     if (o.bright) return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9, but the sky is still too bright to see the lights.`;
     return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9. Drawn as strong as a camera catches it.`;
   }
@@ -125,16 +124,11 @@ export function factList(doc, facts) {
   return box;
 }
 
-const TODAY = [
-  { kind: "computed", text: "The sun, the moon and the stars are worked out for each minute.", source: "", url: "" },
-  { kind: "unknown", text: "Weather is measured only for now, so another hour of today shows a clear sky.", source: "", url: "" },
-];
-
 const LEFT_OUT = { kind: "drawn", text: "The view stands about as high as the low clouds that the airport reported. They are left out, because they would hide the fires.", source: "", url: "" };
 
 // open(o) fills o.panel and returns { close }. o: { panel, button, index
 // (address of the list of days), get (address -> JSON), now(), travel(ms,
-// snapshot, ease), low(), closed() }, and drop(), which only clears the panel:
+// snapshot, ease), closed() }, and drop(), which only clears the panel:
 // for a scene that has ended
 export function open(o) {
   const { panel, button } = o;
@@ -177,13 +171,13 @@ export function open(o) {
     range.style.setProperty("--k", String((ms - Number(range.min)) / (Number(range.max) - Number(range.min))));
     if (day.today) {
       o.travel(ms, null, ease, ease ? null : undefined);
-      note.textContent = "Today's sky at this hour, without weather.";
+      note.textContent = "Today's sky at this hour, worked out, without weather.";
       return;
     }
     const x = at(day.data, ms);
     o.travel(ms, x.key === key ? undefined : x.raw, ease, ease ? VIEWS[day.id] || null : undefined);
     key = x.key;
-    const text = `${fmt("date", ms)}. ${caption(day.data, x, { low: o.low(), bright: skyState(ms).sun.alt > DARK_DEG })}`;
+    const text = `${fmt("date", ms)}. ${caption(day.data, x, { bright: skyState(ms).sun.alt > DARK_DEG })}`;
     if (note.textContent !== text) note.textContent = text;
   }
   function facts(list) {
@@ -213,8 +207,10 @@ export function open(o) {
     range.hidden = range.max - range.min < STEP;
     const ms = d.today ? o.now() : Date.parse(d.at);
     range.value = String(ms);
+    // of today there is nothing to list: the note says it all
+    more.hidden = !!d.today;
     aside.textContent = d.today ? "" : "The rest of the page is hidden while a recorded day is shown. Back to now brings it back.";
-    facts(d.today ? TODAY : d.data.frames.some((f) => hides(d.data, f)) ? [...d.data.facts, LEFT_OUT] : d.data.facts);
+    facts(d.today ? [] : d.data.frames.some((f) => hides(d.data, f)) ? [...d.data.facts, LEFT_OUT] : d.data.facts);
     if (d.today && !panel.dataset.moved) {
       // opening the panel changes nothing in the picture
       when.textContent = fmt("time", ms);

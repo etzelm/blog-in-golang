@@ -26,6 +26,7 @@ const lightsFS = `
 uniform mat4 uInvVP;
 uniform float uK;
 uniform float uSouth;
+uniform float uLow;
 uniform float uTime;
 varying vec2 vNdc;
 ${NOISE}
@@ -50,6 +51,8 @@ void main() {
   vec3 col = vec3(0.0);
   for (int i = 0; i < ${CURTAINS}; i++) {
     float s = float(i);
+    // a slow card draws every second curtain, twice as bright
+    if (uLow > 0.5 && mod(s, 2.0) > 0.5) continue;
     float y0 = mix(-uSouth, 640.0, (s + 0.5) / ${CURTAINS.toFixed(1)});
     // the sheet hangs in folds: place it, see where the sight line meets it,
     // and place it again there
@@ -74,7 +77,7 @@ void main() {
     // a sheet seen along its own plane is a blur without rays, not a line
     float edge = smoothstep(0.03, 0.42, abs(along)) * (1.0 - smoothstep(14.0, 60.0, px));
     float thick = min(0.55 / (abs(along) + 0.12), 1.7) * edge;
-    col += glowAt(h, 70.0 + 190.0 * vnoise(vec2(x * 0.008 + s * 3.0, 4.0))) * ray * thick;
+    col += glowAt(h, 70.0 + 190.0 * vnoise(vec2(x * 0.008 + s * 3.0, 4.0))) * ray * thick * (1.0 + 0.7 * uLow);
   }
   // the glow between the curtains: red, at 280 km, as far south as the curtains
   // reach up there, and green low in the north
@@ -333,6 +336,7 @@ export function layer({ gl, link, check, setHaze }) {
       gl.uniformMatrix4fv(p.u.uInvVP, false, f.inv);
       gl.uniform1f(p.u.uK, L.aurora[0]);
       gl.uniform1f(p.u.uSouth, L.auroraKm);
+      gl.uniform1f(p.u.uLow, f.low ? 1 : 0);
       gl.uniform1f(p.u.uTime, (f.time || 0) + (f.moment || 0));
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);

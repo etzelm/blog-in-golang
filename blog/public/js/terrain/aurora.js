@@ -84,16 +84,17 @@ export function seenShare(sky, cover, smoke) {
 }
 
 // uniforms for the sky pass (gl.js, shaders.js): strength and the two
-// elevations in radians. The lowest live tier draws none.
+// elevations in radians. The lowest live tier draws
+// none but a recorded storm (record.js, with fewer curtains).
 export function auroraLight(scene, sky, cover, smoke, tier) {
-  const k = scene && tier > 1 ? scene.k * seenShare(sky, cover, smoke) : 0;
+  const k = scene && (tier > 1 || scene.reach) ? scene.k * seenShare(sky, cover, smoke) : 0;
   return [k < 0.01 ? 0 : k, k < 0.01 ? 0 : scene.green * RAD, k < 0.01 ? 0 : scene.red * RAD];
 }
 
 // what the world publishes: why there is or is not a glow
 export function auroraState(scene, light, tier) {
   if (scene.state !== "forecast") return scene.state;
-  if (tier <= 1) return "low-tier";
+  if (tier <= 1 && !scene.reach) return "low-tier";
   return light[0] > 0 ? "visible" : "washed";
 }
 
