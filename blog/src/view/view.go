@@ -101,7 +101,7 @@ const (
 
 var (
 	coverWidths = []int{800, 1000, 1200}
-	heroWidths  = []int{750, 960, 1200, 1600, 2000}
+	heroWidths  = []int{750, 960, 1200, 1400, 1600, 2000}
 )
 
 // localCopies points the stored picture in s at its copies in
@@ -146,9 +146,9 @@ func HeroImage(h template.HTML) template.HTML {
 }
 
 // bodySizes is for pictures in the text of an article. Above 1100 px the text
-// is a column of 68ch, about 720 px (site.css). 56rem makes screens up to 1.5x
+// is a column of 68ch, about 720 px (site.css). 60rem makes screens up to 1.25x
 // take the 1000 px file and sharper ones the 2000 px file.
-const bodySizes = "(max-width: 1100px) 100vw, 56rem"
+const bodySizes = "(max-width: 1100px) 100vw, 60rem"
 
 var windowSizes = regexp.MustCompile(`sizes="\(max-width: \d+px\) 100vw, \d+px"`)
 

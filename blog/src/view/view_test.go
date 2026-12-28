@@ -104,9 +104,9 @@ func TestCoverImageKeepsThePictureWithoutEveryCopy(t *testing.T) {
 }
 
 func TestHeroImageUsesLocalCopies(t *testing.T) {
-	u := postPictures(t, "AB-article-750.webp", "AB-article-960.webp", "AB-article-1200.webp", "AB-article-1600.webp", "AB-article-2000.webp")
+	u := postPictures(t, "AB-article-750.webp", "AB-article-960.webp", "AB-article-1200.webp", "AB-article-1400.webp", "AB-article-1600.webp", "AB-article-2000.webp")
 	set := []string{}
-	for _, w := range []string{"750", "960", "1200", "1600", "2000"} {
+	for _, w := range []string{"750", "960", "1200", "1400", "1600", "2000"} {
 		set = append(set, u["AB-article-"+w+".webp"]+" "+w+"w")
 	}
 	want := `<div class="media-wrap"><img fetchpriority="high" src="` + u["AB-article-750.webp"] + `"
@@ -122,9 +122,18 @@ func TestBodyImagesAskForTheColumn(t *testing.T) {
 	if got := string(BodyImages(template.HTML(in))); got != want {
 		t.Errorf("got %s\nwant %s", got, want)
 	}
+	raw, err := os.ReadFile("../../public/css/site.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range []string{"--measure: 68ch;", "@media (max-width: 1100px) { .article-layout { grid-template-columns: minmax(0, 1fr); }"} {
+		if !strings.Contains(string(raw), rule) {
+			t.Errorf("bodySizes was worked out for %q in site.css: work it out again", rule)
+		}
+	}
 	stored := []int{500, 1000, 2000}
 	for _, c := range []struct{ vw, dpr, file float64 }{
-		{1350, 1, 1000}, {1920, 1, 1000}, {1536, 1.5, 1000}, {1440, 1.75, 2000}, {1440, 2, 2000}, {834, 2, 2000}, {393, 3, 1000}, {375, 2, 1000},
+		{1350, 1, 1000}, {1920, 1, 1000}, {1536, 1.25, 1000}, {1280, 1.5, 2000}, {1440, 1.75, 2000}, {1440, 2, 2000}, {834, 2, 2000}, {393, 3, 1000}, {375, 2, 1000},
 	} {
 		if got := picked(stored, sizesPx(t, bodySizes, c.vw), c.dpr); got != c.file {
 			t.Errorf("%v px at %vx takes the %v px file, want %v", c.vw, c.dpr, got, c.file)
@@ -217,7 +226,7 @@ func TestPictureSizesFollowTheLayout(t *testing.T) {
 				if said < c.real-1 || (said > c.real+32 && !near) {
 					t.Fatalf("%s at %v px (scrollbar %v): sizes says %.0f px, site.css gives %.0f", c.name, vw, bar, said, c.real)
 				}
-				for _, dpr := range []float64{1, 1.75, 2, 2.625, 3} {
+				for _, dpr := range []float64{1, 1.25, 1.5, 1.75, 2, 2.625, 3} {
 					need, largest := c.real*dpr, float64(c.widths[len(c.widths)-1])
 					if got := picked(c.widths, said, dpr); got < 0.86*math.Min(need, largest) {
 						t.Fatalf("%s at %v px, %vx: a %v px file for %.0f px", c.name, vw, dpr, got, need)

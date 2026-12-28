@@ -165,7 +165,7 @@ var (
 // and only the first one of a page is asked for before it is scrolled to.
 func TestPostPicturesStayLight(t *testing.T) {
 	r, items := integrationServer(t)
-	budgetKiB := map[string]int64{"cover-800": 70, "cover-1000": 100, "cover-1200": 120, "article-750": 85, "article-960": 130, "article-1200": 160, "article-1600": 230, "article-2000": 300}
+	budgetKiB := map[string]int64{"cover-800": 70, "cover-1000": 100, "cover-1200": 120, "article-750": 85, "article-960": 130, "article-1200": 160, "article-1400": 200, "article-1600": 230, "article-2000": 300}
 
 	pages := []string{"/posts"}
 	for _, cat := range []string{"Cloud Services", "Disciplines", "Distributed Systems", "Frontend Development", "My Projects"} {
@@ -185,7 +185,7 @@ func TestPostPicturesStayLight(t *testing.T) {
 				t.Errorf("%s: picture %d must be %s: %s", page, i, map[bool]string{true: "first in line", false: "lazy"}[i == 0], img)
 			}
 			if strings.HasPrefix(page, "/article/") && i > 0 { // inside the text
-				if strings.Contains(img, "2000w") && !strings.Contains(img, `, 56rem"`) {
+				if strings.Contains(img, "2000w") && !strings.Contains(img, `, 60rem"`) {
 					t.Errorf("%s: picture %d asks for more than its column: %s", page, i, img)
 				}
 				continue
