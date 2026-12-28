@@ -310,16 +310,21 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
     ice = f * smoothstep(0.0, 0.3, h) * smoothstep(1.0, 0.75, h) * 1.35;
   }
   if (kind.x < 0.98) {
-    float n = nz(vec3(p, P.z * 1.3), mix(9.0, 6.0, kind.y), ds).r;
-    float d = all ? nz(vec3(p, P.z * 1.2) + 3.0, 2.3, ds).g : 0.48;
-    // separate cells (kind.y) leave gaps; a sheet only has a billowed top
-    float open = kind.y * 0.62;
-    float s = (n - open) / (1.0 - open) + 0.55 * (1.0 - kind.y) - 0.75 * h * h * calm;
-    float e = all ? nz(vec3(p, P.z * 1.1) + 9.0, 0.9, ds).g : 0.48;
-    s -= ((1.0 - d) * 0.34 + (1.0 - e) * 0.2 - 0.1) * calm * (0.35 + h);
-    // the underside is ragged, not cut off
+    // the noise repeats: a slow bend and swell of the pattern hide that, and
+    // gather separate clouds into groups
+    vec4 w = kind.y > 0.05 ? nz(vec3(p, 3.0), 41.0, 0.0) : vec4(0.0, 0.0, 0.0, 0.41);
+    p += (w.ga - vec2(0.48, 0.41)) * 14.0 * kind.y;
+    float n = nz(vec3(p, P.z * 1.3), mix(9.0, 7.3, kind.y), ds * mix(1.0, 0.5, kind.y)).r;
+    float d = all ? nz(vec3(p, P.z * 1.2) + 3.0, 2.3, ds * 0.6).g : 0.48;
+    float e = all ? nz(vec3(p, P.z * 1.1) + 9.0, 0.9, ds * 0.6).g : 0.48;
+    // separate cells (kind.y) leave gaps, as many as the airport counts; a sheet
+    // only has a billowed top
+    float open = kind.y * (0.76 - (w.a - 0.41) * 1.1);
+    float s = (n - open) / (1.0 - open) + 0.55 * smoothstep(0.4, 0.0, kind.y) - 0.75 * h * h * calm;
+    s -= ((1.0 - d) * mix(0.34, 0.62, kind.y) + (1.0 - e) * mix(0.2, 0.42, kind.y) - 0.1 - 0.27 * kind.y) * calm * (0.35 + h);
+    // the underside is ragged, not cut off; that of a fair weather cloud is flat
     float rag = all ? nz(vec3(p, P.z * 0.9) + 5.0, 3.7, ds).r : 0.56;
-    wet = smoothstep(0.0, mix(0.22, 0.5, kind.y), s) * smoothstep(0.0, 0.06 + 0.3 * rag, h) * (0.55 + 0.75 * h) * (0.6 + 0.9 * n) / (1.0 - 0.75 * open);
+    wet = smoothstep(0.0, mix(0.22, 0.3, kind.y), s) * smoothstep(0.0, 0.06 + 0.3 * rag * (1.0 - 0.8 * kind.y), h) * (0.55 + 0.75 * h) * (0.6 + 0.9 * n) / (1.0 - 0.75 * open);
   }
   return mix(wet, ice, kind.x);
 }
@@ -659,7 +664,9 @@ void main() {
       // like diffusion through a slab (g = 0.86), not like the direct beam
       float me = clamp((tu + 0.02) / (ts + 0.02), max(uSunDir.y, 0.02), 1.0);
       vec3 E = sunAt(P.z);
-      vec3 S = E * (one * exp(-ts) + 0.45 * two * exp(-0.3 * ts) + 0.2387 * me / (1.0 + 0.105 * ts * me));
+      // a thin cloud scatters light once, a thick one many times
+      float many = 1.0 - exp(-0.3 * (tu + (low ? cl.z * h : cu.z * h)));
+      vec3 S = E * (one * exp(-ts) + 0.45 * two * exp(-0.3 * ts) + many * 0.2387 * me / (1.0 + 0.105 * ts * me));
       S += uSkyE * 0.75 / (1.0 + 0.105 * tu) + uGroundE * 0.75 / (1.0 + 0.105 * under);
       float keep = exp(-dens * ds);
       vec3 al = airLeft(s, P.z);

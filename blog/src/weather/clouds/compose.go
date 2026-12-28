@@ -377,7 +377,8 @@ func Compose(in Input) *Field {
 						top = math.Max(base+150, float64(up.BaseM)-100)
 					}
 					*dn = Cell{float32(top), float32(base), float32(tau)}
-				} else if tau > 0.3 && up.Tau > 0 {
+				} else if up.Tau > 0 {
+					// too little, or nowhere to put it: part of the layer that is seen
 					up.Tau += float32(rest)
 				}
 			}
@@ -416,7 +417,7 @@ func Compose(in Input) *Field {
 				}
 			}
 		}
-		f.Lower.Broken = ramp(1, 0.45, all)
+		f.Lower.Broken = ramp(1, 0.3, all)
 		f.Lower.From = f.Report
 	} else if westOk {
 		f.Lower.From = "forecast"

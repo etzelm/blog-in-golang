@@ -96,7 +96,7 @@ func fill(p, has []byte) {
 	for i := range p {
 		known[i] = has[i] > 0
 	}
-	for range N {
+	for range 2 * N {
 		next := append([]bool(nil), known...)
 		left := false
 		for i := range p {
