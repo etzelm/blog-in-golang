@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,7 +26,14 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, &http.Client{Timeout: 5 * time.Minute}, 2*time.Second))
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, client(), 2*time.Second))
+}
+
+// client gives up early on a host that does not answer, not on a long file.
+func client() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = (&net.Dialer{Timeout: 20 * time.Second}).DialContext
+	return &http.Client{Timeout: 5 * time.Minute, Transport: t}
 }
 
 func run(args []string, stdout, stderr io.Writer, c *http.Client, pause time.Duration) int {

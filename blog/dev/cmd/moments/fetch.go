@@ -54,14 +54,15 @@ func (p puller) once(url string, keep func(string) bool) ([]string, error) {
 	return l, err
 }
 
-// open sends one request. A host that did not answer twice is not asked again.
+// open sends one request. A host that did not answer three times in a row is
+// not asked again.
 func (p puller) open(url, byteRange string) (*http.Response, error) {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	host := req.URL.Host
-	if p.down[host] >= 2 {
+	if p.down[host] >= 3 {
 		return nil, fmt.Errorf("%s: does not answer, not asked again", host)
 	}
 	time.Sleep(p.pause)
@@ -109,28 +110,30 @@ func (p puller) get(url string) ([]byte, error) {
 type job struct {
 	name string
 	get  func(puller) ([]byte, error)
+	// true for a saved file that has to be asked for again
+	old func([]byte) bool
 }
 
 func jobs(d day) []job {
 	var js []job
 	for _, id := range asosStations {
-		js = append(js, job{asosFile(id), func(p puller) ([]byte, error) { return getASOS(p, d, id) }})
+		js = append(js, job{name: asosFile(id), get: func(p puller) ([]byte, error) { return getASOS(p, d, id) }})
 	}
 	for _, id := range asosStations {
-		js = append(js, job{ghcnFile(id), func(p puller) ([]byte, error) { return getGHCNh(p, d, id) }})
+		js = append(js, job{name: ghcnFile(id), get: func(p puller) ([]byte, error) { return getGHCNh(p, d, id) }, old: skyless})
 	}
 	if d.Recent {
-		js = append(js, job{awcFile, func(p puller) ([]byte, error) { return getAWC(p, d) }})
+		js = append(js, job{name: awcFile, get: func(p puller) ([]byte, error) { return getAWC(p, d) }})
 	}
 	for _, day := range d.Smoke {
-		js = append(js, job{smokeFile(day), func(p puller) ([]byte, error) { return getSmoke(p, d, day) }})
+		js = append(js, job{name: smokeFile(day), get: func(p puller) ([]byte, error) { return getSmoke(p, d, day) }})
 	}
 	if !d.Snodas.IsZero() {
-		js = append(js, job{snotelFile, func(p puller) ([]byte, error) { return getSnotel(p, d) }},
-			job{snodasFile(d.Snodas), func(p puller) ([]byte, error) { return getSnodas(p, d.Snodas) }})
+		js = append(js, job{name: snotelFile, get: func(p puller) ([]byte, error) { return getSnotel(p, d) }},
+			job{name: snodasFile(d.Snodas), get: func(p puller) ([]byte, error) { return getSnodas(p, d.Snodas) }})
 	}
 	for _, id := range owrdGauges() {
-		js = append(js, job{owrdFile(id), func(p puller) ([]byte, error) { return getOWRD(p, d, id) }})
+		js = append(js, job{name: owrdFile(id), get: func(p puller) ([]byte, error) { return getOWRD(p, d, id) }})
 	}
 	return js
 }
@@ -148,8 +151,8 @@ func pull(c *http.Client, dir string, pause time.Duration, stdout, stderr io.Wri
 		}
 		for _, j := range jobs(d) {
 			name := filepath.Join(sub, j.name)
-			if st, err := os.Stat(name); err == nil {
-				had, total = had+1, total+int(st.Size())
+			if b, err := os.ReadFile(name); err == nil && (j.old == nil || !j.old(b)) {
+				had, total = had+1, total+len(b)
 				continue
 			}
 			b, err := j.get(p)

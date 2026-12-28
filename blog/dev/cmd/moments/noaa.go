@@ -33,6 +33,12 @@ const (
 
 func ghcnFile(id string) string { return "ghcnh-" + id + ".psv" }
 
+// skyless: a file saved before the sky columns were known by name.
+func skyless(b []byte) bool {
+	head, _, _ := strings.Cut(string(b), "\n")
+	return !strings.Contains(strings.ToLower(head), "|sky_")
+}
+
 // lines reads a long answer line by line and keeps the wanted ones.
 func (p puller) lines(url string, keep func(string) bool) ([]string, error) {
 	resp, err := p.open(url, "")
@@ -80,7 +86,7 @@ func ghcnID(list []string, st weather.Station) string {
 
 // what is kept of a row: when, and the columns the site reads, with their
 // quality and report type
-var reGHCN = regexp.MustCompile(`(?i)^(station.*|date|year|month|day|hour|minute|(temperature|dew_point_temperature|wind_direction|wind_speed|wind_gust|visibility|sky_cover_\d|sky_cover_baseht_\d|pres_wx_\w+?\d)(_quality_code|_report_type)?|remarks?)$`)
+var reGHCN = regexp.MustCompile(`(?i)^(station(_id|_name)?|date|year|month|day|hour|minute|(temperature|dew_point_temperature|wind_direction|wind_speed|wind_gust|visibility|pres_wx_\w+?\d)(_quality_code|_report_type)?|sky_\w+|ceiling\w*|remarks?)$`)
 
 // ghcnTime reads a row's time, UTC, from its parts or its date.
 func ghcnTime(col map[string]int, f []string) (time.Time, bool) {
