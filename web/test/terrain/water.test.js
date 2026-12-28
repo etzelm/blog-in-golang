@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeWater, lakeMesh, riverMesh, waterSource, UNIT_M, RIVER_STEP_KM } from "../../../blog/public/js/terrain/water.js";
+import { decodeWater, lakeMesh, riverMesh, waterSource, UNIT_M, RIVER_STEP_KM, RIVER_KM, RIVER_MIN } from "../../../blog/public/js/terrain/water.js";
 import { FormatError } from "../../../blog/public/js/terrain/format.js";
 import { bin } from "./data.js";
 
@@ -132,10 +132,11 @@ describe("water meshes", () => {
     expect(asked.map(([x, n]) => [+x.toFixed(4), n])).toEqual([[0, 0], [0.0833, 0], [0.1667, 0], [0.25, 0], [1, 1], [1, 1.04]]);
     expect(m.count).toBe(4 * 6);
     expect(m.verts).toHaveLength(4 * 4 * 7);
-    // first corner: its point (height 1.2 km), the segment's far end, side -1
-    expect(Array.from(m.verts.slice(0, 7)).map((x) => +x.toFixed(4) + 0)).toEqual([0, 1.2, 0, 0.0833, 1.2, 0, -1]);
+    // first corner: its point (height 1.2 km), the segment's far end, minus half
+    // its width (a name without one: 10 m)
+    expect(Array.from(m.verts.slice(0, 7)).map((x) => +x.toFixed(4) + 0)).toEqual([0, 1.2, 0, 0.0833, 1.2, 0, -0.005]);
     // the far end's corners carry the near end and flipped sides
-    expect(Array.from(m.verts.slice(14, 21)).map((x) => +x.toFixed(4) + 0)).toEqual([0.0833, 1.2, 0, 0, 1.2, 0, 1]);
+    expect(Array.from(m.verts.slice(14, 21)).map((x) => +x.toFixed(4) + 0)).toEqual([0.0833, 1.2, 0, 0, 1.2, 0, 0.005]);
     // outside the grids the height is 0
     expect(m.verts[3 * 28 + 1]).toBe(0);
     expect(Array.from(m.idx.slice(0, 12))).toEqual([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
@@ -150,5 +151,21 @@ describe("water meshes", () => {
     expect(river.vs).toContain("uniform float uWidth;");
     expect(lake.fs).toBe(river.fs);
     expect(lake.fs).toContain("uniform float uRiver;");
+  });
+});
+
+describe("river widths", () => {
+  const real = decodeWater(bin("water.bin"));
+  it("knows every river of the asset and widens each by its own", () => {
+    expect([...new Set(real.rivers.map((r) => r.name))].sort()).toEqual(Object.keys(RIVER_KM).sort());
+    const m = riverMesh(real, () => 1000);
+    m.segs.forEach((g, i) => expect(Math.abs(m.verts[i * 28 + 6])).toBeCloseTo(RIVER_KM[real.rivers[g.r].name] / 2, 6));
+  });
+  it("draws the true width, at least a few pixels, and fades what is thinner", () => {
+    const { vs, fs } = waterSource("river");
+    expect(vs).toContain("float wide = max(half_, uWidth) * aFlow.x;");
+    expect(vs).toContain(`vShare = mix(${RIVER_MIN.toFixed(2)}, 1.0, min(1.0, half_ / uWidth));`);
+    expect(fs).toContain("* vShare, uRiver);");
+    expect(waterSource("lake").vs).toContain("vShare = 1.0;");
   });
 });

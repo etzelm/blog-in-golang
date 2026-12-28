@@ -86,9 +86,15 @@ export function lakeMesh(w) {
   return { verts, idx: w.idx, count: w.idx.length };
 }
 
+// how wide the rivers are on the ground, km. The asset has no widths: these are
+// rounded estimates, not surveyed
+export const RIVER_KM = { "Deschutes River": 0.03, "McKenzie River": 0.03, "Metolius River": 0.025, "Little Deschutes River": 0.015, "Whychus Creek": 0.009, "Tumalo Creek": 0.009, "Paulina Creek": 0.005 };
+const OTHER_KM = 0.01;
+
 // the rivers as quads, one per segment after following the terrain every
 // RIVER_STEP_KM: each corner carries its point, the segment's other end and
-// a side (-1 or 1); the vertex shader widens it in screen pixels. height(x,
+// a side (minus or plus half the river's width, km); the vertex shader widens
+// it, to at least a few screen pixels. height(x,
 // n) gives metres or null (outside the grids: 0). segs names each quad's
 // river and its midpoint (km), for flow.riverAttr.
 export function riverMesh(w, height, step = RIVER_STEP_KM) {
@@ -113,10 +119,11 @@ export function riverMesh(w, height, step = RIVER_STEP_KM) {
   const segs = [];
   let s = 0;
   for (const [r, l] of pts.entries()) {
+    const half = (RIVER_KM[w.rivers[r].name] ?? OTHER_KM) / 2;
     for (let i = 0; i + 1 < l.length; i++, s++) {
       const [a, b] = [l[i], l[i + 1]];
       // the far end's corners see the segment backwards, so their side flips
-      verts.set([...a, ...b, -1, ...a, ...b, 1, ...b, ...a, 1, ...b, ...a, -1], s * 28);
+      verts.set([...a, ...b, -half, ...a, ...b, half, ...b, ...a, half, ...b, ...a, -half], s * 28);
       const q = s * 4;
       idx.set([q, q + 1, q + 2, q, q + 2, q + 3], s * 6);
       segs.push({ r, x: (a[0] + b[0]) / 2, n: -(a[2] + b[2]) / 2 });
@@ -136,7 +143,9 @@ varying vec2 vLook;
 varying vec3 vPos;
 varying float vDist;
 varying float vEdge;
+varying float vShare;
 void main() {
+  vShare = 1.0;
   vec3 p = vec3(aPos.x, aPos.y * uExag, aPos.z);
   vPos = p;
   vDist = distance(p, uEye);
@@ -145,8 +154,14 @@ void main() {
   gl_Position = uMVP * vec4(p, 1.0);
 }`;
 
-// rivers: each corner moves sideways by uWidth pixels across the segment as
-// it appears on screen, lifted like the route so the terrain does not cut it
+// a river too thin for its pixels fades, but not below this, so its course can
+// still be followed from high up
+export const RIVER_MIN = 0.22;
+
+// rivers: each corner moves sideways across the segment as it appears on
+// screen, by the river's true width there or uWidth pixels if that is more
+// (then it is fainter by as much); lifted like the route so the terrain does
+// not cut it
 const riverVS = `
 attribute vec3 aPos;
 attribute vec3 aOther;
@@ -157,6 +172,7 @@ uniform float uExag;
 uniform vec3 uEye;
 uniform vec2 uView;
 uniform float uWidth;
+varying float vShare;
 varying vec2 vLook;
 varying vec3 vPos;
 varying float vDist;
@@ -169,11 +185,18 @@ void main() {
   vec2 d = (b.xy / max(b.w, 1e-4) - a.xy / max(a.w, 1e-4)) * uView;
   float l = length(d);
   vec2 n = l > 1e-5 ? vec2(-d.y, d.x) / l : vec2(0.0);
-  a.xy += n * aSide * uWidth * aFlow.x / uView * a.w;
+  // the banks: how far apart they look on screen, across the segment
+  vec2 along = q.xz - p.xz;
+  vec3 bank = p + vec3(-along.y, 0.0, along.x) / max(length(along), 1e-5) * abs(aSide);
+  vec4 k = uMVP * vec4(bank, 1.0);
+  float half_ = abs(dot((k.xy / max(k.w, 1e-4) - a.xy / max(a.w, 1e-4)) * uView, n));
+  float wide = max(half_, uWidth) * aFlow.x;
+  vShare = mix(${RIVER_MIN.toFixed(2)}, 1.0, min(1.0, half_ / uWidth));
+  a.xy += n * sign(aSide) * wide / uView * a.w;
   vLook = vec2(aFlow.y, 0.0);
   vPos = p;
   vDist = distance(p, uEye);
-  vEdge = aSide;
+  vEdge = sign(aSide);
   gl_Position = a;
 }`;
 
@@ -193,6 +216,7 @@ uniform vec3 uFog;
 uniform vec2 uFogK;
 uniform float uTime;
 uniform float uRiver;
+varying float vShare;
 varying vec2 vLook;
 varying vec3 vPos;
 varying float vDist;
@@ -225,7 +249,7 @@ void main() {
   }
   float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
   col = mix(col, uFog, clamp(fog, 0.0, 1.0));
-  float a = mix(1.0, 0.9 * (1.0 - smoothstep(0.35, 1.0, abs(vEdge))), uRiver);
+  float a = mix(1.0, 0.9 * (1.0 - smoothstep(0.35, 1.0, abs(vEdge))) * vShare, uRiver);
   gl_FragColor = vec4(col * a, a);
 }`;
 
