@@ -1016,7 +1016,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     kick();
   };
   const setMode = (mode, base = null) => {
-    if (mode === "story" && st.pastOpen && (st.w <= 760 || st.h <= 500)) return st.pastOpen.close();
+    if (mode === "story" && st.pastOpen && (st.w <= 760 || st.h <= 500)) st.pastOpen.close();
     st.mode = mode;
     st.base = mode === "explore" ? base || cameraAt(st.anchors, win.scrollY + st.h * 0.5) : null;
     reset(st.orbit);
