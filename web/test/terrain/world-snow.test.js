@@ -29,7 +29,7 @@ function snap(over = {}, at = NOW) {
 }
 
 const HTML = MARKUP.replace('data-world-animate="0"', 'data-world-animate="1" data-world-weather="1"')
-  .replace("<p data-world-hud></p>", '<p data-world-hud></p><p data-world-wx-text hidden></p><button data-world-time-mode hidden>Now</button><button data-world-quality hidden>Auto</button>');
+  .replace("<p data-world-hud></p>", '<p data-world-hud></p><p data-world-wx-text hidden></p><button data-world-time-mode hidden>Time machine</button><button data-world-quality hidden>Auto</button>');
 const CLOCKED = { "terrain-freeze": JSON.stringify({ y: 1, animate: true }) };
 
 // the page with weather on and a pinned camera that still runs (the e2e setting);

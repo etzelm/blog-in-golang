@@ -6,7 +6,7 @@ import { build, MARKUP } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
 
-const ANIM = MARKUP.replace('data-world-animate="0"', 'data-world-animate="1"').replace("<p data-world-hud></p>", '<p data-world-time></p><p data-world-hud></p><button data-world-time-mode hidden>Now</button><button data-world-pause aria-pressed="false" hidden>Pause</button>');
+const ANIM = MARKUP.replace('data-world-animate="0"', 'data-world-animate="1"').replace("<p data-world-hud></p>", '<p data-world-time></p><p data-world-hud></p><button data-world-time-mode hidden>Time machine</button><button data-world-pause aria-pressed="false" hidden>Pause</button>');
 const pin = (time) => ({ "terrain-freeze": JSON.stringify({ y: 1, time }) });
 const last = (t, fn, name) => {
   const c = t.calls(fn).filter((x) => x[1] && x[1].name === name);

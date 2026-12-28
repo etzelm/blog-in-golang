@@ -38,6 +38,28 @@ export const BARE = MARKUP
   .replace(/<button data-world-reset[^]*?<\/button>/, "")
   .replace(/<figure[^]*<\/figure>/, "");
 
+// a page with the time machine: its panel, the line of readings and the
+// addresses of the module and of the recorded days
+export const withPast = (html) => html
+  .replace("<p data-world-hud></p>", '<div data-world-past role="group" aria-label="Time machine" hidden></div><div data-world-now hidden></div><p data-world-hud></p>')
+  .replace('data-world-peaks="/t/peaks.json"', 'data-world-peaks="/t/peaks.json" data-world-moments-src="/t/moments.js" data-world-moments="/t/moments/index.json"');
+
+// a stand-in for moments.js, handed to start() as its loader: after open()
+// (a press of the page's button) o is what world.js gave the panel
+export function fakePast() {
+  const m = { o: null, loads: [] };
+  m.load = async (u) => {
+    m.loads.push(u);
+    return { open: (o) => { m.o = o; return { close: () => o.closed() }; } };
+  };
+  m.open = async (t) => {
+    t.doc.querySelector("[data-world-time-mode]").click();
+    await t.settle();
+    return m.o;
+  };
+  return m;
+}
+
 const copy = (name) => bin(name).slice(0);
 
 export const FILES = {

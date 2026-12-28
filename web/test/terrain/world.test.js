@@ -4,7 +4,7 @@ import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/s
 import { project } from "../../../blog/public/js/terrain/mat.js";
 import { readFileSync } from "node:fs";
 import { bin } from "./data.js";
-import { build, BARE, PEAKS, MARKUP } from "./harness.js";
+import { build, fakePast, withPast, BARE, PEAKS, MARKUP } from "./harness.js";
 import { paceMs, WIND } from "../../../blog/public/js/terrain/anim.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -133,8 +133,9 @@ describe("static paths", () => {
 
 async function boot(o = {}) {
   const t = build(o);
-  const w = await start(t.root, t.win);
-  return { ...t, w, st: w ? w.state : null };
+  const past = fakePast();
+  const w = await start(t.root, t.win, past.load);
+  return { ...t, w, st: w ? w.state : null, past };
 }
 const marks = (t, cls) => [...t.doc.querySelectorAll(`.wp.${cls}`)].map((el) => el.dataset.wpMarker);
 const deferred = () => { let resolve, reject; const p = new Promise((a, b) => { resolve = a; reject = b; }); return { p, resolve, reject }; };
@@ -986,9 +987,9 @@ describe("peak label layout", () => {
 
 describe("animation", () => {
   // the live markup with the switch on and the controls the template ships
-  const ANIM = MARKUP.replace('data-world-animate="0"', 'data-world-animate="1"').replace(
+  const ANIM = withPast(MARKUP).replace('data-world-animate="0"', 'data-world-animate="1"').replace(
     "<p data-world-hud></p>",
-    '<p data-world-time></p><p data-world-hud></p><button data-world-time-mode hidden>Now</button><button data-world-pause aria-pressed="false" hidden>Pause</button>',
+    '<p data-world-time></p><p data-world-hud></p><button data-world-time-mode hidden>Time machine</button><button data-world-pause aria-pressed="false" hidden>Pause</button>',
   );
   const pin = (time) => ({ "terrain-freeze": JSON.stringify({ y: 1, time }) });
   const q = (t, sel) => t.doc.querySelector(sel);
@@ -1043,26 +1044,30 @@ describe("animation", () => {
     expect(q(night, "p[data-world-time]").textContent).toMatch(/^Bend 10:00 PM, sun \d+° below the horizon, moon \d+% lit$/);
   });
 
-  it("steps the time control through midday, golden hour and night, easing the light and baking again", async () => {
+  it("travels through midday, golden hour and night, baking the light again, and comes back to now", async () => {
     const t = await boot({ html: ANIM, store: pin("2026-12-26T22:14:00Z") });
     warm(t);
     const btn = q(t, "[data-world-time-mode]");
-    expect([btn.textContent, btn.getAttribute("aria-label")]).toEqual(["Now", "Scene time: Now"]);
+    expect([btn.textContent, btn.getAttribute("aria-label")]).toEqual(["Time machine", null]);
+    const o = await t.past.open(t);
+    expect(t.past.loads).toEqual(["/t/moments.js"]);
     const bakes = t.calls("framebufferTexture2D").length;
-    const step = (label, mode, sky) => {
-      btn.click();
-      expect([btn.textContent, btn.getAttribute("aria-label"), t.root.dataset.worldClock]).toEqual([label, `Scene time: ${label}`, mode]);
+    const step = (go, mode, sky, text) => {
+      go();
+      expect(t.root.dataset.worldClock).toBe(mode);
       // frozen: the new time applies at once; re-baking waits 250 ms between bakes
       t.at.now += 400;
       t.fire("scroll");
       t.run(1);
       expect(t.root.dataset.worldSky).toBe(sky);
+      expect(q(t, "p[data-world-time]").textContent).toMatch(text);
     };
-    step("Midday", "day", "day");
-    step("Golden hour", "golden", "golden");
-    step("Night", "night", "night");
+    const to = (iso) => () => o.travel(Date.parse(iso), null);
+    step(to("2026-12-26T20:06:00Z"), "moment", "day", /^Bend Dec 26, 2026, 12:06 PM, sun 23° above/);
+    step(to("2026-12-27T00:12:00Z"), "moment", "golden", /^Bend Dec 26, 2026, 4:12 PM/);
+    step(to("2026-12-27T06:00:00Z"), "moment", "night", /^Bend Dec 26, 2026, 10:00 PM/);
     expect(t.calls("framebufferTexture2D").length).toBeGreaterThan(bakes + 2);
-    step("Now", "now", "day");
+    step(() => btn.click(), "now", "day", /^Bend 2:14 PM, sun 17° above/);
   });
 
   it("runs on a frame budget: the pace of the wind in use, a slow tick when idle or unfocused, nothing when hidden or paused", async () => {
@@ -1107,12 +1112,19 @@ describe("animation", () => {
     delete t.win.localStorage.setItem;
     pauseBtn.click();
     expect([pauseBtn.textContent, pauseBtn.getAttribute("aria-pressed"), pauseBtn.getAttribute("aria-label")]).toEqual(["Pause", "false", "Pause animation"]);
-    // live: a new scene time eases in over 1.5 s, drawing every frame meanwhile
-    q(t, "[data-world-time-mode]").click();
-    expect(t.st.timeAt).toBe(t.clock.t);
+    // live: a new scene time eases in, drawing every frame meanwhile
+    const o = await t.past.open(t);
+    o.travel(Date.now() + 5 * 3600000, null, 900);
+    expect([t.st.timeAt, t.st.timeEase]).toEqual([t.clock.t, 900]);
     expect(t.run(10)).toBe(10);
     t.run(200);
-    expect(t.root.dataset.worldClock).toBe("day");
+    expect(t.root.dataset.worldClock).toBe("moment");
+    // (the sky is worked out again every 10 s of scene time)
+    expect(Math.abs(t.st.skyMs - t.st.trip.ms)).toBeLessThan(10000);
+    // and back to now over 1.5 s
+    q(t, "[data-world-time-mode]").click();
+    expect([t.st.timeAt, t.st.timeEase]).toEqual([t.clock.t, 1500]);
+    expect(t.run(10)).toBe(10);
   });
 
   it("draws no more than about 60 frames a second while scrolling and 30 while easing, however fast the screen is", async () => {
@@ -1223,11 +1235,14 @@ describe("animation", () => {
     const t = await boot({ html: ANIM });
     warm(t);
     t.run(600);
-    // the control pressed at different moments of the frame clock
+    // another hour picked at different moments of the frame clock
+    const o = await t.past.open(t);
     for (let k = 0; k < 12; k++) {
-      q(t, "[data-world-time-mode]").click();
+      const n = t.calls("framebufferTexture2D").length;
+      o.travel(Date.parse("2026-12-26T17:00:00Z") + (k % 2) * 6 * 3600000, null, 900);
       t.run(300, 17 + k);
       expect(t.st.bakeDue).toBe(false);
+      expect(t.calls("framebufferTexture2D").length).toBeGreaterThan(n);
     }
   });
 

@@ -1,6 +1,7 @@
 // The recorded days (blog/public/terrain/moments/, written by
 // blog/dev/cmd/moments): every frame passes the checks the live weather
 // passes, with nothing dropped.
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -13,7 +14,9 @@ import { validFlow } from "../../../blog/public/js/terrain/flow.js";
 import { validInversion } from "../../../blog/public/js/terrain/inversion.js";
 
 const dir = resolve(process.cwd(), "../blog/public/terrain/moments") + "/";
-const doc = (name) => JSON.parse(readFileSync(dir + name, "utf8"));
+// the index names each file with a hash of what is in it (?v=)
+const text = (file) => readFileSync(dir + file.split("?")[0], "utf8");
+const doc = (file) => JSON.parse(text(file));
 const index = doc("index.json");
 const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
 const FRAME = ["v", "now", "bend", "stations", "clouds", "wind", "fog", "aurora", "smoke", "flow", "inversion", "precipSource", "localPrecip"];
@@ -21,9 +24,12 @@ const FRAME = ["v", "now", "bend", "stations", "clouds", "wind", "fog", "aurora"
 describe("the index", () => {
   it("lists every file, in the days' own words", () => {
     expect(index.v).toBe(1);
-    expect(index.days.map((d) => d.file).concat("index.json").sort()).toEqual(readdirSync(dir).sort());
+    expect(index.days.map((d) => d.file.split("?")[0]).concat("index.json").sort()).toEqual(readdirSync(dir).sort());
     for (const d of index.days) {
       const m = doc(d.file);
+      // static files are cached for a year: a changed day needs a new address
+      const hash = createHash("sha256").update(text(d.file).trimEnd()).digest("hex").slice(0, 10);
+      expect(d.file).toBe(`${d.id}.json?v=${hash}`);
       expect({ id: m.id, title: m.title, label: m.label, from: m.from, to: m.to, at: m.at, file: d.file }).toEqual(d);
       for (const t of [d.from, d.to, d.at]) expect(t).toMatch(ISO);
       expect(Date.parse(d.from) <= Date.parse(d.at) && Date.parse(d.at) <= Date.parse(d.to)).toBe(true);

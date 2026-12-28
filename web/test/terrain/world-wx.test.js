@@ -3,7 +3,7 @@ import { start, WX_REFRESH_MS, SNOW_KM } from "../../../blog/public/js/terrain/w
 import { paceMs, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
 import { source } from "../../../blog/public/js/terrain/shaders.js";
 import { inversionSource } from "../../../blog/public/js/terrain/inversion.js";
-import { build, MARKUP } from "./harness.js";
+import { build, fakePast, withPast, MARKUP } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -31,8 +31,8 @@ function snap(over = {}, at = NOW) {
   };
 }
 
-const HTML = MARKUP.replace('data-world-animate="0"', 'data-world-animate="1" data-world-weather="1"')
-  .replace("<p data-world-hud></p>", '<p data-world-hud></p><p data-world-wx-text hidden></p><button data-world-time-mode hidden>Now</button><button data-world-quality hidden>Auto</button>');
+const HTML = withPast(MARKUP).replace('data-world-animate="0"', 'data-world-animate="1" data-world-weather="1"')
+  .replace("<p data-world-hud></p>", '<p data-world-hud></p><p data-world-wx-text hidden></p><button data-world-time-mode hidden>Time machine</button><button data-world-quality hidden>Auto</button>');
 const CLOCKED = { "terrain-freeze": JSON.stringify({ y: 1, animate: true }) };
 
 // the page with weather on and a pinned camera that still runs (the e2e setting);
@@ -53,8 +53,9 @@ async function boot(o = {}) {
   t.win.Date = { now: () => clk.ms };
   t.win.AbortController = AbortController;
   t.win.localStorage.setItem = (k, v) => { store[k] = v; };
-  const w = o.noStart ? null : await start(t.root, t.win);
-  return { ...t, w, st: w ? w.state : null, clk, api, timers, pending: () => timers.filter((x) => x.f), reqs: () => t.requests.filter((r) => r[0] === "/api/weather") };
+  const past = fakePast();
+  const w = o.noStart ? null : await start(t.root, t.win, past.load);
+  return { ...t, w, past, st: w ? w.state : null, clk, api, timers, pending: () => timers.filter((x) => x.f), reqs: () => t.requests.filter((r) => r[0] === "/api/weather") };
 }
 const flush = async (t, n = 2) => { for (let i = 0; i < n; i++) await t.settle(); };
 const redraw = (t, n = 1) => { t.fire("scroll"); t.run(n); };
@@ -219,19 +220,24 @@ describe("live weather in the world", () => {
     expect(last(t, "uWxOn")).toBe(1);
   });
 
-  it("follows the time control: weather applies to Now only", async () => {
+  it("follows the time machine: weather applies to now only", async () => {
     const t = await boot();
     await flush(t);
-    const btn = t.doc.querySelector("[data-world-time-mode]");
-    btn.click();
-    expect(ds(t).worldWx).toBe("moment");
+    const o = await t.past.open(t);
+    // the open panel alone changes nothing
+    expect([ds(t).worldClock, ds(t).worldWx]).toEqual(["now", "live"]);
+    o.travel(NOW - 3 * 3600000, null);
+    expect([ds(t).worldClock, ds(t).worldWx]).toEqual(["moment", "moment"]);
     expect(t.doc.querySelector("[data-world-wx-text]").textContent).toBe("Live weather applies to Now; clear sky shown");
     expect(t.st.wxFrame).toBeNull();
-    btn.click();
-    btn.click();
-    btn.click();
+    // an answer that lands meanwhile is kept for later
+    t.pending()[0].f();
+    await flush(t);
+    expect(ds(t).worldWx).toBe("moment");
+    t.doc.querySelector("[data-world-time-mode]").click();
     expect(ds(t).worldClock).toBe("now");
     expect(ds(t).worldWx).toBe("live");
+    expect(t.st.wxFrame).toMatchObject({ cover: 1 });
   });
 
   it("rebuilds the rain for another tier's budget and leaves it alone otherwise", async () => {
