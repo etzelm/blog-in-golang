@@ -35,7 +35,7 @@
 
             <div class="article-layout">
                 <div class="prose" id="article-body">
-                    {{ sliders (lazy .payload.HTMLHold) }}
+                    {{ sliders (body .payload.HTMLHold) }}
                 </div>
                 <aside class="toc" aria-labelledby="toc-title" hidden data-toc>
                     <p class="label" id="toc-title">On this page</p>

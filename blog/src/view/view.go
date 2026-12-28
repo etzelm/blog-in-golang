@@ -22,6 +22,7 @@ func Funcs() template.FuncMap {
 		"lazy":      LazyImages,
 		"cover":     CoverImage,
 		"hero":      HeroImage,
+		"body":      BodyImages,
 		"trimColon": TrimColon,
 		"splitStat": SplitStat,
 		"sliders":   FocusableSliders,
@@ -142,6 +143,20 @@ func CoverImage(first bool, h template.HTML) template.HTML {
 // HeroImage prepares the stored picture at the top of an article.
 func HeroImage(h template.HTML) template.HTML {
 	return leadImage(localCopies(string(h), heroSizes, heroWidths))
+}
+
+// bodySizes is for pictures in the text of an article. Above 1100 px the text
+// is a column of 68ch, about 720 px (site.css). 56rem makes screens up to 1.5x
+// take the 1000 px file and sharper ones the 2000 px file.
+const bodySizes = "(max-width: 1100px) 100vw, 56rem"
+
+var windowSizes = regexp.MustCompile(`sizes="\(max-width: \d+px\) 100vw, \d+px"`)
+
+// BodyImages prepares the pictures in stored article text: they load when they
+// are scrolled near. Their stored sizes claim the width of the window, which
+// made a desktop fetch 2000 px files for the column.
+func BodyImages(h template.HTML) template.HTML {
+	return LazyImages(template.HTML(windowSizes.ReplaceAllLiteralString(string(h), `sizes="`+bodySizes+`"`)))
 }
 
 // TrimColon drops a trailing colon from résumé labels such as

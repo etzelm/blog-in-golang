@@ -116,6 +116,22 @@ func TestHeroImageUsesLocalCopies(t *testing.T) {
 	}
 }
 
+func TestBodyImagesAskForTheColumn(t *testing.T) {
+	in := `<img src="a-1000.png" srcset="a-2000.png 2000w" sizes="(max-width: 2000px) 100vw, 2000px" alt=""/><img src="b.png">`
+	want := `<img loading="lazy" decoding="async" src="a-1000.png" srcset="a-2000.png 2000w" sizes="` + bodySizes + `" alt=""/><img loading="lazy" decoding="async" src="b.png">`
+	if got := string(BodyImages(template.HTML(in))); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	stored := []int{500, 1000, 2000}
+	for _, c := range []struct{ vw, dpr, file float64 }{
+		{1350, 1, 1000}, {1920, 1, 1000}, {1536, 1.5, 1000}, {1440, 1.75, 2000}, {1440, 2, 2000}, {834, 2, 2000}, {393, 3, 1000}, {375, 2, 1000},
+	} {
+		if got := picked(stored, sizesPx(t, bodySizes, c.vw), c.dpr); got != c.file {
+			t.Errorf("%v px at %vx takes the %v px file, want %v", c.vw, c.dpr, got, c.file)
+		}
+	}
+}
+
 // remPx reads a length such as "1.5rem" from the first match of re in css.
 func remPx(t *testing.T, css, re string) float64 {
 	t.Helper()
@@ -133,7 +149,7 @@ func remPx(t *testing.T, css, re string) float64 {
 // sizesPx is the width in px that a sizes attribute gives at a viewport width.
 func sizesPx(t *testing.T, sizes string, vw float64) float64 {
 	t.Helper()
-	part := regexp.MustCompile(`^(?:\(max-width: (\d+)px\) )?(?:calc\((\d+)vw - ([\d.]+)rem\)|([\d.]+)rem)$`)
+	part := regexp.MustCompile(`^(?:\(max-width: (\d+)px\) )?(?:(?:calc\()?(\d+)vw(?: - ([\d.]+)rem\))?|([\d.]+)rem)$`)
 	num := func(s string) float64 { n, _ := strconv.ParseFloat(s, 64); return n }
 	for _, p := range strings.Split(sizes, ", ") {
 		m := part.FindStringSubmatch(p)
@@ -332,7 +348,7 @@ func TestCommasAndCoord(t *testing.T) {
 		t.Errorf("Coord south east = %q", got)
 	}
 	f := Funcs()
-	for _, name := range []string{"asset", "lazy", "cover", "hero", "trimColon", "splitStat", "sliders", "commas", "coord", "dict"} {
+	for _, name := range []string{"asset", "lazy", "cover", "hero", "body", "trimColon", "splitStat", "sliders", "commas", "coord", "dict"} {
 		if f[name] == nil {
 			t.Errorf("missing func %q", name)
 		}
