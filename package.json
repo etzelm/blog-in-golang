@@ -1,0 +1,1 @@
+{ "name": "blog-dev-kit", "private": true, "type": "module", "dependencies": { "lighthouse": "13.9.1", "puppeteer-core": "26.3.0" } }
