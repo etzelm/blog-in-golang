@@ -1,7 +1,7 @@
 // Land cover: the asset (Annual NLCD 2024 and LANDFIRE 2024, built once), its
 // painting into one texture and the renderer's use of it.
 import { describe, expect, it } from "vitest";
-import { decodeLandCover, classColours, landTexture, WATER, WATER_REFLECTANCE, GLSL } from "../../../blog/public/js/terrain/landcover.js";
+import { decodeLandCover, classColours, landTexture, WATER, WATER_REFLECTANCE, EDGES, GLSL } from "../../../blog/public/js/terrain/landcover.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { source } from "../../../blog/public/js/terrain/shaders.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
@@ -207,5 +207,36 @@ describe("land cover in the renderer", () => {
     expect(main.indexOf("gLook = clamp(")).toBeGreaterThan(0);
     expect(main.indexOf("gLook = clamp(")).toBeLessThan(main.indexOf("snowCover(xn"));
     expect(fs).toMatch(/return c \* pow\(1\.0 - canopy \* .*, gLook\);/);
+  });
+});
+
+describe("the land beyond the map", () => {
+  const t = landTexture(land, false);
+  // means over the outer 2 km of one side
+  const strip = (c0) => {
+    const rgb = [0, 0, 0];
+    let m = 0;
+    const n = 8 * wide.h;
+    for (let r = 0; r < wide.h; r++) {
+      for (let c = c0; c < c0 + 8; c++) {
+        for (let k = 0; k < 3; k++) rgb[k] += t.px[(r * t.w + c) * 4 + k] / 255 / n;
+        m += wide.heights[r * wide.w + c] / n;
+      }
+    }
+    return { rgb, km: m / 1000 };
+  };
+  it("has the colour and height of the map's own edges", () => {
+    for (const [side, c0] of [["west", 0], ["east", wide.w - 8]]) {
+      const got = strip(c0);
+      EDGES[side].rgb.forEach((v, k) => expect(v).toBeCloseTo(got.rgb[k], 2));
+      expect(Math.abs(EDGES[side].km - got.km)).toBeLessThan(0.02);
+    }
+  });
+  it("fills only rays below the horizon, last, and hides the sun and moon behind it", () => {
+    const { fs } = source("sky", true);
+    expect(fs).toContain("if (dir.y >= 0.0) return vec4(0.0);");
+    expect(fs).toContain("exp(-max(d - uFogK.x, 0.0) * uFogK.y)");
+    expect(fs.indexOf("col = mix(col, land.rgb, land.w);")).toBeGreaterThan(fs.indexOf("col += moon(dir) * open"));
+    expect(fs).toContain("uDisc * cov * open");
   });
 });

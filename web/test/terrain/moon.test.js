@@ -171,7 +171,7 @@ describe("moon: halo", () => {
 
   it("is the profile the sky shader draws", () => {
     for (const [w, g] of HALO) expect(programs.sky.fs).toContain(`${w.toFixed(2)} * exp(-(t / ${g.toFixed(2)}) * (t / ${g.toFixed(2)}))`);
-    expect(programs.sky.fs).toContain("col += moon(dir) * (1.0 - clamp(col, 0.0, 1.0));");
+    expect(programs.sky.fs).toContain("col += moon(dir) * open * (1.0 - clamp(col, 0.0, 1.0));");
   });
 });
 

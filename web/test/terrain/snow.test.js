@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validSnow, snowTexture, snowGeo, snowScene, MM_PER_CODE, NO_DATA, THRESHOLD_MM, MAX_CELLS, MAX_GRID_MS, MAX_FIT_MS, NONE_KM } from "../../../blog/public/js/terrain/snow.js";
+import { validSnow, snowTexture, snowGeo, snowScene, MM_PER_CODE, NO_DATA, THRESHOLD_MM, MAX_CELLS, MAX_GRID_MS, MAX_FIT_MS, NONE_KM, rainShadow, SHADOW_KM } from "../../../blog/public/js/terrain/snow.js";
 
 const NOW = Date.parse("2026-12-27T00:47:00Z");
 const H = 3600000;
@@ -108,5 +108,14 @@ describe("snowScene", () => {
   it("uses the station fit and says it is provisional", () => {
     expect(snowScene({ snow: validSnow(fit(), NOW, false) }, on)).toEqual({ mode: 2, tex: null, fit: [0.9, 1200], state: "snotel", line: "snow: 9 NRCS SNOTEL stations (provisional), fitted to elevation" });
     expect(snowScene({ snow: validSnow(fit({ stale: true }), NOW, false) }, on).line).toMatch(/\(stale\)$/);
+  });
+});
+
+describe("the rain shadow in the station fit", () => {
+  it("leaves the crest and the west alone and thins the snow eastward", () => {
+    expect([-40, 0].map(rainShadow)).toEqual([1, 1]);
+    expect(rainShadow(SHADOW_KM)).toBe(0.5);
+    expect(rainShadow(30)).toBeGreaterThan(0.08);
+    expect(rainShadow(30)).toBeLessThan(0.12);
   });
 });

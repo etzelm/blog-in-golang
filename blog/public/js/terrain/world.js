@@ -26,7 +26,7 @@ import { TIERS, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choice
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
 import { satBox } from "./sat.js";
 import { scene as wxScene, dim as wxDim, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
-import { snowScene, snowGeo, validSnow } from "./snow.js";
+import { snowScene, snowGeo, validSnow, CREST_LON as SHADOW_LON } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
@@ -1236,7 +1236,7 @@ export async function start(root, win = window) {
     st.snow = sn;
     set("worldSnowCover", sn.state);
     if (!snWas || snWas.tex !== sn.tex) renderer.setSnow(sn.tex ? { tex: sn.tex, geo: snowGeo(snap.snow, wideT.lon0, wideT.lat0) } : null);
-    st.snowFrame = sn.mode ? { mode: sn.mode, fit: sn.fit } : null;
+    st.snowFrame = sn.mode ? { mode: sn.mode, fit: sn.fit, crest: toKm(SHADOW_LON, wideT.lat0, wideT.lon0, wideT.lat0)[0] } : null;
     // the snow line joins a shown readout; with the weather unavailable the
     // readout stays hidden (no box over the peak labels) and the snow is drawn
     const sm = smokeScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode });

@@ -857,6 +857,12 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.useProgram(s.p);
     setTownGlow(s.u, f);
     gl.uniformMatrix4fv(s.u.uInvVP, false, f.inv);
+    gl.uniform3fv(s.u.uEye, f.eye);
+    gl.uniform1f(s.u.uExag, f.exag);
+    gl.uniform2fv(s.u.uFogK, f.fogK);
+    gl.uniform3fv(s.u.uSun, L.sun);
+    gl.uniform3fv(s.u.uAmb, L.amb);
+    gl.uniform1f(s.u.uLin, L.lin || 0);
     gl.uniform3fv(s.u.uZenith, L.zenith);
     gl.uniform3fv(s.u.uHorizon, L.horizon);
     gl.uniform3fv(s.u.uLight, L.dir);
@@ -934,7 +940,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform4fv(u.uSnowGeo, snow.geo);
       gl.uniform2fv(u.uSnowSize, snow.size);
     } else if (S) {
-      gl.uniform2fv(u.uSnowFit, S.fit);
+      gl.uniform3f(u.uSnowFit, S.fit[0], S.fit[1], S.crest);
     }
     const F = fires && f.fire;
     gl.uniform1f(u.uFireOn, F ? 1 : 0);

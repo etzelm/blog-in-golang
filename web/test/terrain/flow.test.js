@@ -67,7 +67,9 @@ describe("snowAt", () => {
     const grid = snowAt({ source: "snodas", rows: 1, cols: 2, step: 1, north: 45, west: -122, depth: btoa(String.fromCharCode(5, 255)) });
     expect([grid(44.5, -121.5), grid(44.5, -120.5), grid(46, -121.5), grid(43, -121.5), grid(44.5, -123), grid(44.5, -119)]).toEqual([50, 0, 0, 0, 0, 0]);
     const fit = snowAt({ source: "snotel", fit: { zeroKm: 1, mmPerKm: 500 } });
-    expect([fit(44, -121, 2000), fit(44, -121, 500)]).toEqual([500, 0]);
+    expect([fit(44, -122, 2000), fit(44, -122, 500)]).toEqual([500, 0]);
+    // east of the crest the same height has far less
+    expect(fit(44, -121.3, 2000)).toBeLessThan(50);
   });
 });
 

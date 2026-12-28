@@ -1,10 +1,11 @@
 import { GLSL as DETAIL } from "./detail.js";
-import { GLSL as LAND } from "./landcover.js";
+import { GLSL as LAND, EDGES } from "./landcover.js";
 import { HALO } from "./moon.js";
 import { MAG_NORTH_DEG } from "./aurora.js";
 import { EXTINCTION_GLSL, K_EYE } from "./extinction.js";
 import { TOWN_GLSL } from "./lights.js";
 import { ATMOS } from "./sky.js";
+import { SHADOW_KM } from "./snow.js";
 import { SHARE_MAX, PATCH_KM } from "./fires.js";
 
 // GLSL for the world. Written once in ESSL 1.00 style; header() turns it into
@@ -114,7 +115,7 @@ uniform float uSnowMode;
 uniform sampler2D uSnowTex;
 uniform vec4 uSnowGeo;
 uniform vec2 uSnowSize;
-uniform vec2 uSnowFit;
+uniform vec3 uSnowFit;
 float snowLine(float h, float slope) {
   return smoothstep(uSnowKm - 0.12, uSnowKm + 0.08, h + (0.5 - slope) * 0.25);
 }
@@ -132,6 +133,9 @@ float snowCover(vec2 xn, float h, float slope, vec3 n) {
     mm = t.r * 2550.0 * clamp(1.0 + (h - hc) * 2.0, 0.3, 2.0);
   } else {
     mm = max(h - uSnowFit.x, 0.0) * uSnowFit.y;
+    // the rain shadow east of the crest (snow.js rainShadow)
+    float east = max(xn.x - uSnowFit.z, 0.0) / ${SHADOW_KM.toFixed(1)};
+    mm /= 1.0 + east * east * east;
   }
   float horiz = length(n.xz);
   mm *= 1.0 - 0.35 * (n.z / max(horiz, 1e-3)) * clamp(horiz * 3.0, 0.0, 1.0);
@@ -306,8 +310,8 @@ void main() {
   float line = (1.0 - clamp(f, 0.0, 1.0)) * mix(0.55, 1.0, major) * (1.0 - smoothstep(0.25, 0.8, d));
   // strokes belong to the mountains: faded near the eye and on the plateau
   line *= smoothstep(3.0, 9.0, vDist) * mix(0.25, 1.0, smoothstep(1.45, 1.9, h)) * smoothstep(0.015, 0.06, slope);
-  // on daylit snow they would read as scratches
-  line *= 1.0 - 0.7 * uLin * clamp(sn, 0.0, 1.0);
+  // on snow they would read as scratches
+  line *= 1.0 - 0.7 * clamp(sn, 0.0, 1.0);
   col = mix(col, uInk, line * uInkK);
   // valley fog: low in the basins, thinning with height, drifting slowly
   if (uValley > 0.0 && h < 1.4) {
@@ -535,7 +539,12 @@ uniform vec2 uMoonR;
 // northern lights (aurora.js): strength, elevation of the green and of the red
 // band (radians); strength 0 nearly always
 uniform vec3 uAurora;
+// the land beyond the map: eye and vertical scale (render space), haze
+uniform vec3 uEye;
+uniform float uExag;
+uniform vec2 uFogK;
 varying vec2 vNdc;
+${SHINE}
 // a soft arc around geomagnetic north, green below and red above, with faint
 // rays; added on top of whatever the sky is
 vec3 aurora(vec3 dir) {
@@ -567,11 +576,26 @@ vec3 moon(vec3 dir) {
   float t = degrees(th);
   return uMoonCol * (cov * (lit + 0.012) + uMoonHalo * (${haloGLSL}));
 }
+// The terrain ends about 100 km out, the land does not. A ray below the
+// horizon that misses the terrain meets a plain at the height of the map's
+// edge there, in the edge's mean colour (forest to the west, sage to the
+// east), under the same light and haze as the terrain. x, y, z: its colour,
+// w: how much of it the haze leaves
+vec4 beyond(vec3 dir) {
+  if (dir.y >= 0.0) return vec4(0.0);
+  float east = smoothstep(-0.4, 0.4, dir.x / max(length(dir.xz), 1e-5));
+  float above = max(uEye.y - mix(${EDGES.west.km.toFixed(2)}, ${EDGES.east.km.toFixed(2)}, east) * uExag, 0.0);
+  float d = above / max(-dir.y, 1e-5);
+  vec3 alb = mix(vec3(${EDGES.west.rgb.join(", ")}), vec3(${EDGES.east.rgb.join(", ")}), east);
+  return vec4(alb * shine(max(uLight.y, 0.0), 1.0), exp(-max(d - uFogK.x, 0.0) * uFogK.y));
+}
 void main() {
   vec4 a = uInvVP * vec4(vNdc, -1.0, 1.0);
   vec4 b = uInvVP * vec4(vNdc, 1.0, 1.0);
   vec3 dir = normalize(b.xyz / b.w - a.xyz / a.w);
   float up = clamp(dir.y, -0.2, 1.0);
+  // the sun and the moon set behind the land
+  float open = smoothstep(-0.0008, 0.0008, dir.y);
   vec3 col = mix(uHorizon, uZenith, pow(smoothstep(-0.02, 0.6, up), 0.6));
   float s = max(dot(dir, normalize(uLight)), 0.0);
   col += uSunCol * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.25) * uSunK;
@@ -582,7 +606,7 @@ void main() {
     vec3 sky = atmosphere(dir);
     sky = mix(uTintH * sky, uTintZ * sky, t);
     float cov = clamp((uDiscR.x - length(dir - uAtmSun)) / uDiscR.y + 0.5, 0.0, 1.0);
-    col = mix(col, sky + uDisc * cov * uSunK, uAtmW);
+    col = mix(col, sky + uDisc * cov * open * uSunK, uAtmW);
   }
   // first-light band along the eastern horizon
   col += uGlowCol * uGlow * exp(-abs(up) * 14.0) * smoothstep(0.0, 1.0, dir.x * 0.5 + 0.5);
@@ -590,7 +614,9 @@ void main() {
   // the glow over towns (lights.js), added on top of the sky's own colour
   col += townGlow(dir);
   // over a bright sky the moon turns it white, not brighter than white
-  col += moon(dir) * (1.0 - clamp(col, 0.0, 1.0));
+  col += moon(dir) * open * (1.0 - clamp(col, 0.0, 1.0));
+  vec4 land = beyond(dir);
+  col = mix(col, land.rgb, land.w);
   // half a step of noise either way, so the dark sky shows no bands
   col += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);

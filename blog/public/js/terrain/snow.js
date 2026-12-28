@@ -23,6 +23,15 @@ export const MAX_FIT_MS = 6 * 3600000;
 export const NONE_KM = 99;
 const SKEW_MS = 5 * 60000;
 
+// The stations stand near the crest or west of it, and height alone knows
+// nothing of the rain shadow: on 2026-12-26 SNODAS had the fit's depth near
+// the crest, a third of it 18 km east and a tenth at 30 km. So the fit is
+// thinned east of CREST_LON, to half at SHADOW_KM (one day's comparison; the
+// depth grid replaces it as soon as it is there).
+export const CREST_LON = -121.72;
+export const SHADOW_KM = 14;
+export const rainShadow = (kmEast) => 1 / (1 + (Math.max(0, kmEast) / SHADOW_KM) ** 3);
+
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
 

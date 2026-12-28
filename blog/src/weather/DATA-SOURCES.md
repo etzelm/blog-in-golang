@@ -84,7 +84,10 @@ nine SNOTEL stations in the box give a fit of depth against elevation
 (least squares, at least 4 stations, depth must grow with height); the
 readout says "snow: 9 NRCS SNOTEL stations (provisional), fitted to
 elevation". The stations sit between 997 and 1731 m and mostly west of the
-crest, so the fit is coarse and puts too much snow on the dry east side.
+crest, and height alone knows nothing of the rain shadow, so the browser
+thins the fit east of 121.72 W, to half at 14 km and a tenth at 30 km. That
+curve comes from one day (2026-12-26), where it cuts the mean difference from
+SNODAS over the box from 262 to 109 mm.
 With both missing the fixed line at 2.25 km is drawn and the readout says
 nothing about snow. When both are present the snapshot carries a check: the
 median of SNODAS minus SNOTEL depth at the station cells.
