@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io/fs"
 	"net/http"
@@ -19,6 +21,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/etzelm/blog-in-golang/src/weather/aurora"
 	"github.com/etzelm/blog-in-golang/src/weather/snow"
 )
 
@@ -70,7 +73,27 @@ func buildAll(t *testing.T, raw fs.FS) map[string]*moment {
 			out[m.ID] = &m
 		}
 	}
+	checkIndex(t, files)
 	return out
+}
+
+// checkIndex: every day is listed under a name that changes with its content,
+// because static files are cached for a year.
+func checkIndex(t *testing.T, files []outFile) {
+	t.Helper()
+	last := files[len(files)-1]
+	var index struct {
+		Days []struct{ ID, File string }
+	}
+	if err := json.Unmarshal(last.body, &index); err != nil || last.name != "index.json" || len(index.Days) != len(files)-1 {
+		t.Fatalf("%s: %d days, %v", last.name, len(index.Days), err)
+	}
+	for i, d := range index.Days {
+		sum := sha256.Sum256(bytes.TrimSpace(files[i].body))
+		if want := d.ID + ".json?v=" + hex.EncodeToString(sum[:])[:10]; d.File != want || files[i].name != d.ID+".json" {
+			t.Errorf("%s: listed as %s, want %s", files[i].name, d.File, want)
+		}
+	}
 }
 
 var (
@@ -203,6 +226,14 @@ func TestBuildWithoutArchives(t *testing.T) {
 	if inv := last["inversion"].(map[string]any); inv["kind"] != "fog" || len(last["stations"].([]any)) != 3 {
 		t.Errorf("%v", last)
 	}
+	// the oval's true edge, south of Bend for the whole night, not the edge of
+	// the view from Bend that the live answer is held to
+	for _, f := range days["2024-05-10"].Frames {
+		a := f["aurora"].(map[string]any)
+		if want := round(ovalEdge(a["kp"].(float64)), 1); a["edgeLat"] != want || want >= aurora.MinLat || a["visible"] != true {
+			t.Errorf("%v: %v, want the edge at %v", f["now"], a, want)
+		}
+	}
 	if len(days["2024-09-10"].Fires.Rows) != 619 {
 		t.Errorf("%d fire rows", len(days["2024-09-10"].Fires.Rows))
 	}
@@ -333,6 +364,13 @@ func TestFetchThenBuild(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), strconv.Itoa(len(lines))+" not available") {
 		t.Errorf("%d lines, %s", len(lines), out.String())
+	}
+
+	// the snow model of the evening before each day
+	for _, d := range []string{"20240510", "20240909", "20261220"} {
+		if !slices.ContainsFunc(a.asked, func(u string) bool { return strings.Contains(u, "SNODAS_"+d) }) {
+			t.Errorf("SNODAS not asked for %s", d)
+		}
 	}
 
 	days := buildAll(t, os.DirFS(dir))

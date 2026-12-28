@@ -92,6 +92,10 @@ func TestAuroraRule(t *testing.T) {
 	if edgeLat(9) != aurora.MinLat || edgeLat(0) != aurora.MaxLat {
 		t.Error("held inside the view")
 	}
+	// without the hold: past Bend in a great storm, as at 48 degrees magnetic
+	if lat := ovalEdge(9); math.Abs(magLat(lat, bendLon)-48) > 0.01 || lat < 41 || lat > 43 || ovalEdge(7) != edgeLat(7) {
+		t.Errorf("Kp 9 at %.2f", lat)
+	}
 	at := time.Date(2024, 5, 11, 1, 0, 0, 0, time.UTC)
 	for kp, want := range map[float64][2]int{9: {60, 44}, 8.33: {46, 44}, 7: {17, 47}} {
 		if p, edge, ok := ovalFromKp(kp, at).View(); !ok || p != want[0] || edge != want[1] {
