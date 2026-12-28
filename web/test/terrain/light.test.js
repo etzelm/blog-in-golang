@@ -1,7 +1,7 @@
 // The light on the ground by the sun's height (light.js daylight), derived
 // again here from the sky's own atmosphere and compared.
 import { describe, expect, it } from "vitest";
-import { daylight, resolve, resolveSky, PRESETS } from "../../../blog/public/js/terrain/light.js";
+import { daylight, resolve, resolveSky, PRESETS, moonPhaseLight, MOON_SKY } from "../../../blog/public/js/terrain/light.js";
 import { ATMOS, OBSERVER_KM, columns, skyRadiance, toRgb, transmit } from "../../../blog/public/js/terrain/sky.js";
 
 const RAD = Math.PI / 180;
@@ -72,5 +72,32 @@ describe("the light for the real sky", () => {
     expect(half).toBeGreaterThan(daylight(4).sun[2]);
     expect(half).toBeLessThan(daylight(50).sun[2] + 0.05);
     expect(resolveSky(sky(-30, 0), 1).amb).toEqual(PRESETS.night.amb);
+  });
+});
+
+describe("moonlight", () => {
+  const at = (frac, moonAlt = 50, sunAlt = -40) => resolveSky({ sun: { alt: sunAlt, az: 300 }, moon: { alt: moonAlt, az: 180, frac }, dayK: 0 });
+  it("falls off with the phase as measured: a half moon gives about a tenth", () => {
+    expect(moonPhaseLight(1)).toBe(1);
+    expect(moonPhaseLight(0.5)).toBeGreaterThan(0.08);
+    expect(moonPhaseLight(0.5)).toBeLessThan(0.12);
+    expect(moonPhaseLight(0)).toBeLessThan(0.001);
+    expect(moonPhaseLight(1.0001)).toBe(1);
+  });
+  it("turns the air blue with the ground: full moon, half moon, none", () => {
+    const [full, half, none, set] = [at(1), at(0.5), at(0), at(1, -5)];
+    for (const k of ["zenith", "horizon", "fog", "sun"]) {
+      expect(full[k][2]).toBeGreaterThan(half[k][2]);
+      expect(half[k][2]).toBeGreaterThan(none[k][2]);
+      expect(set[k][2]).toBeLessThanOrEqual(none[k][2]);
+    }
+    expect(set.zenith).toEqual(PRESETS.night.zenith);
+    expect(full.zenith[2]).toBeGreaterThan(3 * full.zenith[0]);
+    full.zenith.forEach((v, i) => expect(v).toBeCloseTo(PRESETS.night.zenith[i] + MOON_SKY.zenith[i], 9));
+  });
+  it("waits for twilight to end before it lights the air", () => {
+    expect(at(1, 50, -6).zenith).toEqual(PRESETS.night.zenith);
+    expect(at(1, 50, -10).zenith[2]).toBeGreaterThan(PRESETS.night.zenith[2]);
+    expect(at(1, 50, -10).zenith[2]).toBeLessThan(at(1).zenith[2]);
   });
 });
