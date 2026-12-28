@@ -198,6 +198,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let snow = null;
   let fires = null;
   let mist = null;
+  let record = null;
   let trees = null;
   let homes = null;
   let roads = null;
@@ -856,6 +857,13 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     fires = { tex, box: d.geo };
   }
 
+  // what the recorded days draw (record.js layer), handed over by the time
+  // machine when it is first opened
+  function setRecord(layer) {
+    if (!record) record = layer({ gl, link: (src) => link(gl, "", src), check: (l, attribs) => check(gl, l, attribs), setHaze });
+  }
+  const setFront = (f) => record && record.setFires(f);
+
   // land cover colours (landcover.landTexture); null removes them
   function setLand(d) {
     if (land) gl.deleteTexture(land.tex);
@@ -1037,14 +1045,15 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(s.u.uMoonCol, M.moonCol);
     gl.uniform1f(s.u.uMoonHalo, M.moonHalo);
     gl.uniform2f(s.u.uMoonR, discRad(fy, vh), pixelRad(fy, vh));
-    gl.uniform3fv(s.u.uAurora, L.aurora || NO_AURORA);
-    gl.uniform1f(s.u.uAuroraKm, L.auroraKm || 0);
+    // a storm that stood overhead is a recorded one: record.js draws it
+    gl.uniform3fv(s.u.uAurora, (!L.auroraKm && L.aurora) || NO_AURORA);
     drawAtmosphere(s.u, L.atm, f);
     gl.bindBuffer(gl.ARRAY_BUFFER, sky);
     gl.enableVertexAttribArray(s.a.aPos);
     gl.vertexAttribPointer(s.a.aPos, 2, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disableVertexAttribArray(s.a.aPos);
+    if (record) record.sky(f, L);
     if (milky && f.mwK > 0) drawMilkyWay(f);
     if (stars && f.starRot && f.starLim > -1.5) drawStars(f);
   }
@@ -1176,6 +1185,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.disableVertexAttribArray(r.a.aPos);
       gl.disableVertexAttribArray(r.a.aK);
     }
+    if (record) record.over(f, L);
     drawWeather(f, L);
   }
 
@@ -1224,6 +1234,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     setSnow(null);
     setClouds(null);
     setFires(null);
+    if (record) record.free();
+    record = null;
     if (mist) gl.deleteProgram(mist.prog.p);
     mist = null;
     setRoads(null);
@@ -1252,5 +1264,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setRecord, setFront, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

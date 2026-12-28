@@ -6,6 +6,7 @@
 // nobody has on record is said in the panel, from the day's own list.
 
 import { skyState } from "./astro.js";
+export { layer, fronts } from "./record.js";
 
 const DAY = 86400000;
 const STEP = 10 * 60000;
@@ -15,7 +16,8 @@ const DARK_DEG = -8;
 // where to stand for a day that the view from Bend does not show: at and to are
 // [latitude, longitude, km above the sea]
 export const VIEWS = {
-  "2024-09-10": { at: [43.84, -121.28, 2.7], to: [43.95, -121.72, 8.1], fov: 32 },
+  "2024-05-10": { at: [43.9, -121.17, 1.9], to: [44.16, -121.75, 13], fov: 52 },
+  "2024-09-10": { at: [43.83, -121.42, 2.6], to: [43.91, -121.68, 4.4], fov: 32 },
   "2026-12-20": { at: [44.03, -121.02, 2.1], to: [44.07, -121.72, 10.5], fov: 28 },
 };
 
@@ -73,7 +75,7 @@ export function caption(day, x, o = {}) {
   if (r.aurora) {
     if (o.low) return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9. The lights are not drawn at low quality.`;
     if (o.bright) return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9, but the sky is still too bright to see the lights.`;
-    return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9.`;
+    return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9. Colors as a camera saw them.`;
   }
   if (r.bend && r.bend.tempF != null) return `Bend airport at ${fmt("time", Date.parse(r.bend.time))}: ${r.bend.tempF}°F${r.bend.visMi != null ? `, sight ${r.bend.visMi} mi` : ""}.`;
   return "No airport report here for this hour.";

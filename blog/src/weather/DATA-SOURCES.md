@@ -345,7 +345,9 @@ Rules:
 - A fire detection counts from its satellite pass on, for 24 hours. What burned
   before the first pass in the record is unknown. Low-confidence detections are
   dropped, and one fire can be marked in several passes. Where inside its pixel
-  a fire burned is unknown too: the scene places the flames at random there.
+  a fire burned is unknown too: the scene draws the flames along the edge of
+  what was marked in the 12 hours before (record.js), and its smoke columns are
+  a drawing.
 - Snow is one field a day: the SNODAS grid valid on the evening before, else
   the station fit. Without either the day says that snow is not on record and
   the scene keeps its fixed snow line, not that the ground was bare.

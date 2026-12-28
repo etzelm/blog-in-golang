@@ -64,6 +64,8 @@ const SWEEP_FRAME_MS = 8;
 const SETTLE_MS = 250;
 // how long the camera takes to a recorded day's place
 const VIEW_MS = 1400;
+// the lights and the smoke of a recorded day move slowly: this often is smooth
+const RECORD_MS = 250;
 // a scroll or a turn of the wheel counts as a move this long; the picture is
 // drawn sharp this long after the last frame of a move
 const HAND_MS = 250;
@@ -97,6 +99,12 @@ export const themeK = (doc) => (doc.documentElement.dataset.theme === "light" ? 
 
 // how far to move a label centred on x so it stays margin px inside 0..w
 export const clampShift = (x, half, w, margin) => Math.max(0, margin + half - x) - Math.max(0, x + half - (w - margin));
+
+// how smoke leans: the wind's direction, all the way over from 6 m/s (km/s in)
+export const smokeWind = (w) => {
+  const v = w ? Math.hypot(w[0], w[1]) : 0;
+  return v > 0 ? [(w[0] / v) * Math.min(1, v / 0.006), (w[1] / v) * Math.min(1, v / 0.006)] : [0, 0];
+};
 
 // ink for text drawn straight on the sky: dark on a bright zenith
 export const inkFor = (z) => (0.2126 * z[0] + 0.7152 * z[1] + 0.0722 * z[2] > 0.3 ? "dark" : "light");
@@ -587,6 +595,8 @@ export async function start(root, win = window, load = (u) => import(u)) {
     // northern lights: its own additive term in the sky pass (aurora.js)
     if (st.anim && st.aurora) {
       L = { ...L, aurora: auroraLight(st.aurora, st.sky, cover, st.smokeK, st.tier), auroraKm: st.aurora.reach };
+      // bright enough to colour the ground a little
+      if (st.aurora.reach) L.amb = L.amb.map((v, i) => v + [0.035, 0.018, 0.03][i] * L.aurora[0]);
       const a = auroraState(st.aurora, L.aurora, st.tier);
       if (root.dataset.worldAurora !== a) set("worldAurora", a);
     }
@@ -606,7 +616,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
       st.scale = scale;
       canvas.style.transform = scale < 1 ? `scale(${canvas.width / Math.round(canvas.width * scale)}, ${canvas.height / Math.round(canvas.height * scale)})` : "";
     }
-    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
+    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind) } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -880,7 +890,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
   // the animation loop: a frame every plan.every ms while it runs
   function schedule(spent, armed) {
     // terrain-freeze {"animate": true} keeps the camera pinned but lets the loop run (e2e)
-    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, pace: paceMs(st.air) });
+    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, pace: st.trip && (st.front || (st.aurora && st.aurora.reach)) ? RECORD_MS : paceMs(st.air) });
     if (plan.mode !== st.plan) set("worldAnim", (st.plan = plan.mode));
     if (!armed || st.raf || st.timer || plan.mode === "stop") return;
     st.timer = win.setTimeout(() => {
@@ -1066,7 +1076,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     kick();
   };
   const setMode = (mode, base = null) => {
-    if (mode === "story" && st.pastOpen && (st.w <= 760 || st.h <= 500)) st.pastOpen.close();
+    if (mode === "story" && st.pastOpen && (st.alone || st.w <= 760 || st.h <= 500)) st.pastOpen.close();
     st.mode = mode;
     st.base = mode === "explore" ? base || cameraAt(st.anchors, win.scrollY + st.h * 0.5) : null;
     reset(st.orbit);
@@ -1137,6 +1147,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
   // of today without weather, or undefined to keep the one shown. ease in ms
   function travel(ms, raw, ease = 0, view) {
     if (view !== undefined) turnTo(view);
+    if (raw !== undefined && st.aside) st.aside(!!raw);
     const was = st.trip;
     const snap = raw === undefined && was ? was.snap : raw ? vet({ status: "fixture", ...raw }, ms) : null;
     st.trip = { ms, snap };
@@ -1192,21 +1203,33 @@ export async function start(root, win = window, load = (u) => import(u)) {
       ready();
       if (st.lost || doc.activeElement !== held || Math.abs(win.scrollY - at) > 100) return;
       timeBtn.removeAttribute("title");
+      st.record = m;
+      renderer.setRecord(m.layer);
       st.pastOpen = m.open({
         panel: pastEl, button: timeBtn, get: (u) => get(u, "json"), index: root.dataset.worldMoments, now: wallNow, travel, low: () => st.tier < 2,
         closed: () => {
-          st.pastOpen = null;
+          st.pastOpen = st.aside = null;
           comeBack();
           showClock();
           set("worldPast", "");
-          if (alone) setMode("story");
+          if (st.alone) setMode("story");
+          st.alone = false;
         },
       });
-      // on a phone the hero card lies over the scene: it steps aside as in
-      // explore, and comes back with the present
-      const alone = st.mode === "story" && (st.w <= 760 || st.h <= 500);
-      set("worldPast", alone ? "alone" : "open");
-      if (alone) setMode("explore");
+      // the hero card lies over the sky a recorded day is about: it steps aside
+      // as in explore, on a phone from the start, and comes back with the present
+      const small = st.w <= 760 || st.h <= 500;
+      if (st.mode === "story") {
+        st.aside = (on) => {
+          if (st.alone === (on || small)) return;
+          st.alone = on || small;
+          set("worldPast", st.alone ? "alone" : "open");
+          setMode(st.alone ? "explore" : "story");
+        };
+      }
+      st.alone = small && !!st.aside;
+      set("worldPast", st.alone ? "alone" : "open");
+      if (st.alone) setMode("explore");
       showClock();
     } catch (e) {
       // offline or blocked: the button stays and can be tried again
@@ -1589,6 +1612,11 @@ export async function start(root, win = window, load = (u) => import(u)) {
     const fiWas = st.fireTex || null;
     st.fireTex = fi.tex;
     if (fiWas !== fi.tex) renderer.setFires(fi.tex);
+    // a recorded day burns along the edge of the marks (record.js)
+    if (st.record && (fiWas !== fi.tex || !!st.front !== !!(past && fi.tex))) {
+      st.front = past && fi.tex ? st.record.fronts(snap.fires.d, wideT.lon0, wideT.lat0, hAt) : null;
+      renderer.setFront(st.front);
+    }
     set("worldFires", fi.state);
     set("worldFireCount", String(fi.count));
     // a valley inversion (data-world-inversion="0" turns it off)

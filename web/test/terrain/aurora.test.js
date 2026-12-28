@@ -131,12 +131,11 @@ describe("the sky pass", () => {
     expect(sent(gl)).toEqual([[0, 0, 0], [0.5, 0.1, 0.3].map(Math.fround)].map((a) => a.map((v) => expect.closeTo(v, 5))));
   });
 
-  it("goes overhead with the reach of a recorded storm, and stays an arc without one", () => {
-    expect(source("sky", true).fs).toMatch(/if \(uAuroraKm > 0\.0\) return overhead\(/);
+  it("leaves a storm that stood overhead to record.js, and draws the arc without one", () => {
     const gl = mockGL();
     const r = createRenderer(gl);
     r.draw(frame, { ...resolve(0), aurora: [0.5, 0.1, 0.3] });
     r.draw(frame, { ...resolve(0), aurora: [0.5, 0.1, 0.3], auroraKm: 195 });
-    expect(called(gl, "uniform1f").filter((c) => c[1].name === "uAuroraKm").map((c) => c[2])).toEqual([0, 195]);
+    expect(sent(gl).map((a) => a[0])).toEqual([0.5, 0]);
   });
 });

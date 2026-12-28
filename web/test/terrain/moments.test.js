@@ -133,9 +133,8 @@ describe("a recorded day", () => {
     expect(p.range.getAttribute("aria-valuetext")).toBe("September 10, 2024, 3:20 AM");
     expect(p.note()).toBe("September 10, 2024. Satellites had marked 3 hot spots by now.");
     expect([...p.panel.querySelectorAll("details h3")].map((h) => h.textContent)).toEqual(["Recorded"]);
-    // the northern lights are looked at from the page's own view
     await pick("2024-05-10");
-    expect(p.last().view).toBeNull();
+    expect(p.last().view).toBe(VIEWS["2024-05-10"]);
   });
 
   it("sends the record again only when it changes along the slider", async () => {
@@ -151,7 +150,7 @@ describe("a recorded day", () => {
   it("says why the lights cannot be seen: twilight, or low quality", async () => {
     await ready();
     await pick("2024-05-10");
-    expect(p.note()).toBe("May 10, 2024. Storm strength Kp 8.3 of 9.");
+    expect(p.note()).toBe("May 10, 2024. Storm strength Kp 8.3 of 9. Colors as a camera saw them.");
     p.slide(utc("2024-05-11T03:20:00")); // 8:20 PM: the sun has just set
     expect(p.note()).toBe("May 10, 2024. Storm strength Kp 8.3 of 9, but the sky is still too bright to see the lights.");
     p.low = true;
@@ -378,7 +377,7 @@ describe("the sentence under the slider", () => {
   it("speaks of the fires, the storm, the airport, or of nothing", () => {
     expect(say({ fires: {} }, {}, 1234)).toBe("Satellites had marked 1,234 hot spots by now.");
     expect(say({ fires: {} }, {})).toBe("No satellite pass in this record yet. The fires were already burning.");
-    expect(say({}, { aurora: storm(9) })).toBe("Storm strength Kp 9.0 of 9.");
+    expect(say({}, { aurora: storm(9) })).toBe("Storm strength Kp 9.0 of 9. Colors as a camera saw them.");
     expect(say({}, { bend: { time: "2026-12-20T18:55:00Z", tempF: 34, visMi: 0.25 } })).toBe("Bend airport at 10:55 AM: 34°F, sight 0.25 mi.");
     expect(say({}, { bend: { time: "2026-12-20T18:55:00Z", tempF: 34 } })).toBe("Bend airport at 10:55 AM: 34°F.");
     expect(say({}, { bend: {} })).toBe("No airport report here for this hour.");

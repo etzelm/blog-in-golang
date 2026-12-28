@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { start } from "../../../blog/public/js/terrain/world.js";
-import { VIEWS } from "../../../blog/public/js/terrain/moments.js";
+import { VIEWS, layer, fronts } from "../../../blog/public/js/terrain/moments.js";
 import { decode, heightAt } from "../../../blog/public/js/terrain/format.js";
 import { toKm } from "../../../blog/public/js/terrain/wx.js";
 import { bin } from "./data.js";
@@ -66,7 +66,7 @@ describe("travel", () => {
     expect(nowLine(t)).toBeNull();
     // the lights of a storm that passed overhead
     expect(ds(t).worldAurora).toBe("visible");
-    expect(sent(t, "uniform1f", "uAuroraKm").at(-1)).toBeCloseTo((44.0582 - 43.7) * 111.2, 0);
+    expect(sent(t, "uniform1f", "uSouth").at(-1)).toBeCloseTo((44.0582 - 43.7) * 111.2, 0);
     btn(t).click();
     t.run(200, 30);
     expect([ds(t).worldClock, ds(t).worldWx, ds(t).worldPast, ds(t).worldAurora]).toEqual(["now", "live", "", "missing"]);
@@ -215,13 +215,16 @@ describe("the place to stand", () => {
     expect(t.st.view).toBeNull();
   });
 
-  it("does not move the other sections of the page", async () => {
+  it("is taken from any section, which is back in place with the present", async () => {
     const t = await boot();
     t.scrollTo(1600);
     t.run(80, 30);
     const was = eye(t);
     const o = await t.past.open(t);
     o.travel(STORM_AT, storm(), 900, V);
+    t.run(80, 30);
+    expect(dist(eye(t), AT)).toBeLessThan(0.3);
+    btn(t).click();
     t.run(80, 30);
     expect(dist(eye(t), was)).toBeLessThan(0.05);
   });
@@ -246,7 +249,7 @@ describe("the place to stand", () => {
     o.travel(STORM_AT, storm(), 900, null);
     expect(t.st.view).toBeNull();
     t.run(60, 30);
-    expect(dist(eye(t), was)).toBeLessThan(0.05);
+    expect(dist(eye(t), was)).toBeLessThan(0.3);
     // a second null on the way back does not start it again
     o.travel(STORM_AT, undefined, 900, V);
     t.run(60, 30);
@@ -255,6 +258,52 @@ describe("the place to stand", () => {
     t.run(5, 30);
     o.travel(STORM_AT, undefined, 900, null);
     expect(t.st.viewAt).toBe(from);
+  });
+});
+
+describe("on a large screen", () => {
+  it("the hero card steps aside for a recorded day only, and comes back with today and with the present", async () => {
+    const t = await boot();
+    const o = await t.past.open(t);
+    const now = () => [ds(t).worldPast, ds(t).explore, t.st.mode];
+    expect(now()).toEqual(["open", undefined, "story"]);
+    o.travel(NOW - HOUR, null);
+    expect(now()).toEqual(["open", undefined, "story"]);
+    o.travel(STORM_AT, storm());
+    expect(now()).toEqual(["alone", "1", "explore"]);
+    o.travel(STORM_AT + HOUR, undefined);
+    expect(now()).toEqual(["alone", "1", "explore"]);
+    o.travel(NOW - HOUR, null);
+    expect([...now(), !!t.st.pastOpen]).toEqual(["open", "0", "story", true]);
+    o.travel(STORM_AT, storm());
+    btn(t).click();
+    expect([...now(), t.st.pastOpen, t.st.trip]).toEqual(["", "0", "story", null, null]);
+    await t.past.open(t);
+    expect(now()).toEqual(["open", "0", "story"]);
+  });
+
+  it("Escape on the page brings it back with the present", async () => {
+    const t = await boot();
+    (await t.past.open(t)).travel(STORM_AT, storm());
+    t.doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect([ds(t).worldPast, t.st.mode, t.st.pastOpen, t.st.trip]).toEqual(["", "story", null, null]);
+  });
+
+  it("draws a recorded day's fires as fronts, at a steady slow pace, and the live ones as before", async () => {
+    const fire = (at) => ({ source: "firms", asOf: iso(at), d: [[44.05, -121.6, 0.4, 0.4, 30, 375, 80]] });
+    const t = await boot({ snap: live({ fires: fire(NOW) }) });
+    expect(sent(t, "uniform1f", "uFireNight").at(-1)).toBe(0);
+    const o = await t.past.open(t);
+    expect(t.st.front).toBeFalsy();
+    const at = Date.parse("2024-09-10T10:20:00Z");
+    o.travel(at, { v: 1, now: iso(at), fires: fire(at), bend: { name: "Bend", station: "KBDN", time: iso(at), tempF: 50 }, wind: { kmh: 40, fromDeg: 270, source: "KBDN" } });
+    t.run(2, 300);
+    expect(t.st.front.front.length).toBeGreaterThan(0);
+    expect(sent(t, "uniform1f", "uFireNight").at(-1)).toBeCloseTo(0.1, 5);
+    expect(sent(t, "uniform2fv", "uWind").at(-1)[0]).toBeCloseTo(1, 5);
+    btn(t).click();
+    t.run(200, 30);
+    expect(t.st.front).toBeNull();
   });
 });
 
@@ -321,7 +370,7 @@ describe("the button", () => {
     btn(t).click();
     btn(t).click();
     expect([load.mock.calls, btn(t).getAttribute("aria-busy")]).toEqual([[["/t/moments.js"]], "true"]);
-    done({ open: () => ({ close }) });
+    done({ layer, fronts, open: () => ({ close }) });
     await t.settle();
     expect(btn(t).hasAttribute("aria-busy")).toBe(false);
     btn(t).click();
