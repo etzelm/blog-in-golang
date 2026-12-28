@@ -507,6 +507,29 @@ describe("initSlideGroups", () => {
     expect(prop(g.ind, "--ind-w")).toBe("90px");
   });
 
+  it("measures again, without a transition, when a link changes size: a late stylesheet or font", () => {
+    let fire; const watched = [];
+    class FakeRO { constructor(cb) { fire = cb; } observe(el) { watched.push(el); } }
+    const doc = makeDoc(nav("b"));
+    boxes(doc);
+    const [g] = initSlideGroups(doc, makeWin({ ResizeObserver: FakeRO }));
+    expect(watched).toEqual([g.group, ...doc.querySelectorAll("a")]);
+    const seen = [];
+    Object.defineProperty(g.ind, "offsetWidth", { get() { seen.push(g.ind.style.transition); return 0; } });
+    setBox(doc.getElementById("b"), 70, 2, 90, 22);
+    fire();
+    expect(prop(g.ind, "--ind-x")).toBe("70px");
+    expect(prop(g.ind, "--ind-w")).toBe("90px");
+    expect(seen).toEqual(["none"]);
+    expect(g.ind.style.transition).toBe("");
+    // under the pointer it stays with the link it is on
+    doc.getElementById("c").dispatchEvent(new Event("pointerenter"));
+    setBox(doc.getElementById("c"), 160, 4, 85, 24);
+    fire();
+    expect(prop(g.ind, "--ind-x")).toBe("160px");
+    expect(prop(g.ind, "--ind-w")).toBe("85px");
+  });
+
   it("handles several groups independently", () => {
     const doc = makeDoc(nav("b") + '<div data-slide-group><a href="/z">Z</a></div>');
     const groups = initSlideGroups(doc, makeWin());
