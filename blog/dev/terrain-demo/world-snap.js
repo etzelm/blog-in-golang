@@ -56,12 +56,18 @@ r.setWater("rivers", riverMesh(water, hAt));
 // ground colours from land cover, the same asset and code as the live page
 const land = decodeLandCover(await (await fetch("/public/terrain/landcover.bin")).arrayBuffer());
 r.setLand(landTexture(land, true));
-const forest = createForest(land, hAt, () => performance.now());
+const read = async (a, b) => (await (await fetch(q.get('forest') || '/public/terrain/forest.bin')).arrayBuffer()).slice(a, b);
+const forest = createForest(q.get('trees') === '0' ? null : read, hAt, () => performance.now());
+await forest.open;
 // the streets and the houses along them
 const all = (it) => { let s = it.next(); while (!s.done) s = it.next(); return s.value; };
 const roads = all(cut(decodeRoads(await (await fetch("/public/terrain/roads.bin")).arrayBuffer())));
 r.setRoads(all(roadData(roads, hAt)));
-forest.setTown(all(createTown(roads, land, TILE_KM)));
+const town = createTown(async (a, b) => (await (await fetch('/public/terrain/homes.bin')).arrayBuffer()).slice(a, b), TILE_KM);
+if (q.get('homes') !== '0') {
+  await town.open;
+  forest.setTown(town);
+}
 const shots = sectionShots(peaks);
 const shot = shotName.startsWith("climb-") ? climbShot(wps[Number(shotName.slice(6))], Number(shotName.slice(6))) : shots[shotName];
 const c = compose(shot, { w, h }, {});
@@ -70,9 +76,13 @@ const sky = skyState(skyMs);
 const L = createAtmosphere()(resolveSky(sky, shot.dusk, 0), sky.sun, shot.dusk * sky.dayK, dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt), false, undefined);
 // the shadows for where the sun and moon stand
 r.setLights(L.bake);
-// the second pick knows how many trees each tile holds
+// every look asks for the next pieces of the forest until the view has them all
 const pick = () => forest.pick(c, hAt(c.eyeR[0], c.eyeR[1]) / 1000, 3, canvas.height, 0, true);
-pick();
+for (let k = 0; k < 200; k++) {
+  const got = pick();
+  if (!got.asked) break;
+  while (!forest.idle() || !town.idle()) await new Promise((r) => setTimeout(r, 5));
+}
 const frame = { mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, fogK: w < 760 ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, roads: true, trees: pick(), routeProgress: shot.waypoint !== undefined ? wps[shot.waypoint].k : 0 };
 if (theme !== "light") {
   // the real sky of that moment, the same catalogue, planets and maths as the live page

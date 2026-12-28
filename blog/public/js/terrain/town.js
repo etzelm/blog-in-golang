@@ -1,13 +1,16 @@
-// The towns by day: real streets, and houses along them. The streets are the
-// USGS National Transportation Dataset (roads.bin, built once by
-// dev/cmd/roads). Where a house stands on its street, its size, shape and
-// colour are not known: they are scattered by a fixed hash, a drawing choice,
-// not a survey. Houses belong to the tiles of the forest (trees.js), which
-// picks the ones in the picture. Pure: numbers and GLSL, no DOM, no GL.
+// The towns by day. The streets are the USGS National Transportation Dataset
+// (roads.bin, built once by dev/cmd/roads). The buildings are real too: every
+// box is a building outline (Overture Maps: OpenStreetMap and Microsoft) with
+// the wall and roof height that the laser scan measured inside it and the roof
+// colour of the 2024 aerial photo (homes.bin, dev/ground/homes.py). They carry
+// no name, number or address. Houses belong to the tiles of the forest
+// (trees.js), which picks the ones in the picture. Pure: numbers and GLSL, no
+// DOM, no GL.
 
 import { FormatError, viewOf } from "./format.js";
 import { header, grid, HAZE, SHINE } from "./shaders.js";
-import { classAt, URBAN, WATER } from "./landcover.js";
+import { decoder, flat } from "./rangecoder.js";
+import { order, WEST, SOUTH } from "./pack.js";
 
 export const HIGHWAY = 0;
 export const STREET = 1;
@@ -103,10 +106,10 @@ export function* roadData(P, height) {
   return out.slice(0, k);
 }
 
-// a fixed hash of a place (km) and a number, 0..1
-export function hash(x, n, k) {
-  let h = (Math.imul(Math.round(x * 1e4), 374761393) + Math.imul(Math.round(n * 1e4), 668265263) + Math.imul(k, 1274126177)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1103515245);
+// a fixed number 0..1 for a place
+export function hash(x, y) {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
@@ -117,46 +120,78 @@ export function pieceDist(P, i, x, n) {
   return Math.hypot(x - P[i] - t * dx, n - P[i + 1] - t * dn);
 }
 
-// a house: lot width along the street, how far its middle stands back from the
-// middle of the road (km), and the chance that a lot is built on, by whether
-// the land cover calls the place built up
-export const LOT_KM = 0.024;
-// a mean house, for how large one looks
+// the size of a mean house, for how large one looks
 export const HOUSE_KM = 0.015;
-export const SETBACK_KM = 0.018;
-export const BUILT = { town: 0.93, else: 0.6 };
-// how many of a tile's houses are drawn where one would be px pixels wide: all
-// of them from 3 pixels up, none under 1, where the colour of the ground takes
-// over. Under NEAR_PX two faces of a house are enough
-export const HOUSE_PX = [1, 3];
+// under NEAR_PX pixels two faces of a house are enough
 export const NEAR_PX = 7;
-export const houseKeep = (pxKm) => Math.min(1, Math.max(0, (HOUSE_KM * pxKm - HOUSE_PX[0]) / (HOUSE_PX[1] - HOUSE_PX[0])));
-// larger buildings along the highways through town
-const SHOP_KM = 0.075;
-const SHOP_BACK_KM = 0.042;
 export const HOUSE_STRIDE = 20;
+// homes.bin holds three classes: large buildings, houses, and garages and
+// sheds. For each the size (km) that counts and the pixels between which it
+// comes in; below, the colour of the ground does the job
+export const CLASSES = [[0.03, 1, 2.5], [0.014, 1, 2.6], [0.008, 1.8, 3.5]];
+// how much of a tile's buildings to draw where a kilometre is pxKm pixels wide:
+// 0 to 1, a third for each class
+export const houseKeep = (pxKm) => CLASSES.reduce((v, [km, from, to]) => v + Math.min(1, Math.max(0, (km * pxKm - from) / (to - from))), 0) / CLASSES.length;
 
-// The space a building takes, as a circle: this share of its half length
-const ROOM = 0.9;
-// how far from a tile a road can still matter to it: a tree beside the tile's
-// edge, the house it may stand in, the house that one may give way to, the
-// road that one belongs to, and that road's neighbours
-const REACH = 0.2;
-// roads and buildings are looked up by squares of this size
-const NEAR_KM = 0.06;
-
-// lookup sorts things into squares, each under every square within r of its box
-function lookup() {
+// The file, as in dev/ground/homes.py: blocks of 2.56 km from the corner of the
+// forest's map, places in steps of 1.25 m
+const HOMES_WIDE = 20, HOMES_HIGH = 16, HOMES_KM = 2.56, STEPS = 2048;
+export const HOMES_HEAD = 2048;
+const CNT = 0, DIR = 256, LEN = DIR + 192, DEP = LEN + 192, WALL = DEP + 128, RISE = WALL + 384, COL = RISE + 96, HOMES_ALL = COL + 192;
+export const LENGTH = 1.13;
+export function decodeHomesHead(buf) {
+  const u8 = new Uint8Array(buf);
+  if (u8.length < 6 || String.fromCharCode(...u8.subarray(0, 4)) !== "HOM1") throw new FormatError("not a file of buildings");
+  const size = u8[4] | (u8[5] << 8);
+  if (size > u8.length) throw new FormatError("buildings: header cut short");
+  const d = decoder(u8.subarray(6, size), flat(1024));
+  const start = new Uint16Array(HOMES_ALL);
+  for (let i = 0; i < HOMES_ALL; i++) start[i] = d.tree(0, 8) * 16 + 8;
   const at = new Map();
-  const key = (i, j) => i * 65536 + j;
-  const t = (v) => Math.floor(v / NEAR_KM);
-  return {
-    add(v, x0, x1, n0, n1, r) {
-      for (let j = t(n0 - r); j <= t(n1 + r); j++) for (let i = t(x0 - r); i <= t(x1 + r); i++) at.has(key(i, j)) ? at.get(key(i, j)).push(v) : at.set(key(i, j), [v]);
-    },
-    get: (x, n) => at.get(key(t(x), t(n))) || [],
-  };
+  let from = size;
+  for (let k = 0; k < CLASSES.length; k++) {
+    for (const [x, y] of order(HOMES_WIDE, HOMES_HIGH)) {
+      const hi = d.tree(256, 8) * 256, len = hi + d.tree(512, 8);
+      if (len) at.set(k + "," + x + "," + y, [from, from + len]);
+      from += len;
+    }
+  }
+  return { start, at, size: from };
 }
+// the buildings of a block of class k: { x, y (steps from its corner), dir (of
+// 48 to the half turn), long, deep (m), wall, rise (m), roof (palette) }
+export function decodeHomes(u8, start, k) {
+  const d = decoder(u8, start);
+  const n = d.raw(14), places = [];
+  const fine = k === 0 ? 1 : 2;
+  const split = (m, x, y, s, up) => {
+    if (!m) return;
+    if (s === fine && !up) {
+      for (let i = 0; i < m; i++) places.push([x + fine / 2, y + fine / 2]);
+      return;
+    }
+    const a = m < 16 ? d.tree(CNT + m * 16, 4) : d.pick(m + 1);
+    if (a > m) throw new FormatError("buildings: count");
+    const h = s / 2;
+    split(a, x, y, up ? h : s, !up);
+    split(m - a, up ? x : x + h, up ? y + h : y, up ? h : s, !up);
+  };
+  split(n, 0, 0, STEPS, false);
+  let dir = 0, roof = 0;
+  return places.map(([x, y]) => {
+    dir = (dir + d.tree(DIR + k * 64, 6)) % 48;
+    const l = d.tree(LEN + k * 64, 6);
+    const deep = d.tree(DEP + Math.min(7, Math.floor(l / 3)) * 16, 3), b = k * 4 + Math.min(3, Math.floor(l / 6));
+    const wall = 2 + 0.8 * d.tree(WALL + b * 32, 5), rise = 0.9 * d.tree(RISE + b * 8, 3);
+    roof = d.tree(COL + (k * 8 + roof) * 8, 3);
+    const long = 4 * LENGTH ** l;
+    return { x, y, dir, long, deep: (long * (deep + 2)) / 10, wall, rise, roof };
+  });
+}
+
+// houses stand back from the middle of their road by about this (km), for the
+// lights in their windows
+const SETBACK_KM = 0.018;
 
 // Lights stand along streets, not anywhere in a town. The satellite's cells
 // (half a kilometre) say how much light there is; streetLights puts each point
@@ -209,89 +244,76 @@ export function* streetLights(P) {
   };
 }
 
-// createTown sorts the road pieces (cut) into square tiles of `size` km
-export function* createTown(P, land, size) {
-  const tiles = new Map();
-  for (let p = 0; p < P.length; p += PIECE) {
-    const [ax, an, bx, bn] = [P[p], P[p + 1], P[p + 2], P[p + 3]];
-    const [i0, i1] = [Math.min(ax, bx) - REACH, Math.max(ax, bx) + REACH].map((v) => Math.floor(v / size));
-    const [j0, j1] = [Math.min(an, bn) - REACH, Math.max(an, bn) + REACH].map((v) => Math.floor(v / size));
-    for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) {
-        const k = i + "," + j;
-        if (!tiles.has(k)) tiles.set(k, []);
-        tiles.get(k).push(p);
+// createTown reads the buildings of the tiles (size km a side) that a view
+// shows. read(from, to): a promise of those bytes; arrived(): called when more
+// came in
+export function createTown(read, size, arrived = () => {}) {
+  const blocks = new Map();
+  let head = null, busy = 0;
+  const per = Math.round(HOMES_KM / size);
+  const T0 = Math.round(WEST / size), T1 = Math.round(SOUTH / size);
+  const open = read(0, HOMES_HEAD).then((buf) => {
+    head = decodeHomesHead(buf);
+    arrived();
+  });
+  // class k of the block; null until it is here
+  function block(k, bx, by, room) {
+    const key = k + "," + bx + "," + by;
+    let b = blocks.get(key);
+    if (!b && room) {
+      const at = head.at.get(key);
+      b = { list: at ? null : [] };
+      blocks.set(key, b);
+      if (at) {
+        busy++;
+        read(at[0], at[1]).then((buf) => { b.list = decodeHomes(new Uint8Array(buf), head.start, k); }).catch(() => { b.list = []; }).then(() => {
+          busy--;
+          arrived();
+        });
       }
     }
-    if (p % (STEP * PIECE) === 0) yield;
+    return b ? b.list : null;
   }
-
-  // the lots along piece p that a building could stand on, whatever else does
-  function lots(p, out) {
-    const [ax, an, bx, bn, cls] = [P[p], P[p + 1], P[p + 2], P[p + 3], P[p + 4]];
-    const l = Math.hypot(bx - ax, bn - an);
-    const [ux, un] = [(bx - ax) / l, (bn - an) / l];
-    const count = Math.floor(l / (cls === HIGHWAY ? SHOP_KM : LOT_KM) + hash(ax, an, 1));
-    for (let k = 0; k < count; k++) {
-      for (const side of [-1, 1]) {
-        const id = 8 * k + (side + 1) / 2;
-        const r = (q) => hash(ax + bx, an + bn, 16 * id + q);
-        const s = ((k + 0.5 + (r(0) - 0.5) * 0.2) / count) * l;
-        const back = (cls === HIGHWAY ? SHOP_BACK_KM : SETBACK_KM) + (r(1) - 0.5) * 0.005;
-        const x = ax + ux * s - un * side * back, n = an + un * s + ux * side * back;
-        const ground = classAt(land, x, n);
-        if (ground === WATER) continue;
-        const town = ground === URBAN;
-        if (r(2) > (cls === HIGHWAY ? (town ? 0.75 : 0) : BUILT[town ? "town" : "else"])) continue;
-        // now and then a school, a church or a block of flats among the houses
-        const big = cls === HIGHWAY || r(3) < 0.025;
-        const [hl, hd, wall, rise] = big ? [0.011 + 0.017 * r(4), 0.008 + 0.009 * r(5), 0.005 + 0.004 * r(6), 0] : [0.006 + 0.004 * r(4), 0.0045 + 0.002 * r(5), r(6) < 0.4 ? 0.0055 : 0.003, 0.0018 + 0.0015 * r(7)];
-        // some stand with the gable to the street
-        const turn = !big && r(8) < 0.3 ? Math.PI / 2 : 0;
-        const dir = (Math.atan2(un, ux) + turn + 2 * Math.PI) % Math.PI;
-        // large ones come first where two want the same ground
-        out.push({ x, n, hl, hd, wall, rise, dir, seed: r(10), rank: r(9), room: ROOM * hl, first: r(11) + (big ? 1 : 0) });
-      }
+  // the buildings of tile (ti, tj) down to `keep` (houseKeep). was: what this
+  // gave before. Returns { n, data, have, gpu } and in `asked` whether more is
+  // on its way. data holds HOUSE_STRIDE bytes each: x, height, z (km) as
+  // floats, then half length and half depth (0.2 m), wall (0.1 m), roof rise
+  // (0.05 m), direction (half turn / 255), seed, rank, roof colour
+  function houses(ti, tj, keep, height, was, room = 3) {
+    const want = Math.ceil(keep * CLASSES.length);
+    if (!head) return { homes: was, asked: want > 0 };
+    let have = was ? was.have : 0;
+    if (have >= want) return { homes: was, asked: false };
+    const i = ti - T0, j = tj - T1;
+    if (i < 0 || j < 0 || i >= HOMES_WIDE * per || j >= HOMES_HIGH * per) return { homes: { n: 0, data: new Uint8Array(0), have: CLASSES.length }, asked: false };
+    const parts = [];
+    for (let k = 0; k < want; k++) {
+      const list = block(k, Math.floor(i / per), Math.floor(j / per), busy < room);
+      if (!list) break;
+      parts.push(list);
     }
-  }
-
-  // the buildings of a tile, in random order: { n, data, busy }, or null where
-  // no road comes near; busy(x, n): no room for a tree there. data holds
-  // HOUSE_STRIDE bytes each: x, height, z (km) as floats, then half length and
-  // half depth (0.2 m), wall height (0.1 m), roof rise (0.05 m), direction
-  // (half turn / 255), seed, rank, 0. A lot is built on unless a road runs over
-  // it or a lot that comes first is too close. That rule does not know of
-  // tiles, so neighbours agree about the houses at their edge
-  function houses(ti, tj, height) {
-    const near = tiles.get(ti + "," + tj);
-    if (!near) return null;
-    const roads = lookup(), all = [], some = lookup();
-    for (const p of near) {
-      roads.add(p, Math.min(P[p], P[p + 2]), Math.max(P[p], P[p + 2]), Math.min(P[p + 1], P[p + 3]), Math.max(P[p + 1], P[p + 3]), 0.034);
-      lots(p, all);
-    }
-    const onRoad = (x, n, r) => roads.get(x, n).some((p) => pieceDist(P, p, x, n) < r + ROAD_KM[P[p + 4]] / 2);
-    const inside = (h, r) => h.x >= ti * size - r && h.x < (ti + 1) * size + r && h.n >= tj * size - r && h.n < (tj + 1) * size + r;
-    const lot = all.filter((h) => inside(h, 0.1) && !onRoad(h.x, h.n, h.room));
-    for (const h of lot) some.add(h, h.x, h.x, h.n, h.n, 0.051);
-    const built = lot.filter((h) => inside(h, 0.03) && !some.get(h.x, h.n).some((o) => o.first > h.first && Math.hypot(o.x - h.x, o.n - h.n) < o.room + h.room));
-    const taken = lookup();
-    for (const h of built) taken.add(h, h.x, h.x, h.n, h.n, 0.03);
+    if (parts.length <= have) return { homes: was, asked: true };
+    have = parts.length;
     const found = [];
-    for (const h of built) {
-      const y = inside(h, 0) ? height(h.x, h.n) : null;
-      if (y !== null) found.push({ ...h, y });
-    }
+    parts.forEach((list, k) => {
+      for (const h of list) {
+        const x = (h.x * HOMES_KM) / STEPS, y = (h.y * HOMES_KM) / STEPS;
+        if (Math.floor(x / size) !== i % per || Math.floor(y / size) !== j % per) continue;
+        const X = WEST + Math.floor(i / per) * HOMES_KM + x, N = SOUTH + Math.floor(j / per) * HOMES_KM + y;
+        const seed = hash(Math.round(X * 1e4), Math.round(N * 1e4));
+        found.push({ ...h, X, N, seed, rank: Math.min(254, ((k + hash(Math.round(N * 1e4), Math.round(X * 1e4))) / CLASSES.length) * 255) });
+      }
+    });
     found.sort((a, b) => a.rank - b.rank);
     const data = new Uint8Array(found.length * HOUSE_STRIDE);
     const f = new Float32Array(data.buffer);
-    found.forEach((h, i) => {
-      f.set([h.x, h.y / 1000, -h.n], i * 5);
-      data.set([h.hl * 5000, h.hd * 5000, h.wall * 10000, h.rise * 20000, (h.dir / Math.PI) * 255, h.seed * 255, h.rank * 255, 0], i * HOUSE_STRIDE + 12);
+    found.forEach((h, q) => {
+      f.set([h.X, (height(h.X, h.N) ?? 0) / 1000, -h.N], q * 5);
+      data.set([Math.min(255, h.long * 2.5), Math.min(255, h.deep * 2.5), Math.min(255, h.wall * 10), h.rise * 20, (h.dir / 48) * 255, h.seed * 255, h.rank, h.roof], q * HOUSE_STRIDE + 12);
     });
-    return { n: found.length, data, busy: (x, n) => onRoad(x, n, 0.002) || taken.get(x, n).some((h) => Math.hypot(h.x - x, h.n - n) < h.hl + 0.002) };
+    return { homes: { n: found.length, data, have }, asked: have < want };
   }
-  return { houses };
+  return { houses, open, idle: () => !busy };
 }
 
 // what of a building can be seen, in its own frame (u along, v across, both
@@ -307,6 +329,9 @@ const FACES = [
 export const HOUSE_VERTS = new Float32Array(FACES.flatMap((f, i) => f.flatMap((p) => [...p, i])));
 export const HOUSE_FAR = 12;
 
+// roof colours: the eight means of all roofs in the photos, without the haze
+export const ROOFS = [[0.2, 0.21, 0.23], [0.3, 0.31, 0.32], [0.38, 0.39, 0.4], [0.5, 0.45, 0.4], [0.47, 0.48, 0.49], [0.57, 0.56, 0.54], [0.68, 0.69, 0.69], [0.84, 0.84, 0.83]];
+
 const houseVS = `
 attribute vec4 aPart;
 attribute vec3 aAt;
@@ -318,6 +343,7 @@ uniform vec3 uEye;
 uniform vec3 uLight;
 uniform vec3 uShadowW;
 uniform float uRoofSnow;
+const vec3 uRoofs[8] = vec3[8](${ROOFS.map((c) => `vec3(${c.join(", ")})`).join(", ")});
 uniform vec2 uKeep;
 ${grid("W")}
 ${grid("C")}
@@ -330,7 +356,7 @@ varying vec3 vCol;
 void main() {
   // sizes in km: see createTown
   vec2 half_ = aSize.xy * 0.051 * uKeep.y;
-  float wall = aSize.z * 0.0255 * uExag, rise = aSize.w * 0.01275 * uExag;
+  float wall = aSize.z * 0.0255, rise = aSize.w * 0.01275;
   float dir = aKind.x * 3.14159265;
   vec3 u = vec3(cos(dir), 0.0, -sin(dir)), v = vec3(sin(dir), 0.0, cos(dir));
   vec3 at = vec3(aAt.x, aAt.y * uExag, aAt.z);
@@ -339,7 +365,7 @@ void main() {
   u *= dot(u, to) < 0.0 ? -1.0 : 1.0;
   v *= dot(v, to) < 0.0 ? -1.0 : 1.0;
   // the foot goes a little into the ground, which slopes
-  float y = aPart.z < 0.5 ? -0.002 * uExag : aPart.z < 1.5 ? wall : wall + rise;
+  float y = aPart.z < 0.5 ? -0.003 : aPart.z < 1.5 ? wall : wall + rise;
   vec3 p = at + u * aPart.x * half_.x + v * aPart.y * half_.y + vec3(0.0, y * uKeep.y, 0.0);
   if (aKind.z > uKeep.x) p = at;
   vec2 xn = vec2(at.x, -at.z);
@@ -348,11 +374,9 @@ void main() {
   bool roof = aPart.w == 1.0 || aPart.w == 3.0;
   vec3 n = aPart.w < 0.5 ? v : !roof ? u : normalize(vec3(0.0, half_.y, 0.0) + v * rise * (aPart.w < 2.0 ? 1.0 : -1.0));
   float seed = aKind.y, s2 = fract(seed * 17.3);
-  bool flat_ = aSize.w < 0.002;
-  // roofs: grey, brown and dark shingle, pale membrane on the large flat ones
-  vec3 tile = seed < 0.35 ? vec3(0.29, 0.29, 0.3) : seed < 0.65 ? vec3(0.36, 0.315, 0.27) : vec3(0.44, 0.43, 0.415);
-  if (flat_) tile = seed < 0.6 ? vec3(0.62, 0.62, 0.6) : vec3(0.42, 0.42, 0.42);
-  tile = mix(tile * (0.85 + 0.3 * s2), vec3(0.88, 0.9, 0.93), uRoofSnow);
+  // the roof as the photo shows it
+  vec3 tile = uRoofs[int(aKind.w * 255.0 + 0.5)];
+  tile = mix(tile * (0.94 + 0.12 * s2), vec3(0.88, 0.9, 0.93), uRoofSnow);
   vec3 paint = s2 < 0.3 ? vec3(0.36, 0.31, 0.25) : s2 < 0.6 ? vec3(0.47, 0.44, 0.38) : s2 < 0.88 ? vec3(0.33, 0.36, 0.36) : vec3(0.6, 0.59, 0.56);
   // walls also get the sun back from the ground in front of them
   float lam = (max(dot(n, l), 0.0) + (roof ? 0.0 : 0.18 * max(l.y, 0.0))) * lit;

@@ -496,7 +496,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.enableVertexAttribArray(a[k]);
       gl.vertexAttribDivisor(a[k], 1);
     }
-    for (const { tile, count, keep, grow, near } of T.list) {
+    for (const { tile, count, keep, wide, near } of T.list) {
       if (cast && near > castKm) continue;
       if (!count) continue;
       if (!tile.gpu) {
@@ -507,7 +507,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.vertexAttribPointer(a.aAt, 3, gl.FLOAT, false, TREE_STRIDE, 0);
       gl.vertexAttribPointer(a.aTree, 4, gl.UNSIGNED_BYTE, true, TREE_STRIDE, 12);
       gl.vertexAttribPointer(a.aCol, 4, gl.UNSIGNED_BYTE, true, TREE_STRIDE, 16);
-      gl.uniform2f(u.uKeep, keep, grow);
+      gl.uniform2f(u.uKeep, keep, wide);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     }
     for (const k of ["aAt", "aTree", "aCol"]) {
@@ -669,7 +669,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       const h = t.tile.homes;
       if (!h.gpu) h.gpu = buffer(gl, gl.ARRAY_BUFFER, h.data);
       else gl.bindBuffer(gl.ARRAY_BUFFER, h.gpu);
-      gl.uniform2f(u.uKeep, t.homesKeep, t.grow);
+      gl.uniform2f(u.uKeep, t.homesKeep, 1);
       const verts = t.whole ? HOUSE_VERTS.length / 4 : HOUSE_FAR;
       instanced(a, [["aAt", 3, gl.FLOAT, 0], ["aSize", 4, gl.UNSIGNED_BYTE, 12], ["aKind", 4, gl.UNSIGNED_BYTE, 16]], HOUSE_STRIDE, () => gl.drawArraysInstanced(gl.TRIANGLES, 0, verts, t.homes));
     }
