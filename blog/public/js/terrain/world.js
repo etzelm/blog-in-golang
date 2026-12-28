@@ -24,6 +24,7 @@ import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { TIERS, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
+import { satBox } from "./sat.js";
 import { scene as wxScene, dim as wxDim, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
@@ -1200,11 +1201,14 @@ export async function start(root, win = window) {
       st.wxFrame = null;
       st.snowFrame = null;
       st.smokeK = 0;
+      try {
+        renderer.setWeather(null);
+        renderer.setClouds(null);
+      } catch (e2) { /* nothing was drawn */ }
       st.fireTex = null;
       try { renderer.setFires(null); } catch (e2) { /* nothing was drawn */ }
       st.inv = null;
       st.aurora = null;
-      try { renderer.setWeather(null); } catch (e2) { /* nothing was drawn */ }
       st.wx = null;
       try { showWx(); } catch (e3) { /* the scene stays clear */ }
       set("worldWx", "error");
@@ -1253,6 +1257,7 @@ export async function start(root, win = window) {
     set("worldWx", wx.state);
     root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
     root.dataset.worldWxEcho = String(wx.active ? wx.echo : 0);
+    root.dataset.worldWxSky = wx.active ? wx.cloudSource || "none" : "none";
     root.dataset.worldWxCloud = wx.active && wx.cover > 0 ? `${Math.round(wx.cover * 100)}% ${wx.baseKm != null ? Math.round(wx.baseKm * 1000) + " m" : "base unknown"}` : "none";
     if (wxEl) {
       wxEl.hidden = !lines.length;
@@ -1263,26 +1268,32 @@ export async function start(root, win = window) {
         return sp;
       }));
     }
-    if (wx.active && wx.tex) {
-      if (!was || was.tex !== wx.tex || st.wxTier !== st.tier) {
+    if (wx.active && (wx.tex || wx.sat)) {
+      if (!was || was.tex !== wx.tex || was.sat !== wx.sat || st.wxTier !== st.tier) {
         st.wxTier = st.tier;
         const geo = texGeo(st.snap, wideT.lon0, wideT.lat0);
         const tier = TIERS[st.tier];
         const block = Math.max(tier.rainBlock, small ? 2 : 1);
-        renderer.setWeather({ tex: wx.tex, geo, curtains: curtains(wx.tex, geo, block, tier.rainMax), block });
+        renderer.setWeather(wx.tex ? { tex: wx.tex, geo, curtains: curtains(wx.tex, geo, block, tier.rainMax), block } : null);
+        // the lowest tier keeps the sheet and drops its detail and shadows
+        const box = wx.sat && satBox(wx.satField, wideT.lon0, wideT.lat0);
+        renderer.setClouds(box ? { tex: wx.sat, box, detail: st.tier > 1 } : null);
       }
       const sl = wx.snowKm != null ? wx.snowKm : SNOW_KM;
       const slant = wx.wind ? [(wx.wind[0] / Math.hypot(wx.wind[0], wx.wind[1] || 1e-9)) * 0.25, (wx.wind[1] / Math.hypot(wx.wind[0] || 1e-9, wx.wind[1])) * 0.25] : [0, 0];
       // a deck is drawn at any known base; the curtains reach it only when a
       // station measured it (a forecast-only base is a lower bound, so the
       // renderer does not draw that sheet from above)
-      st.wxFrame = { cover: wx.cover, deckKm: wx.baseKm || 0, topKm: wx.cloudSource && wx.cloudSource !== "forecast" ? wx.baseKm || 0 : 0, floor: wx.cloudSource === "forecast", snowKm: sl, slant };
+      st.wxFrame = { cover: wx.cover, deckKm: wx.baseKm || 0, topKm: wx.cloudSource && !wx.floor ? wx.baseKm || 0 : 0, floor: wx.floor, snowKm: sl, slant };
     } else {
-      if (was && was.active) renderer.setWeather(null);
+      if (was && was.active) {
+        renderer.setWeather(null);
+        renderer.setClouds(null);
+      }
       st.wxFrame = null;
     }
     // redraw only for a real change, and never for a hidden page
-    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k || fiWas !== fi.tex || wa.changed || (ivWas && ivWas.line) !== iv.line) kick();
+    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.sat !== wx.sat || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k || fiWas !== fi.tex || wa.changed || (ivWas && ivWas.line) !== iv.line) kick();
     else if (st.visible && (!auWas || auWas.state !== au.state || auWas.k !== au.k || auWas.green !== au.green)) kick();
   }
   function wxFetch() {

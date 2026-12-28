@@ -32,6 +32,7 @@ type Inputs struct {
 	Snodas   *snow.Box          // SNODAS depth over the box
 	Snotel   []snow.Reading     // latest SNOTEL depth per station
 	Smoke    *[]smoke.Polygon   // HMS polygons near the box; nil = no data
+	Sat      *SatFrame          // GOES-18 infrared of the box
 	Fires    *[]fires.Detection // FIRMS detections over the box; nil = no data
 	// FiresAsOf is set by fixtures only: the recorded moment of their fires.
 	FiresAsOf time.Time
@@ -58,6 +59,7 @@ type Snapshot struct {
 	Radar        *RadarOut     `json:"radar,omitempty"`
 	Snow         *SnowOut      `json:"snow,omitempty"`      // snow on the ground; see snow.go
 	Smoke        *SmokeOut     `json:"smoke,omitempty"`     // smoke aloft; see smoke.go
+	Satellite    *SatOut       `json:"satellite,omitempty"` // where the clouds are; see satellite.go
 	Fires        *FiresOut     `json:"fires,omitempty"`     // active fires; see fires.go
 	Flow         *FlowOut      `json:"flow,omitempty"`      // river discharge; see water.go
 	LakeTemp     *LakeTempOut  `json:"lakeTemp,omitempty"`  // for the lake ice estimate
@@ -371,6 +373,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 	}
 	s.Snow = snowFrom(in, now)
 	s.Smoke = smokeFrom(in, now)
+	s.Satellite = satelliteFrom(in, now)
 	s.Fires = firesFrom(in, now)
 	s.Inversion = inversionFrom(in, now)
 	s.Flow = flowFrom(in, now)

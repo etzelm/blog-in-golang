@@ -237,6 +237,66 @@ Credit line (in the snapshot): "Fires: NASA FIRMS active fire detections
 Egress: at most 8 calls an hour while visitors come, mostly 304s; a quiet
 winter day is about 0.3 MB for the four files, a fire season day a few MB.
 
+## Where the clouds are (GOES-18)
+
+Source: GOES-18 (GOES-West) ABI band 13 (10.3 um infrared) imagery served by
+NASA's Global Imagery Browse Services (GIBS), `gibs.earthdata.nasa.gov`. No
+key, login or account.
+
+Terms (https://nasa-gibs.github.io/gibs-api-docs/, "Data Use Guidance and
+Acknowledgements", read 2026-12-27): "NASA promotes full and open sharing of
+data." Users are asked to add: "We acknowledge the use of imagery provided by
+services from NASA's Global Imagery Browse Services (GIBS), part of NASA's
+Earth Science Data and Information System (ESDIS)." The snapshot credit
+carries it with the NOAA GOES-18 attribution. No request limit is stated
+there.
+
+One call, demand driven, through `src/upstream`:
+
+| Source | Request | Size | Floor | Ceiling |
+| --- | --- | --- | --- | --- |
+| `goes-image` | WMS GetMap of the box, 73 x 38 PNG, for now less 40 minutes rounded down to 10 | about 5 KB | 10 min | 7 an hour |
+
+The time listing GIBS offers is not used: on 2026-12-27 it named a time whose
+image was still blank, and it is cached for 30 minutes. A blank image is
+refused and the stored one stays.
+
+At most about 0.8 MB a day. The image shown is 40 to about 60 minutes old
+and is not used after 75. Switch:
+`WEATHER_GOES=off`.
+
+Seen from above, a deck whose base a station measured and whose place the
+satellite sees is drawn solid, with lit tops. The billows are a look: the
+satellite says where the cloud is, not its shape. A deck known only from a
+station stays see-through from above, and one known only from the forecast or
+an estimated height is not drawn from above at all.
+
+What the server does: GIBS colours the image by brightness temperature
+(colormap `Clean_Longwave_Infrared_Window_Band` v1.3); the colour is turned
+back into degrees C (about 1 C). Air temperature at sea level comes from the
+median of the stations (lapse 6.5 K/km), and the ground height of each pixel
+from `goes/elev.bin` (made by `dev/cmd/goeselev` from the site's terrain
+grid). A pixel 8 K colder than the ground expected under it starts to count as
+cloud, 24 K colder is full cover. Those two numbers are our choice and are not
+validated against a labelled cloud mask.
+
+Height: a station's reported ceiling when one has a layer of at least
+scattered cloud. Otherwise the height at which the standard atmosphere is as
+cold as the median cloudy pixel, at least 12,000 ft above ground when
+automated stations report nothing below. The readout says "estimated", and the
+sheet is then not drawn from above.
+
+Limits: infrared cannot see low cloud or fog about as warm as the ground. If a
+station reports such a layer and the pixels around it show under half of it,
+the image is not used and the station sheet stays. Low cloud away from all
+stations can be missed. Thin high cloud reads warmer than it is, so its
+estimated height is low. Tops colder than -70 C are not told apart.
+
+Not chosen: the ABI L2 Clear Sky Mask on AWS (`noaa-goes18`, ACMC) is a better
+cloud mask (many bands, handles low cloud at night) but is NetCDF4/HDF5, which
+needs a reader we do not have. NESDIS STAR sector JPGs are in satellite
+projection with drawn borders and about 740 KB each.
+
 ## Build-time data (no runtime calls)
 
 The elevation data (USGS 3DEP) and the star catalogue are assets built by the

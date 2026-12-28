@@ -3,6 +3,8 @@
 // What is measured drives the scene; what is drawn but not measured (cloud
 // texture, streaks, flakes) is procedural detail inside those limits.
 
+import { validSat, satTexture, satLine } from "./sat.js";
+
 export const R_KM = 6371.0088;
 // the snapshot is too old to show as current past this age
 export const MAX_AGE_MS = 15 * 60000;
@@ -217,12 +219,19 @@ export function scene(raw, opts) {
     wind = [Math.sin(to) * v, Math.cos(to) * v];
   }
   const tex = textureOf(snap);
+  // the satellite, when it can be used, says where the clouds are
+  const sat = snap.satellite;
+  const placed = sat && sat.used ? sat : null;
   const out = {
     active: true,
     state: fixture ? "fixture" : snap.status === "live" ? "live" : "partial",
-    cover: c ? c.cover : 0,
-    baseKm: c && c.baseM != null ? c.baseM / 1000 : null,
-    cloudSource: c ? c.source : null,
+    cover: placed ? placed.mean : c ? c.cover : 0,
+    baseKm: placed ? (placed.baseM != null ? placed.baseM / 1000 : null) : c && c.baseM != null ? c.baseM / 1000 : null,
+    cloudSource: placed ? "satellite" : c ? c.source : null,
+    // true when the sheet's height is not measured by a station
+    floor: placed ? placed.baseSrc === "estimate" : !!c && c.source === "forecast",
+    sat: placed ? satTexture(placed) : null,
+    satField: placed,
     wind,
     snowKm: snap.snowLevel ? snap.snowLevel.m / 1000 : null,
     snowSource: snap.snowLevel ? snap.snowLevel.source : null,
@@ -247,7 +256,8 @@ export function scene(raw, opts) {
   if (snap.precipSource === "station" || snap.precipSource === "radar+station") {
     src.push(`precipitation also from ${snap.localPrecip.map((p) => p.station).join(", ")} (radar shows none there)`);
   }
-  if (c && c.source === "forecast") src.push("cloud cover: forecast");
+  if (sat) src.push(satLine(sat, now - skew - Date.parse(sat.time), ago));
+  if (!placed && c && c.source === "forecast") src.push("cloud cover: forecast");
   src.push("NOAA");
   lines.push((out.fixture ? `Fixture "${out.fixture}" · ` : "") + src.join(" · "));
   out.lines = lines;
@@ -336,6 +346,8 @@ export function validSnapshot(raw, clientNowMs) {
   if (isObj(raw.fog) && fin(raw.fog.density, 0, 1)) out.fog = { density: raw.fog.density };
   const sl = raw.snowLevel;
   if (isObj(sl) && fin(sl.m, -500, 9000)) out.snowLevel = { m: sl.m, source: str(sl.source) ? sl.source : null };
+  const sat = validSat(raw.satellite, serverMs, fixture);
+  if (sat) out.satellite = sat;
   const radar = validRadar(raw.radar, serverMs, fixture);
   if (radar) out.radar = radar;
   out.precipSource = SOURCES.includes(raw.precipSource) ? raw.precipSource : "unknown";
