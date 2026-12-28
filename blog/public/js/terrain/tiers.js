@@ -6,9 +6,9 @@
 // are never read.
 
 export const TIERS = {
-  1: { name: "low", dpr: 1, fps: 24, fpsPhone: 20, grids: "small", detail: 0, rainBlock: 3, rainMax: 300, rebakeDeg: 6, fineCore: false },
-  2: { name: "medium", dpr: 1.5, fps: 30, fpsPhone: 24, grids: "auto", detail: 2, rainBlock: 2, rainMax: 1500, rebakeDeg: 1.5, fineCore: false },
-  3: { name: "high", dpr: 2, fps: 30, fpsPhone: 30, grids: "auto", detail: 3, rainBlock: 1, rainMax: 4096, rebakeDeg: 1.5, fineCore: true },
+  1: { name: "low", dpr: 1, fps: 24, fpsPhone: 20, grids: "small", detail: 0, rainBlock: 3, rainMax: 300, rebakeDeg: 6, fineCore: false, lampCap: 8, skyGlow: false },
+  2: { name: "medium", dpr: 1.5, fps: 30, fpsPhone: 24, grids: "auto", detail: 2, rainBlock: 2, rainMax: 1500, rebakeDeg: 1.5, fineCore: false, lampCap: 20, skyGlow: true },
+  3: { name: "high", dpr: 2, fps: 30, fpsPhone: 30, grids: "auto", detail: 3, rainBlock: 1, rainMax: 4096, rebakeDeg: 1.5, fineCore: true, lampCap: 40, skyGlow: true },
 };
 
 // starting tier from hints; never above 2 before a probe

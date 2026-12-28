@@ -12,6 +12,7 @@ import { decodeStars, starFrame, skyLimits } from "/public/js/terrain/stars.js";
 import { planetsAt, planetData } from "/public/js/terrain/planets.js";
 import { compose, SNOW_KM } from "/public/js/terrain/world.js";
 import { decodeWater, lakeMesh, riverMesh } from "/public/js/terrain/water.js";
+import { decodeLamps, lampPoints, glowSources, glowProfile, lampsOn, glowOn } from "/public/js/terrain/lights.js";
 import { decodeLandCover, landTexture } from "/public/js/terrain/landcover.js";
 
 const q = new URLSearchParams(location.search);
@@ -55,6 +56,11 @@ if (theme !== "light") {
   Object.assign(frame, { starRot: starFrame(skyMs), starLim: lim.lim, starDim: lim.dim });
   // the moon at that moment, true size and phase (clear sky, no smoke)
   Object.assign(L, moonLight(skyState(skyMs), 0, 0));
+  // the town lights and their glow, the same asset and code
+  const g = decodeLamps(await (await fetch("/public/terrain/lights.bin")).arrayBuffer());
+  r.setLamps(lampPoints(g, hAt, wide.lon0, wide.lat0));
+  const { sun, moon } = skyState(skyMs);
+  Object.assign(frame, { lamps: lampsOn(sun.alt), town: { k: glowOn(sun.alt, moon), az: glowProfile(glowSources(g, wide.lon0, wide.lat0), c.eye[0], -c.eye[2]) } });
 }
 r.draw(frame, L);
 window.__snap = { png: canvas.toDataURL("image/png"), webp: canvas.toDataURL("image/webp", 0.85), gl2: ctx.gl2 };
