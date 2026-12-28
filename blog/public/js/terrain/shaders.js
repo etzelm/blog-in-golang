@@ -104,30 +104,71 @@ float satAt(vec2 xn) {
   return texture2D(uSat, vec2(uv.x, 1.0 - uv.y)).r;
 }`;
 
+// no depth under this (mm) shows, by the largest the noise can make it: 15 / 1.68
+export const DEPTH_MM = 8.5;
 // snow on the ground (snow.js): mode 0 the fixed line at uSnowKm, 1 the
 // SNODAS depth grid (texture R = depth / 10 mm, G = has data; geo as WX),
 // 2 the SNOTEL fit (depth = (h - zero km) * mm per km). Depth becomes cover
 // with our own terrain: within a 1 km model cell more snow higher up and
 // less lower down, more on north faces, none on steep rock, patchy where
 // thin, and partly hidden under the forest canopy. Needs hAt and vnoise.
+// What a model cell or a fixed line cannot know is drawn, not measured: the
+// ragged edge, rock showing on steep faces, and the wind's work on the surface.
 const SNOW = `
 uniform float uSnowMode;
 uniform sampler2D uSnowTex;
 uniform vec4 uSnowGeo;
 uniform vec2 uSnowSize;
 uniform vec3 uSnowFit;
-float snowLine(float h, float slope) {
-  return smoothstep(uSnowKm - 0.12, uSnowKm + 0.08, h + (0.5 - slope) * 0.25);
+// noise about zero over 200, 60 and 16 m; each scale goes before it is finer than
+// the pixel (gPx, km)
+float gPx = 0.0;
+float ragged(vec2 xn) {
+  float r = (vnoise(xn * 5.0 + 2.7) - 0.5) * 0.5 * (1.0 - smoothstep(0.06, 0.2, gPx));
+  if (gPx < 0.05) r += (vnoise(xn * 17.0 + 8.1) - 0.5) * 0.34 * (1.0 - smoothstep(0.018, 0.05, gPx));
+  if (gPx < 0.014) r += (vnoise(xn * 61.0) - 0.5) * 0.26 * (1.0 - smoothstep(0.005, 0.014, gPx));
+  return r;
+}
+// steep rock sheds its snow, in ribs and gullies, however much has fallen
+float bareRock(float r, float slope) { return 0.9 * smoothstep(0.36, 0.56, slope - 0.3 * r); }
+// lower on north faces and in hollows, broken up where it ends
+float snowLine(float r, float h, float slope, vec3 n) {
+  float at = h + (0.5 - slope) * 0.25 - 0.18 * n.z + 0.34 * r;
+  return smoothstep(uSnowKm - 0.05, uSnowKm + 0.05, at) * (1.0 - bareRock(r, slope));
+}
+// the share of the ground that a depth (mm) hides: patchy where it is thin
+// (patchy 0 to 1, about 0.5). Below DEPTH_MM it is none, whatever the noise
+float depthCover(float mm, float patchy, float r, float slope) {
+  float c = smoothstep(15.0, 60.0, mm * max(0.6 + 0.8 * patchy + 0.5 * r, 0.0));
+  return c * (1.0 - bareRock(r, slope));
+}
+// how the wind leaves the surface: the slope (east, north) of drifts and
+// ripples some tens of metres long
+vec2 drifts(vec2 xn) {
+  vec2 g = vec2(0.0);
+  if (gPx < 0.03) {
+    vec2 q = xn * vec2(13.0, 21.0);
+    float a = vnoise(q);
+    g += vec2(vnoise(q + vec2(0.25, 0.0)) - a, vnoise(q + vec2(0.0, 0.25)) - a) * 0.8 * (1.0 - smoothstep(0.01, 0.03, gPx));
+  }
+  if (gPx < 0.009 && uHasCore > 0.5) {
+    vec2 q = xn * vec2(47.0, 83.0) + 5.0;
+    float a = vnoise(q);
+    g += vec2(vnoise(q + vec2(0.25, 0.0)) - a, vnoise(q + vec2(0.0, 0.25)) - a) * 0.6 * (1.0 - smoothstep(0.003, 0.009, gPx));
+  }
+  return g;
 }
 float snowCover(vec2 xn, float h, float slope, vec3 n) {
-  if (uSnowMode < 0.5) return snowLine(h, slope);
+  // well under the line nothing is worked out
+  if (uSnowMode < 0.5 && h < uSnowKm - 0.6) return 0.0;
+  if (uSnowMode < 0.5) return snowLine(ragged(xn), h, slope, n);
   float mm;
   if (uSnowMode < 1.5) {
     vec2 cell = vec2((xn.x - uSnowGeo.x) / uSnowGeo.z, (uSnowGeo.y - xn.y) / uSnowGeo.w);
     vec2 uv = cell / uSnowSize;
-    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return snowLine(h, slope);
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return snowLine(ragged(xn), h, slope, n);
     vec4 t = texture2D(uSnowTex, uv);
-    if (t.g < 0.5) return snowLine(h, slope);
+    if (t.g < 0.5) return snowLine(ragged(xn), h, slope, n);
     vec2 cc = floor(cell) + 0.5;
     float hc = hAt(vec2(uSnowGeo.x + cc.x * uSnowGeo.z, uSnowGeo.y - cc.y * uSnowGeo.w));
     mm = t.r * 2550.0 * clamp(1.0 + (h - hc) * 2.0, 0.3, 2.0);
@@ -140,8 +181,8 @@ float snowCover(vec2 xn, float h, float slope, vec3 n) {
   float horiz = length(n.xz);
   mm *= 1.0 - 0.35 * (n.z / max(horiz, 1e-3)) * clamp(horiz * 3.0, 0.0, 1.0);
   mm *= 1.0 - smoothstep(0.55, 0.85, slope);
-  float patchy = vnoise(xn * 3.0) * 0.6 + vnoise(xn * 9.0) * 0.4;
-  float c = smoothstep(15.0, 60.0, mm * (0.6 + 0.8 * patchy));
+  if (mm < ${DEPTH_MM.toFixed(1)}) return 0.0;
+  float c = depthCover(mm, vnoise(xn * 3.0) * 0.6 + vnoise(xn * 9.0) * 0.4, ragged(xn), slope);
   // the forest canopy (the band between the high desert and the tree line)
   // stands over the snow: seen from above about half shows through, and less
   // the lower the eye (gLook = 1 / sin of its angle over the ground), because
@@ -297,13 +338,22 @@ void main() {
   // still show rock
   if (uLandOn > 0.5) {
     vec4 land = landAt(landEdge(xn));
-    land.rgb *= landTone(xn, dFdx(xn), dFdy(xn));
     alb = mix(land.rgb, rock, smoothstep(0.35, 0.6, slope) * 0.4);
     gCanopy = land.a;
   }
   if (uFireOn > 0.5) alb = burnt(alb, xn);
+  // what a pixel covers: narrow across the view, long away from it
+  vec2 dx = dFdx(xn), dy = dFdy(xn);
+  vec2 across = vec2(length(dx), length(dy));
+  gPx = max(min(across.x, across.y), max(across.x, across.y) / 3.0);
   float sn = snowCover(xn, h, slope, n);
+  // the ground's own tone, where the snow leaves any of it to see
+  if (uLandOn > 0.5 && sn < 0.97) alb *= landTone(xn, dx, dy);
   alb = mix(alb, snow, clamp(sn, 0.0, 1.0));
+  if (sn > 0.05) {
+    vec2 g = drifts(xn) * sn;
+    n = normalize(n + vec3(-g.x, 0.0, g.y));
+  }
   // baked cast shadows for the night, day and dusk lights, blended by theme
   vec3 shs = core ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb;
   float lam = max(dot(n, normalize(uLight)), 0.0) * dot(shs, uShadowW);

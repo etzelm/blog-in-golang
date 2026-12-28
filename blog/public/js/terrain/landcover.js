@@ -101,7 +101,7 @@ export function landTexture(land, withCore) {
 // web/test/terrain/landcover.test.js measures them again
 export const EDGES = { west: { rgb: [0.183, 0.243, 0.17], km: 0.76 }, east: { rgb: [0.473, 0.44, 0.382], km: 1.2 } };
 
-export const LAND_TAPS = 5;
+export const LAND_TAPS = 4;
 
 // GLSL for the surface fragment shader. landAt returns the class colour (rgb)
 // and canopy share (a) at xn (km east, km north), blended between cells. Each
@@ -134,7 +134,7 @@ vec2 landEdge(vec2 xn) {
   return xn + a * 0.06 + b * 0.03;
 }
 // no stand is one flat colour: age, thinning, brush and bare soil make it
-// lighter or darker by up to two fifths, over 700 m, 120 m and 30 m. Seen from low
+// lighter or darker by up to a half, over 700, 120, 30 and, near the eye, 7 m. Seen from low
 // down a pixel is a strip, long away from the eye and narrow across: the finer
 // scales are averaged over LAND_TAPS places along it, so they stay sharp across
 // (one place where the strip is short, and on the lowest tier, which has no core
@@ -147,13 +147,15 @@ float landTone(vec2 xn, vec2 dx, vec2 dy) {
   int taps = uLandCOff > 0.5 && length(far) > 0.01 ? ${LAND_TAPS} : 1;
   float px = max(min(length(dx), length(dy)), length(far) / float(taps));
   float t = (vnoise(xn * 1.4 + 3.3) - 0.5) * 0.16;
-  float a = 0.3 * (1.0 - smoothstep(0.03, 0.12, px)) / float(taps);
-  float b = 0.42 * (1.0 - smoothstep(0.008, 0.03, px)) / float(taps);
+  float a = 0.22 * (1.0 - smoothstep(0.03, 0.12, px)) / float(taps);
+  float b = 0.34 * (1.0 - smoothstep(0.008, 0.03, px)) / float(taps);
+  float c = 0.4 * (1.0 - smoothstep(0.002, 0.007, length(far)));
   if (a > 0.0) {
     for (int i = 0; i < taps; i++) {
       vec2 q = xn + far * ((float(i) + 0.5) / float(taps) - 0.5);
       t += (vnoise(q * 8.0 + 51.0) - 0.5) * a;
       if (b > 0.0) t += (vnoise(q * 34.0) - 0.5) * b;
+      if (c > 0.0) t += (vnoise(q * 150.0 + 19.0) - 0.5) * c;
     }
   }
   return 1.0 + t;

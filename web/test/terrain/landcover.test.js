@@ -201,7 +201,8 @@ describe("land cover in the renderer", () => {
     const { fs } = source("surface", true);
     const main = fs.slice(fs.indexOf("void main"));
     expect(main).toContain("landAt(landEdge(xn))");
-    expect(main).toContain("land.rgb *= landTone(xn,");
+    // the ground's fine tone only where snow leaves some of it to see
+    expect(main).toContain("if (uLandOn > 0.5 && sn < 0.97) alb *= landTone(xn, dx, dy);");
     // the angle is set before the snow uses it; straight down it changes nothing
     expect(fs).toContain("float gLook = 1.0;");
     expect(main.indexOf("gLook = clamp(")).toBeGreaterThan(0);
