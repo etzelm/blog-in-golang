@@ -468,7 +468,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     // explore) the camera goes there and back; the other sections keep theirs
     const page = shot;
     if (st.view) {
-      const top = cameraAt(st.anchors, st.h * 0.5).frame || 1;
+      const top = cameraAt(st.anchors, st.h * 0.5).frame;
       const share = st.mode === "explore" ? 1 : Math.min(1, (shot.frame || 0) / top);
       if (share > 0) shot = { ...mixShot(shot, st.view, share), labels: true };
     }
@@ -827,7 +827,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
         kick();
       }, REST_MS);
     }
-    loop(moving && !freeze);
+    loop((moving && !freeze) || !!st.sweep);
     schedule(perf.now() - a, n >= PROBE_FRAMES);
   }
 
@@ -991,7 +991,9 @@ export async function start(root, win = window, load = (u) => import(u)) {
   // explore mode with pan and zoom, peak and waypoint controls
   const hudEl = doc.querySelector("[data-world-hud]");
   const timeEl = doc.querySelector("[data-world-time]");
-  const exploreBtn = doc.querySelector("[data-explore]");
+  // <html> carries data-explore and data-world-quality as well, from the first
+  // scene of a page that the back button shows again
+  const exploreBtn = doc.querySelector("button[data-explore]");
   const resetBtn = doc.querySelector("[data-world-reset]");
   const blocked = (t) => !!(t && t.closest && t.closest(".section, .hero-text, .hero-title, a, button, input, textarea, select, label, .site-header, .site-footer, .palette, .terrain-readout, .world-ui"));
   const ptrs = new Map();
@@ -1093,7 +1095,8 @@ export async function start(root, win = window, load = (u) => import(u)) {
   // animation controls: pause (remembered) and the scene's time of day
   const pauseBtn = doc.querySelector("[data-world-pause]");
   const timeBtn = doc.querySelector("[data-world-time-mode]");
-  const pastEl = doc.querySelector("[data-world-past]");
+  // by class: <html> carries data-world-past too
+  const pastEl = doc.querySelector(".world-past");
   const showPause = () => {
     pauseBtn.setAttribute("aria-pressed", String(st.paused));
     pauseBtn.textContent = st.paused ? "Play" : "Pause";
@@ -1282,7 +1285,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
   }
   st.setTier = setTier;
   // Quality: Auto, Low, High (remembered); Auto goes back to measuring
-  const qualityBtn = doc.querySelector("[data-world-quality]");
+  const qualityBtn = doc.querySelector("button[data-world-quality]");
   if (qualityBtn) {
     const label = { auto: "Auto", low: "Low", high: "High" };
     const show = (q) => {

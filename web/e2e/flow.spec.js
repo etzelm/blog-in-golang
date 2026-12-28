@@ -2,7 +2,7 @@
 // WEATHER=fixtures, so /api/weather?state=<name> serves recorded gauges and
 // temperatures and nothing reaches OWRD, USGS or NRCS. Each test asserts the
 // state the world publishes and the readout, never pixels.
-import { test, expect } from "./fixtures.js";
+import { test, expect, otherHour } from "./fixtures.js";
 
 const PIN = { y: 1, time: "2026-12-26T20:03:00Z" };
 
@@ -71,11 +71,11 @@ test("no gauges and no temperatures: plain water, nothing said @no-wk", async ({
   await expect(hero(page)).toHaveAttribute("data-world-ice-state", "missing");
 });
 
-test("a time other than Now has plain rivers and open lakes @no-wk", async ({ page, baseURL }) => {
+test("another hour of today has plain rivers and open lakes @no-wk", async ({ page, baseURL }) => {
   const urls = await open(page, baseURL, "water-frozen");
   if (!urls) return;
   await expect(hero(page)).toHaveAttribute("data-world-ice-state", "frozen", { timeout: 20_000 });
-  await page.getByRole("button", { name: /^Scene time:/ }).click();
+  await otherHour(page);
   await expect(hero(page)).toHaveAttribute("data-world-ice-state", "moment");
   expect(await readout(page).textContent()).not.toMatch(/river flow:|lake ice:/);
 });

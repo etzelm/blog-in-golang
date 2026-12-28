@@ -528,7 +528,7 @@ describe("frames", () => {
     const a = await go(false);
     // the programs are asked for at once, the data not yet
     expect(a.t.calls("linkProgram").length).toBeGreaterThan(6);
-    expect([a.asked(), a.t.st.built, a.wait(), a.asked()]).toEqual([0, false, 1, 0]);
+    expect([a.asked(), a.t.st.built, a.wait(), a.asked()]).toEqual([0, false, 2, 0]);
     a.drv.ready = true;
     a.wait();
     expect([a.asked(), a.t.st.built]).toEqual([1, true]);
@@ -1105,9 +1105,9 @@ describe("animation", () => {
       expect(q(t, "p[data-world-time]").textContent).toMatch(text);
     };
     const to = (iso) => () => o.travel(Date.parse(iso), null);
-    step(to("2026-12-26T20:06:00Z"), "moment", "day", /^Bend Dec 26, 2026, 12:06 PM, sun 23° above/);
-    step(to("2026-12-27T00:12:00Z"), "moment", "golden", /^Bend Dec 26, 2026, 4:12 PM/);
-    step(to("2026-12-27T06:00:00Z"), "moment", "night", /^Bend Dec 26, 2026, 10:00 PM/);
+    step(to("2026-12-26T20:06:00Z"), "moment", "day", /^Bend 12:06 PM, sun 23° above/);
+    step(to("2026-12-27T00:12:00Z"), "moment", "golden", /^Bend 4:12 PM/);
+    step(to("2026-12-27T06:00:00Z"), "moment", "night", /^Bend 10:00 PM/);
     expect(t.calls("framebufferTexture2D").length).toBeGreaterThan(bakes + 2);
     step(() => btn.click(), "now", "day", /^Bend 2:14 PM, sun 17° above/);
   });
@@ -1394,6 +1394,23 @@ describe("page life and layout helpers", () => {
     expect(t.handlers.pagehide).toHaveLength(0);
     expect(t.handlers.pageshow).toHaveLength(0);
   }, 20000);
+
+  // <html> carries the page's state under the names of two of its buttons
+  // (data-explore always, data-world-quality on a slow card) and must not be
+  // taken for them: their label would replace the whole page
+  it("keeps the page when it is shown again and pressed anywhere", async () => {
+    const t = await boot({ html: MARKUP.replace("<p data-world-hud></p>", "<p data-world-hud></p><button data-world-quality hidden>Auto</button>") });
+    warm(t);
+    const html = t.doc.documentElement;
+    html.dataset.worldQuality = t.root.dataset.worldQuality = "1x";
+    t.fire("pagehide", { persisted: true });
+    t.fire("pageshow", { persisted: true });
+    await vi.waitFor(() => expect(t.root.__world).toBeTruthy(), { timeout: 5000 });
+    t.root.click();
+    expect(html.querySelector("[data-hero]")).toBe(t.root);
+    expect(html.dataset.explore).toBe("0");
+    expect(html.querySelector("button[data-world-quality]").textContent).toBe("Auto");
+  });
 
   it.each([["cannot load", (t) => { t.win.fetch = vi.fn(() => Promise.reject(new Error("offline"))); }, "error"], ["is not wanted any more", (t) => { t.win.matchMedia = vi.fn((q) => ({ matches: /reduced-motion/.test(q) })); }, "reduced-motion"]])("keeps the still when the scene %s after the page is shown again", async (_, change, reason) => {
     const t = await boot();

@@ -41,7 +41,7 @@ export const BARE = MARKUP
 // a page with the time machine: its panel, the line of readings and the
 // addresses of the module and of the recorded days
 export const withPast = (html) => html
-  .replace("<p data-world-hud></p>", '<div data-world-past role="group" aria-label="Time machine" hidden></div><div data-world-now hidden></div><p data-world-hud></p>')
+  .replace("<p data-world-hud></p>", '<div class="world-past" data-world-past role="group" aria-label="Time machine" hidden></div><div data-world-now hidden></div><p data-world-hud></p>')
   .replace('data-world-peaks="/t/peaks.json"', 'data-world-peaks="/t/peaks.json" data-world-moments-src="/t/moments.js" data-world-moments="/t/moments/index.json"');
 
 // a stand-in for moments.js, handed to start() as its loader: after open()

@@ -2,7 +2,7 @@
 // whole, off the résumé's text and off the hero card. Sizes sit on both sides of
 // each place where the layout changes. Live WebGL2 path only; a project on the
 // static path has no controls and stops.
-import { test, expect } from "./fixtures.js";
+import { test, expect, openPast } from "./fixtures.js";
 
 test.use({ reducedMotion: "no-preference" });
 // every new size is a full redraw, slow without a graphics card
@@ -30,42 +30,49 @@ async function resize(page, width, height) {
 }
 
 // every fault as a sentence, so a failure names the control and by how much
-const faults = (page) =>
-  page.evaluate(() => {
+const faults = (page, least = 4) =>
+  page.evaluate((least) => {
     const box = (el) => {
       const r = el.getBoundingClientRect();
       return { l: r.left, t: r.top + scrollY, r: r.right, b: r.bottom + scrollY };
     };
     const shown = (el) => el.checkVisibility() && el.getBoundingClientRect().width > 1;
     const over = (a, b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.5;
-    const ui = [...document.querySelectorAll(".world-ui .btn, .world-hud, .world-time, .world-wx")].filter(shown).map((el) => ({ name: el.className.split(" ").pop(), ...box(el) }));
+    const ui = [...document.querySelectorAll(".world-ui .btn, .world-hud, .world-time, .world-wx, .world-now, .world-past")].filter(shown).map((el) => ({ name: el.className.split(" ").pop(), ...box(el) }));
     const fixed = getComputedStyle(document.querySelector(".world-ui")).position === "fixed";
     const card = box(document.querySelector(".hero-text"));
     const panel = box(document.querySelector("#experience"));
-    const out = ui.length < 4 ? [`only ${ui.length} controls shown`] : [];
+    const out = ui.length < least ? [`only ${ui.length} controls shown`] : [];
+    // in explore, and with the time machine open on a phone, the page steps aside
+    const alone = document.documentElement.dataset.explore === "1";
     ui.forEach((a, i) => {
       if (a.l < 0 || a.r > innerWidth) out.push(`${a.name} runs off the screen: ${Math.round(a.l)} to ${Math.round(a.r)} of ${innerWidth}`);
-      if (over(a, card)) out.push(`${a.name} lies over the hero card by ${Math.round(card.b - a.t)}px`);
+      if (!alone && over(a, card)) out.push(`${a.name} lies over the hero card by ${Math.round(card.b - a.t)}px`);
       // a fixed row passes every line of the panel as the page scrolls
-      if (fixed ? a.l < panel.r : over(a, panel)) out.push(`${a.name} lies over the panel by ${Math.round(panel.r - a.l)}px`);
+      if (!alone && (fixed ? a.l < panel.r : over(a, panel))) out.push(`${a.name} lies over the panel by ${Math.round(panel.r - a.l)}px`);
       ui.slice(i + 1).forEach((b) => over(a, b) && out.push(`${a.name} lies over ${b.name}`));
     });
     return out;
-  });
+  }, least);
 
-// sizes with the shortest label on the time button, then one size with the
-// longest ("Golden hour", two steps on), where the row needs the most room
+// every size as the page opens, then one with a reading's source shown, then
+// with the time machine open on its fullest day and its list of sources
 async function check(page, sizes, last) {
   for (const [w, h] of sizes) {
     await resize(page, w, h);
     expect(await faults(page), `${w}x${h}`).toEqual([]);
   }
-  const btn = page.locator("[data-world-time-mode]");
-  await btn.dispatchEvent("click");
-  await btn.dispatchEvent("click");
-  await expect(btn).toHaveText("Golden hour");
   await resize(page, ...last);
-  expect(await faults(page), `${last.join("x")}, Golden hour`).toEqual([]);
+  await page.locator(".now-line button").first().click();
+  await expect(page.locator("#now-detail")).toBeVisible();
+  expect(await faults(page), `${last.join("x")}, a reading's source`).toEqual([]);
+  await openPast(page);
+  expect(await faults(page, 2), `${last.join("x")}, time machine`).toEqual([]);
+  await page.locator(".past-day", { hasText: "Wildfires" }).click();
+  await expect(page.locator(".past-note")).toContainText("September 10, 2024");
+  await page.locator(".past-more summary").click();
+  await expect(page.locator(".past-facts a").first()).toBeVisible();
+  expect(await faults(page, 2), `${last.join("x")}, what is real here`).toEqual([]);
 }
 
 for (const theme of ["dark", "light"]) {

@@ -309,7 +309,7 @@ describe("the button", () => {
   it("is shown only with a panel and an address to load", async () => {
     expect(btn(await boot()).hidden).toBe(false);
     expect(btn(await boot({ html: HTML.replace(' data-world-moments-src="/t/moments.js"', "") })).hidden).toBe(true);
-    expect(btn(await boot({ html: HTML.replace(/<div data-world-past[^]*?<\/div>/, "") })).hidden).toBe(true);
+    expect(btn(await boot({ html: HTML.replace(/<div class="world-past"[^]*?<\/div>/, "") })).hidden).toBe(true);
     expect(btn(await boot({ html: HTML.replace('data-world-animate="1"', 'data-world-animate="0"') })).hidden).toBe(true);
   });
 
@@ -352,6 +352,29 @@ describe("the button", () => {
     await t.settle();
     expect(open).not.toHaveBeenCalled();
     expect(btn(t).hasAttribute("aria-busy")).toBe(false);
+  });
+});
+
+describe("a scene that ends with the panel open", () => {
+  it("takes the panel along", async () => {
+    const t = await boot();
+    await t.past.open(t);
+    t.w.stop("context-lost");
+    expect([t.st.pastOpen, ds(t).worldPast, q(t, ".world-past").hidden, q(t, ".world-past").children.length]).toEqual([null, "", true, 0]);
+  });
+
+  // <html> carries data-world-past from the first scene; the second one must not
+  // take it for the panel
+  it("opens again in the scene that starts when the back button shows the page", async () => {
+    const t = await boot();
+    await t.past.open(t);
+    t.fire("pagehide", { persisted: true });
+    t.fire("pageshow", { persisted: true });
+    await vi.waitFor(() => expect(t.root.__world).toBeTruthy(), { timeout: 5000 });
+    await t.settle();
+    expect(q(t, ".world-past").hidden).toBe(true);
+    await t.past.open(t);
+    expect([ds(t).worldPast, t.past.o.panel === q(t, ".world-past"), q(t, "[data-hero]") === t.root]).toEqual(["open", true, true]);
   });
 });
 

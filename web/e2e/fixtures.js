@@ -192,3 +192,17 @@ export const test = base.extend({
 export async function noHorizontalOverflow(page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 }
+
+// The time machine: open its panel, or go straight to another hour of today
+// (the slider has the focus when the panel opens).
+export async function openPast(page) {
+  await page.getByRole("button", { name: "Time machine" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-world-past", /open|alone/);
+  await expect(page.locator(".past-day")).toHaveCount(4);
+}
+export async function otherHour(page) {
+  await openPast(page);
+  await expect(page.getByRole("slider", { name: "Time in Bend" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("html")).toHaveAttribute("data-world-clock", "moment");
+}
