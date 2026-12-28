@@ -540,14 +540,6 @@ a.chip:hover { color: var(--heading); background: var(--hover); }
 .post-excerpt a { position: relative; z-index: 1; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .post-excerpt [style*="color"] { color: var(--accent) !important; }
 .post-card .chips { margin-top: auto; padding-top: var(--space-2); }
-@media (min-width: 900px) {
-  .post-grid > .post-card--featured { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  .post-card--featured .post-thumb { aspect-ratio: auto; min-height: 22rem; border-bottom: 0; border-right: 1px solid var(--border); }
-  .post-card--featured .post-body { padding: var(--space-7); justify-content: center; }
-  .post-card--featured .post-title { font-size: var(--text-2xl); letter-spacing: -0.04em; line-height: 1.1; }
-  .post-card--featured .post-excerpt { font-size: var(--text-md); }
-  .post-card--featured .chips { margin-top: var(--space-3); }
-}
 .empty-state { padding: var(--space-7); text-align: center; color: var(--text-2); }
 /* shared element transition: post card -> article hero */
 .vt-source .post-thumb, .vt-source .strip-thumb, .article-hero { view-transition-name: post-media; }
