@@ -106,6 +106,9 @@ small 27447, wide 164954, wide-small 46138, core 129804, core-small 39444 bytes)
   surface has beyond the slope of the 75 m mesh, B holds a baked sky view. Exact
   encoding and the extent are in `detail.json`; the asset table the page uses is
   `public/js/terrain/detail.js`.
+* `detail/*.jpg` go through `jpegtran -copy none -optimize -progressive` last: the same
+  pixels in 26 KiB less, which keeps the home page under its weight limit even when
+  the still pictures load as well.
 * `detail/terrain-detail-t3-next.avif`: the same 12.5 m maps in a smaller file, for
   a visit that already asked for the 25 m maps and then moves up to these (two full
   sets in one visit are too heavy). This program does not write it. Make it from the JPEG after each run, with

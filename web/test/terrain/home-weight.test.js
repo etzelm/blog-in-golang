@@ -9,8 +9,8 @@
 // read from the page's rules, and REST covers what the files here cannot show.
 // On develop 163b056 the sums came within 4 KiB of a real Chromium's in all
 // four cases (measured: 2,435, 2,515, 2,608 and 2,688). A visit as the limit
-// has it: nobody scrolls, and the scene is live within eight seconds. After
-// that the lower stills come too, up to 195 KiB in the light theme.
+// has it: nobody scrolls. A scene that takes more than eight seconds to come
+// gets the lower stills as well, up to 195 KiB in the light theme.
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -60,8 +60,8 @@ function scripts() {
 
 // the still pictures a wide screen loads: the hero's, and the lower sections'
 // only when nothing holds them back until the scene covers them
-function stills(theme) {
-  const held = css.includes("html[data-world-wait]:not([data-world]) .vista .still{display:none}")
+function stills(theme, late) {
+  const held = !late && css.includes("html[data-world-wait]:not([data-world]) .vista .still{display:none}")
     && String(read("public/js/theme-init.js")).includes('setAttribute("data-world-wait"');
   // Chromium gets as far as the third section at 1440x900
   const lower = held ? [] : ["featured", "education", "about"];
@@ -116,7 +116,7 @@ async function visit(time, { tier = 3, press = false, early = false } = {}) {
   return [...new Set(t.requests.map((r) => r[0]))];
 }
 
-const weigh = (theme, asked) => Math.round(REST + sum(SITE) + sum(stills(theme)) + sum(asked));
+const weigh = (theme, asked, late) => Math.round(REST + sum(SITE) + sum(stills(theme, late)) + sum(asked));
 
 describe("the home page at the highest quality stays under its weight limit", () => {
   const CASES = [["dark", "day", DAY], ["dark", "night", NIGHT], ["light", "day", DAY], ["light", "night", NIGHT]];
@@ -130,6 +130,12 @@ describe("the home page at the highest quality stays under its weight limit", ()
     expect(kib).toBeLessThanOrEqual(LIMIT - ROOM);
     // and the sum is a whole page, not one that lost its files
     expect(kib).toBeGreaterThan(2350);
+  });
+
+  it.each(CASES)("%s theme, %s: a scene so late that the lower stills load too", async (theme, when, time) => {
+    const kib = weigh(theme, await visit(time), true);
+    console.log(`home, late scene, ${theme} theme, ${when}: ${kib} KiB of ${LIMIT}`);
+    expect(kib).toBeLessThanOrEqual(LIMIT);
   });
 
   it.each(CASES)("%s theme, %s: High pressed after the page chose medium", async (theme, when, time) => {
