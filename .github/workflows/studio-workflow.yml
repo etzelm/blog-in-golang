@@ -151,14 +151,15 @@ jobs:
 
   dependabot:
     name: 'Dependabot'
-    needs: [studio-build]
+    needs: [studio-build, publish-resume]
     runs-on: [self-hosted, Linux, ARM64, studio]
     if: ${{ (github.actor == 'dependabot[bot]' || github.actor == 'etzelm') && github.event_name == 'pull_request' }}
     env:
       PR_URL: ${{github.event.pull_request.html_url}}
       GITHUB_TOKEN: ${{secrets.TOKEN}}
     steps:
-      # This job only runs after studio-build passed, so merge directly.
+      # This job only runs after studio-build passed and the résumé PDF
+      # compiled to one page (publish-resume), so merge directly.
       # `gh pr merge --auto` failed whenever the PR was already mergeable
       # with a non-required check neutral or failing ("unstable status"),
       # which left Dependabot PRs open for days. merge-pr.sh merges only the
