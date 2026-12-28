@@ -87,6 +87,25 @@ export const PROGRAMS = ["surface", "sky", "route", "bake"];
 // costs exactly what it did before
 export const WX_PROGRAMS = ["deck", "rain"];
 
+// the programs of the layers that load later: source and attributes by name.
+// compile() builds them in the background and compiled() takes them over while
+// the card is idle. A program asked for before that makes the page wait for the
+// driver and for all drawing in the queue, up to a second on a first visit
+const BASE = ["aPos", "aK", "aCorner", "aInst"];
+const LATE = {
+  deck: [() => source("deck", true), BASE],
+  rain: [() => source("rain", true), BASE],
+  lake: [() => waterSource("lake"), ["aPos", "aIce"]],
+  river: [() => waterSource("river"), ["aPos", "aOther", "aSide", "aFlow"]],
+  inversion: [inversionSource, ["aPos"]],
+  trees: [treeSource, ["aPos", "aAt", "aTree", "aCol"]],
+  roads: [roadSource, ["aCorner", "aFrom", "aTo", "aHalf"]],
+  homes: [houseSource, ["aPart", "aAt", "aSize", "aKind"]],
+  lamps: [() => ({ vs: header(true, "vs") + LAMP_VS, fs: header(true, "fs") + LAMP_FS }), ["aPos", "aLamp"]],
+  stars: [() => starsSource(true), ["aDir", "aMag", "aBv"]],
+  milkyway: [() => milkyWaySource(true), ["aPos"]],
+};
+
 // prepare compiles every program; ready() is true once the driver is done
 // (KHR_parallel_shader_compile, immediately without it); finish() links.
 export function prepare(gl) {
@@ -147,6 +166,30 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let sat = null;
   let lamps = null;
   const dead = [];
+  // compile starts the late programs of these names; compiled() is true once
+  // the driver has them all (at once without KHR_parallel_shader_compile)
+  const soon = new Map();
+  const built = new Map();
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  const compile = (names) => { for (const n of names) if (!soon.has(n)) soon.set(n, link(gl, n, LATE[n][0]())); };
+  const compiled = () => {
+    if (parallel && ![...soon.values()].every((l) => gl.getProgramParameter(l.p, parallel.COMPLETION_STATUS_KHR))) return false;
+    for (const n of [...soon.keys()]) {
+      // one that does not link fails where its layer is set up
+      try { built.set(n, late(n)); } catch (error) { built.set(n, { error }); }
+    }
+    return true;
+  };
+  const late = (n) => {
+    const done = built.get(n);
+    if (built.delete(n)) {
+      if (done.error) throw done.error;
+      return done;
+    }
+    const l = soon.get(n) || link(gl, n, LATE[n][0]());
+    soon.delete(n);
+    return check(gl, l, LATE[n][1]);
+  };
   let lights = LIGHTS;
   let exagNow = 1;
   let wx = null;
@@ -233,7 +276,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // setStars uploads the catalogue (stars.js decodeStars) and compiles the
   // sprite program the first time; a night sky only
   function setStars(cat) {
-    if (!stars) stars = { prog: check(gl, link(gl, "stars", starsSource(true)), ["aDir", "aMag", "aBv"]), vbo: null, n: 0, pvbo: null, pn: 0 };
+    if (!stars) stars = { prog: late("stars"), vbo: null, n: 0, pvbo: null, pn: 0 };
     if (stars.vbo) gl.deleteBuffer(stars.vbo);
     stars.vbo = buffer(gl, gl.ARRAY_BUFFER, cat.data);
     stars.n = cat.n;
@@ -257,7 +300,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       milky = null;
     }
     if (!map) return;
-    const prog = check(gl, link(gl, "milkyway", milkyWaySource(true)), ["aPos"]);
+    const prog = late("milkyway");
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -295,7 +338,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // compiled when the asset arrives; rivers are replaced when a finer grid
   // lands under them
   function waterProgs() {
-    if (!water) water = { lake: check(gl, link(gl, "lake", waterSource("lake")), ["aPos", "aIce"]), river: check(gl, link(gl, "river", waterSource("river")), ["aPos", "aOther", "aSide", "aFlow"]), lakes: null, rivers: null };
+    if (!water) water = { lake: late("lake"), river: late("river"), lakes: null, rivers: null };
     return water;
   }
   const meshOf = (m) => ({ vbo: buffer(gl, gl.ARRAY_BUFFER, m.verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.idx), count: m.count });
@@ -415,7 +458,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // cast: their shadows on the ground instead of the trees
   function drawTrees(f, L, cast) {
     const T = f.trees;
-    if (!trees) trees = { ...check(gl, link(gl, "trees", treeSource()), ["aPos", "aAt", "aTree", "aCol"]), samples: gl.getParameter(gl.SAMPLES) > 0 };
+    if (!trees) trees = { ...late("trees"), samples: gl.getParameter(gl.SAMPLES) > 0 };
     const { u, a } = trees;
     gl.useProgram(trees.p);
     gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
@@ -482,7 +525,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // the inversion layer (inversion.js): the program is compiled the first
   // time there is one to draw; west = its western limit in grid km
   function setInversion(d) {
-    if (d && !mist) mist = { prog: check(gl, link(gl, "inversion", inversionSource()), ["aPos"]), west: 0 };
+    if (d && !mist) mist = { prog: late("inversion"), west: 0 };
     if (d) mist.west = d.west;
   }
 
@@ -525,7 +568,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     if (lamps && lamps.vbo) gl.deleteBuffer(lamps.vbo);
     if (lamps) lamps.vbo = null;
     if (!data || !data.length) return;
-    if (!lamps) lamps = { prog: check(gl, link(gl, "lamps", { vs: header(true, "vs") + LAMP_VS, fs: header(true, "fs") + LAMP_FS }), ["aPos", "aLamp"]), vbo: null, n: 0 };
+    if (!lamps) lamps = { prog: late("lamps"), vbo: null, n: 0 };
     lamps.vbo = buffer(gl, gl.ARRAY_BUFFER, data);
     lamps.n = data.length / 5;
   }
@@ -591,7 +634,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     if (roads && roads.vbo) gl.deleteBuffer(roads.vbo);
     if (roads) roads.vbo = null;
     if (!data || !data.length) return;
-    if (!roads) roads = { prog: check(gl, link(gl, "roads", roadSource()), ["aCorner", "aFrom", "aTo", "aHalf"]), vbo: null, n: 0 };
+    if (!roads) roads = { prog: late("roads"), vbo: null, n: 0 };
     roads.vbo = buffer(gl, gl.ARRAY_BUFFER, data);
     roads.n = data.length / ROAD_FLOATS;
   }
@@ -614,7 +657,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
 
   // the houses of the tiles in the picture (town.js createTown, trees.js pick)
   function drawHomes(f, L) {
-    if (!homes) homes = { prog: check(gl, link(gl, "homes", houseSource()), ["aPart", "aAt", "aSize", "aKind"]), vbo: buffer(gl, gl.ARRAY_BUFFER, HOUSE_VERTS) };
+    if (!homes) homes = { prog: late("homes"), vbo: buffer(gl, gl.ARRAY_BUFFER, HOUSE_VERTS) };
     const { u, a } = homes.prog;
     bindScene(homes.prog, f, L);
     gl.uniform1f(u.uRoofSnow, f.roofSnow || 0);
@@ -744,7 +787,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   function weatherProgs() {
     if (!wx || !wx.progs) {
       const out = {};
-      for (const n of WX_PROGRAMS) out[n] = check(gl, link(gl, n));
+      for (const n of WX_PROGRAMS) out[n] = late(n);
       wx = { progs: out, off: true };
     }
   }
@@ -1173,6 +1216,9 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.deleteBuffer(quad);
     gl.deleteBuffer(corners);
     for (const k in progs) gl.deleteProgram(progs[k].p);
+    for (const l of [...soon.values(), ...built.values()]) if (l.p) gl.deleteProgram(l.p);
+    soon.clear();
+    built.clear();
     setDetail(null);
     setFine(null);
     setSnow(null);
@@ -1206,5 +1252,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

@@ -62,7 +62,7 @@ and the changes are not approved by it.
   terrain-core-small.bin (121.92 to 121.58 W, 43.93 to 44.21 N, 75 m and 150 m
   cells). The four tiles n45w123, n44w123, n45w121 and n44w121 are used only by
   these grids; peaks, skyline and contours use the first two tiles.
-* Quantised to 1 m steps and stored as 16 bit deltas (format TRN1).
+* Quantised to 1 m steps and stored as 16 bit residuals (format TRN1).
 * Peak elevations in peaks.json are the highest 1/3 arc-second source pixel
   within 250 m of the GNIS point (a DEM summit, not a surveyed elevation), so
   they differ from published values by a few metres (they were taken from the 1

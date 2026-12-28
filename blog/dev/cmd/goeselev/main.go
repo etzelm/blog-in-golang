@@ -11,42 +11,24 @@ import (
 	"math"
 	"os"
 
+	"github.com/etzelm/blog-in-golang/dev/terrain"
 	"github.com/etzelm/blog-in-golang/src/weather/goes"
 )
 
 const (
 	in     = "public/terrain/terrain-wide.bin"
 	out    = "src/weather/goes/elev.bin"
-	header = 56
 	radius = 6371008.8 // metres, the terrain grids' local frame
 )
 
 // build reads a TRN1 grid (layout: public/js/terrain/format.js) and averages
 // it over each pixel of the cloud grid.
 func build(b []byte) ([]byte, error) {
-	le := binary.LittleEndian
-	if len(b) < header || string(b[:4]) != "TRN1" {
-		return nil, errors.New("not a TRN1 grid")
+	g, err := terrain.Decode(b)
+	if err != nil {
+		return nil, err
 	}
-	w, h := int(le.Uint16(b[6:])), int(le.Uint16(b[8:]))
-	if len(b) != header+w*h*2 {
-		return nil, errors.New("wrong length")
-	}
-	f32 := func(o int) float64 { return float64(math.Float32frombits(le.Uint32(b[o:]))) }
-	cell, minM, stepM := f32(12), f32(16), f32(20)
-	lon0, lat0 := math.Float64frombits(le.Uint64(b[32:])), math.Float64frombits(le.Uint64(b[40:]))
-	x0, y0 := f32(48), f32(52)
-	q := make([]uint16, w*h)
-	for i := range q {
-		d := le.Uint16(b[header+i*2:])
-		switch {
-		case i%w > 0:
-			d += q[i-1]
-		case i > 0:
-			d += q[i-w]
-		}
-		q[i] = d
-	}
+	w, h, cell, lon0, lat0, x0, y0 := g.W, g.H, g.CellM, g.Lon0, g.Lat0, g.X0M, g.Y0M
 	var sum [goes.Cells]float64
 	var n [goes.Cells]int
 	k := math.Pi / 180 * radius
@@ -59,7 +41,7 @@ func build(b []byte) ([]byte, error) {
 			if x < 0 || y < 0 || x >= goes.Cols || y >= goes.Rows {
 				continue
 			}
-			sum[y*goes.Cols+x] += minM + float64(q[r*w+c])*stepM
+			sum[y*goes.Cols+x] += float64(g.Z[r*w+c])
 			n[y*goes.Cols+x]++
 		}
 	}
@@ -68,7 +50,7 @@ func build(b []byte) ([]byte, error) {
 		if n[i] == 0 {
 			return nil, errors.New("the terrain grid does not cover the box")
 		}
-		le.PutUint16(res[i*2:], uint16(int16(math.Round(sum[i]/float64(n[i])))))
+		binary.LittleEndian.PutUint16(res[i*2:], uint16(int16(math.Round(sum[i]/float64(n[i])))))
 	}
 	return res, nil
 }

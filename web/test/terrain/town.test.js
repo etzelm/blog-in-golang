@@ -310,9 +310,10 @@ describe("drawing the town", () => {
 
 describe("the town in the world", () => {
   const file = (name) => () => Promise.resolve({ arrayBuffer: async () => bin(name) });
-  const boot = async (quality, { off, roads = file("roads.bin"), core = file("terrain-core.bin"), attr = "" } = {}) => {
+  const boot = async (quality, { off, roads = file("roads.bin"), core = file("terrain-core.bin"), attr = "", before } = {}) => {
     const html = MARKUP.replace('data-world-peaks="/t/peaks.json"', `data-world-peaks="/t/peaks.json" data-world-land-src="/t/landcover.bin" ${off ? attr : 'data-world-roads="/t/roads.bin" ' + attr}`);
     const t = build({ html, store: { "terrain-quality": quality }, fetchOver: { "/t/landcover.bin": file("landcover.bin"), "/t/roads.bin": roads, "/t/core.bin": core } });
+    if (before) before(t);
     const w = await start(t.root, t.win);
     t.frame(700);
     t.run(9);
@@ -385,11 +386,14 @@ describe("the town in the world", () => {
     expect(t.root.dataset.worldReason).toBe("gpu-oom");
   });
   it("carries on without streets when their program does not compile", async () => {
-    let send;
-    const t = await boot("high", { roads: () => new Promise((ok) => { send = () => ok({ arrayBuffer: async () => bin("roads.bin") }); }) });
-    t.gl.getProgramParameter = () => 0;
-    send();
+    let failed = 0;
+    const t = await boot("high", { before: ({ gl }) => {
+      const param = gl.getProgramParameter;
+      gl.getProgramParameter = (p, k) => (k === "LINK_STATUS" && p.shaders.some((x) => /float aHalf/.test(x.src)) ? (failed++, false) : param(p, k));
+    } });
     await t.wait();
+    expect(t.asked("roads.bin")).toBe(1);
+    expect(failed).toBeGreaterThan(0);
     expect(t.root.dataset.worldStreets).toBeUndefined();
     expect(t.st.lost).toBeFalsy();
   });
