@@ -1327,4 +1327,20 @@ describe("page life and layout helpers", () => {
     expect(t.doc.documentElement.style.getPropertyValue("--world-ui-top")).toBe("916px");
     Element.prototype.getBoundingClientRect = base;
   });
+
+  it("makes room for the readouts above the phone controls, and again when they come or go", async () => {
+    const t = await boot({ html: MARKUP.replace('<h1 class="hero-title">Hi</h1>', '<div class="world-ui"></div><h1 class="hero-title">Hi</h1><div class="hero-text">card</div>') });
+    const ui = t.doc.querySelector(".world-ui");
+    const top = () => t.doc.documentElement.style.getPropertyValue("--world-ui-top");
+    // not shown yet: one row of buttons
+    expect(top()).toBe("740px");
+    const ro = t.ros.find((r) => r.observed.includes(ui));
+    let h = 115;
+    Object.defineProperty(ui, "offsetHeight", { get: () => h });
+    ro.cb();
+    expect(top()).toBe("669px");
+    h = 83;
+    ro.cb();
+    expect(top()).toBe("701px");
+  });
 });

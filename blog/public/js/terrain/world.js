@@ -44,8 +44,10 @@ const PROBE_FRAMES = 10;
 // big high-density screens)
 const MAX_PIXELS = 3840 * 2160;
 // what peak labels must stay clear of; in explore the panels are gone
-const KEEP_OUT = ".site-header, .hero-title, .hero-text, .terrain-readout, .world-ui, .world-time, .world-wx, main > .section, .vista-caption";
-const KEEP_OUT_EXPLORE = ".site-header, .world-ui, .world-time, .world-wx";
+// the controls one by one: their box spans the screen on phones and tablets
+const CONTROLS = ".world-ui .btn, .world-hud, .world-time, .world-wx";
+const KEEP_OUT = `.site-header, .hero-title, .hero-text, .terrain-readout, ${CONTROLS}, main > .section, .vista-caption`;
+const KEEP_OUT_EXPLORE = `.site-header, ${CONTROLS}`;
 const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
 // re-bake shadows once the sun or moon has moved this far (degrees), and not
 // more often than every BAKE_MS
@@ -311,6 +313,7 @@ export async function start(root, win = window) {
   host.insertBefore(canvas, host.firstChild);
 
   const heroCard = doc.querySelector(".hero-text");
+  const uiEl = doc.querySelector(".world-ui");
   const peakEls = new Map();
   doc.querySelectorAll("[data-peak]").forEach((el) => peakEls.set(el.dataset.peak, el));
   const freeze = freezeOf(win);
@@ -334,11 +337,13 @@ export async function start(root, win = window) {
 
   function measure() {
     st.domKey = "";
-    // phones and tablets: the controls sit at the foot of the first screen,
-    // or just below the hero card when that runs past it
+    // phones and tablets: the controls and the readouts above them end at the
+    // foot of the first screen, or start just below the hero card when there is
+    // no room for that (44: one row of buttons, before they are shown)
     if (heroCard) {
       const r = heroCard.getBoundingClientRect();
-      doc.documentElement.style.setProperty("--world-ui-top", `${Math.round(Math.max(win.innerHeight - 60, r.bottom + win.scrollY + 16))}px`);
+      const h = (uiEl && uiEl.offsetHeight) || 44;
+      doc.documentElement.style.setProperty("--world-ui-top", `${Math.round(Math.max(win.innerHeight - 16 - h, r.bottom + win.scrollY + 16))}px`);
     }
     const items = [];
     doc.querySelectorAll("[data-shot]").forEach((el) => {
@@ -835,6 +840,8 @@ export async function start(root, win = window) {
   // the hero card can change size without the page changing height; labels
   // and the hero framing follow it
   if (heroCard) ro.observe(heroCard);
+  // the readouts come and go and the buttons wrap: the row moves up to fit
+  if (uiEl) ro.observe(uiEl);
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop("context-lost"); });
   // back/forward cache: a cached page only pauses and carries on when shown
   // again; a page that is really going away lets go of the GPU
