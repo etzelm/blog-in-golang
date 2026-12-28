@@ -20,5 +20,33 @@
     "weight": { "max": 1000, "unit": "KiB", "home": { "mobile": 1600, "desktop": 2667 } },
     "heap": { "max": 50, "unit": "MB" },
     "rest": { "max": 1, "unit": "% of a core", "home": { "mobile": 2, "desktop": 2 } }
+  },
+  "seen": {
+    "lcp seen": { "max": 2500, "unit": "ms" },
+    "text seen": { "max": 2500, "unit": "ms" }
+  },
+  "live": {
+    "phone": {
+      "weight": { "max": 1600, "unit": "KiB" },
+      "heap": { "max": 50, "unit": "MB" },
+      "rest": { "max": 2, "unit": "% of a core" },
+      "scrolls": { "max": 5, "share": 10, "unit": "MB more" },
+      "visits": { "max": 5, "share": 10, "unit": "MB more" },
+      "shift": { "max": 0.1, "unit": "" },
+      "press": { "max": 200, "unit": "ms" }
+    },
+    "tablet": {
+      "shift": { "max": 0.1, "unit": "" },
+      "press": { "max": 200, "unit": "ms" }
+    },
+    "desktop": {
+      "weight": { "max": 2667, "unit": "KiB" },
+      "heap": { "max": 100, "unit": "MB" },
+      "rest": { "max": 2, "unit": "% of a core" },
+      "scrolls": { "max": 5, "share": 10, "unit": "MB more" },
+      "visits": { "max": 5, "share": 10, "unit": "MB more" },
+      "shift": { "max": 0.1, "unit": "" },
+      "press": { "max": 200, "unit": "ms" }
+    }
   }
 }

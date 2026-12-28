@@ -6,7 +6,8 @@
 # Env: E2E_TAG (image tag, default "local"), SHOTS=1 (run the screenshot spec
 # instead of the suite), LIMITS=1 (run the limits gate, limits.mjs, instead of
 # the suite), E2E_ARGS (extra args for `playwright test`),
-# E2E_DEADLINE (hard limit for the run inside the container, default 15m),
+# E2E_DEADLINE (hard limit for the run inside the container, default 15m, 25m
+# for the limits gate, which measures again after a miss),
 # E2E_DOCKER_ARGS (extra docker run flags), E2E_NAME (container name).
 set -euo pipefail
 
@@ -42,10 +43,11 @@ done
 # checkout; the trap removes it on exit, error or signal, and a run that was
 # killed with SIGKILL (no trap runs) leaves one behind that the next run of the
 # same checkout removes before it starts. Inside, `timeout` bounds the whole
-# run (E2E_DEADLINE, default 15m, above Playwright's 12 minute globalTimeout),
+# run (E2E_DEADLINE, 15m for the suite, above Playwright's 12 minute globalTimeout),
 # so even a container whose client died stops by itself instead of keeping
 # browsers busy on the runner.
 deadline="${E2E_DEADLINE:-15m}"
+if [ "${LIMITS:-}" = "1" ]; then deadline="${E2E_DEADLINE:-25m}"; fi
 label="blog-e2e.checkout=$(printf '%s' "$root" | cksum | cut -d' ' -f1)"
 stale="$(docker ps -aq --filter "label=${label}")"
 if [ -n "$stale" ]; then
