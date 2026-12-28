@@ -61,14 +61,14 @@ export function at(day, ms) {
 // one sentence on what is seen at this moment
 export function caption(day, x, o = {}) {
   const r = x.raw;
-  if (day.fires) return x.fires ? `Satellites had marked ${x.fires.toLocaleString("en-US")} hot spots by now.` : "No satellite pass on record yet.";
+  if (day.fires) return x.fires ? `Satellites had marked ${x.fires.toLocaleString("en-US")} hot spots by now.` : "No satellite pass in this record yet. The fires were already burning.";
   if (r.aurora) {
     if (o.low) return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9. The lights are not drawn at low quality.`;
     if (o.bright) return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9, but the sky is still too bright to see the lights.`;
     return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9.`;
   }
-  if (r.bend && r.bend.tempF != null) return `Bend airport: ${r.bend.tempF}°F${r.bend.visMi != null ? `, sight ${r.bend.visMi} mi` : ""}.`;
-  return "Nothing was recorded at this hour.";
+  if (r.bend && r.bend.tempF != null) return `Bend airport at ${fmt("time", Date.parse(r.bend.time))}: ${r.bend.tempF}°F${r.bend.visMi != null ? `, sight ${r.bend.visMi} mi` : ""}.`;
+  return "No airport report here for this hour.";
 }
 
 const GROUPS = [["recorded", "Recorded"], ["modelled", "From a weather model"], ["computed", "Calculated"], ["unknown", "Not on record"]];
@@ -107,7 +107,8 @@ export function factList(doc, facts) {
     }
     if (gaps.length) {
       ul.append(el(doc, "li", "", `${gaps.join(", ")}.`));
-      if (gaps.some((g) => /^clouds$/i.test(g))) ul.append(el(doc, "li", "", "Without a record of clouds the sky is drawn clear, and without one of snow the snow line stays where the plain map has it."));
+      if (gaps.some((g) => /^clouds$/i.test(g))) ul.append(el(doc, "li", "", "Without a record of clouds the sky is drawn clear."));
+      if (gaps.some((g) => /^snow/i.test(g))) ul.append(el(doc, "li", "", "Without a record of snow the snow line is only drawn, always at the same height."));
     }
     box.append(ul);
   }
@@ -121,7 +122,8 @@ const TODAY = [
 
 // open(o) fills o.panel and returns { close }. o: { panel, button, index
 // (address of the list of days), get (address -> JSON), now(), travel(ms,
-// snapshot, ease), low(), closed() }
+// snapshot, ease), low(), closed() }, and drop(), which only clears the panel:
+// for a scene that has ended
 export function open(o) {
   const { panel, button } = o;
   const doc = panel.ownerDocument;
@@ -192,6 +194,8 @@ export function open(o) {
     range.min = String(Date.parse(d.from));
     range.max = String(Date.parse(d.to));
     range.step = String(STEP);
+    // one recorded moment has no hours to slide through
+    range.hidden = range.max - range.min < STEP;
     const ms = d.today ? o.now() : Date.parse(d.at);
     range.value = String(ms);
     facts(d.today ? TODAY : d.data.facts);
@@ -220,15 +224,18 @@ export function open(o) {
     if (!d.today) l.append(el(doc, "span", "visually-hidden", `, ${d.label}`));
     days.append(l);
   }
-  function close() {
-    if (shut) return;
+  function drop() {
     shut = true;
-    const held = panel.contains(doc.activeElement);
     panel.hidden = true;
     panel.replaceChildren();
     delete panel.dataset.moved;
     panel.removeEventListener("keydown", onKey);
     button.textContent = label;
+  }
+  function close() {
+    if (shut) return;
+    const held = panel.contains(doc.activeElement);
+    drop();
     if (held) button.focus();
     o.closed();
   }
@@ -252,5 +259,5 @@ export function open(o) {
   }).catch(() => {
     if (!shut) note.textContent = "The recorded days could not be loaded. Today still works.";
   });
-  return { close };
+  return { close, drop };
 }

@@ -318,7 +318,7 @@ gives the same bytes every time.
 | --- | --- | --- |
 | Northern lights, 2024-05-10 | 6 PM to 6 AM, opens 11:45 PM | Kp (`kp-20240511.json`) |
 | Wildfires, 2024-09-10 | 3 PM to 3 PM, opens 3:20 AM, after the night pass of 3:13 AM, which has the most detections | FIRMS rows (`firms-*-20240910.csv`) |
-| Valley fog, 2026-12-20 | 10 to 11 AM while only the reports of 10:55 and 10:56 are known, the whole day with the station archive; opens 10:56 AM | three stations and five SNOTEL sites (`inversion-20261220.json`) |
+| Valley fog, 2026-12-20 | the one moment of 10:56 AM, with no slider, while only the reports of 10:55 and 10:56 are known, the whole day with the station archive; opens 10:56 AM | three stations and five SNOTEL sites (`inversion-20261220.json`) |
 
 | Archive | What for | URL |
 | --- | --- | --- |
@@ -334,10 +334,12 @@ Rules:
 - Smoke counts during the hours of the satellite images it was drawn from and
   one hour more. At night there is none: unknown, not clean air.
 - A fire detection counts from its satellite pass on, for 24 hours. What burned
-  before the first pass in the record is unknown.
+  before the first pass in the record is unknown. Low-confidence detections are
+  dropped, and one fire can be marked in several passes. Where inside its pixel
+  a fire burned is unknown too: the scene places the flames at random there.
 - Snow is one field a day: the SNODAS grid valid on the evening before, else
-  the station fit. No snow archive is asked for in September; that day says
-  nothing about snow, not that the ground was bare.
+  the station fit. Without either the day says that snow is not on record and
+  the scene keeps its fixed snow line, not that the ground was bare.
 - No forecast grid, radar or satellite cloud picture: there is no archive of
   them here. The snow level that `Build` estimates is dropped.
 - Never read: the constructed fixtures (`ovation-storm.json` and others). A test

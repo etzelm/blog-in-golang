@@ -177,6 +177,17 @@ describe("a recorded day", () => {
   });
 });
 
+describe("a day with one recorded moment", () => {
+  it("has no slider, and gets it back for another day", async () => {
+    await ready({ answers: { "/public/terrain/moments/index.json?v=1": async () => ({ ...INDEX, days: INDEX.days.map((d) => (d.id === "2024-05-10" ? { ...d, from: "2024-05-11T06:42:00Z", to: "2024-05-11T06:48:00Z" } : d)) }) } });
+    await pick("2024-05-10");
+    expect(p.range.hidden).toBe(true);
+    expect(p.panel.querySelector(".past-when").textContent).toBe("11:45 PM");
+    await pick("2024-09-10");
+    expect(p.range.hidden).toBe(false);
+  });
+});
+
 describe("a slow or failing network", () => {
   it("says that it loads, and leaves the picture alone meanwhile", async () => {
     const d = deferred();
@@ -266,6 +277,15 @@ describe("closing", () => {
     expect(p.closed).toHaveBeenCalledTimes(1);
   });
 
+  it("can be cleared for a scene that has ended, with nothing left behind", async () => {
+    await ready();
+    p.slide(NOW - HOUR);
+    p.m.drop();
+    p.key("Escape", p.panel);
+    expect([p.panel.hidden, p.panel.childElementCount, p.panel.dataset.moved, p.button.textContent]).toEqual([true, 0, undefined, "Time machine"]);
+    expect(p.closed).not.toHaveBeenCalled();
+  });
+
   it("starts afresh the next time", async () => {
     await ready();
     p.slide(NOW - HOUR);
@@ -331,12 +351,12 @@ describe("the sentence under the slider", () => {
   const say = (day, raw, fires = 0) => caption(day, { raw, fires });
   it("speaks of the fires, the storm, the airport, or of nothing", () => {
     expect(say({ fires: {} }, {}, 1234)).toBe("Satellites had marked 1,234 hot spots by now.");
-    expect(say({ fires: {} }, {})).toBe("No satellite pass on record yet.");
+    expect(say({ fires: {} }, {})).toBe("No satellite pass in this record yet. The fires were already burning.");
     expect(say({}, { aurora: storm(9) })).toBe("Storm strength Kp 9.0 of 9.");
-    expect(say({}, { bend: { tempF: 34, visMi: 0.25 } })).toBe("Bend airport: 34°F, sight 0.25 mi.");
-    expect(say({}, { bend: { tempF: 34 } })).toBe("Bend airport: 34°F.");
-    expect(say({}, { bend: {} })).toBe("Nothing was recorded at this hour.");
-    expect(say({}, {})).toBe("Nothing was recorded at this hour.");
+    expect(say({}, { bend: { time: "2026-12-20T18:55:00Z", tempF: 34, visMi: 0.25 } })).toBe("Bend airport at 10:55 AM: 34°F, sight 0.25 mi.");
+    expect(say({}, { bend: { time: "2026-12-20T18:55:00Z", tempF: 34 } })).toBe("Bend airport at 10:55 AM: 34°F.");
+    expect(say({}, { bend: {} })).toBe("No airport report here for this hour.");
+    expect(say({}, {})).toBe("No airport report here for this hour.");
   });
 });
 

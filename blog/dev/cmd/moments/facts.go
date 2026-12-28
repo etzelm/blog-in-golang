@@ -78,7 +78,7 @@ func (r *records) kpFacts() []fact {
 	}
 	return []fact{
 		say("kp", recorded, srcKp, "The planet's magnetic storm index Kp stood between %.1f and %.1f, on a scale that ends at 9.", lo, hi),
-		say("aurora", computed, srcSWPC, "How far south the lights reach is computed from Kp with NOAA's rule of thumb, and their brightness is our own estimate."),
+		say("aurora", computed, srcSWPC, "How far south the lights reach is computed from Kp with NOAA's rule of thumb, and their shape, colours and brightness are our own drawing."),
 	}
 }
 
@@ -94,7 +94,8 @@ func (r *records) fireFacts() []fact {
 	}
 	first := local(ds[0].Time)
 	return []fact{
-		say("fires", recorded, srcFIRMS, "Satellites marked %d hot spots on this map in %d passes, the first at %s.", len(ds), passes, first),
+		say("fires", recorded, srcFIRMS, "Satellites marked %d hot spots on this map in %d passes, the first at %s. Marks of low confidence are left out, and one fire can be marked in several passes.", len(ds), passes, first),
+		say("flames", computed, srcFIRMS, "The flames are placed at random inside each satellite pixel and sized from its measured heat."),
 		say("fires", unknown, none, "Fires before %s: no satellite pass in this record.", first),
 	}
 }

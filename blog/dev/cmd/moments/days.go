@@ -62,11 +62,12 @@ var days = []day{
 		Snodas: utc("2024-09-09 00:00"),
 	},
 	{
-		// the whole day PST, or 10 to 11 AM while only that moment is known;
-		// opens at 10:56 AM, when the last of the three station reports is in
+		// the whole day PST, or the one moment of the station reports of 10:55
+		// and 10:56 AM while only those are known: the mountain temperatures
+		// that show the trapped cold air are from 10 AM and stand for an hour
 		ID: "2026-12-20", Title: "Valley fog", Label: "December 20, 2026",
 		From: utc("2026-12-20 08:00"), To: utc("2026-12-21 08:00"), At: utc("2026-12-20 18:56"),
-		HourFrom: utc("2026-12-20 18:00"), HourTo: utc("2026-12-20 19:00"),
+		HourFrom: utc("2026-12-20 18:55"), HourTo: utc("2026-12-20 18:59"),
 		Inversion: "inversion-20261220.json",
 		Smoke:     []time.Time{utc("2026-12-20 00:00"), utc("2026-12-21 00:00")},
 		Snodas:    utc("2026-12-20 00:00"),

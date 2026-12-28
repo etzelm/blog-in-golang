@@ -69,11 +69,13 @@ const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 export function readings(snap, opts) {
   const out = [];
   const now = opts.now - (snap.skewMs || 0);
+  // the hour, with the day when that was not today
+  const when = (t) => say(t, "time") + (say(t, "day") === say(now, "day") ? "" : ` on ${say(t, "day")}`);
   const b = snap.bend;
   if (b && b.tempF != null) {
     const t = Date.parse(b.time);
     const old = b.stale || now - t > OLD_MS.obs;
-    out.push({ id: "temp", text: `${b.tempF}°F${b.name === "Bend" ? "" : ` in ${b.name}`}${old ? ` at ${say(t, "time")}` : ""}`, more: b.text ? lower(b.text) : "", detail: `Measured at ${b.name} airport (${b.station}) at ${say(t, "time")}. From the National Weather Service.` });
+    out.push({ id: "temp", text: `${b.tempF}°F${b.name === "Bend" ? "" : ` in ${b.name}`}${old ? ` at ${when(t)}` : ""}`, more: b.text ? lower(b.text) : "", detail: `Measured at ${b.name} airport (${b.station}) at ${when(t)}. From the National Weather Service.` });
   }
   const s = snap.snow;
   if (s && opts.line !== null && opts.line !== undefined) {
@@ -84,13 +86,13 @@ export function readings(snap, opts) {
       id: "snow",
       text: `snow ${opts.line > BEND_M ? `line ${ft}` : "down to Bend"}${old ? ` on ${say(t, "day")}` : ""}`,
       more: "",
-      detail: s.source === "snodas" ? `Estimated from NOAA's daily snow model (SNODAS) for ${say(t, "day")}: above this height most ground east of the crest has snow.` : `Estimated from ${s.fit.n} mountain snow stations (USDA SNOTEL) read at ${say(t, "time")}.`,
+      detail: s.source === "snodas" ? `Estimated from NOAA's daily snow model (SNODAS) for ${say(t, "day")}: above this height most ground east of the crest has snow.` : `Estimated from ${s.fit.n} mountain snow stations (USDA SNOTEL) read at ${when(t)}.`,
     });
   }
   const g = snap.flow && (snap.flow.gauges.find((x) => x.id === "14064500") || snap.flow.gauges.find((x) => x.river === "Deschutes River"));
   if (g) {
     const old = g.stale || now - g.time > OLD_MS.flow;
-    out.push({ id: "river", text: `Deschutes ${Math.round(g.cfs).toLocaleString("en-US")} cfs${old ? ` at ${say(g.time, "time")}` : ""}`, more: "", detail: `${g.name}, measured at ${say(g.time, "time")}: ${flowWord(g.pct)} for the month. ${g.agency === "usgs" ? "From the U.S. Geological Survey" : "From the Oregon Water Resources Department"}, provisional.` });
+    out.push({ id: "river", text: `Deschutes ${Math.round(g.cfs).toLocaleString("en-US")} cfs${old ? ` at ${when(g.time)}` : ""}`, more: "", detail: `${g.name}, measured at ${when(g.time)}: ${flowWord(g.pct)} for the month. ${g.agency === "usgs" ? "From the U.S. Geological Survey" : "From the Oregon Water Resources Department"}, provisional.` });
   }
   if (opts.extra) out.push({ id: "extra", more: "", ...opts.extra });
   return out;

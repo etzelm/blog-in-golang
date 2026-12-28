@@ -50,7 +50,7 @@ export function fakePast() {
   const m = { o: null, loads: [] };
   m.load = async (u) => {
     m.loads.push(u);
-    return { open: (o) => { m.o = o; return { close: () => o.closed() }; } };
+    return { open: (o) => { m.o = o; return { close: () => o.closed(), drop: () => { o.panel.hidden = true; o.panel.replaceChildren(); } }; } };
   };
   m.open = async (t) => {
     t.doc.querySelector("[data-world-time-mode]").click();
@@ -128,6 +128,7 @@ export function build(o = {}) {
     performance: { now: () => clock.t },
     requestAnimationFrame: (cb) => { raf.cb = cb; return ++raf.id; },
     cancelAnimationFrame: vi.fn(() => { raf.cb = null; }),
+    clearTimeout: () => {},
     setTimeout: (f, ms) => { delays.push(ms); if (hook.onTimeout) { const h = hook.onTimeout; hook.onTimeout = null; h(); } if (o.hold === ms) return timers.push({ ms, fn: f }); f(); return 0; },
     localStorage: o.noStorage ? undefined : { getItem: (k) => (k in store ? store[k] : null) },
     addEventListener: (type, fn, opts) => { (handlers[type] ||= []).push({ fn, once: !!(opts && opts.once) }); },

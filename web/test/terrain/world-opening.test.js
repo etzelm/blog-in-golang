@@ -188,8 +188,8 @@ describe("no opening", () => {
     near(t.st.skyMs, NOW);
     expect(asked(t, "/api/weather")).toBe(1);
     expect(asked(t, "/t/water.bin")).toBe(1);
-    // it was not seen: the next page of this visit may still play it
-    expect(t.win.sessionStorage.m["terrain-opening"]).toBeUndefined();
+    // its first frames showed the sunrise: not again in this visit
+    expect(t.win.sessionStorage.m["terrain-opening"]).toBe("1");
   });
 });
 

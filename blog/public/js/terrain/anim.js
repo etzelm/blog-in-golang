@@ -60,7 +60,7 @@ export function bendDay0(ms, zone = "America/Los_Angeles") {
 // The opening: once a visit the sky runs from the last sunrise to this minute.
 export const SWEEP_MS = 2600;
 // a page that took longer than this to come alive is being read: no opening
-export const SWEEP_BY_MS = 8000;
+export const SWEEP_BY_MS = 5000;
 // a sweep with frames this slow, three in a row, is cut short
 export const SWEEP_SLOW_MS = 90;
 export function sweepFrom(now, place = BEND) {

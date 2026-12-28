@@ -342,6 +342,26 @@ describe("the button", () => {
     expect([ds(t).worldPast, past.o !== null]).toEqual(["open", true]);
   });
 
+  it.each([
+    ["scrolled on", (t) => t.win.scrollY += 400],
+    ["went to another control", (t) => Object.defineProperty(t.doc, "activeElement", { value: q(t, "[data-world-quality]"), configurable: true })],
+  ])("leaves a visitor alone who %s while it loaded, and opens at the next press", async (_, move) => {
+    const past = fakePast();
+    let done;
+    const t = await boot({ ...PHONE, load: (u) => new Promise((r) => (done = () => past.load(u).then(r))) });
+    btn(t).click();
+    // slow (the harness runs short timers at once): the button says so
+    expect(btn(t).textContent).toBe("Loading…");
+    move(t);
+    done();
+    await t.settle();
+    expect([past.o, btn(t).textContent, btn(t).hasAttribute("aria-busy"), ds(t).worldPast, ds(t).explore]).toEqual([null, "Time machine", false, undefined, undefined]);
+    btn(t).click();
+    done();
+    await t.settle();
+    expect(past.o).not.toBeNull();
+  });
+
   it("opens nothing when the scene ended while it loaded", async () => {
     let done;
     const open = vi.fn();
@@ -374,6 +394,7 @@ describe("a scene that ends with the panel open", () => {
     await t.settle();
     expect(q(t, ".world-past").hidden).toBe(true);
     await t.past.open(t);
+    expect(btn(t).textContent).toBe("Time machine");
     expect([ds(t).worldPast, t.past.o.panel === q(t, ".world-past"), q(t, "[data-hero]") === t.root]).toEqual(["open", true, true]);
   });
 });

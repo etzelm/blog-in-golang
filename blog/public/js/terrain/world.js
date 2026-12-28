@@ -847,6 +847,8 @@ export async function start(root, win = window, load = (u) => import(u)) {
   }
   function endSweep(why = "played") {
     st.sweep = "";
+    // a slow card has shown its sunrise too: once a visit is enough
+    sweepSeen(win, true);
     st.timeEase = TIME_EASE_MS;
     set("worldOpening", why);
     const f = st.afterSweep;
@@ -909,10 +911,9 @@ export async function start(root, win = window, load = (u) => import(u)) {
     for (const off of offs.splice(0)) off();
     set("explore", "0");
     if (st.pastOpen) {
+      st.pastOpen.drop();
       st.pastOpen = null;
       set("worldPast", "");
-      pastEl.hidden = true;
-      pastEl.replaceChildren();
     }
     mo.disconnect();
     ro.disconnect();
@@ -1163,9 +1164,20 @@ export async function start(root, win = window, load = (u) => import(u)) {
     if (timeBtn.getAttribute("aria-busy") === "true") return;
     settle(0);
     timeBtn.setAttribute("aria-busy", "true");
+    // a slow line: the button says so, and a visitor who has moved on
+    // meanwhile is left alone
+    const name = timeBtn.textContent;
+    const at = win.scrollY;
+    const held = doc.activeElement;
+    const wait = win.setTimeout(() => { timeBtn.textContent = "Loading…"; }, 300);
+    const ready = () => {
+      win.clearTimeout(wait);
+      timeBtn.textContent = name;
+    };
     try {
       const m = await load(root.dataset.worldMomentsSrc);
-      if (st.lost) return;
+      ready();
+      if (st.lost || doc.activeElement !== held || Math.abs(win.scrollY - at) > 100) return;
       timeBtn.removeAttribute("title");
       st.pastOpen = m.open({
         panel: pastEl, button: timeBtn, get: (u) => get(u, "json"), index: root.dataset.worldMoments, now: wallNow, travel, low: () => st.tier < 2,
@@ -1185,6 +1197,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
       showClock();
     } catch (e) {
       // offline or blocked: the button stays and can be tried again
+      ready();
       timeBtn.title = "The time machine could not be loaded";
     } finally {
       timeBtn.removeAttribute("aria-busy");

@@ -835,7 +835,7 @@ html[data-explore="1"] .world-now, html:not([data-explore="1"]) .world-wx { disp
 .past-when { min-width: 4rem; text-align: right; color: var(--heading); font-variant-numeric: tabular-nums; }
 .past-note { margin: 0; min-height: 1.5em; color: var(--text); }
 .past-more summary { cursor: pointer; width: fit-content; min-height: 1.5rem; }
-.past-facts { max-height: min(12rem, 30svh); overflow: auto; overscroll-behavior: contain; }
+.past-facts { max-height: max(6rem, min(12rem, 18svh)); overflow: auto; overscroll-behavior: contain; }
 .past-facts h3 { margin: var(--space-2) 0 0; font-size: inherit; line-height: inherit; letter-spacing: 0; font-weight: 600; color: var(--heading); }
 .past-facts ul { margin: 0; padding-left: 1rem; }
 .past-facts a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
