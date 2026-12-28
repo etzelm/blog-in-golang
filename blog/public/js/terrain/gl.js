@@ -721,12 +721,14 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(d.u.uCover, W.cover);
     gl.uniform1f(d.u.uTime, f.time || 0);
     gl.uniform2fv(d.u.uWind, f.wind || ZERO2);
-    gl.uniform3fv(d.u.uSun, L.sun);
+    // the tops stand in the open sun, the base sees what comes through
+    const over = f.eye[1] >= W.deckKm * f.exag;
+    gl.uniform3fv(d.u.uSun, (over && L.sunOpen) || L.sun);
     gl.uniform3fv(d.u.uLight, L.dir);
-    gl.uniform3fv(d.u.uAmb, L.amb);
+    gl.uniform3fv(d.u.uAmb, (over && L.ambOpen) || L.amb);
     gl.uniform3fv(d.u.uFog, L.fog);
     gl.uniform2fv(d.u.uFogK, f.fogK);
-    gl.uniform1f(d.u.uBelow, f.eye[1] < W.deckKm * f.exag ? 1 : 0);
+    gl.uniform1f(d.u.uBelow, over ? 0 : 1);
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.enableVertexAttribArray(d.a.aPos);
     gl.vertexAttribPointer(d.a.aPos, 2, gl.FLOAT, false, 0, 0);
@@ -900,7 +902,6 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uExag, f.exag);
     gl.uniform3fv(u.uLight, L.dir);
     gl.uniform3fv(u.uShadowW, L.shadowW);
-    gl.uniform3fv(u.uSun, L.sun);
     gl.uniform3fv(u.uAmb, L.amb);
     gl.uniform1f(u.uLin, L.lin || 0);
     gl.uniform3fv(u.uFog, L.fog);
@@ -918,6 +919,10 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     const radarOn = f.wx && wx && !wx.off;
     const W = f.wx && wx && (!wx.off || sat) ? f.wx : null;
     gl.uniform1f(u.uCover, W ? W.cover : -1);
+    // with cloud shadows on the ground the sun is given as in the open; without
+    // them it is the mean under the cloud
+    gl.uniform3fv(u.uSun, (W && L.sunOpen) || L.sun);
+    gl.uniform3fv(u.uAmbOpen, (W && L.ambOpen) || L.amb);
     // satellite cloud shadows only above the lowest tier
     bindClouds(u, W && sat && sat.detail);
     if (sat) gl.uniform4fv(u.uSatBox, sat.box);
