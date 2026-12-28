@@ -104,9 +104,18 @@ export const tauOf = (code) => 0.1 * (Math.pow(2, code / DEPTH_K) - 1);
 // where a layer has got to (km east, north) t seconds after the scan. A standing
 // wave stays where it is while the wind blows through it
 export function carried(l, s) {
-  const t = Math.max(0, Math.min(CARRY_S, s)) / 1000;
+  const t = Math.max(-CARRY_S, Math.min(CARRY_S, s)) / 1000;
   const k = 1 - 0.85 * l.wave * (l.ice > 0.5 ? 0.6 : 1);
   return [l.wind[0] * t * k, l.wind[1] * t * k];
+}
+
+// what holds for the whole sky at a moment between two scans
+export function between(d, to, ms) {
+  if (!to) return d;
+  const k = Math.max(0, Math.min(1, (ms - d.time) / (to.time - d.time)));
+  const m = (a, b) => a + (b - a) * k;
+  const l = (a, b) => ({ ice: m(a.ice, b.ice), broken: m(a.broken, b.broken), wave: m(a.wave, b.wave), wind: [m(a.wind[0], b.wind[0]), m(a.wind[1], b.wind[1])], any: a.any || b.any, span: [Math.min(a.span[0], b.span[0]), Math.max(a.span[1], b.span[1])] });
+  return { ...d, k, down: m(d.down, to.down), beam: m(d.beam, to.beam), cover: m(d.cover, to.cover), upper: l(d.upper, to.upper), lower: l(d.lower, to.lower) };
 }
 
 const DIRS = [[4, 0.12], [14, 0.2], [30, 0.27], [50, 0.24], [74, 0.17]];
@@ -158,7 +167,7 @@ export function cloudLight(L, down, beam = 1) {
 // The eye settles on the clouds it looks at, the ground stays as dark as it is
 // under them; the beam is given as in the open, because the shadow map takes the
 // clouds' part of it
-const GREY = 0.42;
+const GREY = 0.5;
 export function openUp(L, d) {
   if (!L.atm) return Math.pow(d.down, -0.4);
   const C = cloudLight(L, d.down);
@@ -275,7 +284,7 @@ float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
   float a = nz(vec3(q, z), 19.0, ds).a - 0.41;
   float b = nz(vec3(q, z + 5.0), 6.1, ds).a - 0.41;
   // rolls and cells in water cloud, combed fibres in ice
-  float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.2;
+  float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.7 + (nz(vec3(q, z + 8.0), 1.3, ds).r - 0.56) * 0.7;
   float ice = nz(vec3(q.x * 0.16, q.y, z), 11.0, ds * 0.5).b * 0.65 + nz(vec3(q.x * 0.2, q.y, z + 2.0), 4.3, ds * 0.5).b * 0.35 - 0.68;
   return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * 1.3, ice * 4.5, kind.x)) * mix(1.0, 0.75, kind.z), -1.8, 1.4) - 0.25);
 }
@@ -284,8 +293,9 @@ float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
 vec2 fray(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
   vec2 q = vec2(dot(p, flow) * mix(1.0, 0.35, kind.x), dot(p, vec2(-flow.y, flow.x)));
   vec4 a = nz(vec3(q, z), 9.0, ds), b = nz(vec3(q, z + 3.0), 3.1, ds);
-  vec2 o = vec2((a.a - 0.41) * 3.0 + b.r - 0.56, (a.b - 0.68) + 0.7 * (b.b - 0.68));
-  return (flow * o.x * 1.6 + vec2(-flow.y, flow.x) * o.y) * 2.6 * (1.0 - 0.6 * kind.z);
+  // never so far over so short a way that the edge would fold over itself
+  vec2 o = vec2((a.a - 0.41) * 6.0 + (b.a - 0.41) * 2.4 + (b.r - 0.56) * 0.35, (a.g - 0.48) * 3.0 + (b.g - 0.48) * 0.8);
+  return (flow * o.x * 1.3 + vec2(-flow.y, flow.x) * o.y) * (1.0 - 0.6 * kind.z);
 }
 // the layer over p with its fine detail; w = how much thicker than measured
 vec4 colU(vec2 p, float ds) {
@@ -322,10 +332,11 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
     // separate cells (kind.y) leave gaps; a sheet only has a billowed top
     float open = kind.y * 0.62;
     float s = (n - open) / (1.0 - open) + 0.55 * (1.0 - kind.y) - 0.75 * h * h * calm;
-    s -= (1.0 - d) * 0.28 * calm * (0.35 + h);
+    float e = nz(vec3(p, P.z * 1.1) + 9.0, 0.9, ds).g;
+    s -= ((1.0 - d) * 0.34 + (1.0 - e) * 0.2 - 0.1) * calm * (0.35 + h);
     // the underside is ragged, not cut off
     float rag = nz(vec3(p, P.z * 0.9) + 5.0, 3.7, ds).r;
-    wet = smoothstep(0.0, 0.22, s) * smoothstep(0.0, 0.06 + 0.3 * rag, h) * (0.55 + 0.75 * h) * (0.6 + 0.9 * n) / (1.0 - 0.75 * open);
+    wet = smoothstep(0.0, mix(0.22, 0.5, kind.y), s) * smoothstep(0.0, 0.06 + 0.3 * rag, h) * (0.55 + 0.75 * h) * (0.6 + 0.9 * n) / (1.0 - 0.75 * open);
   }
   return mix(wet, ice, kind.x);
 }
@@ -385,19 +396,30 @@ export const FINE_N = 384;
 const FINE_FS = `
 varying vec2 vNdc;
 uniform sampler2D uPic;
+uniform sampler2D uNext;
 uniform float uCells;
-void main() {
-  vec2 p = (vNdc * 0.5 + 0.5) * uCells - 0.5;
-  vec2 i = floor(p), f = p - i;
-  vec2 a = 1.0 - f;
+uniform vec4 uMap;
+uniform vec4 uShift;
+uniform float uMix;
+vec3 smoothAt(sampler2D s, vec2 at) {
+  vec2 d = asinh((at - uMap.xy) / uMap.z) / uMap.w;
+  vec2 p = (vec2(d.x, -d.y) * 0.5 + 0.5) * uCells - 0.5;
+  vec2 i = floor(p), f = p - i, a = 1.0 - f;
   vec4 wx = vec4(a.x * a.x * a.x, f.x * f.x * (3.0 * f.x - 6.0) + 4.0, a.x * a.x * (3.0 * a.x - 6.0) + 4.0, f.x * f.x * f.x) / 6.0;
   vec4 wy = vec4(a.y * a.y * a.y, f.y * f.y * (3.0 * f.y - 6.0) + 4.0, a.y * a.y * (3.0 * a.y - 6.0) + 4.0, f.y * f.y * f.y) / 6.0;
-  vec4 s = vec4(0.0);
+  vec3 c = vec3(0.0);
   for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
     ivec2 q = clamp(ivec2(i) + ivec2(x - 1, y - 1), ivec2(0), ivec2(int(uCells) - 1));
-    s += wx[x] * wy[y] * texelFetch(uPic, q, 0);
+    c += wx[x] * wy[y] * texelFetch(s, q, 0).rgb;
   }
-  gl_FragColor = vec4(s.rgb, 1.0);
+  return c;
+}
+void main() {
+  vec2 p = sinh(vec2(vNdc.x, -vNdc.y) * uMap.w) * uMap.z + uMap.xy;
+  // between two scans: each carried by the wind to the moment shown
+  vec3 c = smoothAt(uPic, p - uShift.xy);
+  if (uMix > 0.0) c = mix(c, smoothAt(uNext, p - uShift.zw), uMix);
+  gl_FragColor = vec4(c, 1.0);
 }`;
 const LIGHT_FS = `
 varying vec2 vNdc;

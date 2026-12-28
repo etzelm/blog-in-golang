@@ -4,7 +4,7 @@
 // have changed. gl.js calls prepare() before it draws and over() after.
 
 import { header } from "./shaders.js";
-import { cloudSource, cloudLight, carried, NOISE_N, LIGHT_Z, FINE_N } from "./clouds.js";
+import { cloudSource, cloudLight, carried, between, NOISE_N, LIGHT_Z, FINE_N } from "./clouds.js";
 
 export const CLOUD_PROGRAMS = ["noise", "fine", "light", "shade", "depth", "march", "over"].map((n) => "cloud-" + n);
 export const cloudProgram = (name, steps, near) => {
@@ -21,6 +21,9 @@ const LIGHT_MOVE = 0.35, SHADE_MOVE = 0.06, SUN_TURN = 0.0045;
 export function createClouds(gl, late, tri) {
   let progs = null, noise = null, volume = null, shade = null, data = null, pic = null;
   let lit = null, shaded = null, marched = "", passes = 0;
+  // how far the wind has carried the invented detail (km)
+  const blown = { upper: [0, 0], lower: [0, 0] };
+  let blownAt = 0;
   const fb = gl.createFramebuffer();
 
   const tex = (target, filter, wrap = gl.CLAMP_TO_EDGE) => {
@@ -65,21 +68,27 @@ export function createClouds(gl, late, tri) {
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, SHADE_N, SHADE_N);
   }
 
-  // d: decodeClouds, or null to take the clouds away
-  function set(d) {
-    if (data) for (const t of [data.upper, data.lower, data.upperRaw, data.lowerRaw, volume]) if (t) gl.deleteTexture(t);
+  const raw = (l, n) => {
+    const t = tex(gl.TEXTURE_2D, gl.NEAREST);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, l.px);
+    return t;
+  };
+  const LAYERS = ["upper", "lower"];
+  const free = (list) => { for (const t of list) if (t) gl.deleteTexture(t); };
+
+  // d: decodeClouds, or null to take the clouds away; next: the scan after it,
+  // when the moment shown lies between the two
+  function set(d, next = null) {
+    if (data) free([data.upper, data.lower, volume, ...data.raws]);
     data = volume = lit = shaded = null;
     marched = "";
     if (!d) return;
-    data = { d };
-    // the upload is drawn finer in prepare(), where the programs are ready
-    for (const k of ["upper", "lower"]) {
-      const raw = tex(gl.TEXTURE_2D, gl.LINEAR);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.n, d.n, 0, gl.RGBA, gl.UNSIGNED_BYTE, d[k].px);
+    const to = next && next.n === d.n && next.time > d.time ? next : null;
+    data = { d, to, at: -1, raws: [...LAYERS.map((k) => raw(d[k], d.n)), ...(to ? LAYERS.map((k) => raw(to[k], d.n)) : [])] };
+    for (const k of LAYERS) {
       data[k] = tex(gl.TEXTURE_2D, gl.LINEAR);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB10_A2, FINE_N, FINE_N);
-      data[k + "Raw"] = raw;
     }
     volume = tex(gl.TEXTURE_3D, gl.LINEAR);
     gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RG8, d.n, d.n, LIGHT_Z);
@@ -87,7 +96,7 @@ export function createClouds(gl, late, tri) {
 
   const unit = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
   function field(p, f, now) {
-    const { d } = data, u = p.u;
+    const d = data.now, u = p.u;
     use(8, gl.TEXTURE_2D, data.upper, u.uU);
     use(10, gl.TEXTURE_2D, data.lower, u.uL);
     if (u.uN) use(11, gl.TEXTURE_3D, noise, u.uN);
@@ -101,17 +110,29 @@ export function createClouds(gl, late, tri) {
     gl.uniform1f(u.uExag, f.exag);
   }
 
-  function finer() {
+  // the grid drawn finer; between two scans again for every moment
+  function finer(ms) {
+    const { d, to, raws } = data;
+    const k = to ? Math.max(0, Math.min(1, (ms - d.time) / (to.time - d.time))) : 0;
+    if (data.at >= 0 && Math.abs(k - data.at) < 0.004) return;
+    data.at = k;
+    lit = shaded = null;
     const p = progs.fine;
     gl.useProgram(p.p);
     gl.viewport(0, 0, FINE_N, FINE_N);
-    gl.uniform1f(p.u.uCells, data.d.n);
-    for (const k of ["upper", "lower"]) {
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, data[k], 0);
-      use(8, gl.TEXTURE_2D, data[k + "Raw"], p.u.uPic);
+    gl.uniform1f(p.u.uCells, d.n);
+    gl.uniform4f(p.u.uMap, d.mid[0], d.mid[1], d.half / Math.sinh(d.warp), d.warp);
+    gl.uniform1f(p.u.uMix, k);
+    LAYERS.forEach((l, i) => {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, data[l], 0);
+      use(8, gl.TEXTURE_2D, raws[i], p.u.uPic);
+      use(10, gl.TEXTURE_2D, raws[to ? i + 2 : i], p.u.uNext);
+      gl.uniform4f(p.u.uShift, ...(to ? [...carried(d[l], (ms - d.time) / 1000), ...carried(to[l], (ms - to.time) / 1000)] : [0, 0, 0, 0]));
       quad(p);
-      gl.deleteTexture(data[k + "Raw"]);
-      data[k + "Raw"] = null;
+    });
+    if (!to) {
+      free(raws);
+      data.raws = [];
     }
   }
 
@@ -152,13 +173,16 @@ export function createClouds(gl, late, tri) {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     if (!progs) setup();
-    if (data.upperRaw) finer();
-    const { d } = data;
+    if (data.to || data.at < 0) finer(C.ms);
+    const d = (data.now = between(data.d, data.to, C.ms));
     const s = (C.ms - d.time) / 1000;
     const light = cloudLight(L, d.down, d.beam);
-    // the pattern inside the layers goes with the wind, always
-    const blow = (l) => l.wind.map((v) => ((v * s) / 1000) % 1e4);
-    const now = { up: carried(d.upper, s), low: carried(d.lower, s), blowUp: blow(d.upper), blowLow: blow(d.lower), light };
+    // the pattern inside the layers goes on with the wind from scan to scan
+    const step = Math.abs(C.ms - blownAt) < 3600000 ? (C.ms - blownAt) / 1e6 : 0;
+    blownAt = C.ms;
+    for (const l of LAYERS) blown[l] = blown[l].map((v, i) => (v + d[l].wind[i] * step) % 1e4);
+    const still = [0, 0];
+    const now = { up: data.to ? still : carried(d.upper, s), low: data.to ? still : carried(d.lower, s), blowUp: blown.upper, blowLow: blown.lower, light };
     const gone = (a) => !a || Math.max(Math.abs(a.up[0] - now.up[0]), Math.abs(a.up[1] - now.up[1]), Math.abs(a.low[0] - now.low[0]), Math.abs(a.low[1] - now.low[1]));
     const turned = (a) => !a || Math.hypot(a.light.dir[0] - light.dir[0], a.light.dir[1] - light.dir[1], a.light.dir[2] - light.dir[2]) > SUN_TURN;
     if (turned(lit) || gone(lit) > LIGHT_MOVE) {
@@ -189,7 +213,7 @@ export function createClouds(gl, late, tri) {
     const k = Math.min(0.6, Math.sqrt((C.pixels || (C.moving ? Q.move : Q.rest)) / full)) * (f.scale || 1);
     const w = Math.max(16, Math.round(gl.drawingBufferWidth * k)), h = Math.max(16, Math.round(gl.drawingBufferHeight * k));
     target(w, h);
-    const key = [...f.mvp, ...now.up, ...now.low, light.exposure, C.tier].map((v) => v.toFixed(4)).join();
+    const key = [...f.mvp, ...now.up, ...now.low, ...now.blowUp, ...now.blowLow, data.at, light.exposure, C.tier].map((v) => v.toFixed(4)).join();
     if (key !== marched) {
       marched = key;
       passes = 0;

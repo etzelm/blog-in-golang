@@ -10,6 +10,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -24,6 +25,7 @@ import (
 	"time"
 
 	"github.com/etzelm/blog-in-golang/src/weather/clouds"
+	"github.com/etzelm/blog-in-golang/src/weather/goes"
 )
 
 const (
@@ -180,6 +182,65 @@ func stations(file string, t time.Time) []clouds.Station {
 	return out
 }
 
+// sheet is what the flat sheet of cloud was drawn from before (the satellite
+// part of /api/weather, src/weather/satellite.go), for the same moment: the
+// infrared picture alone, on its 73 x 38 pixels, at the lowest reported base.
+func sheet(s *clouds.Scan, file string, t time.Time, st []clouds.Station) ([]byte, error) {
+	bt := make([]byte, goes.Cells)
+	for i := range bt {
+		row, col := i/goes.Cols, i%goes.Cols
+		lat := goes.North - (float64(row)+0.5)/goes.Rows*(goes.North-goes.South)
+		lon := goes.West + (float64(col)+0.5)/goes.Cols*(goes.East-goes.West)
+		if k := s.IR.On(lat, lon); !math.IsNaN(k) {
+			bt[i] = byte(math.Round(math.Max(1, math.Min(255, k-273.15+goes.Offset))))
+		}
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	// the report of Bend before t: temperature and wind
+	re := regexp.MustCompile(`KBDN \d{2}(\d{2})(\d{2})Z.*? (\d{3}|VRB)(\d{2})(?:G\d+)?KT.* (M?\d{2})/(M?\d{2})? `)
+	var tempC, from, knots float64
+	ok := false
+	for _, m := range re.FindAllStringSubmatch(string(b), -1) {
+		hh, _ := strconv.Atoi(m[1])
+		mm, _ := strconv.Atoi(m[2])
+		at := time.Date(t.Year(), t.Month(), t.Day(), hh, mm, 0, 0, time.UTC)
+		if at.After(t.Add(10*time.Minute)) && ok {
+			continue
+		}
+		tempC, _ = strconv.ParseFloat(strings.Replace(m[5], "M", "-", 1), 64)
+		from, _ = strconv.ParseFloat(m[3], 64)
+		knots, _ = strconv.ParseFloat(m[4], 64)
+		ok = true
+	}
+	if !ok {
+		return nil, fmt.Errorf("no report of KBDN with a temperature in %s", file)
+	}
+	c, err := goes.Classify(bt, tempC+goes.Lapse*elev["KBDN"])
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"rows": goes.Rows, "cols": goes.Cols, "north": goes.North, "south": goes.South, "west": goes.West, "east": goes.East, "cover": c.Cover, "mean": c.Mean, "time": s.Time, "fromDeg": from, "kmh": knots * 1.852}
+	for _, x := range st {
+		low, src := 0.0, ""
+		for _, l := range x.Layers {
+			if l.Cover >= cover["SCT"] && (src == "" || l.BaseM < low) {
+				low, src = l.BaseM, x.ID
+			}
+		}
+		if src != "" {
+			out["baseM"], out["baseSrc"] = low, src
+			break
+		}
+	}
+	if out["baseM"] == nil && c.TopM != nil {
+		out["baseM"], out["baseSrc"] = math.Round(math.Min(12000, math.Max(elev["KRDM"]+3658, *c.TopM))), "estimate"
+	}
+	return json.Marshal(out)
+}
+
 func sunAlt(t time.Time, lat, lon float64) float64 {
 	r := math.Pi / 180
 	d := float64(t.Unix())/86400 + 2440587.5 - 2451545
@@ -196,6 +257,7 @@ func main() {
 	metar := flag.String("metar", "", "file of raw METAR lines")
 	dir := flag.String("goes", "", "folder of saved GOES-18 files")
 	cache := flag.String("cache", "", "keep downloads here")
+	old := flag.String("sheet", "", "also write what the flat sheet was drawn from")
 	out := flag.String("out", "clouds.bin", "result")
 	flag.Parse()
 	t, err := time.Parse(time.RFC3339, *at)
@@ -238,6 +300,15 @@ func main() {
 	in := clouds.Input{Scan: s, SunAlt: alt, Air: clouds.Blend(prof[0][0], prof[1][0], t), Upwind: clouds.Blend(prof[0][1], prof[1][1], t)}
 	if *metar != "" {
 		in.Stations = stations(*metar, t)
+	}
+	if *old != "" {
+		b, err := sheet(s, *metar, t, in.Stations)
+		if err == nil {
+			err = os.WriteFile(*old, b, 0o644)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
 	}
 	start := time.Now()
 	f := clouds.Compose(in)

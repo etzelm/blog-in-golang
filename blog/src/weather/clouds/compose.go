@@ -401,7 +401,16 @@ func Compose(in Input) *Field {
 	f.Upper.U, f.Upper.V, f.Lower.U, f.Lower.V = a.U, a.V, b.U, b.V
 	f.Upper.Wave, f.Lower.Wave = f.Waves.K, f.Waves.K
 	if len(lows) > 0 {
-		f.Lower.Broken = ramp(1, 0.45, lows[0].r.Cover)
+		// all its layers together: scattered cloud under a broken deck is no fair sky
+		all := lows[0].r.Cover
+		for _, s := range in.Stations {
+			if s.ID == f.Report {
+				for _, l := range s.Layers {
+					all = max(all, l.Cover)
+				}
+			}
+		}
+		f.Lower.Broken = ramp(1, 0.45, all)
 		f.Lower.From = f.Report
 	} else if westOk {
 		f.Lower.From = "forecast"

@@ -92,3 +92,8 @@ func (r *Raster) smooth(x, y float64, f func(float64) float64) float64 {
 	}
 	return sum / w
 }
+
+// On is the value of the pixel that shows a place on the ground.
+func (r *Raster) On(lat, lon float64) float64 {
+	return r.at(scanAngle(lat, lon, 0))
+}
