@@ -346,6 +346,14 @@ describe("detail maps and the fine mesh", () => {
     expect(t.root.dataset.worldDetail).toBe("t3");
   });
 
+  it("rests for good when nothing outside its frame would start it again", async () => {
+    const t = await boot({ store: { "terrain-quality": "high" } });
+    warm(t);
+    t.fire("pagehide", { persisted: true });
+    expect(t.root.__world).toBeNull();
+    expect(t.doc.documentElement.dataset.worldResting).toBeUndefined();
+  });
+
   it("drops the maps when the world stops first, and aborts the download", async () => {
     const d = deferred();
     const t = await boot({ store: { "terrain-quality": "high" }, fetchOver: { ...OVER, "/d/t3.jpg": () => d.p } });

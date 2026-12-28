@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { themeK, isSoftwareGL, freezeOf, frameMsOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
+import { themeK, isSoftwareGL, freezeOf, frameMsOf, pausedPref, anchorsFrom, compose, frameDrop, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
 import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { project } from "../../../blog/public/js/terrain/mat.js";
 import { readFileSync } from "node:fs";
 import { bin } from "./data.js";
-import { build, BARE, PEAKS, MARKUP } from "./harness.js";
+import { build, BARE, PEAKS, MARKUP, start } from "./harness.js";
 import { paceMs, WIND } from "../../../blog/public/js/terrain/anim.js";
 
 afterEach(() => vi.restoreAllMocks());

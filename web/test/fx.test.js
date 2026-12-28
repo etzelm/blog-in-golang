@@ -5,7 +5,7 @@ const fx = await import("../../blog/public/js/fx.js");
 const {
   reducedMotion, finePointer, rafThrottle, parseCount, formatNumber, countText, easeOutExpo,
   initCountUp, initOffscreen, timelineProgress, initTimeline, initSpotlight,
-  initNavScroll, initSlideGroups, initCardTransitions, init, syncTerrainTheme, initTerrain,
+  initNavScroll, initSlideGroups, initCardTransitions, init, syncTerrainTheme, initTerrain, frameLoad,
 } = fx;
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -745,7 +745,7 @@ describe("initTerrain", () => {
     await settle();
     expect(ric).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 });
     expect(load).toHaveBeenCalledWith("/js/terrain/hero.js");
-    expect(start).toHaveBeenCalledWith(root, win);
+    expect(start).toHaveBeenCalledWith(root, win, "now", { rest: expect.any(Function), longTasks: expect.any(Function) });
   });
 
   it("waits for the load event while the page is loading, and falls back to setTimeout", async () => {
@@ -784,11 +784,54 @@ describe("initTerrain", () => {
     expect(root.dataset.terrainReason).toBe("error");
   });
 
-  it("uses a dynamic import by default", async () => {
+  it("lets go of the scene with its frame when the page is kept, and starts a new one from the same time of day", async () => {
+    const doc = makeDoc(html);
+    setReady(doc, "complete");
+    const starts = [], drop = vi.fn();
+    const load = vi.fn(async () => ({ start: async (...a) => { starts.push(a); return {}; }, drop }));
+    const win = makeWin({ MutationObserver: FakeMO, requestIdleCallback: (cb) => cb() });
+    initTerrain(doc, win, load);
+    await settle();
+    expect(drop).not.toHaveBeenCalled();
+    starts[0][3].rest("night");
+    expect(starts[0][3].longTasks(() => {})).toBeNull();
+    expect(drop).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(doc.documentElement.dataset.worldResting).toBe("1");
+    win.dispatchEvent(new Event("pageshow"));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(starts[1][2]).toBe("night");
+    // once per return
+    win.dispatchEvent(new Event("pageshow"));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs the module in a hidden frame, and takes the frame away again", async () => {
+    const doc = makeDoc();
+    const start = () => {}, got = frameLoad(doc, "/js/world.js?v=1");
+    const frame = doc.querySelector("iframe");
+    expect(frame.style.display).toBe("none");
+    expect(frame.srcdoc).toBe('<script type="module" src="/js/world.js?v=1"></script>');
+    Object.defineProperty(frame, "contentWindow", { value: { startScene: start } });
+    frame.dispatchEvent(new Event("load"));
+    const m = await got;
+    expect(m.start).toBe(start);
+    m.drop();
+    expect(doc.querySelector("iframe")).toBeNull();
+  });
+
+  it("uses a frame by default, and gives up when the module does not load", async () => {
     const doc = makeDoc(html.replace("/js/terrain/hero.js", "/missing/never.js"));
     setReady(doc, "complete");
     const win = makeWin({ MutationObserver: FakeMO, requestIdleCallback: (cb) => cb() });
     const { root } = initTerrain(doc, win);
+    const frame = doc.querySelector("iframe");
+    expect(frame.srcdoc).toContain("/missing/never.js");
+    Object.defineProperty(frame, "contentWindow", { value: {} });
+    frame.dispatchEvent(new Event("load"));
+    expect(doc.querySelector("iframe")).toBeNull();
     await vi.waitFor(() => expect(root.dataset.terrain).toBe("static"));
     expect(root.dataset.terrainReason).toBe("error");
   });
