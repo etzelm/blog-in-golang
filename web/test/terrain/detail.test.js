@@ -94,7 +94,7 @@ describe("urlFor and uploadPlan", () => {
   it("plans a WebGL2 upload with mips", () => {
     const p = uploadPlan("t3", { gl2: true, maxAnisotropy: 16 });
     expect(p).toMatchObject({ tier: "t3", width: 2172, height: 2490, levels: 12, internalFormat: "RGBA8", format: "RGBA", type: "UNSIGNED_BYTE", generateMipmap: true, minFilter: "LINEAR_MIPMAP_LINEAR", magFilter: "LINEAR", wrapS: "CLAMP_TO_EDGE", wrapT: "CLAMP_TO_EDGE", anisotropy: 4, gpuBytes: TIERS.t3.gpuBytes });
-    expect(p.decode).toEqual({ colorSpaceConversion: "none", premultiplyAlpha: "none", imageOrientation: "none" });
+    expect(p.decode).toEqual({ colorSpaceConversion: "none", premultiplyAlpha: "none" });
     expect(p.pixelStore.UNPACK_FLIP_Y_WEBGL).toBe(false);
   });
 

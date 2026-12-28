@@ -827,6 +827,9 @@ html[data-explore="1"] .world { z-index: 25; }
 .map-btn { display: inline-flex; align-items: center; min-height: 2.75rem; margin-top: var(--space-2); padding: 0 0.6rem; font: 400 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
 .map-btn:hover { color: var(--heading); border-color: var(--text-2); }
 [data-world="static"] .map-btn, html:not([data-world="live"]) .map-btn { display: none; }
+/* back from another page, the scene starts again: what only it uses keeps its
+   place meanwhile, so the text does not move under the reader */
+html[data-world-resting] .map-btn { display: inline-flex; visibility: hidden; }
 /* vistas: open gaps between the panels. Live, the world shows through; for
    the static path (no WebGL, no JS, reduced motion) each holds a still of the
    next section's shot, rendered by the same renderer */
@@ -836,6 +839,7 @@ html[data-explore="1"] .world { z-index: 25; }
 html:not([data-world="live"]) .vista .still { display: block; position: absolute; inset: 0; }
 html:not([data-world="live"]) .hero.has-world .still { display: block; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); z-index: -1; }
 html:not([data-world="live"]) .route-strip { display: none; }
+html[data-world-resting]:not([data-world="live"]) .route-strip { display: block; visibility: hidden; }
 .vista-caption { position: absolute; left: max(var(--edge), (100vw - var(--container)) / 2 + var(--gutter)); bottom: var(--space-4); margin: 0; display: flex; gap: var(--space-3); font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.35rem 0.5rem; }
 /* the lead section: a short list of linked cards */
 .featured-intro { color: var(--text-2); margin-bottom: var(--space-5); }

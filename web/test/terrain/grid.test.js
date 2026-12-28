@@ -17,7 +17,7 @@ describe("format.decode", () => {
     const wrong = trn(1, 1, [0]);
     new DataView(wrong).setUint32(0, 1, false);
     expect(() => decode(wrong)).toThrow("bad magic");
-    expect(() => decode(trn(1, 1, [0], { version: 2 }))).toThrow("unsupported version");
+    expect(() => decode(trn(1, 1, [0], { version: 1 }))).toThrow("unsupported version");
     expect(() => decode(trn(3, 2, [0, 0, 0, 0, 0, 0]).slice(0, 60))).toThrow("truncated");
   });
 

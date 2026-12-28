@@ -22,10 +22,6 @@ export function decide(env) {
   return { mode: "static", reason: env.gl1 ? "webgl1-missing-extensions" : "no-webgl" };
 }
 
-export function slowFirstFrame(ms) {
-  return ms > FIRST_FRAME_BUDGET_MS;
-}
-
 export function pixelRatio(dpr, coarse) {
   return Math.min(dpr || 1, coarse ? 1.5 : 2);
 }

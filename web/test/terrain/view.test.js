@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { perspective, lookAt, multiply, project, invert } from "../../../blog/public/js/terrain/mat.js";
-import { decide, slowFirstFrame, pixelRatio, readEnv, FIRST_FRAME_BUDGET_MS, HARD_FRAME_MS } from "../../../blog/public/js/terrain/caps.js";
+import { decide, pixelRatio, readEnv, FIRST_FRAME_BUDGET_MS, HARD_FRAME_MS } from "../../../blog/public/js/terrain/caps.js";
 import { worldPoint, occluded } from "../../../blog/public/js/terrain/labels.js";
 import { header, programs, source } from "../../../blog/public/js/terrain/shaders.js";
 import { dirFrom, PRESETS, mixPreset, resolve, themeBlend, firstLight, THEME_MS } from "../../../blog/public/js/terrain/light.js";
@@ -71,8 +71,6 @@ describe("caps.decide", () => {
   });
 
   it("measures the first frame against the budget", () => {
-    expect(slowFirstFrame(FIRST_FRAME_BUDGET_MS)).toBe(false);
-    expect(slowFirstFrame(FIRST_FRAME_BUDGET_MS + 0.1)).toBe(true);
     // one probe frame over four budgets ends the probe at once
     expect(HARD_FRAME_MS).toBe(4 * FIRST_FRAME_BUDGET_MS);
   });

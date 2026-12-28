@@ -109,7 +109,7 @@ describe("decode (terrain grid)", () => {
       const b = new ArrayBuffer(len);
       const v = new DataView(b);
       v.setUint32(0, 0x54524e31, false);
-      v.setUint16(4, 1, true);
+      v.setUint16(4, 2, true);
       v.setUint16(6, w, true);
       v.setUint16(8, h, true);
       v.setFloat32(12, 100, true);

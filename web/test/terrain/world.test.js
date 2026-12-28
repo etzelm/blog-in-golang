@@ -513,6 +513,48 @@ describe("frames", () => {
     expect(t.st.px).toBeGreaterThan(0);
   });
 
+  it("loads the later layers only once their programs are built, or after eight seconds", async () => {
+    const go = async (ready) => {
+      const t = await boot();
+      const now = t.win.setTimeout;
+      t.win.setTimeout = (fn, ms) => (ms === 16 ? t.timers.push({ fn }) : now(fn, ms));
+      const param = t.gl.getProgramParameter;
+      const drv = { ready };
+      t.gl.getProgramParameter = (p, k) => (k === "COMPLETION_STATUS_KHR" ? drv.ready : param(p, k));
+      warm(t);
+      return { t, drv, asked: () => t.requests.filter((r) => /core/.test(r[0])).length, wait: () => { const w = t.timers.splice(0); w.forEach((x) => x.fn()); return w.length; } };
+    };
+    const a = await go(false);
+    // the programs are asked for at once, the data not yet
+    expect(a.t.calls("linkProgram").length).toBeGreaterThan(6);
+    expect([a.asked(), a.t.st.built, a.wait(), a.asked()]).toEqual([0, false, 1, 0]);
+    a.drv.ready = true;
+    a.wait();
+    expect([a.asked(), a.t.st.built]).toEqual([1, true]);
+    // a driver that never says so
+    const b = await go(false);
+    b.t.clock.t += 8001;
+    b.wait();
+    expect([b.asked(), b.t.st.built]).toEqual([1, true]);
+    // gone meanwhile
+    const c = await go(false);
+    c.t.fire("pagehide", {});
+    c.wait();
+    expect([c.asked(), c.t.st.built]).toEqual([0, false]);
+  });
+
+  it("asks for no frame when the pointer event repeats the last position", async () => {
+    const t = await boot();
+    warm(t);
+    t.fire("pointermove", t.ptr({ pointerId: 9, clientX: 300, clientY: 200 }));
+    t.run(200, 100);
+    expect(t.raf.cb).toBeNull();
+    t.fire("pointermove", t.ptr({ pointerId: 9, clientX: 300, clientY: 200 }));
+    expect(t.raf.cb).toBeNull();
+    t.fire("pointermove", t.ptr({ pointerId: 9, clientX: 300, clientY: 201 }));
+    expect(t.raf.cb).toBeTruthy();
+  });
+
   it("animates the light when the theme changes", async () => {
     const t = await boot();
     warm(t);
@@ -1296,25 +1338,79 @@ describe("page life and layout helpers", () => {
     expect(inkFor([0.005, 0.01, 0.028])).toBe("light");
   });
 
-  it("pauses in the back/forward cache and carries on when shown again", async () => {
+  it("lets go of the scene in the back/forward cache and starts a new one when shown again", async () => {
+    const t = await boot();
+    warm(t);
+    const html = t.doc.documentElement, marks = () => t.doc.querySelectorAll("[data-wp-marker], [data-mark]").length;
+    const had = marks(), old = t.st, press = t.doc.querySelector("[data-explore]");
+    expect(had).toBeGreaterThan(0);
+    press.click();
+    expect(html.dataset.explore).toBe("1");
+    const loseContext = vi.fn(), ext = t.gl.getExtension;
+    t.gl.getExtension = (n) => (n === "WEBGL_lose_context" ? { loseContext } : ext(n));
+    t.fire("pagehide", { persisted: true });
+    // the graphics card is free, the still shows, the page is as it came
+    expect(old.lost).toBe(true);
+    expect(loseContext).toHaveBeenCalledTimes(1);
+    expect(t.root.__world).toBeNull();
+    expect(t.doc.querySelector("canvas")).toBeNull();
+    expect([html.dataset.world, html.dataset.worldReason, html.dataset.explore]).toEqual(["static", "resting", "0"]);
+    expect(press.getAttribute("aria-pressed")).toBe("false");
+    expect(marks()).toBe(0);
+    expect(t.frame()).toBe(false);
+    // the CSS keeps the page's height until the new scene is live
+    expect(html.dataset.worldResting).toBe("1");
+    // of all the listeners only the one that waits for the page to be shown
+    expect(Object.entries(t.handlers).filter(([, l]) => l.length).map(([k, l]) => [k, l.length])).toEqual([["pageshow", 1]]);
+    t.gl.getExtension = ext;
+    t.fire("pageshow", { persisted: true });
+    await vi.waitFor(() => expect(t.root.__world).toBeTruthy(), { timeout: 5000 });
+    expect(t.root.__world).not.toBe(old);
+    warm(t);
+    expect(html.dataset.world).toBe("live");
+    expect(html.dataset.worldResting).toBeUndefined();
+    expect(marks()).toBe(had);
+    expect(t.doc.querySelectorAll("canvas")).toHaveLength(1);
+    // one press is one press: the first scene's listeners are gone
+    press.click();
+    expect(html.dataset.explore).toBe("1");
+    // really leaving
+    t.fire("pagehide", {});
+    expect(t.handlers.pagehide).toHaveLength(0);
+    expect(t.handlers.pageshow).toHaveLength(0);
+  }, 20000);
+
+  it.each([["cannot load", (t) => { t.win.fetch = vi.fn(() => Promise.reject(new Error("offline"))); }, "error"], ["is not wanted any more", (t) => { t.win.matchMedia = vi.fn((q) => ({ matches: /reduced-motion/.test(q) })); }, "reduced-motion"]])("keeps the still when the scene %s after the page is shown again", async (_, change, reason) => {
     const t = await boot();
     warm(t);
     t.fire("pagehide", { persisted: true });
-    expect(t.st.visible).toBe(false);
-    expect(t.st.lost).toBe(false);
-    // the frame already requested is dropped, and nothing more while cached
-    expect(t.frame()).toBe(false);
-    t.fire("pageshow", { persisted: false });
-    expect(t.st.visible).toBe(false);
+    change(t);
     t.fire("pageshow", { persisted: true });
-    expect(t.st.visible).toBe(true);
-    expect(t.frame()).toBe(true);
-    // really leaving: the world lets go and later shows are ignored
-    t.fire("pagehide", {});
-    expect(t.st.lost).toBe(true);
-    expect(t.handlers.pagehide).toHaveLength(0);
-    expect(t.handlers.pageshow).toHaveLength(0);
+    const html = t.doc.documentElement.dataset;
+    await vi.waitFor(() => expect(html.worldReason).toBe(reason));
+    await t.settle();
+    expect(html.world).toBe("static");
+    expect(html.worldResting).toBeUndefined();
+    expect(t.root.__world).toBeNull();
   });
+
+  // a reload and the back button start from the tier this session measured
+  it.each([[14, true], [30, true], [40, true], [20, false], [28, false]])("stays live at %d ms a frame when it was live before (phone: %s)", async (ms, phone) => {
+    const store = { "terrain-frame-ms": String(ms) }, session = {};
+    const o = { store, dpr: 1, ...(phone ? { width: 390, height: 800, media: { "(pointer: fine)": false, "(pointer: coarse)": true } } : {}) };
+    const t = build(o);
+    t.win.sessionStorage = { getItem: (k) => session[k] ?? null, setItem: (k, v) => { session[k] = v; }, removeItem: (k) => { delete session[k]; } };
+    await start(t.root, t.win);
+    warm(t);
+    const html = t.doc.documentElement.dataset;
+    expect(html.world).toBe("live");
+    const tier = html.worldTier;
+    t.fire("pagehide", { persisted: true });
+    t.fire("pageshow", { persisted: true });
+    await vi.waitFor(() => expect(t.root.__world).toBeTruthy(), { timeout: 15000 });
+    warm(t);
+    expect([html.world, html.worldTier]).toEqual(["live", tier]);
+  }, 20000);
 
   it("places the phone controls below the hero card or at the foot of the first screen", async () => {
     const t = await boot({ html: MARKUP.replace('<h1 class="hero-title">Hi</h1>', '<h1 class="hero-title">Hi</h1><div class="hero-text">card</div>') });
