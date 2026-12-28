@@ -1193,7 +1193,11 @@ export async function start(root, win = window, timeMode = "now") {
     // Firefox report none): only the texture size limits the 12.5 m maps
     let name = tierFor(caps);
     if (!name) return;
-    name = tier.detail >= 3 && !env.coarse && caps.maxTextureSize >= 2490 ? "t3" : "t2";
+    // a visitor who picks High after the 25 m maps came keeps them for this
+    // visit, with the finer mesh: both maps would make the page too heavy. The
+    // 12.5 m maps come on the next visit
+    name = tier.detail >= 3 && !env.coarse && !st.midMaps && caps.maxTextureSize >= 2490 ? "t3" : "t2";
+    st.midMaps = name === "t2";
     st.detailTier = name === "t3" ? 3 : 2;
     detailAbort = new win.AbortController();
     const signal = detailAbort.signal;
@@ -1225,7 +1229,10 @@ export async function start(root, win = window, timeMode = "now") {
           kick();
         });
       })
-      .catch(() => { st.detailTier = 0; });
+      .catch(() => {
+        st.detailTier = 0;
+        st.midMaps = false;
+      });
   }
   // lakes and rivers (USGS NHD, built once; data-world-water on the hero),
   // asked for once after the probe on every live tier; rivers drape on the
