@@ -20,6 +20,8 @@ func Funcs() template.FuncMap {
 	return template.FuncMap{
 		"asset":     AssetURL,
 		"lazy":      LazyImages,
+		"cover":     CoverImage,
+		"hero":      HeroImage,
 		"trimColon": TrimColon,
 		"splitStat": SplitStat,
 		"sliders":   FocusableSliders,
@@ -67,6 +69,79 @@ func LazyImages(h template.HTML) template.HTML {
 	return template.HTML(imgTag.ReplaceAllStringFunc(s, func(m string) string {
 		return `<img loading="lazy" decoding="async" `
 	}))
+}
+
+// leadImage marks the first <img> as the one to download first: the picture at
+// the top of a page is its largest paint.
+func leadImage(s string) template.HTML {
+	at := imgTag.FindStringIndex(s)
+	if at == nil {
+		return template.HTML(s)
+	}
+	return template.HTML(s[:at[0]] + `<img fetchpriority="high" ` + s[at[1]:])
+}
+
+// The covers and article heroes on files.mitchelletzel.com are PNGs of up to
+// 3.6 MiB. The ones that also have WebP copies in public/images/posts are
+// served from there, at the width the page needs (see the README there).
+var (
+	storedSrc    = regexp.MustCompile(`src="https://files\.mitchelletzel\.com/posts/\w+/(\w+-(?:cover|article))-\d+\.png"`)
+	storedSrcset = regexp.MustCompile(`srcset="[^"]*"`)
+	storedSizes  = regexp.MustCompile(`\s+sizes="[^"]*"`)
+)
+
+// The widths come from site.css. A card in .post-grid: one column up to 767 px,
+// two up to 1103 px, then three of at most 22rem; both steps come 15 px later
+// where a scrollbar takes its space. A hero: the width of .container.
+const (
+	coverSizes = "(max-width: 640px) calc(100vw - 3.5rem), (max-width: 782px) calc(100vw - 7rem), (max-width: 1118px) calc(50vw - 4rem), 22rem"
+	heroSizes  = "(max-width: 640px) calc(100vw - 3.5rem), (max-width: 1199px) calc(100vw - 7rem), 68rem"
+)
+
+var (
+	coverWidths = []int{800, 1000, 1200}
+	heroWidths  = []int{750, 960, 1200, 1600, 2000}
+)
+
+// localCopies points the stored picture in s at its copies in
+// public/images/posts. Without a copy at every width, s is returned unchanged.
+func localCopies(s, sizes string, widths []int) string {
+	m := storedSrc.FindStringSubmatch(s)
+	if m == nil {
+		return s
+	}
+	src := ""
+	set := make([]string, 0, len(widths))
+	for _, w := range widths {
+		file := fmt.Sprintf("/public/images/posts/%s-%d.webp", m[1], w)
+		url := AssetURL(file)
+		if url == file { // no such file: AssetURL adds a hash to those that exist
+			return s
+		}
+		if src == "" {
+			src = url
+		}
+		set = append(set, fmt.Sprintf("%s %dw", url, w))
+	}
+	s = storedSizes.ReplaceAllLiteralString(s, "")
+	s = storedSrcset.ReplaceAllLiteralString(s, `srcset="`+strings.Join(set, ", ")+`" sizes="`+sizes+`"`)
+	return storedSrc.ReplaceAllLiteralString(s, `src="`+src+`"`)
+}
+
+// CoverImage prepares the stored cover of a post in a list. The first one is on
+// screen when the page opens, so it loads at once and ahead of the rest; the
+// others wait until they are scrolled near.
+func CoverImage(first bool, h template.HTML) template.HTML {
+	s := localCopies(string(h), coverSizes, coverWidths)
+	if first {
+		return leadImage(s)
+	}
+	return LazyImages(template.HTML(s))
+}
+
+// HeroImage prepares the stored picture at the top of an article.
+func HeroImage(h template.HTML) template.HTML {
+	return leadImage(localCopies(string(h), heroSizes, heroWidths))
 }
 
 // TrimColon drops a trailing colon from résumé labels such as

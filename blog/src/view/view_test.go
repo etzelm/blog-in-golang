@@ -1,6 +1,10 @@
 package view
 
 import (
+	"math"
+	"regexp"
+	"strconv"
+
 	"html/template"
 	"os"
 	"path/filepath"
@@ -45,6 +49,166 @@ func TestLazyImages(t *testing.T) {
 	}
 	if LazyImages("<p>none</p>") != "<p>none</p>" {
 		t.Error("html without images must be unchanged")
+	}
+}
+
+const storedCover = `<div class="entry__thumb"><img src="https://files.mitchelletzel.com/posts/AB/AB-cover-600.png"
+ srcset="https://files.mitchelletzel.com/posts/AB/AB-cover-600.png 1x, https://files.mitchelletzel.com/posts/AB/AB-cover-1200.png 2x" alt=""></div>`
+
+const storedHero = `<div class="media-wrap"><img src="https://files.mitchelletzel.com/posts/AB/AB-article-1000.png"
+ srcset="https://files.mitchelletzel.com/posts/AB/AB-article-2000.png 2000w" sizes="(max-width: 2000px) 100vw, 2000px" alt="A b"></div>`
+
+// postPictures makes empty copies of the named pictures and returns the
+// address each one is served at.
+func postPictures(t *testing.T, names ...string) map[string]string {
+	t.Helper()
+	old := PublicRoot
+	PublicRoot = t.TempDir()
+	assetCache.Clear()
+	t.Cleanup(func() { PublicRoot = old; assetCache.Clear() })
+	dir := filepath.Join(PublicRoot, "images", "posts")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	urls := map[string]string{}
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		urls[n] = AssetURL("/public/images/posts/" + n)
+	}
+	return urls
+}
+
+func TestCoverImageUsesLocalCopies(t *testing.T) {
+	u := postPictures(t, "AB-cover-800.webp", "AB-cover-1000.webp", "AB-cover-1200.webp")
+	want := `src="` + u["AB-cover-800.webp"] + `"
+ srcset="` + u["AB-cover-800.webp"] + ` 800w, ` + u["AB-cover-1000.webp"] + ` 1000w, ` + u["AB-cover-1200.webp"] + ` 1200w" sizes="` + coverSizes + `" alt=""></div>`
+	if got, w := string(CoverImage(true, storedCover)), `<div class="entry__thumb"><img fetchpriority="high" `+want; got != w {
+		t.Errorf("first cover:\n got %s\nwant %s", got, w)
+	}
+	if got, w := string(CoverImage(false, storedCover)), `<div class="entry__thumb"><img loading="lazy" decoding="async" `+want; got != w {
+		t.Errorf("second cover:\n got %s\nwant %s", got, w)
+	}
+}
+
+func TestCoverImageKeepsThePictureWithoutEveryCopy(t *testing.T) {
+	postPictures(t, "AB-cover-800.webp")
+	want := strings.Replace(storedCover, "<img ", `<img fetchpriority="high" `, 1)
+	if got := string(CoverImage(true, storedCover)); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	if got := CoverImage(true, "<p>quote</p>"); got != "<p>quote</p>" {
+		t.Errorf("html without a picture changed: %s", got)
+	}
+}
+
+func TestHeroImageUsesLocalCopies(t *testing.T) {
+	u := postPictures(t, "AB-article-750.webp", "AB-article-960.webp", "AB-article-1200.webp", "AB-article-1600.webp", "AB-article-2000.webp")
+	set := []string{}
+	for _, w := range []string{"750", "960", "1200", "1600", "2000"} {
+		set = append(set, u["AB-article-"+w+".webp"]+" "+w+"w")
+	}
+	want := `<div class="media-wrap"><img fetchpriority="high" src="` + u["AB-article-750.webp"] + `"
+ srcset="` + strings.Join(set, ", ") + `" sizes="` + heroSizes + `" alt="A b"></div>`
+	if got := string(HeroImage(storedHero)); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+}
+
+// remPx reads a length such as "1.5rem" from the first match of re in css.
+func remPx(t *testing.T, css, re string) float64 {
+	t.Helper()
+	m := regexp.MustCompile(re).FindStringSubmatch(css)
+	if m == nil {
+		t.Fatalf("site.css has no %s", re)
+	}
+	n, err := strconv.ParseFloat(m[1], 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n * 16
+}
+
+// sizesPx is the width in px that a sizes attribute gives at a viewport width.
+func sizesPx(t *testing.T, sizes string, vw float64) float64 {
+	t.Helper()
+	part := regexp.MustCompile(`^(?:\(max-width: (\d+)px\) )?(?:calc\((\d+)vw - ([\d.]+)rem\)|([\d.]+)rem)$`)
+	num := func(s string) float64 { n, _ := strconv.ParseFloat(s, 64); return n }
+	for _, p := range strings.Split(sizes, ", ") {
+		m := part.FindStringSubmatch(p)
+		if m == nil {
+			t.Fatalf("sizes: cannot read %q", p)
+		}
+		if m[1] != "" && vw > num(m[1]) {
+			continue
+		}
+		if m[4] != "" {
+			return num(m[4]) * 16
+		}
+		return vw*num(m[2])/100 - num(m[3])*16
+	}
+	t.Fatalf("sizes: no width for %v px", vw)
+	return 0
+}
+
+// picked is the file Chrome takes: between two neighbours it changes over at
+// the geometric mean of their densities.
+func picked(widths []int, slot, dpr float64) float64 {
+	for i := 0; i < len(widths)-1; i++ {
+		lo, hi := float64(widths[i])/slot, float64(widths[i+1])/slot
+		if hi < dpr {
+			continue
+		}
+		if dpr >= math.Sqrt(lo*hi) || (dpr <= 1 && dpr > lo) {
+			return float64(widths[i+1])
+		}
+		return float64(widths[i])
+	}
+	return float64(widths[len(widths)-1])
+}
+
+// Post pictures must stay sharp without being larger than the page needs, so
+// the sizes attributes have to follow the layout in site.css.
+func TestPictureSizesFollowTheLayout(t *testing.T) {
+	raw, err := os.ReadFile("../../public/css/site.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(raw)
+	edge, gutter := remPx(t, css, `--edge: ([\d.]+)rem`), remPx(t, css, `--gutter: ([\d.]+)rem`)
+	edgeS, gutterS := remPx(t, css, `max-width: 640px\) \{\s*:root \{ --edge: ([\d.]+)rem`), remPx(t, css, `:root \{ --edge: [\d.]+rem; --gutter: ([\d.]+)rem`)
+	container, gap := remPx(t, css, `--container: ([\d.]+)rem`), remPx(t, css, `--space-4: ([\d.]+)rem`)
+	column := remPx(t, css, `\.post-grid \{[^}]*minmax\(min\(100%, ([\d.]+)rem\), 1fr\)\); gap: var\(--space-4\)`)
+
+	for _, bar := range []float64{0, 15} { // without and with a scrollbar beside the page
+		for vw := 320.0; vw <= 1920; vw++ {
+			e, g := edge, gutter
+			if vw <= 640 {
+				e, g = edgeS, gutterS
+			}
+			hero := math.Min(vw-bar-2*e, container) - 2*g
+			cols := math.Max(1, math.Floor((hero+gap)/(column+gap)))
+			card := (hero - (cols-1)*gap) / cols
+			for _, c := range []struct {
+				name, sizes string
+				real        float64
+				widths      []int
+			}{{"cover", coverSizes, card, coverWidths}, {"hero", heroSizes, hero, heroWidths}} {
+				said := sizesPx(t, c.sizes, vw)
+				// it may ask for more in the 15 px where the scrollbar decides
+				near := c.name == "cover" && ((vw > 767 && vw <= 782) || (vw > 1103 && vw <= 1118))
+				if said < c.real-1 || (said > c.real+32 && !near) {
+					t.Fatalf("%s at %v px (scrollbar %v): sizes says %.0f px, site.css gives %.0f", c.name, vw, bar, said, c.real)
+				}
+				for _, dpr := range []float64{1, 1.75, 2, 2.625, 3} {
+					need, largest := c.real*dpr, float64(c.widths[len(c.widths)-1])
+					if got := picked(c.widths, said, dpr); got < 0.86*math.Min(need, largest) {
+						t.Fatalf("%s at %v px, %vx: a %v px file for %.0f px", c.name, vw, dpr, got, need)
+					}
+				}
+			}
+		}
 	}
 }
 
@@ -168,7 +332,7 @@ func TestCommasAndCoord(t *testing.T) {
 		t.Errorf("Coord south east = %q", got)
 	}
 	f := Funcs()
-	for _, name := range []string{"asset", "lazy", "trimColon", "splitStat", "sliders", "commas", "coord", "dict"} {
+	for _, name := range []string{"asset", "lazy", "cover", "hero", "trimColon", "splitStat", "sliders", "commas", "coord", "dict"} {
 		if f[name] == nil {
 			t.Errorf("missing func %q", name)
 		}
