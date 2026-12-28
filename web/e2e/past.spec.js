@@ -40,6 +40,8 @@ async function open(page, baseURL, { theme = "dark", state = "water-open", freez
       look();
     });
   }, [theme, JSON.stringify({ y: 1, time: NOON, ...freeze }), store]);
+  // with "animate" the scene reads the page's own clock
+  if (freeze.animate) await page.clock.setFixedTime(NOON);
   await page.goto("/");
   await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
   return { live: (await world(page)).world === "live", asked };

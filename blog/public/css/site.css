@@ -948,7 +948,15 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 /* laptops: the sources would push the readouts up into the hero card. They show
    in explore, where the card steps aside */
 @media (min-width: 1200px) and (max-height: 860px) {
-  html:not([data-explore="1"]) .world-wx .wx-src { display: none; }
+  html:not([data-explore="1"]) .world-wx .wx-src, .world-readouts:has(.now-line [aria-expanded="true"]) .world-time { display: none; }
+}
+/* low laptop windows: beside the hero card there is room for the readings and
+   one row of buttons; the rest shows in explore */
+@media (min-width: 1200px) and (min-height: 500.02px) and (max-height: 767.98px) {
+  html:not([data-explore="1"]) :is(.world-quality, .world-readouts:has(.world-now:not([hidden])) .world-time, .world-readouts:has(.world-now:not([hidden])) ~ .world-hud) { display: none; }
+}
+@media (min-width: 1200px) and (min-height: 500.02px) and (max-height: 639.98px) {
+  html:not([data-explore="1"]) :is(.world-now, .world-hud) { display: none; }
 }
 @media (max-height: 500px) {
   .world-hud, .world-time { display: none; }

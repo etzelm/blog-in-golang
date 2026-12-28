@@ -333,7 +333,7 @@ describe("the sentence under the slider", () => {
     expect(say({ fires: {} }, {}, 1234)).toBe("Satellites had marked 1,234 hot spots by now.");
     expect(say({ fires: {} }, {})).toBe("No satellite pass on record yet.");
     expect(say({}, { aurora: storm(9) })).toBe("Storm strength Kp 9.0 of 9.");
-    expect(say({}, { bend: { tempF: 34, visMi: 0.2 } })).toBe("Bend airport: 34°F, sight 0.2 mi.");
+    expect(say({}, { bend: { tempF: 34, visMi: 0.25 } })).toBe("Bend airport: 34°F, sight 0.25 mi.");
     expect(say({}, { bend: { tempF: 34 } })).toBe("Bend airport: 34°F.");
     expect(say({}, { bend: {} })).toBe("Nothing was recorded at this hour.");
     expect(say({}, {})).toBe("Nothing was recorded at this hour.");

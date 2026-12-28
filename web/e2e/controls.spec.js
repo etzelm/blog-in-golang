@@ -78,7 +78,7 @@ async function check(page, sizes, last) {
 for (const theme of ["dark", "light"]) {
   test(`wide screens: the controls stay beside the résumé panel, ${theme} @desktop-only`, async ({ page, baseURL }) => {
     if (!(await live(page, baseURL, theme))) return;
-    await check(page, [[1101, 800], [1180, 820], [1280, 720], [1440, 900]], [1200, 861]);
+    await check(page, [[1101, 800], [1180, 820], [1280, 720], [1366, 657], [1440, 900]], [1200, 861]);
   });
 
   test(`tablets: no control runs off the screen, ${theme} @desktop-only`, async ({ page, baseURL }) => {
