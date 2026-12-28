@@ -8,6 +8,7 @@ import { resolve } from "/public/js/terrain/light.js";
 import { probe, createRenderer } from "/public/js/terrain/gl.js";
 import { skyState } from "/public/js/terrain/astro.js";
 import { decodeStars, starFrame, skyLimits } from "/public/js/terrain/stars.js";
+import { planetsAt, planetData } from "/public/js/terrain/planets.js";
 import { compose, SNOW_KM } from "/public/js/terrain/world.js";
 
 const q = new URLSearchParams(location.search);
@@ -38,8 +39,9 @@ const c = compose(shot, { w, h }, {});
 const L = resolve(theme === "light" ? 1 : 0, shot.dusk, 0);
 const frame = { mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, fogK: w < 760 ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: shot.waypoint !== undefined ? wps[shot.waypoint].k : 0 };
 if (theme !== "light") {
-  // the real sky of that moment, the same catalogue and maths as the live page
+  // the real sky of that moment, the same catalogue, planets and maths as the live page
   r.setStars(decodeStars(await (await fetch("/public/terrain/stars.bin")).arrayBuffer()));
+  r.setPlanets(planetData(planetsAt(skyMs)));
   const lim = skyLimits(skyState(skyMs));
   Object.assign(frame, { starRot: starFrame(skyMs), starLim: lim.lim, starDim: lim.dim });
 }

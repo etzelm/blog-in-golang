@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { start } from "../../../blog/public/js/terrain/world.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "../../../blog/public/js/terrain/stars.js";
+import { planetsAt, planetsUp } from "../../../blog/public/js/terrain/planets.js";
 import { skyState, sunTimes, BEND } from "../../../blog/public/js/terrain/astro.js";
 import { bendDay0 } from "../../../blog/public/js/terrain/anim.js";
 import { bin } from "./data.js";
@@ -59,6 +60,22 @@ describe("the star sky in the world", () => {
     expect(starRequests(t)).toHaveLength(1);
   });
 
+  it("draws the planets with the stars and names the ones that are up", async () => {
+    const iso = "2026-12-22T06:00:00Z";
+    const t = await boot({ store: pin(iso) });
+    warm(t);
+    expect(t.root.dataset.worldPlanets).toBe("");
+    await load(t);
+    const ms = Date.parse(iso);
+    const want = planetsUp(planetsAt(ms), starFrame(ms), skyLimits(skyState(ms)).lim).join(" ");
+    expect(want).toMatch(/Jupiter/);
+    expect(t.root.dataset.worldPlanets).toBe(want);
+    expect(t.doc.documentElement.dataset.worldPlanets).toBe(want);
+    // the stars and the five planets
+    expect(points(t).slice(-2).map((c) => c[3])).toEqual([decodeStars(bin("stars.bin")).n, 5]);
+    expect(t.calls("bufferData").filter((c) => c[2] && c[2].length === 25).length).toBeGreaterThan(0);
+  });
+
   it("waits for the ten probe frames on a running clock, so the measured frames carry no upload", async () => {
     const t = await boot({});
     t.win.Date = { now: () => Date.parse("2026-12-28T05:00:00Z") };
@@ -85,6 +102,7 @@ describe("the star sky in the world", () => {
     expect(starRequests(t)).toHaveLength(0);
     expect(points(t)).toHaveLength(0);
     expect(t.root.dataset.worldStars).toBe("0");
+    expect(t.root.dataset.worldPlanets).toBe("");
   });
 
   it("loads in twilight and counts only the bright stars then", async () => {
@@ -157,6 +175,7 @@ describe("the star sky in the world", () => {
     t.run(1);
     expect(t.root.dataset.worldSky).toBe("day");
     expect(t.root.dataset.worldStars).toBe("0");
+    expect(t.root.dataset.worldPlanets).toBe("");
     t.calls("drawArrays").length = 0;
     t.gl.calls.length = 0;
     t.fire("scroll");

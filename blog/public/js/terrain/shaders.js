@@ -343,7 +343,23 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
-// stars: one point sprite per catalogue star. aDir is the J2000 equatorial
+// star and planet sprites: size in pixels (before uScale) and peak
+// brightness for a magnitude, one curve for both. The size is linear in
+// magnitude down to -1.5 (Sirius, -1.46, is the brightest catalogue star),
+// then eases toward a cap of 1.5 times the Sirius sprite with the same slope
+// at the join, so Venus (about -4.6) is the largest point and still a point.
+// The brightness saturates at magnitude 2. The GLSL below uses these numbers.
+export const SPRITE = { base: 1.8, slope: 0.7, bright: -1.5, extra: 2.43 };
+export function spriteOf(mag) {
+  const { base, slope, bright, extra } = SPRITE;
+  const over = Math.max(0, bright - mag);
+  const size = base + slope * Math.min(3 - bright, Math.max(0, 3 - mag)) + extra * (1 - Math.exp((-slope * over) / extra));
+  const flux = Math.pow(10, -0.4 * (mag - 2));
+  return { size, peak: Math.min(1, 0.35 + 0.65 * Math.pow(flux, 0.35)) };
+}
+const glf = (x) => x.toFixed(2);
+
+// stars: one point sprite per catalogue star (and one per planet, planets.js). aDir is the J2000 equatorial
 // unit vector; uStarRot turns it into the world frame (stars.js starFrame);
 // the star sits on a sphere of 150 km about the eye. Drawn after the sky and
 // before the terrain, so every mountain pixel covers the stars behind it.
@@ -366,7 +382,8 @@ void main() {
   float flux = pow(10.0, -0.4 * (aMag - 2.0));
   float fade = (1.0 - smoothstep(uLim - 1.0, uLim, aMag)) * smoothstep(0.0, 0.07, w.y);
   vA = fade * uDim * clamp(0.35 + 0.65 * pow(flux, 0.35), 0.0, 1.0);
-  gl_PointSize = uScale * (1.8 + 0.7 * clamp(3.0 - aMag, 0.0, 4.5));
+  float over = max(0.0, ${glf(SPRITE.bright)} - aMag);
+  gl_PointSize = uScale * (${glf(SPRITE.base)} + ${glf(SPRITE.slope)} * clamp(3.0 - aMag, 0.0, ${glf(3 - SPRITE.bright)}) + ${glf(SPRITE.extra)} * (1.0 - exp(-${glf(SPRITE.slope)} * over / ${glf(SPRITE.extra)})));
   // B-V: blue white below 0.3, white near 0.6, orange above 1.2; a light tint
   vec3 hot = vec3(0.72, 0.82, 1.0);
   vec3 warm = vec3(1.0, 0.78, 0.55);
