@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -15,6 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/etzelm/blog-in-golang/src/pagecache"
+	"github.com/etzelm/blog-in-golang/src/pulls"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
@@ -28,6 +30,17 @@ import (
 // keeps a page for an hour. Static files under /public keep their one-year
 // immutable caching (content-hashed URLs).
 const HTMLCacheControl = "public, max-age=0, s-maxage=31536000, must-revalidate"
+
+// HomeCacheControl is HTMLCacheControl for the home page, whose text carries a
+// number that changes between deploys (MergedPulls). The CDN asks again after
+// an hour. stale-if-error keeps the page up at the edge for the same year
+// while the origin is down, which must-revalidate would forbid.
+const HomeCacheControl = "public, max-age=0, s-maxage=3600, stale-if-error=31536000"
+
+// MergedPulls is the current number of merged pull requests for the résumé
+// text, 0 while unknown (the text in resume.json is shown then). Package
+// pulls keeps it current; the server connects the two.
+var MergedPulls atomic.Int64
 
 // createAWSConfig creates the AWS configuration with the shared bounded
 // retry and timeout settings (see models.AWSConfigOptions).
@@ -194,7 +207,7 @@ func ArticlePage(c *gin.Context) {
 // AboutPage : Renders the about.html résumé page from the resume.json single
 // source of truth (shared with the distributed PDF — see blog/data/resume.json).
 func AboutPage(c *gin.Context) {
-	c.Header("Cache-Control", HTMLCacheControl)
+	c.Header("Cache-Control", HomeCacheControl)
 	// Load the résumé data. On failure, log and fall back to an empty Resume so
 	// the home page still renders (degraded) rather than 500-ing — the static
 	// intro/photo/headers come from the template, not the data file.
@@ -203,6 +216,7 @@ func AboutPage(c *gin.Context) {
 		log.WithError(err).Error("AboutPage: failed to load resume data; rendering without work history")
 		resume = &models.Resume{}
 	}
+	pulls.FillResume(resume, int(MergedPulls.Load()))
 	// The hero terrain is decoration: without its data the page renders the
 	// plain round 2 hero.
 	terrain, err := models.LoadTerrain(models.TerrainDir)

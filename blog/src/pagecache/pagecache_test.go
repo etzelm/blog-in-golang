@@ -617,6 +617,45 @@ func TestPurgeAndInvalidate(t *testing.T) {
 	}
 }
 
+func TestExpireRendersAgainButKeepsTheOldPage(t *testing.T) {
+	clk := newClock()
+	pc := New(Options{AllowQuery: []string{"page"}, TTL: time.Hour, MaxStale: 24 * time.Hour, Now: clk.Now})
+	p := newPage(longBody("old"))
+	srv := server(t, pc, p)
+	for _, u := range []string{"/page/a", "/page/a?page=2", "/page/ab"} {
+		do(t, "GET", srv.URL+u, nil)
+	}
+	size := pc.Bytes()
+	clk.Add(time.Minute)
+	pc.Expire("/page/a")
+	pc.Expire("/page/none")
+	if pc.Len() != 3 || pc.Bytes() != size {
+		t.Errorf("after Expire: %d entries, %d bytes, want 3 and %d", pc.Len(), pc.Bytes(), size)
+	}
+	p.body.Store(longBody("new"))
+	p.status.Store(500)
+	if r := do(t, "GET", srv.URL+"/page/a", nil); r.h.Get(HeaderState) != "stale" || string(r.body) != longBody("old") {
+		t.Errorf("failed render: %q", r.h.Get(HeaderState))
+	}
+	p.status.Store(200)
+	for u, want := range map[string]string{"/page/a": "new", "/page/a?page=2": "new", "/page/ab": "old"} {
+		if r := do(t, "GET", srv.URL+u, nil); string(r.body) != longBody(want) {
+			t.Errorf("%s is not the %s page (%s)", u, want, r.h.Get(HeaderState))
+		}
+	}
+	if pc.Len() != 3 || pc.Bytes() != size {
+		t.Errorf("after the renders: %d entries, %d bytes, want 3 and %d", pc.Len(), pc.Bytes(), size)
+	}
+	// Expiring twice, or after the hour, does not shorten the time a page may be served stale.
+	clk.Add(2 * time.Hour)
+	pc.Expire("/page/a")
+	p.status.Store(500)
+	clk.Add(22*time.Hour + 30*time.Minute)
+	if r := do(t, "GET", srv.URL+"/page/a", nil); r.h.Get(HeaderState) != "stale" {
+		t.Errorf("within MaxStale: %q", r.h.Get(HeaderState))
+	}
+}
+
 func TestPanicInHandlerLeavesNoStuckFlight(t *testing.T) {
 	pc := New(Options{})
 	srv := server(t, pc, newPage("x"))

@@ -49,7 +49,8 @@ scrape configuration).
 - Keep pages warm: do not purge the page cache (`SIGHUP`) or restart the
   container during the outage; the stored pages are what visitors get.
 - Do not invalidate the CDN during the outage: the edge copies are the best
-  pages there are.
+  pages there are. The home page is the exception: the edge asks for it again
+  every hour, so its best copy is the one in the running container.
 - Wrong table or rotated key: fix the GitHub secret or compose env and recreate
   the container (`up -d --force-recreate`).
 - Throttling: the scans are tiny; throttling means something else is using the

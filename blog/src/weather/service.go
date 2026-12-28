@@ -297,12 +297,7 @@ func FromEnv(userAgent string) *Service {
 			log.Warn("weather: no contact for the User-Agent; live weather off")
 			return newService(offProvider{}, "off")
 		}
-		dir := os.Getenv("WEATHER_CACHE_DIR")
-		if dir == "" {
-			if fi, err := os.Stat("/config"); err == nil && fi.IsDir() {
-				dir = "/config/upstream-cache"
-			}
-		}
+		dir := upstream.CacheDir()
 		c := upstream.NewClient(userAgent, dir)
 		log.WithFields(log.Fields{"mode": mode, "persistent": dir != ""}).Info("weather")
 		lp := liveProvider{c: c, inversion: os.Getenv("WEATHER_INVERSION") != "off"}
