@@ -1,0 +1,430 @@
+package clouds
+
+import (
+	"math"
+	"slices"
+	"time"
+)
+
+// The grid: N x N cells around a point between Bend and the crest, in the
+// terrain's own flat frame (km east and north of Lon0, Lat0; the wide height
+// grid's header). Cells are 1.1 km wide in the middle and grow to about 8 km at
+// the edge, 224 km out: near clouds are seen from close by, far ones only show
+// as a band over the horizon.
+const (
+	N      = 128
+	HalfKm = 224.0
+	MidX   = 6.0
+	MidN   = 0.0
+	Lon0   = -121.62
+	Lat0   = 44.07
+	warp   = 2.6
+	kmRad  = 6371.0088 * rad
+)
+
+// LatLon turns grid km into degrees.
+func LatLon(x, n float64) (lat, lon float64) {
+	return Lat0 + n/kmRad, Lon0 + x/(kmRad*math.Cos(Lat0*rad))
+}
+
+// Km turns degrees into grid km.
+func Km(lat, lon float64) (x, n float64) {
+	return (lon - Lon0) * kmRad * math.Cos(Lat0*rad), (lat - Lat0) * kmRad
+}
+
+// Axis is the distance (km) from the middle of cell i along either axis.
+func Axis(i int) float64 {
+	u := (float64(i)+0.5)/N*2 - 1
+	return HalfKm * math.Sinh(warp*u) / math.Sinh(warp)
+}
+
+// Station is what one airport says about the clouds above it.
+type Station struct {
+	ID        string
+	Lat, Lon  float64
+	Layers    []Reported
+	ClearUpTo float64 // no cloud below this height (m above sea level); 0 = not known
+}
+
+// Reported is one cloud layer of an airport report.
+type Reported struct {
+	Cover float64 // 0..1
+	BaseM float64 // above sea level
+}
+
+// Input is everything one grid is made from. Air (over Bend) and Upwind
+// (west of the crest) are forecasts; Depth and Vis of the scan count by day.
+type Input struct {
+	Scan        *Scan
+	Stations    []Station
+	Air, Upwind *Profile
+	SunAlt      float64 // degrees at Bend, at the time of the scan
+}
+
+// Cell is one column of one layer.
+type Cell struct {
+	TopM, BaseM float32
+	Tau         float32 // optical depth, straight down; 0 = no cloud
+}
+
+// Layer is one of the two layers of the grid.
+type Layer struct {
+	Cells []Cell
+	// Ice is the share of the cloud that is ice, Broken how far it is made of
+	// separate cells (0 sheet .. 1 cumulus), Wave how far it is a standing wave.
+	Ice, Broken, Wave float64
+	U, V              float64 // wind at its height, m/s
+	From              string  // where its base comes from
+}
+
+// Field is the result: the layer the satellite sees and, where something says
+// there is one, a lower layer beneath it.
+type Field struct {
+	Time   time.Time
+	Upper  Layer
+	Lower  Layer
+	Cover  float64 // share of the inner area under any cloud
+	Waves  Waves
+	Night  bool
+	Notes  []string
+	Report string // the station whose base is used
+}
+
+const (
+	cloudyProb = 0.5
+	opaque     = 0.93  // infrared emissivity from which nothing below shows
+	nightDepth = 16    // optical depth given to opaque cloud at night (assumed)
+	maxDepth   = 90    // the product's upper values are noise at low sun
+	lowTopM    = 4600  // a liquid top below this is the low layer itself
+	crestX     = -12.0 // km: west of the summits another air mass begins
+	stationKm  = 32.0  // how far an airport's layer is taken to reach
+)
+
+// planck is the band 13 radiance (relative) for a temperature: 10.35 um.
+func planck(k float64) float64 { return 1 / (math.Exp(1390.2/k) - 1) }
+
+// Thickness is how deep a cloud with this optical depth and top temperature
+// usually is, in metres: the fits of Minnis et al. (CERES Edition 2, IEEE TGRS
+// 49, 4374, 2011), liquid above 275 K, ice below 245 K, mixed between.
+func Thickness(tau, topK float64) float64 {
+	if tau <= 0 {
+		return 0
+	}
+	liquid := 0.085 * math.Sqrt(tau)
+	if tau > 1 {
+		liquid = math.Max(liquid, 0.39*math.Log(tau)-0.01)
+	}
+	ice := 7.2 - 0.024*topK + 0.95*math.Log(tau)
+	k := ramp(245, 275, topK)
+	return 1000 * math.Max(0.12, liquid*k+math.Max(0.02, ice)*(1-k))
+}
+
+type column struct {
+	top, tau, upTau float64 // tau is the whole column's
+	x, y            float64 // the scan angle it is seen at
+	opaque          bool
+	ice             float64
+}
+
+// see follows the satellite's line of sight down to the first cloud top over a
+// point: the highest height at which the pixel seen there reports a top at or
+// above it. This undoes the sideways shift of high clouds.
+func (in *Input) see(lat, lon float64) (column, bool) {
+	s := in.Scan
+	for h := maxTopM; h >= 500; h -= 200 {
+		x, y := scanAngle(lat, lon, h)
+		if p := s.Prob.at(x, y); !(p >= cloudyProb) {
+			continue
+		}
+		top := s.Top.at(x, y)
+		if math.IsNaN(top) || top < 300 {
+			// cloudy, but no height: where the air is as cold as the cloud
+			top = in.heightOf(s.IR.at(x, y))
+		}
+		if !(top >= h) {
+			continue
+		}
+		// neighbours at about the same height smooth the steps between pixels
+		t := s.Top.smooth(x, y, func(v float64) float64 {
+			if math.Abs(v-top) > 1200 {
+				return math.NaN()
+			}
+			return v
+		})
+		if !math.IsNaN(t) {
+			top = t
+		}
+		c := column{top: top, x: x, y: y}
+		in.depth(&c, lat, lon)
+		return c, true
+	}
+	return column{}, false
+}
+
+func (in *Input) heightOf(k float64) float64 {
+	if math.IsNaN(k) {
+		return math.NaN()
+	}
+	for m := 12000.0; m > 800; m -= 100 {
+		if in.Air.At(m).K >= k {
+			return m
+		}
+	}
+	return 800
+}
+
+// depth works out how much light the column stops, and how much of that the
+// cold top layer does by itself: thin cirrus lets the warm ground through in
+// the infrared, thick cloud does not.
+func (in *Input) depth(c *column, lat, lon float64) {
+	s := in.Scan
+	air := in.Air
+	if x, _ := Km(lat, lon); x < crestX {
+		air = in.Upwind
+	}
+	topK := air.At(c.top).K
+	c.ice = ramp(258, 238, topK)
+	if p := s.Phase.at(c.x, c.y); !math.IsNaN(p) {
+		c.ice = []float64{0, 0, 0.1, 0.6, 1, 0.5}[int(math.Max(0, math.Min(5, p)))]
+	}
+	ground := planck(air.At(1300).K)
+	bt := s.IR.smooth(c.x, c.y, func(v float64) float64 { return v })
+	eps := math.NaN()
+	if !math.IsNaN(bt) && ground > planck(topK)*1.05 {
+		eps = (ground - planck(bt)) / (ground - planck(topK))
+	}
+	// visible optical depth is about twice the infrared absorption
+	ir := math.NaN()
+	if !math.IsNaN(eps) {
+		ir = -2 * zenithCos(lat, lon) * math.Log(1-math.Max(0.01, math.Min(0.985, eps)))
+	}
+	c.opaque = eps >= opaque || math.IsNaN(eps)
+	vis := math.NaN()
+	if in.day() {
+		// averaged as the light it stops, not as a number
+		vis = s.Depth.smooth(c.x, c.y, func(v float64) float64 { return math.Log1p(math.Min(maxDepth, v)) })
+		vis = math.Expm1(vis)
+	}
+	switch {
+	case math.IsNaN(vis) && math.IsNaN(ir):
+		c.tau = 1
+	case math.IsNaN(vis):
+		c.tau = ir
+		if c.opaque {
+			c.tau = nightDepth
+		}
+	case math.IsNaN(ir):
+		c.tau = vis
+	default:
+		c.tau = math.Max(vis, math.Min(ir, 3)*0.5)
+	}
+	c.upTau = c.tau
+	if !c.opaque && !math.IsNaN(ir) {
+		c.upTau = math.Min(c.tau, ir)
+	}
+}
+
+// The optical depth from sunlight is not used with the sun under 5 degrees.
+func (in *Input) day() bool { return in.SunAlt > 5 && in.Scan.Depth != nil }
+
+// detail is how much brighter than its surroundings the cloud is at 0.5 km:
+// the structure the 2 km products cannot show. 1 without daylight.
+func (in *Input) detail(c column) float64 {
+	v := in.Scan.Vis
+	if v == nil || in.SunAlt < 8 {
+		return 1
+	}
+	same := func(x float64) float64 { return x }
+	here := v.smooth(c.x, c.y, same)
+	sum, n := 0.0, 0.0
+	for i := -2.0; i <= 2; i++ {
+		for j := -2.0; j <= 2; j++ {
+			if w := v.at(c.x+j*2.5*v.DX, c.y+i*2.5*v.DY); !math.IsNaN(w) {
+				sum += w
+				n++
+			}
+		}
+	}
+	if math.IsNaN(here) || n < 12 || sum <= 0 {
+		return 1
+	}
+	return math.Max(0.45, math.Min(2.2, math.Pow(here/(sum/n), 1.6)))
+}
+
+// lowest is the station's lowest layer that covers three eighths or more, or
+// its lowest one at all.
+func (s Station) lowest() (Reported, bool) {
+	l := slices.Clone(s.Layers)
+	if len(l) == 0 {
+		return Reported{}, false
+	}
+	slices.SortFunc(l, func(a, b Reported) int { return int(a.BaseM - b.BaseM) })
+	for _, r := range l {
+		if r.Cover >= 0.4 {
+			return r, true
+		}
+	}
+	return l[0], true
+}
+
+// Compose makes the grid. Pure: everything comes from Input.
+func Compose(in Input) *Field {
+	f := &Field{Time: in.Scan.Time, Night: !in.day(), Waves: LeeWaves(in.Upwind)}
+	f.Upper.Cells, f.Lower.Cells = make([]Cell, N*N), make([]Cell, N*N)
+	type low struct {
+		x, n float64
+		r    Reported
+	}
+	var lows []low
+	var clear []low
+	for _, s := range in.Stations {
+		x, n := Km(s.Lat, s.Lon)
+		if r, ok := s.lowest(); ok {
+			lows = append(lows, low{x, n, r})
+			if f.Report == "" {
+				f.Report = s.ID
+			}
+		} else if s.ClearUpTo > 0 {
+			clear = append(clear, low{x, n, Reported{BaseM: s.ClearUpTo}})
+		}
+	}
+	westBase, westOk := in.Upwind.MoistBase(900, 90)
+	var ices, covers, tops, lowTops, inner []float64
+	for row := range N {
+		for col := range N {
+			x, n := MidX+Axis(col), MidN-Axis(row)
+			lat, lon := LatLon(x, n)
+			i := row*N + col
+			c, ok := in.see(lat, lon)
+			// what the airports know here: the nearest reports weigh most
+			sw, scover, sbase := 0.0, 0.0, 0.0
+			for _, l := range lows {
+				w := math.Exp(-((x-l.x)*(x-l.x) + (n-l.n)*(n-l.n)) / (stationKm * stationKm))
+				sw += w
+				scover += w * l.r.Cover
+				sbase += w * l.r.BaseM
+			}
+			reach := 0.0
+			if sw > 0 {
+				scover, sbase = scover/sw, sbase/sw
+				reach = math.Min(1, sw*1.5) * ramp(crestX-6, crestX+6, x)
+			}
+			// nothing below this height near an airport that reports no cloud
+			floor := 0.0
+			for _, l := range clear {
+				d := math.Hypot(x-l.x, n-l.n)
+				floor = math.Max(floor, l.r.BaseM*ramp(55, 35, d))
+			}
+			up, dn := &f.Upper.Cells[i], &f.Lower.Cells[i]
+			rest := 0.0
+			if ok {
+				k := in.detail(c)
+				topK := in.Air.At(c.top).K
+				if c.top < lowTopM && c.ice < 0.5 {
+					// the satellite sees the low layer itself
+					base := c.top - Thickness(c.tau, topK)
+					if reach > 0.1 {
+						base += (math.Min(sbase, c.top-150) - base) * reach
+					}
+					*dn = Cell{float32(c.top), float32(math.Max(base, floor)), float32(c.tau * k)}
+				} else {
+					rest = c.tau - c.upTau
+					base := c.top - Thickness(c.upTau, topK)
+					base = math.Max(base, floor)
+					if base > c.top-120 {
+						base = c.top - 120
+					}
+					*up = Cell{float32(c.top), float32(base), float32(c.upTau * k)}
+					ices = append(ices, c.ice)
+				}
+			}
+			// a lower layer: light stopped below the cold one, or an airport's word
+			if dn.Tau == 0 {
+				tau := 0.0
+				if rest > 2.5 {
+					tau = rest
+				}
+				if reach > 0 {
+					tau += (math.Max(tau, 9*scover) - tau) * reach
+				}
+				base, has := westBase, westOk
+				if reach > 0.05 {
+					if has {
+						base += (sbase - base) * math.Min(1, reach*1.6)
+					} else {
+						base, has = sbase, true
+					}
+				}
+				if tau > 0.3 && has && floor < base {
+					top := base + Thickness(tau, in.Air.At(base+700).K)
+					switch {
+					case up.Tau > 0 && c.opaque && float64(up.BaseM) < top+300:
+						// one deep cloud, down to the lower base
+						up.BaseM = float32(math.Min(float64(up.BaseM), base))
+					case up.Tau > 0 && top > float64(up.BaseM)-150:
+						top = math.Max(base+150, float64(up.BaseM)-150)
+						*dn = Cell{float32(top), float32(base), float32(tau)}
+					default:
+						*dn = Cell{float32(top), float32(base), float32(tau)}
+					}
+				} else if tau > 0.3 && up.Tau > 0 {
+					up.Tau += float32(rest)
+				}
+			}
+			if math.Hypot(x-MidX, n) < 60 {
+				v := 0.0
+				if up.Tau > 0.3 || dn.Tau > 0.3 {
+					v = 1
+				}
+				inner = append(inner, v)
+				if up.Tau > 0 {
+					tops = append(tops, float64(up.TopM+up.BaseM)/2)
+				}
+				if dn.Tau > 0 {
+					lowTops = append(lowTops, float64(dn.TopM+dn.BaseM)/2)
+					covers = append(covers, 1)
+				}
+			}
+		}
+	}
+	f.Cover = mean(inner, 0)
+	f.Upper.Ice = mean(ices, 1)
+	air := in.Upwind
+	hu, hl := mean(tops, 8000), mean(lowTops, 2800)
+	a, b := air.At(hu), air.At(hl)
+	f.Upper.U, f.Upper.V, f.Lower.U, f.Lower.V = a.U, a.V, b.U, b.V
+	f.Upper.Wave, f.Lower.Wave = f.Waves.K, f.Waves.K
+	if len(lows) > 0 {
+		f.Lower.Broken = ramp(1, 0.45, lows[0].r.Cover)
+		f.Lower.From = f.Report
+	} else if westOk {
+		f.Lower.From = "forecast"
+	}
+	f.Lower.Ice = ramp(262, 245, in.Air.At(hl).K)
+	return f
+}
+
+func mean(v []float64, none float64) float64 {
+	if len(v) == 0 {
+		return none
+	}
+	s := 0.0
+	for _, x := range v {
+		s += x
+	}
+	return s / float64(len(v))
+}
+
+// Above is the column of one layer over a place.
+func (f *Field) Above(lat, lon float64, upper bool) Cell {
+	x, n := Km(lat, lon)
+	at := func(d float64) int {
+		u := math.Asinh(d/HalfKm*math.Sinh(warp)) / warp
+		return max(0, min(N-1, int(math.Floor((u+1)/2*N))))
+	}
+	i := at(MidN-n)*N + at(x-MidX)
+	if upper {
+		return f.Upper.Cells[i]
+	}
+	return f.Lower.Cells[i]
+}
