@@ -193,7 +193,7 @@ describe("land cover in the renderer", () => {
     const at = (s) => fs.indexOf(s, fs.indexOf("void main"));
     expect(at("alb = mix(land.rgb")).toBeGreaterThan(0);
     expect(at("alb = mix(land.rgb")).toBeLessThan(at("snowCover(xn"));
-    expect(at("snowCover(xn")).toBeLessThan(at("alb * shine"));
+    expect(at("snowCover(xn")).toBeLessThan(at("alb * shine(lam"));
     expect(fs).toContain("float canopy = gCanopy >= 0.0 ? gCanopy :");
   });
 

@@ -182,12 +182,28 @@ vec3 fireGlow(vec3 col, vec2 xn, float fog) {
   return mix(col, hot, k);
 }`;
 
-const surfaceFS = `
-uniform float uExag;
-uniform vec3 uLight;
+// sunlight and skylight on a surface, and the picture's bright end; shared by
+// the ground and the trees (trees.js)
+export const SHINE = `
 uniform vec3 uSun;
 uniform vec3 uAmb;
 uniform float uLin;
+vec3 shine(float lam, float sky) {
+  // sun and sky add up as light, not as screen values; back on the screen
+  // with the extra contrast a camera gives a picture (2.2 / 1.65 = 1.33)
+  vec3 s = uSun * lam + uAmb * sky;
+  if (uLin > 0.0) s = mix(s, pow(pow(uSun, vec3(2.2)) * lam + pow(uAmb, vec3(2.2)) * sky, vec3(1.0 / 1.65)) * 1.12, uLin);
+  return s;
+}
+// a film-like shoulder: sunlit snow keeps its shape instead of clipping
+vec3 shoulder(vec3 col) {
+  return min(col, 0.7) + 0.3 * (1.0 - exp(-max(col - 0.7, 0.0) / 0.36));
+}`;
+
+const surfaceFS = `
+uniform float uExag;
+uniform vec3 uLight;
+${SHINE}
 uniform vec3 uFog;
 uniform vec2 uFogK;
 uniform vec3 uInk;
@@ -278,16 +294,10 @@ void main() {
     }
   }
   float sky = (0.55 + 0.45 * n.y) * dAO;
-  // sun and sky add up as light, not as screen values; back on the screen
-  // with the extra contrast a camera gives a picture (2.2 / 1.65 = 1.33)
-  vec3 shine = uSun * lam + uAmb * sky;
-  if (uLin > 0.0) shine = mix(shine, pow(pow(uSun, vec3(2.2)) * lam + pow(uAmb, vec3(2.2)) * sky, vec3(1.0 / 1.65)) * 1.12, uLin);
-  vec3 col = alb * shine;
+  vec3 col = alb * shine(lam, sky);
   // alpenglow: warm light on the high snow faces
   col += uGlowCol * uGlow * 0.55 * sn * lam * smoothstep(2.55, 2.9, h);
-  // a film-like shoulder: sunlit snow keeps its shape instead of clipping
-  vec3 over = max(col - 0.7, 0.0);
-  col = min(col, 0.7) + 0.3 * (1.0 - exp(-over / 0.36));
+  col = shoulder(col);
   // the drawn signature: thin contour strokes on the surface
   float v = h * 1000.0 / uContour;
   float d = fwidth(v);

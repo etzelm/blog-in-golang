@@ -6,6 +6,7 @@ import { discRad, pixelRad } from "./moon.js";
 import { IDENTITY } from "./sky.js";
 import { waterSource } from "./water.js";
 import { inversionSource } from "./inversion.js";
+import { treeSource } from "./trees.js";
 import { milkyWaySource } from "./milkyway.js";
 import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { PRESETS, dirFrom } from "./light.js";
@@ -144,6 +145,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let snow = null;
   let fires = null;
   let mist = null;
+  let trees = null;
   let land = null;
   let atm = null;
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
@@ -363,6 +365,80 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       if (m.look) gl.disableVertexAttribArray(look);
       gl.disableVertexAttribArray(p.a.aPos);
     }
+  }
+
+  function bindLand(u) {
+    gl.uniform1f(u.uLandOn, land ? 1 : 0);
+    if (land) {
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, land.tex);
+      gl.uniform1i(u.uLand, 7);
+      gl.uniform2fv(u.uLandSize, land.size);
+      gl.uniform3fv(u.uLandWGeo, land.wide.geo);
+      gl.uniform2fv(u.uLandWCells, land.wide.size);
+      // offset 0: no core layer (the wide one sits at 0)
+      gl.uniform1f(u.uLandCOff, land.core ? land.core.off : 0);
+      if (land.core) {
+        gl.uniform3fv(u.uLandCGeo, land.core.geo);
+        gl.uniform2fv(u.uLandCCells, land.core.size);
+      }
+    }
+  }
+
+  // standing trees (trees.js): f.trees are the bands to draw, near one first.
+  // The program is compiled the first time there are any.
+  function drawTrees(f, L) {
+    if (!trees) trees = { ...check(gl, link(gl, "trees", treeSource()), ["aPos"]), samples: gl.getParameter(gl.SAMPLES) > 0 };
+    const u = trees.u;
+    gl.useProgram(trees.p);
+    gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
+    gl.uniform1f(u.uExag, f.exag);
+    gl.uniform3fv(u.uEye, f.eye);
+    gl.uniform3fv(u.uLight, L.dir);
+    gl.uniform3fv(u.uShadowW, L.shadowW);
+    gl.uniform3fv(u.uSun, L.sun);
+    gl.uniform3fv(u.uAmb, L.amb);
+    gl.uniform1f(u.uLin, L.lin || 0);
+    gl.uniform3fv(u.uFog, L.fog);
+    gl.uniform2fv(u.uFogK, f.fogK);
+    bindGrids(trees);
+    bindLand(u);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(trees.a.aPos);
+    gl.vertexAttribPointer(trees.a.aPos, 2, gl.FLOAT, false, 0, 0);
+    const bands = () => {
+      for (const b of f.trees) {
+        gl.uniform4f(u.uBand, b.i0, b.j0, b.s, b.nx);
+        gl.uniform1f(u.uWide, b.wide);
+        gl.uniform1f(u.uLast, b === f.trees[f.trees.length - 1] ? 1 : 0);
+        gl.uniform3f(u.uAlong, b.from, b.to, b === f.trees[0] ? 0 : 1);
+        gl.uniform2fv(u.uDir, b.dir);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.nx * b.ny);
+      }
+    };
+    // their shadows first, on the ground: only as strong as the direct sun
+    const cast = Math.min(1, L.sunK) * 0.5;
+    if (cast > 0.05) {
+      gl.uniform1f(u.uCast, 1);
+      gl.uniform1f(u.uCastK, cast);
+      gl.uniform1f(u.uCut, 0.02);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(-1, -2);
+      bands();
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+    gl.uniform1f(u.uCast, 0);
+    // smooth outlines come from multisampling where the canvas has it
+    gl.uniform1f(u.uCut, trees.samples ? 0.05 : 0.5);
+    if (trees.samples) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    bands();
+    if (trees.samples) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    gl.disableVertexAttribArray(trees.a.aPos);
   }
 
   // the inversion layer (inversion.js): the program is compiled the first
@@ -869,21 +945,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform4fv(u.uFireBox, fires.box);
       gl.uniform1f(u.uFireNight, F.night);
     }
-    gl.uniform1f(u.uLandOn, land ? 1 : 0);
-    if (land) {
-      gl.activeTexture(gl.TEXTURE7);
-      gl.bindTexture(gl.TEXTURE_2D, land.tex);
-      gl.uniform1i(u.uLand, 7);
-      gl.uniform2fv(u.uLandSize, land.size);
-      gl.uniform3fv(u.uLandWGeo, land.wide.geo);
-      gl.uniform2fv(u.uLandWCells, land.wide.size);
-      // offset 0: no core layer (the wide one sits at 0)
-      gl.uniform1f(u.uLandCOff, land.core ? land.core.off : 0);
-      if (land.core) {
-        gl.uniform3fv(u.uLandCGeo, land.core.geo);
-        gl.uniform2fv(u.uLandCCells, land.core.size);
-      }
-    }
+    bindLand(u);
     bindGrids(p);
     gl.uniform1f(u.uDetailAmt, detail && core ? 1 : 0);
     if (detail && core) {
@@ -903,6 +965,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
     gl.disableVertexAttribArray(p.a.aPos);
     if (water) drawWater(f, L);
+    if (land && f.trees && f.trees.length) drawTrees(f, L);
     // over the ground and the water, under the route line
     if (mist && f.inversion) drawInversion(f, L);
     drawLamps(f);
@@ -970,6 +1033,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     setFires(null);
     if (mist) gl.deleteProgram(mist.prog.p);
     mist = null;
+    if (trees) gl.deleteProgram(trees.p);
+    trees = null;
     setLand(null);
     if (wx) {
       setWeather(null);
