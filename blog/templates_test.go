@@ -125,10 +125,14 @@ func TestTemplatesHomeShowsWholeResume(t *testing.T) {
 }
 
 func TestTemplatesPostsAndCategory(t *testing.T) {
-	panels := []models.Article{{PostID: 5, PostTitle: "IAC", PostType: "standard", Excerpt: "<i>ex</i>", ModifiedDate: "March 20th, 2022", PanelPicture: `<div class="entry__thumb"><img src="x.png" alt=""></div>`, Categories: []models.Category{{Category: "Distributed Systems"}}}}
+	panels := []models.Article{
+		{PostID: 6, PostType: "quote", Excerpt: "A quote has no picture"},
+		{PostID: 5, PostTitle: "IAC", PostType: "standard", Excerpt: "<i>ex</i>", ModifiedDate: "March 20th, 2022", PanelPicture: `<div class="entry__thumb"><img src="x.png" alt=""></div>`, Categories: []models.Category{{Category: "Distributed Systems"}}},
+		{PostID: 4, PostTitle: "EMR", PostType: "standard", PanelPicture: `<img src="y.png" alt="">`},
+	}
 	body := renderPage(t, "index.html", gin.H{"title": "Blog Posts", "payload": panels, "nav": "posts", "categories": []string{"Distributed Systems"}})
 	assertShell(t, "index.html", body)
-	for _, w := range []string{`href="/article/5"`, "<i>ex</i>", `href="/category/Distributed%20Systems"`, `<img loading="lazy" decoding="async" src="x.png"`, `<div class="post-thumb" inert>`, `href="/posts" aria-current="page">All`} {
+	for _, w := range []string{`href="/article/5"`, "<i>ex</i>", `href="/category/Distributed%20Systems"`, `<img fetchpriority="high" src="x.png"`, `<img loading="lazy" decoding="async" src="y.png"`, `<div class="post-thumb" inert>`, `href="/posts" aria-current="page">All`} {
 		if !strings.Contains(body, w) {
 			t.Errorf("posts page missing %q", w)
 		}
@@ -149,7 +153,7 @@ func TestTemplatesArticleKeepsBody(t *testing.T) {
 	older := &models.Article{PostID: 2, PostTitle: "Older post"}
 	body := renderPage(t, "article.html", gin.H{"title": a.ShortTitle, "payload": a, "nav": "posts", "readingMinutes": 3, "older": older})
 	assertShell(t, "article.html", body)
-	for _, w := range []string{`<p class="lead drop-cap">Body text.</p><pre><code>x := 1</code></pre><img loading="lazy" decoding="async" src="a.png" alt="">`, `<img src="hero.png" alt="">`, "AWS&#39;s Elastic Map Reduce Offering", "3 min read", `href="/article/2" rel="prev"`, `id="article-body"`, "First posted", "Last modified", `>Mitchell Etzel</a>`} {
+	for _, w := range []string{`<p class="lead drop-cap">Body text.</p><pre><code>x := 1</code></pre><img loading="lazy" decoding="async" src="a.png" alt="">`, `<img fetchpriority="high" src="hero.png" alt="">`, "AWS&#39;s Elastic Map Reduce Offering", "3 min read", `href="/article/2" rel="prev"`, `id="article-body"`, "First posted", "Last modified", `>Mitchell Etzel</a>`} {
 		if !strings.Contains(body, w) {
 			t.Errorf("article page missing %q", w)
 		}

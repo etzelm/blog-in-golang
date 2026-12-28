@@ -20,6 +20,7 @@ import (
 	"github.com/etzelm/blog-in-golang/src/handlers"
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/etzelm/blog-in-golang/src/pagecache"
+	"github.com/etzelm/blog-in-golang/src/pulls"
 	"github.com/etzelm/blog-in-golang/src/view"
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus"
@@ -372,6 +373,9 @@ func run(parent context.Context, getenv func(string) string) error {
 		}
 	}()
 	go rotateRobotCheck(ctx)
+	count := pulls.FromEnv(getenv, showPullCount(pages))
+	count.Restore()
+	go count.Run(ctx)
 
 	var ls []listener
 	if cfg.tls {
@@ -388,6 +392,16 @@ func run(parent context.Context, getenv func(string) string) error {
 		lokiHook.Close(logSendTimeout)
 	}
 	return err
+}
+
+// showPullCount puts a new pull request count on the home page: the next visit
+// renders it again. A render already under way can still store the old number;
+// that page lives for the cache's hour at most.
+func showPullCount(pages *pagecache.Cache) func(int) {
+	return func(n int) {
+		handlers.MergedPulls.Store(int64(n))
+		pages.Expire("/")
+	}
 }
 
 // rotateRobotCheck changes the contact form's sum every three hours.

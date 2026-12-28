@@ -1,5 +1,5 @@
 // The live scene's controls and readouts (.world-ui): on every screen they stay
-// whole, off the résumé's text and off the hero card. Sizes sit on both sides of
+// whole, off the résumé's text, the hero card and the footer. Sizes sit on both sides of
 // each place where the layout changes. Live WebGL2 path only; a project on the
 // static path has no controls and stops.
 import { test, expect, openPast } from "./fixtures.js";
@@ -43,16 +43,27 @@ const faults = (page, least = 4) =>
     const fixed = getComputedStyle(document.querySelector(".world-ui")).position === "fixed";
     const card = box(document.querySelector(".hero-text"));
     const panel = box(document.querySelector("#experience"));
+    const place = document.querySelector(".terrain-readout");
     const out = ui.length < least ? [`only ${ui.length} controls shown`] : [];
     // in explore, and with the time machine open on a phone, the page steps aside
     const alone = document.documentElement.dataset.explore === "1";
     ui.forEach((a, i) => {
       if (a.l < 0 || a.r > innerWidth) out.push(`${a.name} runs off the screen: ${Math.round(a.l)} to ${Math.round(a.r)} of ${innerWidth}`);
       if (!alone && over(a, card)) out.push(`${a.name} lies over the hero card by ${Math.round(card.b - a.t)}px`);
+      if (!alone && shown(place) && over(a, box(place))) out.push(`${a.name} lies over the place line`);
       // a fixed row passes every line of the panel as the page scrolls
       if (!alone && (fixed ? a.l < panel.r : over(a, panel))) out.push(`${a.name} lies over the panel by ${Math.round(panel.r - a.l)}px`);
       ui.slice(i + 1).forEach((b) => over(a, b) && out.push(`${a.name} lies over ${b.name}`));
     });
+    // at the end of the page nothing more can scroll out from under a fixed row
+    // (what a visitor has opened may lie there until it is closed)
+    if (fixed && !alone && !document.documentElement.dataset.worldPast) {
+      const y = scrollY;
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+      const foot = [...document.querySelectorAll(".site-footer a, .site-footer p, .site-footer span:not(.profile)")].filter(shown).map((el) => ({ text: el.textContent.trim().slice(0, 30), ...box(el) }));
+      ui.forEach((a) => foot.forEach((f) => over({ ...a, t: a.t - y + scrollY, b: a.b - y + scrollY }, f) && out.push(`${a.name} lies over the footer's "${f.text}"`)));
+      scrollTo({ top: y, behavior: "instant" });
+    }
     return out;
   }, least);
 
@@ -74,16 +85,16 @@ for (const theme of ["dark", "light"]) {
     await check(page, [[761, 1000], [768, 1024], [1024, 600], [820, 1180]]);
   });
 
-  test(`phones: the readout stays off the hero card, ${theme} @no-wk`, async ({ page, baseURL }) => {
+  test(`phones: the readout stays off the hero card, ${theme} @mobile-only @no-wk`, async ({ page, baseURL }) => {
     if (!(await live(page, baseURL, theme))) return;
-    await check(page, [[360, 640], [393, 659], [844, 390], [390, 844]]);
+    await check(page, [[360, 640], [393, 659], [844, 390], [659, 393], [390, 844]]);
   });
 }
 
 // what a visitor opens stays clear as well: a reading's source, the time
 // machine on its fullest day, and that day's list of sources. The lowest
 // quality has the same layout and draws faster
-for (const [w, h, tag] of [[1200, 861, "@desktop-only"], [820, 1180, "@desktop-only"], [390, 844, "@no-wk"]]) {
+for (const [w, h, tag] of [[1200, 861, "@desktop-only"], [820, 1180, "@desktop-only"], [390, 844, "@mobile-only @no-wk"]]) {
   test(`${w}x${h}: a reading's source and the time machine open clear of the résumé ${tag}`, async ({ page, baseURL }) => {
     if (!(await live(page, baseURL, "dark", "low"))) return;
     await resize(page, w, h);

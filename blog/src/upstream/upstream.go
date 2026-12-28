@@ -2,8 +2,9 @@
 // providers (NOAA/NWS). Every rule that keeps us from spamming them lives
 // here and is enforced in code, not by convention:
 //
-//   - Demand driven: there is no background polling. A call happens only
-//     inside Get, which runs only when a visitor request needs the data.
+//   - Demand driven: a call happens only inside Get, and nothing here polls.
+//     The weather calls Get only when a visitor request needs the data. The
+//     one background caller is package pulls (a call every six hours).
 //   - Per-source minimum interval (never below the provider's own cache
 //     lifetime), honoured Cache-Control / Expires / Retry-After.
 //   - Single flight per source key: concurrent callers share one call.
@@ -39,6 +40,7 @@ type Source struct {
 	Name          string        // metrics label and file prefix; [a-z0-9-]
 	Hosts         []string      // allow-listed hosts (exact match)
 	MinInterval   time.Duration // never call more often than this per key
+	Refresh       time.Duration // how long a good answer counts as fresh, when longer than MinInterval
 	MaxStale      time.Duration // serve stale up to this age, then unavailable
 	Timeout       time.Duration // whole request, including the body
 	MaxBytes      int64         // reject larger bodies
@@ -477,18 +479,16 @@ func scrub(err error) error {
 	return err
 }
 
-// freshUntil is now plus the larger of the source's minimum interval and the
-// provider's own shared-cache lifetime (s-maxage, else max-age, else
-// Expires). no-cache / no-store from the provider still never let us call
-// more often than MinInterval.
+// freshUntil is now plus the largest of the source's minimum interval, its
+// Refresh and the provider's own shared-cache lifetime (s-maxage, else
+// max-age, else Expires). no-cache / no-store from the provider still never
+// let us call more often than MinInterval.
 func freshUntil(src *Source, h http.Header, now time.Time) time.Time {
 	ttl := providerTTL(h, now)
 	if ttl > providerTTLMax {
 		ttl = providerTTLMax
 	}
-	if ttl < src.MinInterval {
-		ttl = src.MinInterval
-	}
+	ttl = max(ttl, src.MinInterval, src.Refresh)
 	return now.Add(ttl)
 }
 

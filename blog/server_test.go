@@ -428,7 +428,7 @@ func TestDataOutageDegradesAsDesigned(t *testing.T) {
 	if g := fetch(t, srv.URL, "/posts", false); g.status != 200 || g.header.Get("X-Page-Cache") != "miss" || g.header.Get("Cache-Control") != handlers.HTMLCacheControl {
 		t.Errorf("/posts after recovery: %d %q %q (a negative result was cached)", g.status, g.header.Get("X-Page-Cache"), g.header.Get("Cache-Control"))
 	}
-	if g := fetch(t, srv.URL, "/", false); g.status != 200 || g.header.Get("Cache-Control") != handlers.HTMLCacheControl {
+	if g := fetch(t, srv.URL, "/", false); g.status != 200 || g.header.Get("Cache-Control") != handlers.HomeCacheControl {
 		t.Errorf("home after recovery: %d %q", g.status, g.header.Get("Cache-Control"))
 	}
 	if g := fetch(t, srv.URL, "/article/99", false); g.status != 404 || g.header.Get("Cache-Control") != "no-store" {

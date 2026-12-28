@@ -57,6 +57,18 @@ test("featured links match resume.json, open in a new tab and are easy to tap @s
   expect(page.url()).toMatch(/\/$/);
 });
 
+test("the merged pull request count is the server's, everywhere the page states it @smoke", async ({ page }) => {
+  await page.goto("/");
+  const count = "1,184 merged pull requests since September 2026";
+  await expect(page.locator(".hero-summary")).toContainText(`with ${count}.`);
+  await expect(page.locator("#featured .featured-detail").first()).toContainText(count);
+  for (const meta of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']) {
+    await expect(page.locator(meta)).toHaveAttribute("content", resume.summary);
+  }
+  expect(resume.summary).toContain(count);
+  expect(await page.content()).not.toMatch(/over \d+ merged/i);
+});
+
 // ---------- hero robustness ----------
 const LABELS = {
   "20 characters": "Engineering Director",

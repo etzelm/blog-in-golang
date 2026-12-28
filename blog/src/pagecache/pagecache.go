@@ -187,6 +187,25 @@ func (pc *Cache) Invalidate(p string) {
 	pc.mu.Unlock()
 }
 
+// Expire makes the stored page for one path (all allow-listed query variants)
+// due for a new render, because something it shows has changed. Unlike
+// Invalidate it keeps the old page, to serve if that render fails.
+func (pc *Cache) Expire(p string) {
+	base := http.MethodGet + " " + cleanPath(p)
+	due := pc.opt.Now().Add(-pc.opt.TTL)
+	pc.mu.Lock()
+	defer pc.mu.Unlock()
+	for k, e := range pc.entries {
+		if (k == base || strings.HasPrefix(k, base+"?")) && e.stored.After(due) {
+			// A copy, because a request may be reading the old entry.
+			old := *e
+			old.stored = due
+			old.elem.Value = &old
+			pc.entries[k] = &old
+		}
+	}
+}
+
 // Key is the cache key for a request.
 func (pc *Cache) Key(r *http.Request) string {
 	k := http.MethodGet + " " + cleanPath(r.URL.Path)

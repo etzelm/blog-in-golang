@@ -63,3 +63,21 @@ test.describe("mobile navigation", () => {
     await expect(menu(page)).not.toHaveAttribute("open", "");
   });
 });
+
+// Safari's engine runs the page's script before the stylesheet is in, and the
+// web font arrives after the script everywhere: the highlight is measured again
+// then. Each file is held back, so the late arrival happens on every load.
+test.describe("highlight behind the current link", () => {
+  for (const [what, file] of [["stylesheet", "**/site-min.css*"], ["web font", "**/*.woff2*"]]) {
+    test(`sits on the link when the ${what} comes late @smoke`, async ({ page }) => {
+      await page.route(file, async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.continue(); });
+      await page.goto("/posts");
+      await page.evaluate(() => document.fonts.ready);
+      const off = () => page.evaluate(() => [...document.querySelectorAll("[data-slide-group].has-indicator")].filter((g) => g.offsetWidth).flatMap((g) => {
+        const [i, a] = [".nav-indicator, .chip-indicator", '[aria-current="page"]'].map((s) => g.querySelector(s).getBoundingClientRect());
+        return ["left", "top", "width", "height"].map((k) => Math.abs(i[k] - a[k]));
+      }));
+      await expect.poll(async () => { const d = await off(); return d.length > 0 && Math.max(...d) <= 1; }).toBe(true);
+    });
+  }
+});

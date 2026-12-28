@@ -188,6 +188,41 @@ func TestProviderCacheLifetimeHonoured(t *testing.T) {
 	}
 }
 
+// Refresh longer than MinInterval: a good answer lasts for Refresh, a failure
+// is tried again after MinInterval.
+func TestRefreshLongerThanMinInterval(t *testing.T) {
+	s := newStub(t, ok("one"))
+	c, ck := testClient(t, "")
+	src := testSource(s.host())
+	src.Refresh = 6 * time.Hour
+	src.MaxStale = 24 * time.Hour
+	get := func(after time.Duration, calls int32) {
+		t.Helper()
+		ck.add(after)
+		if r, err := c.Get(ctx, src, "k", s.srv.URL+"/x"); err != nil || string(r.Body) != "one" {
+			t.Fatalf("%v %q", err, r.Body)
+		}
+		if n := s.calls.Load(); n != calls {
+			t.Fatalf("calls = %d, want %d", n, calls)
+		}
+	}
+	get(0, 1)
+	get(6*time.Hour-time.Second, 1)
+	s.set(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
+	get(time.Second, 2)
+	get(4*time.Minute, 2)
+	s.set(ok("one"))
+	get(time.Minute, 3)
+	get(5*time.Hour, 3)
+}
+
+func TestCacheDir(t *testing.T) {
+	t.Setenv("WEATHER_CACHE_DIR", "/some/where")
+	if d := CacheDir(); d != "/some/where" {
+		t.Errorf("CacheDir %q", d)
+	}
+}
+
 func TestProviderShorterThanMinIntervalIsIgnored(t *testing.T) {
 	s := newStub(t, ok("obs", "Cache-Control", "max-age=1"))
 	c, ck := testClient(t, "")

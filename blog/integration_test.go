@@ -140,16 +140,73 @@ func TestIntegrationAllFiveArticlesRenderInFull(t *testing.T) {
 		}
 		w := get(r, http.MethodGet, "/article/"+strconv.Itoa(it.PostID), "")
 		body := w.Body.String()
-		// stored HTML plus only lazy images and keyboard-reachable slide tracks
-		if !strings.Contains(body, string(view.FocusableSliders(view.LazyImages(template.HTML(it.HTMLHold))))) {
+		// stored HTML plus only lazy images of the right size and keyboard-reachable slide tracks
+		if !strings.Contains(body, string(view.FocusableSliders(view.BodyImages(template.HTML(it.HTMLHold))))) {
 			t.Errorf("article %d body not rendered verbatim", it.PostID)
 		}
-		if !strings.Contains(body, it.ArticlePicture) {
+		if !strings.Contains(body, string(view.HeroImage(template.HTML(it.ArticlePicture)))) {
 			t.Errorf("article %d hero picture missing", it.PostID)
 		}
 		for _, want := range []string{"<title>" + template.HTMLEscapeString(it.ShortTitle) + "</title>", `<meta property="og:type" content="article">`, "min read", `id="article-body"`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("article %d missing %q", it.PostID, want)
+			}
+		}
+	}
+}
+
+var (
+	pictureTag  = regexp.MustCompile(`(?s)<img\s[^>]*>`)
+	pictureFile = regexp.MustCompile(`/public/images/posts/([\w-]+\.webp)`)
+)
+
+// The posts, category and article pages missed their speed and weight limits on
+// PNG covers and heroes of up to 1 MiB on a phone. Each picture has a budget,
+// and only the first one of a page is asked for before it is scrolled to.
+func TestPostPicturesStayLight(t *testing.T) {
+	r, items := integrationServer(t)
+	budgetKiB := map[string]int64{"cover-800": 70, "cover-1000": 100, "cover-1200": 120, "article-750": 85, "article-960": 130, "article-1200": 160, "article-1400": 200, "article-1600": 230, "article-2000": 300}
+
+	pages := []string{"/posts"}
+	for _, cat := range []string{"Cloud Services", "Disciplines", "Distributed Systems", "Frontend Development", "My Projects"} {
+		pages = append(pages, "/category/"+url.PathEscape(cat))
+	}
+	for _, it := range items {
+		pages = append(pages, "/article/"+strconv.Itoa(it.PostID))
+	}
+	for _, page := range pages {
+		imgs := pictureTag.FindAllString(get(r, http.MethodGet, page, "").Body.String(), -1)
+		if len(imgs) == 0 {
+			t.Fatalf("%s: no pictures", page)
+		}
+		for i, img := range imgs {
+			first, lazy := strings.Contains(img, `fetchpriority="high"`), strings.Contains(img, `loading="lazy"`)
+			if first != (i == 0) || lazy == (i == 0) {
+				t.Errorf("%s: picture %d must be %s: %s", page, i, map[bool]string{true: "first in line", false: "lazy"}[i == 0], img)
+			}
+			if strings.HasPrefix(page, "/article/") && i > 0 { // inside the text
+				if strings.Contains(img, "2000w") && !strings.Contains(img, `, 60rem"`) {
+					t.Errorf("%s: picture %d asks for more than its column: %s", page, i, img)
+				}
+				continue
+			}
+			if m := regexp.MustCompile(`/posts/(\w+)/`).FindStringSubmatch(img); m != nil {
+				t.Errorf("%s: %s has no copies in public/images/posts: %s", page, m[1], img)
+				continue
+			}
+			files := pictureFile.FindAllStringSubmatch(img, -1)
+			if len(files) == 0 {
+				t.Errorf("%s: unknown picture %s", page, img)
+			}
+			for _, f := range files {
+				_, kind, _ := strings.Cut(strings.TrimSuffix(f[1], ".webp"), "-")
+				info, err := os.Stat("public/images/posts/" + f[1])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if limit, ok := budgetKiB[kind]; !ok || info.Size() > limit*1024 {
+					t.Errorf("%s: %s is %d KiB, limit %d", page, f[1], info.Size()/1024, limit)
+				}
 			}
 		}
 	}
@@ -290,13 +347,17 @@ func TestIntegrationCachedPagesSendHTMLCacheControl(t *testing.T) {
 	r, _ := integrationServer(t)
 	for _, path := range []string{"/", "/posts", "/article/4", "/category/Disciplines"} {
 		url := path + "?cachehdr=1"
+		want := handlers.HTMLCacheControl
+		if path == "/" {
+			want = handlers.HomeCacheControl
+		}
 		for _, hit := range []string{"first", "second"} {
 			w := get(r, http.MethodGet, url, "")
 			if w.Code != http.StatusOK {
 				t.Fatalf("GET %s (%s hit) = %d", url, hit, w.Code)
 			}
-			if got := w.Header().Get("Cache-Control"); got != handlers.HTMLCacheControl {
-				t.Errorf("GET %s (%s hit): Cache-Control %q, want %q", url, hit, got, handlers.HTMLCacheControl)
+			if got := w.Header().Get("Cache-Control"); got != want {
+				t.Errorf("GET %s (%s hit): Cache-Control %q, want %q", url, hit, got, want)
 			}
 		}
 	}
