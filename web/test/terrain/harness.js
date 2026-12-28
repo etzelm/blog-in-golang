@@ -130,6 +130,7 @@ export function build(o = {}) {
     cancelAnimationFrame: vi.fn(() => { raf.cb = null; }),
     clearTimeout: () => {},
     setTimeout: (f, ms) => { delays.push(ms); if (hook.onTimeout) { const h = hook.onTimeout; hook.onTimeout = null; h(); } if (o.hold === ms) return timers.push({ ms, fn: f }); f(); return 0; },
+    clearTimeout: () => {},
     localStorage: o.noStorage ? undefined : { getItem: (k) => (k in store ? store[k] : null) },
     addEventListener: (type, fn, opts) => { (handlers[type] ||= []).push({ fn, once: !!(opts && opts.once) }); },
     removeEventListener: (type, fn) => { handlers[type] = (handlers[type] || []).filter((h) => h.fn !== fn); },

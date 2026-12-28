@@ -404,6 +404,14 @@ func showPullCount(pages *pagecache.Cache) func(int) {
 	}
 }
 
+// changeRobotCheck gives the contact form a new sum; the old one still counts
+// until the next change.
+func changeRobotCheck() {
+	handlers.PreviousSum.Store(int64(RandomOne + RandomTwo))
+	RandomOne = randRange(1, 9)
+	RandomTwo = randRange(1, 9)
+}
+
 // rotateRobotCheck changes the contact form's sum every three hours.
 func rotateRobotCheck(ctx context.Context) {
 	t := time.NewTicker(3 * time.Hour)
@@ -411,8 +419,7 @@ func rotateRobotCheck(ctx context.Context) {
 	for {
 		select {
 		case <-t.C:
-			RandomOne = randRange(1, 9)
-			RandomTwo = randRange(1, 9)
+			changeRobotCheck()
 		case <-ctx.Done():
 			return
 		}

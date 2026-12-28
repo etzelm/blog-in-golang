@@ -249,11 +249,22 @@ export async function start(root, win = window, load = (u) => import(u)) {
   // a wider route ribbon on the small grids
   const ROUTE_W = small ? 0.035 : 0.022;
   const perf = win.performance;
-  const pause = (ms = 0) => new Promise((r) => win.setTimeout(r, ms));
+  // stop() clears these: a page kept for the back button keeps its timers too,
+  // and one that waits holds on to all it would go on with, the whole scene
+  const waits = new Set();
+  const later = (f, ms) => {
+    const wait = {};
+    waits.add(wait);
+    wait.id = win.setTimeout(() => { waits.delete(wait); f(); }, ms);
+  };
+  const pause = (ms = 0) => new Promise((r) => later(r, ms));
   // an asset that fails (HTTP error, timeout, offline) rejects; before the
   // world is live that leaves the still, after it only that layer is missing
   const timeout = (ms) => (win.AbortSignal && win.AbortSignal.timeout ? win.AbortSignal.timeout(ms) : undefined);
-  const get = (u, kind) => win.fetch(u, { priority: "low", signal: timeout(ASSET_TIMEOUT_MS) }).then((r) => {
+  // stop() calls off what is still on its way (a download holds the scene too)
+  const gone = win.AbortSignal && win.AbortSignal.any ? new win.AbortController() : null;
+  const until = (ms) => (gone ? win.AbortSignal.any([gone.signal, timeout(ms)]) : timeout(ms));
+  const get = (u, kind) => win.fetch(u, { priority: "low", signal: until(ASSET_TIMEOUT_MS) }).then((r) => {
     if (r.ok === false) throw new Error("HTTP " + r.status);
     return kind === "json" ? r.json() : r.arrayBuffer();
   });
@@ -894,6 +905,8 @@ export async function start(root, win = window, load = (u) => import(u)) {
     if (st.raf) win.cancelAnimationFrame(st.raf);
     if (st.timer) win.clearTimeout(st.timer);
     if (st.rest) win.clearTimeout(st.rest);
+    for (const w of waits) win.clearTimeout(w.id);
+    if (gone) gone.abort();
     st.timer = 0;
     st.raf = 0;
     st.lost = true;
@@ -1747,7 +1760,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     const until = perf.now() + BUILD_MS;
     const wait = () => {
       if (st.lost) return;
-      if (!renderer.compiled() && perf.now() < until) return void win.setTimeout(wait, 16);
+      if (!renderer.compiled() && perf.now() < until) return later(wait, 16);
       go();
     };
     wait();

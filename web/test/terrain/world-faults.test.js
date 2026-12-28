@@ -101,6 +101,30 @@ describe("asset HTTP errors", () => {
     expect(t.win.AbortSignal.timeout).toHaveBeenCalledWith(30000);
     expect(t.requests.every(([, o]) => o.signal === sig)).toBe(true);
   });
+  // a page kept for the back button keeps its timers and downloads as well, and
+  // each of them would hold the whole scene
+  it("leaves no timer and no download behind when the page goes away", async () => {
+    const t = build({ fetchOver: { "/t/core.bin": () => new Promise(() => {}) } });
+    t.win.AbortController = AbortController;
+    t.win.AbortSignal = AbortSignal;
+    await start(t.root, t.win);
+    warm(t);
+    const core = t.requests.find(([u]) => u === "/t/core.bin")[1].signal;
+    expect(core.aborted).toBe(false);
+    t.fire("pagehide", { persisted: true });
+    expect(core.aborted).toBe(true);
+    // the scene still waits for the driver to build its programs
+    const w = build();
+    await start(w.root, w.win);
+    const param = w.gl.getProgramParameter, now = w.win.setTimeout, waiting = new Set();
+    w.gl.getProgramParameter = (p, k) => (k === "COMPLETION_STATUS_KHR" ? false : param(p, k));
+    w.win.setTimeout = (f, ms) => (ms === 16 ? (waiting.add(7), 7) : now(f, ms));
+    w.win.clearTimeout = (id) => { waiting.delete(id); };
+    warm(w);
+    expect(waiting.size).toBe(1);
+    w.fire("pagehide", { persisted: true });
+    expect(waiting.size).toBe(0);
+  });
 });
 
 describe("a frame that throws", () => {
