@@ -393,8 +393,8 @@ func TestFaultRestartCold(t *testing.T) {
 	e := newFaultEnv(t, envOpts{dir: "-"})
 	good := e.serve(nil)
 	e.setHandler(func(w http.ResponseWriter, r *http.Request) {
-		select { // slower than the answer budget, faster than the timeout
-		case <-time.After(faultBudget + 400*time.Millisecond):
+		select { // slower than two answers in a row, faster than the timeout
+		case <-time.After(2 * faultDeadline):
 		case <-e.stop:
 			return
 		}
