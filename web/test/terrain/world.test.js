@@ -1057,6 +1057,17 @@ describe("animation", () => {
     expect(t.frame()).toBe(false);
   });
 
+  it("keeps the chosen time of day when the back button shows the page again", async () => {
+    const t = await boot({ html: ANIM });
+    warm(t);
+    q(t, "button[data-world-time-mode]").click();
+    t.fire("pagehide", { persisted: true });
+    t.fire("pageshow", { persisted: true });
+    await vi.waitFor(() => expect(t.root.__world).toBeTruthy(), { timeout: 5000 });
+    expect(q(t, "button[data-world-time-mode]").textContent).toBe("Midday");
+    expect(t.root.__world.timeMode).toBe("day");
+  });
+
   it("reads the remembered pause choice", () => {
     expect(pausedPref({ localStorage: { getItem: (k) => (k === "terrain-anim" ? "paused" : null) } })).toBe(true);
     expect(pausedPref({ localStorage: { getItem: () => "on" } })).toBe(false);
@@ -1379,6 +1390,23 @@ describe("page life and layout helpers", () => {
     expect(t.handlers.pagehide).toHaveLength(0);
     expect(t.handlers.pageshow).toHaveLength(0);
   }, 20000);
+
+  // <html> carries the page's state under the names of two of its buttons
+  // (data-explore always, data-world-quality on a slow card) and must not be
+  // taken for them: their label would replace the whole page
+  it("keeps the page when it is shown again and pressed anywhere", async () => {
+    const t = await boot({ html: MARKUP.replace("<p data-world-hud></p>", "<p data-world-hud></p><button data-world-quality hidden>Auto</button>") });
+    warm(t);
+    const html = t.doc.documentElement;
+    html.dataset.worldQuality = t.root.dataset.worldQuality = "1x";
+    t.fire("pagehide", { persisted: true });
+    t.fire("pageshow", { persisted: true });
+    await vi.waitFor(() => expect(t.root.__world).toBeTruthy(), { timeout: 5000 });
+    t.root.click();
+    expect(html.querySelector("[data-hero]")).toBe(t.root);
+    expect(html.dataset.explore).toBe("0");
+    expect(html.querySelector("button[data-world-quality]").textContent).toBe("Auto");
+  });
 
   it.each([["cannot load", (t) => { t.win.fetch = vi.fn(() => Promise.reject(new Error("offline"))); }, "error"], ["is not wanted any more", (t) => { t.win.matchMedia = vi.fn((q) => ({ matches: /reduced-motion/.test(q) })); }, "reduced-motion"]])("keeps the still when the scene %s after the page is shown again", async (_, change, reason) => {
     const t = await boot();
