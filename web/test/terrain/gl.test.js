@@ -213,8 +213,8 @@ describe("createRenderer", () => {
       expect(called(gl, "uniformMatrix3fv").filter((c) => c[1].name === "uStarRot").map((c) => c[3])).toEqual([rot]);
       expect(u(gl, "uniform1f", "uLim")).toEqual([4.5]);
       expect(u(gl, "uniform1f", "uDim")).toEqual([0.8]);
-      // the stars and then the terrain
-      expect(u(gl, "uniform3fv", "uEye")).toEqual([[0, 0, 0], [0, 0, 0]]);
+      // the sky, the stars and then the terrain
+      expect(u(gl, "uniform3fv", "uEye")).toEqual([[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
       // 800 px tall buffer: the sprite scale never goes below 1
       expect(u(gl, "uniform1f", "uScale")).toEqual([1]);
       expect(called(gl, "blendFunc")[0].slice(1)).toEqual(["ONE", "ONE"]);

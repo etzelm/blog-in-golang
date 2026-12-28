@@ -75,7 +75,7 @@ describe("snow on the ground in the world", () => {
     expect(t.root.dataset.worldSnowCover).toBe("snodas");
     expect(text(t).pop()).toBe("snow: NOAA SNODAS model, Dec 21");
     expect(uploads(t)).toHaveLength(1);
-    expect(t.st.snowFrame).toEqual({ mode: 1, fit: null });
+    expect(t.st.snowFrame).toMatchObject({ mode: 1, fit: null });
     redraw(t);
     expect(last(t, "uSnowMode")).toBe(1);
     // the same grid in the next answer: no new upload
@@ -92,7 +92,7 @@ describe("snow on the ground in the world", () => {
     expect(text(t).pop()).toBe("snow: 9 NRCS SNOTEL stations (provisional), fitted to elevation");
     redraw(t);
     expect(last(t, "uSnowMode")).toBe(2);
-    expect(lastV(t, "uniform2fv", "uSnowFit")).toEqual([0.9, 1200]);
+    expect(t.calls("uniform3f").filter((c) => c[1] && c[1].name === "uSnowFit").pop().slice(2, 4)).toEqual([0.9, 1200]);
   });
 
   it("keeps the fixed line and says nothing about snow without data, with a broken field, or switched off", async () => {

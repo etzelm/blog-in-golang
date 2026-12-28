@@ -4,6 +4,7 @@
 // limits: blog/src/weather/DATA-SOURCES.md.
 
 import { toKm, R_KM } from "./wx.js";
+import { rainShadow, CREST_LON } from "./snow.js";
 
 // Width follows the at-a-station hydraulic geometry of rivers, width
 // proportional to discharge^0.26 (Leopold and Maddock, USGS Professional
@@ -107,7 +108,7 @@ export const iceAmount = (cm) => smooth(SHOW_CM, FULL_CM, cm);
 // snow depth (mm) at a point from a validated snow field (snow.validSnow)
 export function snowAt(snow) {
   if (!snow) return () => 0;
-  if (snow.source !== "snodas") return (lat, lon, elevM) => Math.max(0, (elevM / 1000 - snow.fit.zeroKm) * snow.fit.mmPerKm);
+  if (snow.source !== "snodas") return (lat, lon, elevM) => Math.max(0, (elevM / 1000 - snow.fit.zeroKm) * snow.fit.mmPerKm) * rainShadow(toKm(lon, lat, CREST_LON, lat)[0]);
   const bin = atob(snow.depth);
   return (lat, lon) => {
     const row = Math.floor((snow.north - lat) / snow.step);

@@ -59,14 +59,14 @@ describe("snow on the ground", () => {
     expect(u(gl, "uniform1i", "uSnowTex")).toEqual([6]);
     expect(u(gl, "uniform4fv", "uSnowGeo")[0]).toEqual([-10, 20, 0.66, 0.93]);
     expect(u(gl, "uniform2fv", "uSnowSize")).toEqual([[3, 2]]);
-    expect(u(gl, "uniform2fv", "uSnowFit")).toEqual([]);
+    expect(u(gl, "uniform3f", "uSnowFit")).toEqual([]);
   });
 
   it("passes the station fit without a texture", () => {
     const { gl, r } = setup();
-    r.draw(frame({ snow: { mode: 2, fit: [0.9, 1200] } }), L);
+    r.draw(frame({ snow: { mode: 2, fit: [0.9, 1200], crest: 4 } }), L);
     expect(u(gl, "uniform1f", "uSnowMode")).toEqual([2]);
-    expect(u(gl, "uniform2fv", "uSnowFit")).toEqual([[0.9, 1200]]);
+    expect(called(gl, "uniform3f").filter((c) => c[1].name === "uSnowFit").map((c) => c.slice(2))).toEqual([[0.9, 1200, 4]]);
     expect(u(gl, "uniform1i", "uSnowTex")).toEqual([]);
   });
 });

@@ -79,6 +79,11 @@ export function landTexture(land, withCore) {
   return { w, h, px, wide: parts[0], core: parts[1] || null };
 }
 
+// the mean ground colour and height (km) of the map's west and east edges, for
+// the land drawn beyond them (shaders.js beyond); measured from the assets,
+// web/test/terrain/landcover.test.js measures them again
+export const EDGES = { west: { rgb: [0.183, 0.243, 0.17], km: 0.76 }, east: { rgb: [0.473, 0.44, 0.382], km: 1.2 } };
+
 // GLSL for the surface fragment shader. landAt returns the class colour (rgb)
 // and canopy share (a) at xn (km east, km north), blended between cells. Each
 // layer is clamped to its own texel centres so the two never bleed. Needs
