@@ -178,7 +178,7 @@ describe("createRenderer", () => {
     r.draw(frame(), L);
     const u = (fn, name) => called(gl, fn).filter((c) => c[1].name === name).map((c) => (c[2] instanceof Float32Array || Array.isArray(c[2]) ? Array.from(c[2]) : c[2]));
     // the sky shader no longer carries stars: no star matrix goes out without a catalogue
-    expect(called(gl, "uniformMatrix3fv")).toHaveLength(0);
+    expect(called(gl, "uniformMatrix3fv").filter((c) => c[1].name !== "uFogDir")).toHaveLength(0);
     expect(u("uniform1f", "uTime")).toEqual([0]);
     expect(u("uniform2fv", "uWind")).toEqual([[0, 0]]);
     expect(u("uniform1f", "uCloud")).toEqual([0]);

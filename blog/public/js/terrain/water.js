@@ -7,7 +7,7 @@
 // lines draped on the finest grid loaded, a fixed number of pixels wide.
 
 import { FormatError, viewOf } from "./format.js";
-import { header } from "./shaders.js";
+import { header, HAZE } from "./shaders.js";
 
 export const UNIT_M = 2;
 const HEADER = 24;
@@ -212,8 +212,7 @@ uniform vec3 uSunCol;
 uniform float uSunK;
 uniform vec3 uSun;
 uniform vec3 uAmb;
-uniform vec3 uFog;
-uniform vec2 uFogK;
+${HAZE}
 uniform float uTime;
 uniform float uRiver;
 varying float vShare;
@@ -247,8 +246,7 @@ void main() {
     vec3 ice = mix(vec3(0.36, 0.47, 0.54), vec3(0.84, 0.87, 0.91), vLook.y) * lit;
     col = mix(col, mix(ice, sky * 0.92, fres * 0.4 * (1.0 - vLook.y)), vLook.x);
   }
-  float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
-  col = mix(col, uFog, clamp(fog, 0.0, 1.0));
+  col = hazed(col, vDist, vPos.xz - uEye.xz);
   float a = mix(1.0, 0.9 * (1.0 - smoothstep(0.35, 1.0, abs(vEdge))) * vShare, uRiver);
   gl_FragColor = vec4(col * a, a);
 }`;

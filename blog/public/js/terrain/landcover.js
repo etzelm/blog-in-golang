@@ -16,6 +16,9 @@ export const URBAN = 2;
 export const PONDEROSA = 6;
 export const CONIFER = 7;
 export const JUNIPER = 8;
+export const SAGE = 9;
+export const SHRUB = 10;
+export const DRY_GRASS = 14;
 export const WATER_REFLECTANCE = [0.005, 0.012, 0.03];
 
 const toLinear = (b) => (b / 255 <= 0.04045 ? b / 255 / 12.92 : ((b / 255 + 0.055) / 1.055) ** 2.4);
@@ -98,6 +101,8 @@ export function landTexture(land, withCore) {
 // web/test/terrain/landcover.test.js measures them again
 export const EDGES = { west: { rgb: [0.183, 0.243, 0.17], km: 0.76 }, east: { rgb: [0.473, 0.44, 0.382], km: 1.2 } };
 
+export const LAND_TAPS = 5;
+
 // GLSL for the surface fragment shader. landAt returns the class colour (rgb)
 // and canopy share (a) at xn (km east, km north), blended between cells. Each
 // layer is clamped to its own texel centres so the two never bleed. Needs
@@ -128,14 +133,29 @@ vec2 landEdge(vec2 xn) {
   vec2 b = vec2(vnoise(xn * 31.0 + 9.1), vnoise(xn * 31.0 + 71.7)) - 0.5;
   return xn + a * 0.06 + b * 0.03;
 }
-// no stand is one flat colour: age, thinning and soil make it lighter or
-// darker by up to a fifth, over 700 m, 120 m and 30 m. Each scale fades before it is
-// finer than the pixel (px, km), so nothing shimmers. Mean 1; a drawing
+// no stand is one flat colour: age, thinning, brush and bare soil make it
+// lighter or darker by up to two fifths, over 700 m, 120 m and 30 m. Seen from low
+// down a pixel is a strip, long away from the eye and narrow across: the finer
+// scales are averaged over LAND_TAPS places along it, so they stay sharp across
+// (one place where the strip is short, and on the lowest tier, which has no core
+// layer).
+// Each fades before it is finer than what one place stands for, so nothing
+// shimmers. dx, dy: how xn (km) changes to the next pixel. Mean 1; a drawing
 // choice, not a measurement.
-float landTone(vec2 xn, float px) {
+float landTone(vec2 xn, vec2 dx, vec2 dy) {
+  vec2 far = dot(dx, dx) > dot(dy, dy) ? dx : dy;
+  int taps = uLandCOff > 0.5 && length(far) > 0.01 ? ${LAND_TAPS} : 1;
+  float px = max(min(length(dx), length(dy)), length(far) / float(taps));
   float t = (vnoise(xn * 1.4 + 3.3) - 0.5) * 0.16;
-  t += (vnoise(xn * 8.0 + 51.0) - 0.5) * 0.22 * (1.0 - smoothstep(0.03, 0.12, px));
-  t += (vnoise(xn * 34.0) - 0.5) * 0.3 * (1.0 - smoothstep(0.008, 0.03, px));
+  float a = 0.3 * (1.0 - smoothstep(0.03, 0.12, px)) / float(taps);
+  float b = 0.42 * (1.0 - smoothstep(0.008, 0.03, px)) / float(taps);
+  if (a > 0.0) {
+    for (int i = 0; i < taps; i++) {
+      vec2 q = xn + far * ((float(i) + 0.5) / float(taps) - 0.5);
+      t += (vnoise(q * 8.0 + 51.0) - 0.5) * a;
+      if (b > 0.0) t += (vnoise(q * 34.0) - 0.5) * b;
+    }
+  }
   return 1.0 + t;
 }
 `;

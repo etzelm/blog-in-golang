@@ -157,7 +157,8 @@ describe("the sky light", () => {
     toward(noon).forEach((v, i) => expect(L.atm.sunDir[i]).toBeCloseTo(v, 9));
     expect(L.zenith[2]).toBeGreaterThan(L.zenith[0]);
     expect(lum(L.horizon)).toBeGreaterThan(lum(L.zenith));
-    expect(L.fog).toEqual(L.horizon);
+    // the haze is the sky right at the horizon, the rim a little above it
+    L.fog.forEach((v, k) => expect(Math.abs(v - L.horizon[k])).toBeLessThan(0.05));
     expect(L.atm.disc.every((v) => v > 0.99)).toBe(true);
     expect(L.atm.exposure).toBeLessThanOrEqual(A.MAX_EXPOSURE);
   });
@@ -249,7 +250,7 @@ describe("the sky light", () => {
       const L = sky(resolveSky(state), state.sun, 0, dusk, true);
       if (!L.atm || lum(L.zenith) > A.LIGHT_INK || L.atm.w < 1) continue;
       seen++;
-      for (const az of [A.BAND_AZ, 90, 180]) expect(lum(A.display(A.skyRadiance(12, az, L.atm.table.sunAlt, 20), L.atm.exposure))).toBeLessThanOrEqual(A.BAND + 0.001);
+      for (const az of [A.BAND_AZ, 90, 180]) expect(lum(A.display(A.skyRadiance(12, az, L.atm.table.sunAlt, 20), L.atm.exposure * A.rimGain(12, L.atm.sunDir ? Math.asin(L.atm.sunDir[1]) * 180 / Math.PI : 0)))).toBeLessThanOrEqual(A.BAND + 0.001);
     }
     expect(seen).toBeGreaterThan(3);
   }, 30_000);

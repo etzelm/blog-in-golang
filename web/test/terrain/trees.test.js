@@ -1,8 +1,8 @@
 // Standing trees (trees.js): what grows where, which patches of ground are
 // drawn for a camera, how the renderer draws them, and when the page asks.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { count, createForest, FADE_PX, FAR_PX, FAR_WIDE, FOREST, KEEP_TILES, KINDS, MAX_ABOVE_KM, THIN_ABOVE_KM, plant, SIDE, STRIDE, TILE_KM, TREE_KM, treeSource, vhash, vnoise, wideAt } from "../../../blog/public/js/terrain/trees.js";
-import { classAt, CONIFER, decodeLandCover, JUNIPER, PONDEROSA, URBAN } from "../../../blog/public/js/terrain/landcover.js";
+import { count, createForest, FADE_PX, FAR_PX, FAR_WIDE, FOREST, KEEP_TILES, KINDS, OPEN, MAX_ABOVE_KM, THIN_ABOVE_KM, plant, SIDE, STRIDE, TILE_KM, TREE_LINE_M, TREE_KM, treeSource, vhash, vnoise, wideAt } from "../../../blog/public/js/terrain/trees.js";
+import { classAt, CONIFER, decodeLandCover, DRY_GRASS, JUNIPER, PONDEROSA, SAGE, SHRUB, URBAN } from "../../../blog/public/js/terrain/landcover.js";
 import { compose, start } from "../../../blog/public/js/terrain/world.js";
 import { EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
@@ -32,6 +32,28 @@ const trees = (t) => Array.from({ length: t.n }, (_, i) => {
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 
 describe("what grows where", () => {
+  it("has a few trees on open ground, far fewer than in any woodland", () => {
+    const n = (k) => plant(landOf(k), flat, 13, 4, 1).n / (SIDE * SIDE);
+    for (const k of [SAGE, SHRUB, DRY_GRASS]) {
+      expect(n(k)).toBeGreaterThan(0.4 * OPEN[k].share);
+      expect(n(k)).toBeLessThan(1.6 * OPEN[k].share);
+      expect(n(k)).toBeLessThan(0.7 * n(JUNIPER));
+    }
+    // young pines among the junipers in the brush
+    expect(new Set(trees(plant(landOf(SHRUB), flat, 13, 4, 1)).map((t) => t.spire > 0.4)).size).toBe(2);
+  });
+  it("has no juniper in the mountains or west of them, and nothing above the tree line", () => {
+    const on = (h, ti) => trees(plant(landOf(SHRUB), () => h, ti, 4, 1));
+    const round = (l) => l.filter((t) => t.spire < 0.4).length;
+    expect(round(on(1100, 13))).toBeGreaterThan(20);
+    for (const l of [on(1700, 13), on(1100, -20)]) {
+      expect(l.length).toBeGreaterThan(100);
+      expect(round(l)).toBe(0);
+    }
+    expect(on(2150, 13).length).toBeLessThan(0.7 * on(1700, 13).length);
+    expect(on(TREE_LINE_M[1], 13)).toHaveLength(0);
+    expect(plant(landOf(SHRUB), () => null, 13, 4, 1).n).toBe(0);
+  });
   it("has a hash and noise in 0..1 that repeat", () => {
     const h = Array.from({ length: 400 }, (_, i) => vhash(i, 3 * i + 1));
     expect(Math.min(...h)).toBeGreaterThanOrEqual(0);

@@ -12,10 +12,10 @@
 // drawing the first part of it thins the forest evenly with distance, where
 // the low angle lets fewer trees hide the ground. Pure, apart from the GLSL.
 
-import { header, grid, SHINE } from "./shaders.js";
+import { header, grid, SHINE, HAZE } from "./shaders.js";
 import { frustum, inView } from "./mesh.js";
 import { houseKeep, HOUSE_KM, HOUSE_STRIDE, NEAR_PX } from "./town.js";
-import { classAt, URBAN, PONDEROSA, CONIFER, JUNIPER } from "./landcover.js";
+import { classAt, URBAN, PONDEROSA, CONIFER, JUNIPER, SAGE, SHRUB, DRY_GRASS } from "./landcover.js";
 
 export const TILE_KM = 0.96;
 // cells along a tile's side, 15 m each
@@ -81,6 +81,23 @@ export const KINDS = {
   [JUNIPER]: { tall: 0.0075, half: 0.42, spire: 0.08, rgb: [0.235, 0.25, 0.192] },
 };
 
+// open ground is not empty: junipers stand about in the sage and the dry grass,
+// young pines and junipers in the brush. share: of the cells that hold one.
+// West of JUNIPER_KM (east on the map) and above JUNIPER_M juniper gives way to
+// small firs and hemlocks, and those stop at the tree line (TREE_LINE_M)
+export const OPEN = {
+  [SAGE]: { share: 0.05, kinds: [KINDS[JUNIPER]] },
+  [SHRUB]: { share: 0.1, kinds: [KINDS[JUNIPER], { ...KINDS[PONDEROSA], tall: 0.012 }] },
+  [DRY_GRASS]: { share: 0.02, kinds: [KINDS[JUNIPER]] },
+};
+export const JUNIPER_KM = 5, JUNIPER_M = 1450, TREE_LINE_M = [2050, 2250];
+const SMALL_FIR = [{ ...KINDS[CONIFER], tall: 0.009 }];
+function openGround(c, x, h) {
+  const o = OPEN[c];
+  const share = o.share * Math.min(1, Math.max(0, (TREE_LINE_M[1] - h) / (TREE_LINE_M[1] - TREE_LINE_M[0])));
+  return { share, kinds: x < JUNIPER_KM || h > JUNIPER_M ? SMALL_FIR : o.kinds };
+}
+
 // in the yards of a town: some old pines, junipers, and broad street trees
 export const YARD = [
   { tall: 0.017, half: 0.2, spire: 0.6, rgb: [0.19, 0.222, 0.146] },
@@ -113,14 +130,14 @@ export function plant(land, height, ti, tj, level, busy = () => false) {
     // the edge of a stand is ragged (landcover.js landEdge)
     const ex = x + (vnoise(x * 11, n * 11) - 0.5) * 0.06, en = n + (vnoise(x * 11 + 37.2, n * 11 + 37.2) - 0.5) * 0.06;
     const c = classAt(land, ex, en);
-    const yard = c === URBAN;
-    const kind = yard ? YARD[Math.floor(vhash(cx + 9.3, cy + 9.3) * YARD.length)] : KINDS[c];
+    const few = c === URBAN ? { share: YARD_SHARE, kinds: YARD } : OPEN[c] && openGround(c, x, height(x, n) ?? Infinity);
+    const kind = few ? few.kinds[Math.floor(vhash(cx + 9.3, cy + 9.3) * few.kinds.length)] : KINDS[c];
     if (!kind || busy(x, n)) continue;
     const canopy = land.palette[c * 4 + 3] / 255;
     // stands have gaps and thickets; open woodland comes in clumps
     const clump = vnoise(x * 5, n * 5) * 0.6 + vnoise(x * 17 + 3.1, n * 17 + 3.1) * 0.4;
     const open = Math.min(1, Math.max(0, (clump - 0.38) / 0.34));
-    const share = yard ? YARD_SHARE * (0.4 + 1.2 * clump) : canopy * (open * open * (3 - 2 * open) * 1.3 * (1 - canopy) + (0.6 + 0.6 * clump) * canopy);
+    const share = few ? few.share * (0.4 + 1.2 * clump) : canopy * (open * open * (3 - 2 * open) * 1.3 * (1 - canopy) + (0.6 + 0.6 * clump) * canopy);
     if (vhash(cx + 41.7, cy + 41.7) > share) continue;
     const h = height(x, n);
     if (h === null) continue;
@@ -325,6 +342,7 @@ uniform float uCast;
 uniform vec2 uKeep;
 uniform float uPxKm;
 uniform float uCastKm;
+${HAZE}
 ${grid("W")}
 ${grid("C")}
 uniform float uHasCore;
@@ -335,6 +353,8 @@ varying vec3 vCol;
 varying vec4 vTree;
 varying vec3 vRight;
 varying vec2 vFar;
+varying vec3 vAir;
+varying vec3 vThru;
 float ground(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
 void main() {
   vec2 xn = vec2(aAt.x, -aAt.z);
@@ -355,6 +375,8 @@ void main() {
   vFar = vec2(dist, smoothstep(${FADE_PX[0].toFixed(2)}, ${FADE_PX[1].toFixed(2)}, px) * half_ / wide);
   vec3 to = uEye - at;
   vRight = normalize(vec3(to.z, 0.0, -to.x));
+  vAir = airlight(-to.xz);
+  vThru = clearAir(dist);
   vec3 shs = uHasCore > 0.5 && inC(xn, 1.0) ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb;
   vTree = vec4(aTree.w, fract(aTree.x * 91.7), dot(shs, uShadowW), aCol.a);
   vCol = aCol.rgb * 0.5;
@@ -374,8 +396,6 @@ void main() {
 const fs = `
 uniform vec3 uEye;
 uniform vec3 uLight;
-uniform vec3 uFog;
-uniform vec2 uFogK;
 uniform float uCast;
 uniform float uCut;
 uniform float uCastK;
@@ -385,6 +405,8 @@ varying vec3 vCol;
 varying vec4 vTree;
 varying vec3 vRight;
 varying vec2 vFar;
+varying vec3 vAir;
+varying vec3 vThru;
 void main() {
   float v = vUv.y;
   // a conifer is a ragged spire on a bare foot, a juniper a rounded crown
@@ -401,10 +423,9 @@ void main() {
   float d = w - abs(vUv.x);
   float a = clamp(d / max(fwidth(vUv.x), 1e-4) + 0.5, 0.0, 1.0) * vFar.y;
   if (a < uCut) discard;
-  float fog = clamp(1.0 - exp(-max(vFar.x - uFogK.x, 0.0) * uFogK.y), 0.0, 1.0);
   if (uCast > 0.5) {
     // in closed forest the class colour already holds the shade
-    gl_FragColor = vec4(vec3(0.02, 0.03, 0.05), a * uCastK * vTree.z * (1.0 - 0.75 * vTree.w) * (1.0 - fog));
+    gl_FragColor = vec4(vec3(0.02, 0.03, 0.05), a * uCastK * vTree.z * (1.0 - 0.75 * vTree.w) * vThru.g);
     return;
   }
   float x = vUv.x / max(w, 0.05);
@@ -414,7 +435,7 @@ void main() {
   float lam = max(0.0, (dot(n, normalize(uLight)) + 0.3) / 1.3) * vTree.z;
   float sky = (0.4 + 0.6 * v) * (0.75 + 0.25 * abs(x));
   vec3 col = shoulder(vCol * shine(lam * (0.6 + 0.4 * v), sky));
-  gl_FragColor = vec4(mix(col, uFog, fog), a);
+  gl_FragColor = vec4(mix(vAir, col, vThru), a);
 }`;
 
 export const treeSource = () => ({ vs: header(true, "vs") + vs, fs: header(true, "fs") + fs });
