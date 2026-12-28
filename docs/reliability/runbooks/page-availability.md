@@ -43,7 +43,8 @@ scrape configuration).
   CDN fails over; restart the broken container
   (`docker restart blog-in-golang-master`) and watch the rate.
 - Panics: see [panics.md](panics.md).
-- The CDN keeps serving cached pages for up to a year (`s-maxage`), so most
+- The CDN keeps serving cached pages for up to a year (`s-maxage`; the
+  home page through `stale-if-error`), so most
   visitors are fine while you work; avoid an invalidation (`/*`) until the
   origin is healthy, because it empties the edge cache.
 

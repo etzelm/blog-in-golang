@@ -30,6 +30,18 @@ const lockTTL = 2 * time.Minute
 
 var safeName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,80}$`)
 
+// CacheDir is the directory of the shared disk store: WEATHER_CACHE_DIR, else
+// /config/upstream-cache when /config exists, else "" (memory only).
+func CacheDir() string {
+	if dir := os.Getenv("WEATHER_CACHE_DIR"); dir != "" {
+		return dir
+	}
+	if fi, err := os.Stat("/config"); err == nil && fi.IsDir() {
+		return "/config/upstream-cache"
+	}
+	return ""
+}
+
 // OpenStore returns a store in dir, or a memory-only store when dir is empty
 // or not writable by this process.
 func OpenStore(dir string) *Store {

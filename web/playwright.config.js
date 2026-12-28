@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { PULL_COUNT } from "./e2e/pull-count.js";
 
 // The suite runs inside the blog-e2e image (web/e2e/run.sh): the Go server and
 // its fixtures live in /app, the tests in /e2e. See web/e2e/Dockerfile.
@@ -94,6 +95,7 @@ export default defineConfig({
         LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR || `${appDir}/realtor-test-data`,
         // recorded weather states served by ?state= (CI has no network)
         WEATHER: "fixtures",
+        PR_COUNT: String(PULL_COUNT),
       },
     },
     // Data outage (outage.spec.js): a fake DynamoDB endpoint with switchable
@@ -122,6 +124,7 @@ export default defineConfig({
         AWS_REGION: "us-west-2",
         AWS_EC2_METADATA_DISABLED: "true",
         WEATHER: "fixtures",
+        PR_COUNT: "off",
         LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR || `${appDir}/realtor-test-data`,
       },
     },

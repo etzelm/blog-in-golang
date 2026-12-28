@@ -84,7 +84,7 @@ async function startServer(name, sc) {
   const log = fs.openSync(path.join(out, name + ".server.log"), "w");
   const p = spawn(bin, [], {
     cwd: path.join(ROOT, "blog"),
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(PORT), ENV_NAME: "dev", WEATHER: "live", WEATHER_CACHE_DIR: cache, UPSTREAM_CHAOS: sc.env, UPSTREAM_CHAOS_REPLAY: SAMPLES, ARTICLES_FIXTURE: process.env.ARTICLES_FIXTURE, LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(PORT), ENV_NAME: "dev", WEATHER: "live", PR_COUNT: "off", WEATHER_CACHE_DIR: cache, UPSTREAM_CHAOS: sc.env, UPSTREAM_CHAOS_REPLAY: SAMPLES, ARTICLES_FIXTURE: process.env.ARTICLES_FIXTURE, LISTINGS_FIXTURE_DIR: process.env.LISTINGS_FIXTURE_DIR },
     stdio: ["ignore", log, log],
   });
   for (let i = 0; i < 100; i++) {

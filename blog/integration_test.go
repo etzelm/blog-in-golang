@@ -290,13 +290,17 @@ func TestIntegrationCachedPagesSendHTMLCacheControl(t *testing.T) {
 	r, _ := integrationServer(t)
 	for _, path := range []string{"/", "/posts", "/article/4", "/category/Disciplines"} {
 		url := path + "?cachehdr=1"
+		want := handlers.HTMLCacheControl
+		if path == "/" {
+			want = handlers.HomeCacheControl
+		}
 		for _, hit := range []string{"first", "second"} {
 			w := get(r, http.MethodGet, url, "")
 			if w.Code != http.StatusOK {
 				t.Fatalf("GET %s (%s hit) = %d", url, hit, w.Code)
 			}
-			if got := w.Header().Get("Cache-Control"); got != handlers.HTMLCacheControl {
-				t.Errorf("GET %s (%s hit): Cache-Control %q, want %q", url, hit, got, handlers.HTMLCacheControl)
+			if got := w.Header().Get("Cache-Control"); got != want {
+				t.Errorf("GET %s (%s hit): Cache-Control %q, want %q", url, hit, got, want)
 			}
 		}
 	}

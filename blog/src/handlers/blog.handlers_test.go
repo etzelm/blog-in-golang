@@ -582,7 +582,7 @@ func TestAboutPage_Simple(t *testing.T) {
 		t.Errorf("Expected body to contain %q, got %q", expectedBodySubstring, recorder.Body.String())
 	}
 
-	expectedCacheControl := HTMLCacheControl
+	expectedCacheControl := HomeCacheControl
 	actualCacheControl := recorder.Header().Get("Cache-Control")
 	if actualCacheControl != expectedCacheControl {
 		t.Errorf("Expected Cache-Control header %q, got %q", expectedCacheControl, actualCacheControl)

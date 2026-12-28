@@ -6,6 +6,7 @@
 import { test as base, expect } from "@playwright/test";
 import { appendFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { withPullCount } from "./pull-count.js";
 
 export { expect };
 
@@ -13,6 +14,8 @@ export const APP_DIR = process.env.APP_DIR || "/app";
 export const LISTINGS_DIR = process.env.LISTINGS_FIXTURE_DIR || path.join(APP_DIR, "realtor-test-data");
 
 export const resume = JSON.parse(readFileSync(path.join(APP_DIR, "data", "resume.json"), "utf8"));
+resume.summary = withPullCount(resume.summary);
+for (const item of resume.featured.items) item.detail = withPullCount(item.detail);
 
 export const listings = readdirSync(LISTINGS_DIR)
   .filter((f) => /^listing\d+\.json$/.test(f))
