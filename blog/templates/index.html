@@ -21,10 +21,11 @@
         <div class="container post-list">
             {{- if .payload }}
             <div class="post-grid">
+                {{- $first := true }}
                 {{- range .payload }}
                 {{- if eq .PostType "standard" }}
                 <article class="card spot post-card reveal">
-                    <div class="post-thumb" inert>{{ lazy .PanelPicture }}</div>
+                    <div class="post-thumb" inert>{{ cover $first .PanelPicture }}</div>{{ $first = false }}
                     <div class="post-body">
                         <p class="post-meta mono"><span class="visually-hidden">Last modified </span>{{ .ModifiedDate }}</p>
                         <h2 class="post-title"><a href="/article/{{ .PostID }}">{{ .PostTitle }}</a></h2>

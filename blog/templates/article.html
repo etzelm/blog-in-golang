@@ -23,7 +23,7 @@
             </header>
             <div class="divider" aria-hidden="true"><span class="profile"></span></div>
 
-            <div class="article-hero">{{ .payload.ArticlePicture }}</div>
+            <div class="article-hero">{{ hero .payload.ArticlePicture }}</div>
             {{- with .liveDemo }}
             <aside class="live-demo" aria-label="Live demo">
                 <p class="live-demo-eyebrow">Live demo</p>
@@ -35,7 +35,7 @@
 
             <div class="article-layout">
                 <div class="prose" id="article-body">
-                    {{ sliders (lazy .payload.HTMLHold) }}
+                    {{ sliders (body .payload.HTMLHold) }}
                 </div>
                 <aside class="toc" aria-labelledby="toc-title" hidden data-toc>
                     <p class="label" id="toc-title">On this page</p>
