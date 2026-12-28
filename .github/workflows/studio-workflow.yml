@@ -485,9 +485,9 @@ jobs:
             gunzip -f blog.tar.gz
             $GCP_BIN/docker load -i blog.tar
             # Keep the running image as :previous (only if the container is up
-            # and not crash-looping, and the image is changing) and add a commit
-            # tag, so rollback.sh gcp can undo this deploy offline.
-            if [ \"\$($GCP_BIN/docker inspect -f '{{.State.Running}} {{.State.Restarting}}' blog-in-golang 2>/dev/null)\" = 'true false' ]; then
+            # and has never restarted, and the image is changing) and add a
+            # commit tag, so rollback.sh gcp can undo this deploy offline.
+            if [ \"\$($GCP_BIN/docker inspect -f '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' blog-in-golang 2>/dev/null)\" = 'true false 0' ]; then
               if [ \"\$($GCP_BIN/docker image inspect -f '{{.Id}}' blog:latest)\" != \"\$($GCP_BIN/docker image inspect -f '{{.Id}}' $IMAGE_AMD)\" ]; then
                 $GCP_BIN/docker tag blog:latest blog:previous
               fi
