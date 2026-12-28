@@ -758,6 +758,17 @@ describe("initTerrain", () => {
     expect(initTerrain(makeDoc(), makeWin())).toBeNull();
   });
 
+  it("leaves a picture's media alone when it is right: setting it again loads the picture again", () => {
+    const doc = makeDoc(html);
+    const set = vi.spyOn(HTMLSourceElement.prototype, "media", "set");
+    doc.documentElement.dataset.theme = "light";
+    syncTerrainTheme(doc);
+    expect(set).toHaveBeenCalledTimes(1);
+    syncTerrainTheme(doc);
+    expect(set).toHaveBeenCalledTimes(1);
+    set.mockRestore();
+  });
+
   it("syncs the theme on data-theme changes", () => {
     const doc = makeDoc(html);
     setReady(doc, "loading");

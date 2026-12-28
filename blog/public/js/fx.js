@@ -253,7 +253,9 @@ const remember = (win, none) => {
 export function syncTerrainTheme(doc) {
   const theme = doc.documentElement.dataset.theme === "light" ? "light" : "dark";
   $$(".still source[data-theme]", doc).forEach((s) => {
-    s.media = s.dataset.theme === theme ? s.dataset.media : "not all";
+    const media = s.dataset.theme === theme ? s.dataset.media : "not all";
+    // setting it again, even to the same words, loads the picture again
+    if (s.media !== media) s.media = media;
   });
   return theme;
 }
