@@ -25,6 +25,8 @@ Playwright suite for the blog and the realtor demo. CI runs it in the
 | mobile-webkit | iPhone 15 | full (minus @desktop-only and @no-wk, the heavy world checks) |
 | firefox-desktop | Desktop Firefox | @smoke |
 | webkit-desktop | Desktop Safari | @smoke |
+| tablet-chromium, tablet-chromium-landscape | Galaxy Tab S9 | @smoke |
+| tablet-webkit, tablet-webkit-landscape | iPad (gen 11) | @smoke |
 
 The run uses 3 workers. `warm-cache.js` requests every cached page once before
 they start, because parallel first hits on one uncached URL corrupt the server's
@@ -45,3 +47,13 @@ E2E_ARGS="--project=chromium-desktop" bash web/e2e/run.sh
 ## Rules
 One worker, no retries, no fixed sleeps. Emulated mobile WebKit is not a real
 iPhone: touch, Safari UI chrome and real-device performance are not covered.
+
+## The limits gate
+
+`LIMITS=1 bash web/e2e/run.sh` runs `limits.mjs` in the same image instead of
+the suite: Lighthouse on every page type, phone and desktop, plus script weight,
+page weight, memory and processor use at rest, each checked against
+`limits.json`. The middle of three runs counts. A miss fails the build, so it
+blocks the merge. It can't see the live scene (no graphics card, so the still
+picture shows) or the weight of pictures on `files.mitchelletzel.com` (no
+network). `../test/limits.test.js` holds the tests of the verdicts.

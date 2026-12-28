@@ -30,6 +30,12 @@ const suiteProjects = [
   { name: "mobile-webkit", use: { ...devices["iPhone 15"] }, metadata: { softwareGL: "llvmpipe (WebKit, masked)" }, ...webkitCore },
   { name: "firefox-desktop", use: { ...devices["Desktop Firefox"] }, ...smoke },
   { name: "webkit-desktop", use: { ...devices["Desktop Safari"] }, metadata: { softwareGL: "llvmpipe (WebKit, masked)" }, ...smoke },
+  // Tablets, both ways up: the smoke set, which holds the layout, overflow,
+  // menu, theme and first-view checks at every page type.
+  { name: "tablet-chromium", use: { ...devices["Galaxy Tab S9"] }, ...smoke },
+  { name: "tablet-chromium-landscape", use: { ...devices["Galaxy Tab S9 landscape"] }, ...smoke },
+  { name: "tablet-webkit", use: { ...devices["iPad (gen 11)"] }, metadata: { softwareGL: "llvmpipe (WebKit, masked)" }, ...smoke },
+  { name: "tablet-webkit-landscape", use: { ...devices["iPad (gen 11) landscape"] }, metadata: { softwareGL: "llvmpipe (WebKit, masked)" }, ...smoke },
 ].map((p) => ({ ...p, testIgnore: /shots\.spec\.js/ }));
 
 // Opt-in screenshots for review (SHOTS=1): only shots.spec.js runs.
