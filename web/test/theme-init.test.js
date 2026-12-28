@@ -97,6 +97,13 @@ describe("theme-init.js", () => {
     }
   });
 
+  it("shows them at the first scroll, so a slow or missing scene leaves no empty gap", async () => {
+    const root = await run({ stored: "dark" });
+    expect(root.hasAttribute("data-world-wait")).toBe(true);
+    window.dispatchEvent(new Event("scroll"));
+    expect(root.hasAttribute("data-world-wait")).toBe(false);
+  });
+
   it("is a classic script (no module syntax) that evaluates standalone", () => {
     const src = readFileSync(SCRIPT_PATH, "utf8");
     expect(src).not.toMatch(/^\s*(import|export)\s/m);
