@@ -18,7 +18,7 @@ const { runs, pages, limits } = JSON.parse(readFileSync(new URL("./limits.json",
 const appDir = process.env.APP_DIR || "/app", site = "http://127.0.0.1:8080", port = 9333;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const server = spawn(`${appDir}/blog-in-golang`, { cwd: appDir, stdio: "ignore", env: { ...process.env, PORT: "8080", WEATHER: "fixtures" } });
+const server = spawn(`${appDir}/blog-in-golang`, { cwd: appDir, stdio: "ignore", env: { ...process.env, PORT: "8080", WEATHER: "fixtures", PR_COUNT: "off" } });
 const browser = await chromium.launch({ args: [`--remote-debugging-port=${port}`] });
 let bad = 0;
 try {
