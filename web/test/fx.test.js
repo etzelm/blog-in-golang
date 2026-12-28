@@ -869,9 +869,10 @@ describe("initTerrain", () => {
     const start = () => {}, got = frameLoad(doc, "/js/world.js?v=1");
     const frame = doc.querySelector("iframe");
     expect(frame.style.display).toBe("none");
-    expect(frame.srcdoc).toBe('<script type="module" src="/js/world.js?v=1"></script>');
-    Object.defineProperty(frame, "contentWindow", { value: { startScene: start } });
+    expect(frame.srcdoc).toBe('<script>onerror = () => true</script><script type="module" src="/js/world.js?v=1"></script>');
+    Object.defineProperty(frame, "contentWindow", { value: { startScene: start, onerror: () => true } });
     frame.dispatchEvent(new Event("load"));
+    expect(frame.contentWindow.onerror).toBeNull();
     const m = await got;
     expect(m.start).toBe(start);
     m.drop();

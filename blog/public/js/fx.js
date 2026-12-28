@@ -268,10 +268,13 @@ export function frameLoad(doc, src) {
     script.src = src;
     frame.style.display = "none";
     frame.title = "Terrain scene";
-    frame.srcdoc = script.outerHTML;
+    // a script that does not load or parse is answered below, as a failed
+    // import() would be; from then on the scene's errors are errors again
+    frame.srcdoc = "<script>onerror = () => true</script>" + script.outerHTML;
     const drop = () => frame.remove();
     frame.addEventListener("load", () => {
-      const start = frame.contentWindow.startScene;
+      const { contentWindow: w } = frame, start = w.startScene;
+      w.onerror = null;
       if (start) return ok({ start, drop });
       drop();
       no(new Error("the scene did not load"));
