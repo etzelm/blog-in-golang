@@ -4,7 +4,7 @@
 // profiles inside KIT_TMP and removes them at the end.
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import puppeteer from "puppeteer-core";
-import { sleep, median, proxy, drawRate, gpuBytes, longTasks } from "./lib.mjs";
+import { sleep, median, proxy, drawRate, gpuBytes, longTasks, chromeGuard } from "./lib.mjs";
 
 const [part, site, out] = process.argv.slice(2);
 const chrome = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => fs.existsSync(p));
@@ -128,16 +128,22 @@ async function firstVisits() {
 
 // ---- redraws a second from the page's start, the same recording Safari gets
 async function redraw() {
-  const profile = newProfile(), px = await proxy(Number(new URL(site).port), { probe: false }), browser = await start(profile);
+  const profile = newProfile(), browser = await start(profile), guard = chromeGuard(browser, (m) => console.log("window:", m));
+  // a covered recording is thrown away and made again, once
+  const take = async () => {
+    const px = await proxy(Number(new URL(site).port), { probe: false }), page = await browser.newPage();
+    try {
+      await softwareAsGpu(page); await page.bringToFront(); await sleep(3000); const g0 = await gpuBytes();
+      page.goto(px.url("chrome")).catch(() => {});
+      await sleep(45000); const g1 = await gpuBytes(), r = await px.wait("chrome", 120000);
+      return r && { ...r, startRate: drawRate(r.timeline.samples, 4900, 30100), restRate: drawRate(r.timeline.samples, 29900, 60100), graphicsMB: g0 !== null && g1 !== null ? Math.round((g1 - g0) / 1e6) : null };
+    } finally { px.close(); await page.close().catch(() => {}); }
+  };
   try {
-    const page = (await browser.pages())[0]; await softwareAsGpu(page); await page.bringToFront();
-    await sleep(3000); const g0 = await gpuBytes();
-    page.goto(px.url("chrome")).catch(() => {});
-    await sleep(45000); const g1 = await gpuBytes();
-    const r = await px.wait("chrome", 120000);
+    const { value: r, window } = guard ? await guard.sample("redraws", take, 2) : { value: await take() };
     if (!r) throw new Error("no recording came back");
-    write("redraw-chrome.json", { ...r, startRate: drawRate(r.timeline.samples, 4900, 30100), restRate: drawRate(r.timeline.samples, 29900, 60100), graphicsMB: g0 !== null && g1 !== null ? Math.round((g1 - g0) / 1e6) : null });
-  } finally { px.close(); await browser.close().catch(() => {}); drop(profile); }
+    write("redraw-chrome.json", { ...r, window });
+  } finally { await browser.close().catch(() => {}); drop(profile); }
 }
 
 const parts = { phone, memory, visits: firstVisits, redraw };

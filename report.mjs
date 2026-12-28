@@ -28,7 +28,8 @@ export function build(dir) {
   const saf = json("safari.json") || {}, sims = { iPhone: json("iphone.json") || {}, iPad: json("ipad.json") || {} };
   const rows = [], misses = [], notes = [...(run.notes || [])];
   // one row: a number that is missing is unmeasured, never a pass
-  const row = (id, check, limit, result, ok, part) => rows.push({ id, check, limit, result: ok === null ? result || "no result" : result, status: ok === null ? "unmeasured" : ok ? "pass" : "miss", part });
+  // win: what the window check said about the sample; one that was not clean has no result
+  const row = (id, check, limit, result, ok, part, win) => { if (win && win.clean === false) { result = `${win.window}, ${win.tries} ${win.tries === 1 ? "try" : "tries"}`; ok = null; } rows.push({ id, check, limit, result: ok === null ? result || "no result" : result, status: ok === null ? "unmeasured" : ok ? "pass" : "miss", window: win ? win.window : undefined, part }); };
   const num = (x) => typeof x === "number" && Number.isFinite(x);
 
   // ---- Lighthouse: every page type and form against the limit, medians of the runs
@@ -59,22 +60,24 @@ export function build(dir) {
   lab("L7", "Blocking time, lab (info)", "tbt", "200 ms", (v) => v <= 200, (v) => r0(v) + " ms");
 
   // ---- in use, Chrome on this Mac
-  const worst = (id, name, limit, get, top, show, types = TYPES) => {
-    const a = types.filter((t) => use[t]).map((t) => ({ t, v: get(use[t]) })).filter((x) => num(x.v)); if (!a.length) return row(id, name, limit, "", null, "use");
+  const worst = (id, name, limit, get, top, show, types = TYPES, win) => {
+    if (!types.some((t) => WANT.includes(t))) return; // none of its pages was asked for
+    const a = types.filter((t) => use[t]).map((t) => ({ t, v: get(use[t]) })).filter((x) => num(x.v)); if (!a.length) return row(id, name, limit, "", null, "use", win);
     a.sort((x, y) => y.v - x.v); const bad = a.filter((x) => x.v > top);
-    for (const x of bad) misses.push({ id, page: x.t, value: x.v, limit });
-    row(id, name, limit, (bad.length ? bad : a.slice(0, 1)).slice(0, 3).map((x) => `${show(x.v)} ${x.t}`).join(", ") + (a.length < types.length ? ` (${a.length} of ${types.length} pages)` : ""), bad.length ? false : types.filter((t) => WANT.includes(t)).every((t) => a.some((x) => x.t === t)) ? true : null, "use");
+    if (!win || win.clean !== false) for (const x of bad) misses.push({ id, page: x.t, value: x.v, limit });
+    row(id, name, limit, (bad.length ? bad : a.slice(0, 1)).slice(0, 3).map((x) => `${show(x.v)} ${x.t}`).join(", ") + (a.length < types.length ? ` (${a.length} of ${types.length} pages)` : ""), bad.length ? false : types.filter((t) => WANT.includes(t)).every((t) => a.some((x) => x.t === t)) ? true : null, "use", win);
   };
   const slow = (o, k) => { const v = ["scroll", "pointer", "explore"].map((x) => o && o[x] && o[x][k]).filter(num); return v.length ? max(v) : null; };
   const wasLocked = !!((run.windows || {}).chrome || {}).locked, home = use.home || {}, both = [saf.cold, saf.warm].filter(Boolean), safOk = both[0], live = (v) => v && v.state && v.state.world === "live" && v.result && v.result.before.world === "live" && v.result.after.world === "live";
   worst("U1", "Slowest interaction (no menu or link)", "200 ms", (u) => (u.interactionMs && u.interactionMs.each.filter(num).length === 5 ? u.interactionMs.middle : null), 200, (v) => v + " ms");
   worst("U2", "Layout shift, whole visit", "0.1", (u) => u.shiftWholeVisit, 0.1, (v) => v);
   const homeLive = !!home.world && home.world.state === "live" && home.worldAfterMoving === "live", safLive = both.length === 2 && both.every(live);
+  const moveWin = (home.moving || {}).window, restWin = (home.rest || {}).window, safWin = (both.find((v) => v.window && v.window.window !== "in front") || both[0] || {}).window, clean = (w) => !w || w.clean;
   const cf = !wasLocked && homeLive ? slow(home, "middleMs") : null, sf = safLive ? max(both.map((v) => slow(v.result, "middleMs"))) : null;
-  row("U3", "Middle frame moving, Chrome on Mac", "33 ms", num(cf) ? cf + " ms" : wasLocked ? "the screen was locked" : home.world ? "the scene did not stay live" : "", num(cf) ? cf <= 33 : null, "use");
-  row("U3", "Middle frame moving, Safari on Mac", "33 ms", num(sf) ? sf + " ms" : both.length === 1 ? "only one of two loads" : safOk ? "scene not live" : saf.why || "", num(sf) ? sf <= 33 : null, "safari");
-  const p95 = [!wasLocked && homeLive ? slow(home, "p95Ms") : null, safLive ? max(both.map((v) => slow(v.result, "p95Ms"))) : null];
-  row("U4", "Slowest 5% of frames (info)", "50 ms", `Chrome ${p95[0] ?? "-"}, Safari ${p95[1] ?? "-"} ms`, p95.filter(num).some((v) => v > 50) ? false : p95.every(num) ? true : null, "use safari");
+  row("U3", "Middle frame moving, Chrome on Mac", "33 ms", num(cf) ? cf + " ms" : wasLocked ? "the screen was locked" : home.world ? "the scene did not stay live" : "", num(cf) ? cf <= 33 : null, "use", moveWin);
+  row("U3", "Middle frame moving, Safari on Mac", "33 ms", num(sf) ? sf + " ms" : both.length === 1 ? "only one of two loads" : safOk ? "scene not live" : saf.why || "", num(sf) ? sf <= 33 : null, "safari", safWin);
+  const p95 = [!wasLocked && homeLive && clean(moveWin) ? slow(home, "p95Ms") : null, safLive ? max(both.map((v) => slow(v.result, "p95Ms"))) : null];
+  row("U4", "Slowest 5% of frames (info)", "50 ms", `Chrome ${p95[0] ?? "-"}, Safari ${p95[1] ?? "-"} ms`, p95.filter(num).some((v) => v > 50) ? false : p95.every(num) ? true : null, "use safari", moveWin && safWin && clean(moveWin) ? { ...moveWin, window: `Chrome ${moveWin.window}, Safari ${safWin.window}` } : undefined);
   worst("U5", "Longest task, first 30 s (info)", "200 ms", (u) => u.longestTaskMs, 200, (v) => v + " ms");
 
   // ---- weight
@@ -99,8 +102,8 @@ export function build(dir) {
 
   // ---- at rest (home counts only with the scene live and the screen on)
   const rested = !!home.rest && !wasLocked && !!home.world && home.world.state === "live";
-  worst("P1", "Home at rest, main thread", "2% of a core", (u) => (rested ? u.rest.mainPct : null), 2, (v) => v + "%", ["home"]);
-  worst("P2", "Home at rest, all processes", "10% of a core", (u) => (rested ? u.rest.allProcessesPct : null), 10, (v) => v + "%", ["home"]);
+  worst("P1", "Home at rest, main thread", "2% of a core", (u) => (rested ? u.rest.mainPct : null), 2, (v) => v + "%", ["home"], restWin);
+  worst("P2", "Home at rest, all processes", "10% of a core", (u) => (rested ? u.rest.allProcessesPct : null), 10, (v) => v + "%", ["home"], restWin);
   worst("P3", "Other pages at rest", "1% of a core", (u) => (u.rest && !wasLocked ? u.rest.mainPct : null), 1, (v) => v + "%", TYPES.slice(1));
   row("P4", "Hidden tab draws nothing", "0 frames", num(home.hiddenDraws) ? home.hiddenDraws + " frames" + (home.wasHidden && home.drawsBeforeHiding > 0 && home.worldWhenHidden === "live" ? "" : ", but the test did not hold") : "", num(home.hiddenDraws) && home.wasHidden && home.drawsBeforeHiding > 0 && home.worldWhenHidden === "live" ? home.hiddenDraws === 0 : null, "use");
 
@@ -127,7 +130,7 @@ export function build(dir) {
       answers.push({ q: "first visit", text: `First visit, home phone: score ${m.first.performance}, then ${m.second.performance ?? "-"}, ${m.third.performance}; blocking ${f}, ${t("second") ?? "-"}, ${th} ms (${whole} full round${whole === 1 ? "" : "s"}): ${say}.${where}` });
     }
   }
-  const st = safOk && live(safOk) && safOk.timeline.samples, seen = rc && rc.state.world === "live", cs = seen ? rc.startRate : null, cr = seen ? rc.restRate : null;
+  const st = safOk && live(safOk) && safOk.timeline.samples, seen = rc && rc.state.world === "live" && clean(rc.window), cs = seen ? rc.startRate : null, cr = seen ? rc.restRate : null;
   if (st) {
     const moved = st.filter((x) => x[0] >= 4900 && x[0] <= 55000).map((x) => x[5] || 0), mouse = moved.length && moved[moved.length - 1] > moved[0];
     const s1 = drawRate(st, 4900, 30100), s2 = drawRate(st, 29900, 55000);
@@ -138,6 +141,7 @@ export function build(dir) {
     }
   }
   const loads = [["Mac", saf], ...Object.entries(sims).map(([n, s]) => [n + " SIM", s])].filter(([, s]) => s.cold && s.cold.result).map(([n, s]) => `${n} ${s.cold.result.kib} KiB ${s.cold.timeline.lcpMs ?? "?"} ms, warm ${s.warm && s.warm.result ? `${s.warm.result.kib} KiB ${s.warm.timeline.lcpMs ?? "?"} ms` : "-"}`);
+  if (rc && rc.window && !rc.window.clean) notes.push(`Chrome redraws not counted: ${rc.window.window}, ${rc.window.tries} tries`);
   if (loads.length) answers.push({ q: "Safari loads", text: `Safari, bytes and largest paint, cold load: ${loads.join("; ")}.` });
 
   // ---- what the fixes need, in the same file: names, not only numbers
@@ -150,8 +154,9 @@ export function build(dir) {
   }
   for (const t of TYPES) { const net = gz(`use-${t}-network.json.gz`); if (net) heaviest[t] = net.filter((x) => x.bytes).sort((a, b) => b.bytes - a.bytes).slice(0, 10).map((x) => `${r0(x.bytes / 1024)} KiB ${String(x.path).slice(0, 120)}`); }
   if (phone) heaviest["home phone"] = phone.network.filter((x) => x.bytes).sort((a, b) => b.bytes - a.bytes).slice(0, 10).map((x) => `${r0(x.bytes / 1024)} KiB ${String(x.path).slice(0, 120)}`);
-  const pick = (v) => v && { startRate: v.startRate, restRate: v.restRate, perFiveSeconds: v.perFiveSeconds, pointerMoved: v.timeline.pointerMoved, pointerSame: v.timeline.pointerSame, bodySizeChanges: v.timeline.events.bodySize || 0 };
-  const details = { audits, heaviest, firstVisit: fv && { medians: fv.median, eachFirst: fv.rounds.flat().filter((x) => x.step === "first").map((x) => ({ performance: x.performance, tbt: x.tbt, lcp: x.lcp })), longTasks: fv.longTasksFirstVisit }, memory: mem && Object.fromEntries(["cacheOn", "cacheOff"].map((k) => [k, mem[k].failed ? mem[k] : { heapMB: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.heapMB), buffersMB: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.buffersMB), documents: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.documents), restoredFromCache: mem[k].restoredFromCache, heapByKind: mem[k].heapByKind }])), safari: { cold: pick(saf.cold), warm: pick(saf.warm) }, chromeRedraws: rc && { startRate: rc.startRate, restRate: rc.restRate } };
+  const pick = (v) => v && { window: v.window, startRate: v.startRate, restRate: v.restRate, perFiveSeconds: v.perFiveSeconds, pointerMoved: v.timeline.pointerMoved, pointerSame: v.timeline.pointerSame, bodySizeChanges: v.timeline.events.bodySize || 0 };
+  const windows = { atRest: restWin, moving: moveWin, redraws: rc ? rc.window : undefined, safariCold: saf.cold && saf.cold.window, safariWarm: saf.warm && saf.warm.window, safariTries: saf.tries };
+  const details = { windows, audits, heaviest, firstVisit: fv && { medians: fv.median, eachFirst: fv.rounds.flat().filter((x) => x.step === "first").map((x) => ({ performance: x.performance, tbt: x.tbt, lcp: x.lcp })), longTasks: fv.longTasksFirstVisit }, memory: mem && Object.fromEntries(["cacheOn", "cacheOff"].map((k) => [k, mem[k].failed ? mem[k] : { heapMB: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.heapMB), buffersMB: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.buffersMB), documents: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.documents), restoredFromCache: mem[k].restoredFromCache, heapByKind: mem[k].heapByKind }])), safari: { cold: pick(saf.cold), warm: pick(saf.warm) }, chromeRedraws: rc && { window: rc.window, startRate: rc.startRate, restRate: rc.restRate } };
 
   // ---- home again with still pictures: only after a miss, and never part of the
   // table, its counts or the exit code

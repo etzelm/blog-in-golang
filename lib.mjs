@@ -21,6 +21,64 @@ export async function front() {
 }
 export const raise = (pid) => sh("osascript", ["-l", "JavaScript", "-e", `ObjC.import("AppKit"); var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${Number(pid)}); if (a) a.activateWithOptions(3);`], { timeout: 5000 });
 export const locked = async () => /CGSSessionScreenIsLocked"?\s*=\s*(Yes|1|true)/i.test((await sh("ioreg", ["-n", "Root", "-d", "1", "-w", "0"], { timeout: 5000 })).out);
+// seconds since anyone touched the keyboard, mouse or trackpad; null when unknown
+export async function idleSeconds() { const m = (await sh("ioreg", ["-r", "-c", "IOHIDSystem", "-d", "1", "-w", "0"], { timeout: 5000 })).out.match(/"HIDIdleTime"\s*=\s*(\d+)/); return m ? +m[1] / 1e9 : null; }
+// How much of a program's biggest window lies under other programs' windows, 0
+// to 1. From the system's window list, which gives places and owners (no names,
+// no pictures) without a permission. 1: not on the screen. null: no list.
+export async function covered(pid) {
+  const r = await sh("osascript", ["-l", "JavaScript", "-e", 'ObjC.import("CoreGraphics"); var l = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))); JSON.stringify(l.map(function (w) { var b = w.kCGWindowBounds; return [w.kCGWindowOwnerPID, w.kCGWindowLayer, w.kCGWindowAlpha, b.X, b.Y, b.Width, b.Height]; }))'], { timeout: 8000 });
+  let l; try { l = JSON.parse(r.out).filter((w) => w.length === 7 && w.every((n) => typeof n === "number")); } catch (e) { return null; }
+  if (!r.ok || !l.length) return null;
+  l = l.filter((w) => w[1] === 0 && w[2] > 0.05 && w[5] > 40 && w[6] > 40); // ordinary windows, front to back
+  const own = l.filter((w) => w[0] === pid).sort((a, b) => b[5] * b[6] - a[5] * a[6])[0]; if (!own) return 1;
+  const over = l.slice(0, l.indexOf(own)).filter((w) => w[0] !== pid); let hit = 0;
+  for (let i = 0; i < 400; i++) { const x = own[3] + own[5] * ((i % 20) + 0.5) / 20, y = own[4] + own[6] * (Math.floor(i / 20) + 0.5) / 20; if (over.some((w) => x >= w[3] && x < w[3] + w[5] && y >= w[4] && y < w[4] + w[6])) hit++; }
+  return hit / 400;
+}
+
+// Clean samples only. A sample counts when at every look (each 2 s, the first
+// and the last moment included) its window was in front, or another program was
+// active but covered at most a tenth of it. Otherwise it is thrown away and taken
+// again, three tries in all. The window is brought forward only when nobody has
+// touched the Mac for 5 s, after waiting up to 30 s for that, and only a few
+// times a part: whoever uses the Mac wins.
+export function windowGuard({ pid, forward, raises = 4, log = () => {} }) {
+  const look = async () => {
+    const p = await pid(), f = await front(); if (!p) return "gone"; if (f.pid === p) return "in front";
+    const c = await covered(p); if (c !== null) return c <= 0.1 ? "uncovered" : "covered";
+    return f.pid === null ? "unknown" : "behind";
+  };
+  const fine = (s) => s === "in front" || s === "uncovered";
+  const ready = async () => {
+    if (await locked()) return "locked";
+    let s = await look(); if (fine(s)) return s;
+    for (let i = 0; i < 15; i++) { const idle = await idleSeconds(); if (idle === null || idle >= 5) break; await sleep(2000); }
+    const idle = await idleSeconds(); s = await look();
+    if (!fine(s) && raises > 0 && (idle === null || idle >= 5)) { raises--; log(`bringing the window forward, ${raises} more times at most`); await forward(); await sleep(4000); s = await look(); }
+    return s;
+  };
+  const watch = () => {
+    const seen = {}; let over = false; const one = async () => { const s = await look(); seen[s] = (seen[s] || 0) + 1; };
+    const loop = (async () => { while (!over) { await one(); for (let i = 0; i < 8 && !over; i++) await sleep(250); } await one(); })();
+    return async () => { over = true; await loop; return { looks: seen, clean: Object.keys(seen).every(fine) }; };
+  };
+  const sample = async (what, take, tries = 3) => {
+    const all = []; let value = null;
+    for (let t = 1; t <= tries; t++) {
+      if ((await ready()) === "locked") { all.push({ locked: 1 }); if (value === null) value = await take(t); break; }
+      const stop = watch(); value = await take(t); const w = await stop(); all.push(w.looks); log(`${what}, try ${t}: ${w.clean ? "clean" : "not clean"} ${JSON.stringify(w.looks)}`);
+      if (w.clean) return { value, window: { clean: true, window: w.looks.uncovered ? "not covered" : "in front", tries: t, looks: all } };
+    }
+    const kinds = new Set(all.flatMap(Object.keys)), why = kinds.has("locked") ? "the screen was locked" : kinds.has("covered") || kinds.has("behind") ? "another window was in front" : "could not tell what was in front";
+    return { value, window: { clean: false, window: why, tries: all.length, looks: all } };
+  };
+  return { ready, watch, sample };
+}
+// Only on a Mac with windows (or in a test that asks for it).
+export const GUARD = MAC && (!process.env.HEADLESS || !!process.env.KIT_FAKE_WINDOWS);
+export const chromeGuard = (browser, log) => (GUARD ? windowGuard({ pid: async () => browser.process() && browser.process().pid, forward: async () => { const p = (await browser.pages()).pop(); if (p) await p.bringToFront().catch(() => {}); await raise(browser.process().pid); }, log }) : null);
+
 // graphics memory in use by the whole Mac, in bytes (Apple graphics report it without sudo)
 export async function gpuBytes() {
   const m = [...(await sh("ioreg", ["-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"], { timeout: 5000 })).out.matchAll(/"In use system memory"\s*=\s*(\d+)/g)];

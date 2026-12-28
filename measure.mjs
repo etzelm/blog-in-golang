@@ -13,6 +13,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import puppeteer from "puppeteer-core";
+import { chromeGuard } from "./lib.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const site = (process.argv[2] || "").replace(/\/$/, "");
@@ -45,6 +46,9 @@ if (process.env.KIT_TMP) {
 }
 const browser = await puppeteer.launch({ executablePath: chrome, headless, userDataDir: profile, defaultViewport: null, protocolTimeout: 300000, args: ["--no-first-run", "--no-default-browser-check", "--window-size=1440,1000", ...(headless ? ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] : [])] });
 BROWSERS.add(browser);
+// home's frame times and processor use count only from a window nobody covered (lib.mjs)
+const guard = process.env.KIT_TMP ? chromeGuard(browser, (m) => console.log("window:", m)) : null;
+const clean = async (type, what, take) => (guard && type === "home" ? guard.sample(what, take) : { value: await take(1), window: undefined });
 const summary = { site: new URL(site).host, at: new Date().toISOString(), machine: { os: `${os.type()} ${os.release()} ${os.arch()}`, cpu: os.cpus()[0].model, cores: os.cpus().length, ram: Math.round(os.totalmem() / 2 ** 30) + " GB" }, chrome: await browser.version(), stills, lighthouse: {}, use: {} };
 const flush = () => fs.writeFileSync(path.join(out, "summary.json"), JSON.stringify(summary, null, 1));
 
@@ -99,6 +103,7 @@ try {
   // ---- In use: load, rest, scroll, pointer, interactions, memory
   if (only.includes("use")) for (const [type, p] of Object.entries(types)) {
     const page = await browser.newPage(); await page.bringToFront(); if (stills) await useStills(page);
+    if (guard && type === "home") await guard.ready(); // before the load, so that nothing is touched from 30 to 60 s
     await page.setViewport(headless ? { width: 1440, height: 900 } : null);
     if (process.env.GL) await page.evaluateOnNewDocument((stub) => {
       if (stub) for (const k of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "readPixels"]) WebGL2RenderingContext.prototype[k] = () => {};
@@ -146,10 +151,15 @@ try {
     const heap = async () => { await cdp.send("HeapProfiler.collectGarbage"); return +((await met()).JSHeapUsedSize / 1e6).toFixed(1); };
     u.heapMB = await heap();
     // at rest, 30 s
-    let a = await met(), wa = await world(), ca = cpu(), t0 = Date.now();
-    await sleep(30000);
-    let b = await met(), wb = await world(), cb = cpu(), s = (Date.now() - t0) / 1000;
-    u.rest = { mainPct: +(((b.TaskDuration - a.TaskDuration) / s) * 100).toFixed(2), allProcessesPct: +(((cb - ca) / s) * 100).toFixed(1), drawsPerSecond: wa.draws === null ? null : +((wb.draws - wa.draws) / s).toFixed(2) };
+    let wb, cb;
+    const rest = await clean(type, "at rest", async (n) => {
+      if (n > 1) await sleep(5000);
+      const from = await page.evaluate(() => Math.round(performance.now() / 1000)), a = await met(), wa = await world(), ca = cpu(), t0 = Date.now();
+      await sleep(30000);
+      const b = await met(); wb = await world(); cb = cpu(); const s = (Date.now() - t0) / 1000;
+      return { mainPct: +(((b.TaskDuration - a.TaskDuration) / s) * 100).toFixed(2), allProcessesPct: +(((cb - ca) / s) * 100).toFixed(1), drawsPerSecond: wa.draws === null ? null : +((wb.draws - wa.draws) / s).toFixed(2), fromSecond: from };
+    });
+    u.rest = { ...rest.value, window: rest.window };
     u.world = wb; u.processorSeconds = +cb.toFixed(1);
     // moving: real wheel and pointer input, frame times from the page
     const frames = async (what, act) => {
@@ -160,13 +170,19 @@ try {
       u[what] = { frames: f.length, middleMs: pct(f, 0.5), p95Ms: pct(f, 0.95), worstMs: pct(f, 1), drawsPerSecond: d0 === null ? null : +(((await world()).draws - d0) / secs).toFixed(1) };
     };
     const vp = await page.evaluate(() => [innerWidth, innerHeight]);
-    await page.tracing.start({ categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "disabled-by-default-devtools.timeline.frame", "gpu"] });
-    await page.mouse.move(vp[0] * 0.8, vp[1] / 2);
-    await frames("scroll", async () => { for (let i = 0; i < 240; i++) { await page.mouse.wheel({ deltaY: i < 160 ? 90 : -180 }); await sleep(25); } });
-    await page.evaluate(() => scrollTo(0, 0)); await sleep(500);
-    await frames("pointer", async () => { for (let i = 0; i < 240; i++) { await page.mouse.move(vp[0] * (0.5 + 0.35 * Math.sin(i / 18)), vp[1] * (0.5 + 0.2 * Math.cos(i / 11))); await sleep(16); } });
+    let moves = null;
+    const moved = await clean(type, "moving", async (n) => {
+      if (n > 1) { await page.evaluate(() => scrollTo(0, 0)); await sleep(3000); }
+      await page.tracing.start({ categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "disabled-by-default-devtools.timeline.frame", "gpu"] });
+      await page.mouse.move(vp[0] * 0.8, vp[1] / 2);
+      await frames("scroll", async () => { for (let i = 0; i < 240; i++) { await page.mouse.wheel({ deltaY: i < 160 ? 90 : -180 }); await sleep(25); } });
+      await page.evaluate(() => scrollTo(0, 0)); await sleep(500);
+      await frames("pointer", async () => { for (let i = 0; i < 240; i++) { await page.mouse.move(vp[0] * (0.5 + 0.35 * Math.sin(i / 18)), vp[1] * (0.5 + 0.2 * Math.cos(i / 11))); await sleep(16); } });
+      moves = JSON.parse(Buffer.from(await page.tracing.stop()).toString());
+    });
+    u.moving = { window: moved.window };
     u.worldAfterMoving = (await world()).state || null;
-    files.push(save(`use-${type}-move.trace.json`, JSON.parse(Buffer.from(await page.tracing.stop()).toString())));
+    files.push(save(`use-${type}-move.trace.json`, moves));
     // interactions: theme twice, search open, type, close; on home the scene buttons
     const press = async (sel) => { const el = await page.$(sel); if (el && (await el.isVisible())) { await el.click().catch(() => {}); await sleep(900); return true; } return false; };
     const inp = [];

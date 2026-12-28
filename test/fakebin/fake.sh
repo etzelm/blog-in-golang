@@ -7,9 +7,14 @@ case "$me" in
   lsappinfo) if [ "$1" = front ]; then echo "ASN:0x0-0x343c439:"; else
       app=$(cat "$S/front" 2>/dev/null || echo Finder)
       case "$3" in name) echo "\"$app\" ASN:0x0-0x343c439: (in front) ";; pid) echo "    \"pid\"=$(cat "$S/frontpid" 2>/dev/null || echo 1)";; esac; fi;;
-  open) echo Safari > "$S/front"; [ -n "${3:-}" ] && browser webkit desktop "$3"; exit 0;;
-  osascript) echo "Google Chrome" > "$S/front"; echo "$*" | sed -n 's/.*Identifier(\([0-9]*\)).*/\1/p' > "$S/frontpid";;
-  ioreg) case "$*" in *IOAccelerator*) echo '  "PerformanceStatistics" = {"In use system memory"=734003200,"Alloc system memory"=1}';; *) [ -n "${FAKE_LOCKED:-}" ] && echo '"IOConsoleUsers" = ({"CGSSessionScreenIsLocked"=Yes})';; esac; exit 0;;
+  open) [ -f "$S/stubborn" ] || { echo Safari > "$S/front"; echo 777 > "$S/frontpid"; }; [ -n "${3:-}" ] && browser webkit desktop "$3"; exit 0;;
+  osascript) case "$*" in *CGWindowList*) # $S/cover: none, half or full; "nolist": the call fails
+        k=$(pgrep -f 'user-data-dir=.*blogkit' -o || true); [ -f "$S/kitpid" ] && k=$(cat "$S/kitpid"); m=$(cat "$S/cover" 2>/dev/null || echo none)
+        case "$m" in nolist) exit 1;; none) o='[9,0,1,2000,0,300,300]';; half) o='[9,0,1,0,0,720,1000]';; full) o='[9,0,1,0,0,3000,2000]';; esac
+        echo "[$o,[9,25,1,0,0,3000,30],[${k:-0},0,1,0,0,1440,1000],[777,0,1,0,0,1440,1000]]"; exit 0;; esac
+     [ -f "$S/stubborn" ] && exit 0; echo "Google Chrome" > "$S/front"; echo "$*" | sed -n 's/.*Identifier(\([0-9]*\)).*/\1/p' > "$S/frontpid";;
+  ioreg) case "$*" in *IOHIDSystem*) echo "  \"HIDIdleTime\" = $(cat "$S/idle" 2>/dev/null || echo 90)000000000";; *IOAccelerator*) echo '  "PerformanceStatistics" = {"In use system memory"=734003200,"Alloc system memory"=1}';; *) [ -n "${FAKE_LOCKED:-}" ] && echo '"IOConsoleUsers" = ({"CGSSessionScreenIsLocked"=Yes})';; esac; exit 0;;
+  pgrep) [ "$*" = "-x Safari" ] && { echo 777; exit 0; }; exec /usr/bin/pgrep "$@";;
   pmset) echo "Now drawing from 'Battery Power'";;
   caffeinate) exec sleep 1;;
   xcode-select) echo /Applications/Xcode.app;;

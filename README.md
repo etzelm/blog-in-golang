@@ -8,7 +8,7 @@ Not part of the site and never merged. It measures; it changes nothing on the si
 bash mac.sh
 ```
 
-It takes the newest `develop`, builds the site with recorded data, starts it on 127.0.0.1 without AWS credentials, runs every check below, stops and removes everything it started, and prints one table of at most 40 lines. About 40 minutes; nobody has to do anything. Chrome and Safari come to the front while they are measured.
+It takes the newest `develop`, builds the site with recorded data, starts it on 127.0.0.1 without AWS credentials, runs every check below, stops and removes everything it started, and prints one table of at most 40 lines. About 40 minutes; nobody has to do anything. Chrome and Safari come to the front while they are measured, but only after the keyboard and mouse have been still for 5 seconds, and only a few times. Frame times, processor use at rest and redraws count only from a window that was in front or not covered: a covered sample is thrown away and taken again (three tries, two for redraws and Safari), then the row reads "unmeasured" with the reason. `results.json` says for each what the window was.
 
 | Option | Meaning |
 | --- | --- |
@@ -32,7 +32,7 @@ Every run gets its own folder in `~/blog-dev-evidence`; `results.json` there is 
 
 How it stays out of the way: no sudo, no settings changed, nothing installed but Lighthouse and puppeteer-core in this folder, nothing uploaded. The server listens on every network in the site's own code; the build swaps that one line for this test (`go build -overlay`), without touching the clone. Each Safari run uses a new port, so the first load is cold without clearing Safari's cache. A run that was killed outright is tidied up by the next start.
 
-Never run on a real Mac by its author: everything that calls `open`, `lsappinfo`, `osascript`, `ioreg`, `simctl`, `pmset` or `caffeinate`. `test/fakebin` has the stand-ins used on Linux.
+Never run on a real Mac by its author: everything that calls `open`, `lsappinfo`, `osascript`, `ioreg`, `simctl`, `pmset` or `caffeinate`, until Dec 28, 2026, when a full run went through in 33 minutes; the window list that tells "covered" from "not in front" is newer than that run. `test/fakebin` has the stand-ins used on Linux.
 
 ## Older pieces
 

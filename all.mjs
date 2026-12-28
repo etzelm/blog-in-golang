@@ -2,7 +2,7 @@
 // which also cleans up if this program is killed.
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import net from "node:net"; import http from "node:http";
 import { spawn } from "node:child_process";
-import { KIT, MAC, sh, sleep, front, raise, locked, proxy, drawRate } from "./lib.mjs";
+import { KIT, MAC, sh, sleep, locked, proxy, drawRate, windowGuard, idleSeconds } from "./lib.mjs";
 import { build, homeMissed } from "./report.mjs";
 
 const ALL = ["lh", "use", "phone", "memory", "visits", "redraw", "safari", "iphone", "ipad"], REPO = "https://github.com/etzelm/blog-in-golang";
@@ -97,7 +97,8 @@ async function startSite(b, useNames = true) {
   return port;
 }
 
-// ---- Chrome parts: another program each, with a time limit and its window in front
+// ---- Chrome parts: another program each, with a time limit. The parts
+// that need a clear window look after that themselves (windowGuard in lib.mjs)
 const chromeEnv = { ...process.env, KIT_TMP: work };
 const chromePids = async () => (await sh("ps", ["-axww", "-o", "pid=", "-o", "command="])).out.split("\n").filter((l) => l.includes(`--user-data-dir=${work}/`) && !l.includes("--type=")).map((l) => parseInt(l, 10));
 async function chromePart(name, args, minutes) {
@@ -105,26 +106,15 @@ async function chromePart(name, args, minutes) {
   log("start " + name);
   const fd = fs.openSync(path.join(out, `${name.replace(/\W+/g, "-")}.log`), "a");
   const shut = MAC && (await locked()), c = (child = spawn(process.execPath, [...args, `--kit-owner=${work}/`], { cwd: KIT, env: chromeEnv, stdio: ["ignore", fd, fd] })); fs.closeSync(fd);
-  let over = false, away = 0, raised = 0, seen = 0; const gone = new Promise((r) => c.once("exit", (code, sig) => { over = true; r({ code, sig }); }));
-  const watch = (async () => {
-    while (!over && MAC && !process.env.HEADLESS) {
-      await sleep(5000); if (over) break;
-      const pids = await chromePids(); if (!pids.length) continue;
-      const f = await front(); if (f.pid === null || over) continue;
-      seen++; if (pids.includes(f.pid)) continue;
-      away++; if (raised < 3) { raised++; await raise(pids[0]); }
-    }
-  })();
+  const gone = new Promise((r) => c.once("exit", (code, sig) => r({ code, sig })));
   const limit = sleep(minutes * 60000).then(() => "late"), r = await Promise.race([gone, limit]);
   if (r === "late") { c.kill("SIGTERM"); await Promise.race([gone, sleep(8000)]); c.kill("SIGKILL"); note(`${name} took over ${minutes} minutes and was stopped`); }
   else if (r.code !== 0 && !stopping) note(`${name} ended with an error, see ${name.replace(/\W+/g, "-")}.log`);
-  over = true; child = null; await watch;
+  child = null;
   // what a killed browser left behind
   for (const p of await chromePids()) try { process.kill(p, "SIGTERM"); } catch (e) { /* gone */ }
-  windows[name] = { looks: seen, away, locked: shut || (MAC && (await locked())) };
+  windows[name] = { locked: shut || (MAC && (await locked())) };
   if (windows[name].locked) note(`${name}: the screen was locked, so its frame times don't count`);
-  if (MAC && !process.env.HEADLESS && !seen && !stopping) note(`${name}: could not tell which window was in front`);
-  else if (away > 1) note(`${name}: another window was in front ${away} of ${seen} looks`);
   log("end " + name);
 }
 
@@ -140,7 +130,7 @@ const good = (v) => {
   if (["keydown", "wheel", "pointerdown"].some((k) => (v.timeline.events[k] || 0) > (k === "pointerdown" ? 1 : 0))) return "someone used the page while it was measured";
   return v.result.scroll.worstMs > 3000 ? "the window was covered or paused" : null;
 };
-async function safariLoads(port, name, open, keep) {
+async function safariLoads(port, name, open, guard) {
   const r = { label: name, simulator: name !== "safari", tries: [] };
   for (let t = 0; t < 2 && !(r.cold && r.warm) && !stopping; t++) {
     const px = await proxy(port);
@@ -149,10 +139,12 @@ async function safariLoads(port, name, open, keep) {
         if (stopping || (r[kind] && kind === "warm")) continue;
         const label = `${name}-${kind}-${t}`, opened = await open(px.url(label));
         if (!opened.ok) { r.tries.push([label, "did not open: " + opened.err.trim().split("\n")[0].slice(0, 120)]); r.why = "did not open"; break; }
-        let over = false; const kept = keep ? keep(() => over) : null, v = await px.wait(label, 200000); over = true; const k = await kept;
-        const bad = good(v); r.tries.push([label, bad || "ok", k || undefined]); log(`${label}: ${bad || "ok"} ${JSON.stringify(k || {})}`);
+        // Safari's own page says when it is hidden; the window list also sees it half covered
+        if (guard) await sleep(2500);
+        const stop = guard && guard.watch(), v = await px.wait(label, 200000), w = stop ? await stop() : null;
+        const bad = good(v) || (w && !w.clean ? "another window was in front" : null); r.tries.push([label, bad || "ok", w ? w.looks : undefined]); log(`${label}: ${bad || "ok"} ${JSON.stringify(w || {})}`);
         if (v) fs.writeFileSync(path.join(out, `${label}.json`), JSON.stringify(v));
-        if (!bad && !r[kind]) r[kind] = { ...v, startRate: drawRate(v.timeline.samples, 4900, 30100), restRate: drawRate(v.timeline.samples, 29900, 55000), perFiveSeconds: Array.from({ length: 11 }, (_, i) => drawRate(v.timeline.samples, i * 5000, i * 5000 + 5999)) };
+        if (!bad && !r[kind]) r[kind] = { ...v, window: w ? { clean: true, window: w.looks.uncovered ? "not covered" : "in front", tries: t + 1, looks: w.looks } : undefined, startRate: drawRate(v.timeline.samples, 4900, 30100), restRate: drawRate(v.timeline.samples, 29900, 55000), perFiveSeconds: Array.from({ length: 11 }, (_, i) => drawRate(v.timeline.samples, i * 5000, i * 5000 + 5999)) };
         if (bad) r.why = bad;
         await sleep(3000);
       }
@@ -165,15 +157,11 @@ const skip = (name, why) => { fs.writeFileSync(path.join(out, name + ".json"), J
 async function macSafari(port) {
   if (!MAC) return skip("safari", "needs a Mac");
   if (await locked()) return skip("safari", "the screen was locked");
-  const open = (url) => sh("open", ["-a", "Safari", url], { timeout: 30000 });
-  // look every 2 s; bring Safari back at most 3 times a load
-  const keep = async (over) => {
-    const k = { looks: 0, away: 0, raised: 0 }; await sleep(2500);
-    while (!over()) { const f = await front(); if (f.name !== null) { k.looks++; if (!/^Safari/.test(f.name)) { k.away++; if (k.raised < 3) { k.raised++; await sh("open", ["-a", "Safari"], { timeout: 10000 }); } } } await sleep(2000); }
-    return k;
-  };
+  // opening an address brings Safari forward by itself: wait for a quiet moment first
+  const open = async (url) => { for (let i = 0; i < 15; i++) { const idle = await idleSeconds(); if (idle === null || idle >= 5) break; await sleep(2000); } return sh("open", ["-a", "Safari", url], { timeout: 30000 }); };
+  const guard = windowGuard({ pid: async () => { const p = await sh("pgrep", ["-x", "Safari"], { timeout: 5000 }); return p.ok ? parseInt(p.out, 10) : null; }, forward: () => sh("open", ["-a", "Safari"], { timeout: 10000 }), log: (m) => log("safari window: " + m) });
   const had = (await sh("pgrep", ["-x", "Safari"], { timeout: 5000 })).ok;
-  await safariLoads(port, "safari", open, keep);
+  await safariLoads(port, "safari", open, guard);
   if (!had) note("Safari was not running before and is still open");
 }
 async function simulator(port, name, family, like) {
