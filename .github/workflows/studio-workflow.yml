@@ -340,6 +340,27 @@ jobs:
             do go run app.go $i
           done
           popd
+      # First step that touches Docker. The deploy steps use
+      # `docker compose up --wait --wait-timeout`. A compose without them
+      # would fail after the pull, so stop here before anything changes.
+      - name: Preflight (docker compose supports --wait)
+        if: needs.build-push.outputs.build_changed == 'true' || github.event.inputs.force_deploy == 'true'
+        shell: bash
+        run: |
+          set -e
+          set -o pipefail
+          if ! docker compose version; then
+            echo "::error::docker compose (v2 plugin) is missing on the runner. Nothing was pulled or changed."
+            exit 1
+          fi
+          help=$(docker compose up --help 2>&1)
+          for flag in --wait --wait-timeout; do
+            if ! grep -qE -- "(^|[[:space:]])$flag([[:space:]]|$)" <<<"$help"; then
+              echo "::error::docker compose up has no $flag on the runner (needs compose v2.17 or later). Nothing was pulled or changed."
+              exit 1
+            fi
+          done
+          echo "docker compose up supports --wait and --wait-timeout"
       - name: Deploy (develop -> Studio dev)
         id: deploy
         if: github.ref == 'refs/heads/develop' && (needs.build-push.outputs.build_changed == 'true' || github.event.inputs.force_deploy == 'true')
@@ -431,6 +452,21 @@ jobs:
 
           SSH_ARGS="-i /home/docker/.ssh/gcp_rsa -o StrictHostKeyChecking=no $GCP_ARGS"
           SSH_DEST="$GCP_USER@$GCP_ADDR"
+
+          # Preflight before the first change on GCP: rollback.sh gcp needs
+          # `docker compose up --wait --wait-timeout` there.
+          if ! GCP_COMPOSE=$(ssh $SSH_ARGS "$SSH_DEST" "$GCP_BIN/docker compose version && $GCP_BIN/docker compose up --help" 2>&1); then
+            echo "$GCP_COMPOSE" | head -5
+            echo "::error::docker compose is missing or failing on GCP. Nothing on GCP was changed."
+            exit 1
+          fi
+          grep -m1 -i "compose version" <<<"$GCP_COMPOSE" || true
+          for flag in --wait --wait-timeout; do
+            if ! grep -qE -- "(^|[[:space:]])$flag([[:space:]]|$)" <<<"$GCP_COMPOSE"; then
+              echo "::error::docker compose up on GCP has no $flag (needs compose v2.17 or later). Nothing on GCP was changed."
+              exit 1
+            fi
+          done
 
           # scp the tarball + the canonical compose to GCP (we ship the
           # compose every deploy so a config-only change reaches prod too).
