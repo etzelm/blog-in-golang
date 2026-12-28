@@ -3,8 +3,12 @@ package weather
 import (
 	"context"
 	"embed"
+	"encoding/binary"
 	"math"
+	"slices"
 	"time"
+
+	"github.com/etzelm/blog-in-golang/src/weather/snow"
 )
 
 // Recorded upstream responses (trimmed copies of real api.weather.gov
@@ -15,13 +19,28 @@ import (
 // says so, and every timestamp is the recorded one (nothing is shifted to
 // look current).
 //
-//go:embed fixtures/*.json
+// Snow: the SNODAS depth box of 2026-12-26 05Z (cut from the depth member
+// read with range requests on 2026-12-27, int16 big-endian) and the SNOTEL
+// answer for 10:00 to 16:00 PST that day, both before the recorded moment.
+//
+//go:embed fixtures/*.json fixtures/*.bin
 var fixtureFS embed.FS
+
+// fixtureStates are the recorded states. The snow-* states are clear
+// weather with one snow case each: snow-deep (deep winter: snow down to
+// Bend), snow-thin (an early-season dusting),
+// snow-none (bare ground), snow-snotel (SNODAS missing: the station fit),
+// snow-missing (both missing: the fixed snow line). The weather states carry
+// the recorded snow.
+var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing"}
 
 type fixture struct {
 	name string
 	obs  map[string]*Obs
 	grid *Grid
+	// recorded snow
+	snodas *snow.Box
+	snotel []snow.Reading
 	// the moment the fixture describes: 12 minutes after the recorded KBDN
 	// observation; snapshots of a fixture are built at this time
 	at time.Time
@@ -51,23 +70,82 @@ func loadRecorded() (map[string]*Obs, *Grid, error) {
 	return obs, g, nil
 }
 
+func loadRecordedSnow() (*snow.Box, []snow.Reading, error) {
+	b, err := fixtureFS.ReadFile("fixtures/snodas-1036-box-20261226.bin")
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(b) != snow.BoxRows*snow.BoxCols*2 {
+		return nil, nil, errFixture
+	}
+	box := snow.NewBox(time.Date(2026, 12, 26, 5, 0, 0, 0, time.UTC))
+	for i := range box.MM {
+		box.MM[i] = int16(binary.BigEndian.Uint16(b[i*2:]))
+	}
+	j, err := fixtureFS.ReadFile("fixtures/snotel-20261226.json")
+	if err != nil {
+		return nil, nil, err
+	}
+	rs, err := snow.ParseSnotel(j, time.Time{})
+	if err != nil {
+		return nil, nil, err
+	}
+	return box, rs, nil
+}
+
 func fixtureProvider(name string) (provider, error) {
-	switch name {
-	case "clear", "rain", "overcast", "unavailable":
-	default:
+	if !slices.Contains(fixtureStates, name) {
 		return nil, errFixture
 	}
 	obs, g, err := loadRecorded()
 	if err != nil {
 		return nil, err
 	}
-	return &fixture{name: name, obs: obs, grid: g, at: obs["KBDN"].Time.Add(12 * time.Minute)}, nil
+	box, rs, err := loadRecordedSnow()
+	if err != nil {
+		return nil, err
+	}
+	return &fixture{name: name, obs: obs, grid: g, snodas: box, snotel: rs, at: obs["KBDN"].Time.Add(12 * time.Minute)}, nil
+}
+
+// fixtureSnow sets the snow inputs of a state.
+func (f *fixture) fixtureSnow(in *Inputs) {
+	box := *f.snodas
+	box.MM = append([]int16{}, f.snodas.MM...)
+	rs := append([]snow.Reading{}, f.snotel...)
+	scale := func(k, add float64) {
+		for i, v := range box.MM {
+			if v >= 0 {
+				box.MM[i] = int16(min(9000, float64(v)*k+add))
+			}
+		}
+		for i := range rs {
+			rs[i].MM = int(float64(rs[i].MM)*k + add)
+		}
+	}
+	switch f.name {
+	case "snow-deep":
+		// deep winter: the recorded pattern doubled, plus 20 cm everywhere
+		scale(2, 200)
+	case "snow-thin":
+		// an early-season dusting: the recorded pattern at 6 %
+		scale(0.06, 0)
+	case "snow-none":
+		scale(0, 0)
+	case "snow-snotel":
+		in.Snotel = rs
+		return
+	case "snow-missing", "unavailable":
+		return
+	}
+	in.Snodas, in.Snotel = &box, rs
 }
 
 func f64(v float64) *float64 { return &v }
 
 func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	in := Inputs{Obs: map[string]*Obs{}, ObsStale: map[string]bool{}, Stale: map[string]bool{}}
+	f.fixtureSnow(&in)
 	if f.name == "unavailable" {
 		return in
 	}
@@ -89,7 +167,7 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	flags := &RadarGrid{Product: productPF, Time: radar.Time, Rows: BoxRows, Cols: BoxCols, North: BoxNorth, West: BoxWest, Step: BoxStep, Cells: make([]byte, BoxRows*BoxCols)}
 	bend := in.Obs["KBDN"]
 	switch f.name {
-	case "clear":
+	case "clear", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing":
 		bend.Text = "Clear"
 		bend.Clouds = []CloudLayer{{Amount: "CLR"}}
 		bend.CloudsRep = true

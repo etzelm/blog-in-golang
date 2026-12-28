@@ -25,7 +25,10 @@ type provider interface {
 	gather(ctx context.Context, now time.Time) Inputs
 }
 
-type liveProvider struct{ c *upstream.Client }
+type liveProvider struct {
+	c    *upstream.Client
+	snow *snowFetch
+}
 
 func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
 	in := Inputs{Obs: map[string]*Obs{}, ObsStale: map[string]bool{}, Stale: map[string]bool{}}
@@ -78,6 +81,19 @@ func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
 			mu.Unlock()
 		}(prod)
 	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		var sn Inputs
+		sn.Stale = map[string]bool{}
+		p.gatherSnow(ctx, now, &sn)
+		mu.Lock()
+		in.Snodas, in.Snotel = sn.Snodas, sn.Snotel
+		for k, v := range sn.Stale {
+			in.Stale[k] = v
+		}
+		mu.Unlock()
+	}()
 	wg.Wait()
 	return in
 }
@@ -153,8 +169,9 @@ func newService(p provider, mode string) *Service {
 
 // FromEnv builds the service from the environment:
 //
-//	WEATHER=live (default) | off | fixture:<clear|rain|overcast|unavailable>
+//	WEATHER=live (default) | off | fixture:<one of fixtureStates>
 //	        | fixtures (e2e: ?state=<one of those> picks it per request)
+//	WEATHER_SNOW=off       no snow sources (SNODAS, SNOTEL) in live mode
 //	WEATHER_CACHE_DIR      disk cache (default /config/upstream-cache when
 //	                       /config exists, else memory only)
 //
@@ -176,7 +193,7 @@ func FromEnv(userAgent string) *Service {
 	case mode == "fixtures":
 		s := newService(offProvider{}, mode)
 		s.states = map[string]*Service{}
-		for _, name := range []string{"clear", "rain", "overcast", "unavailable"} {
+		for _, name := range fixtureStates {
 			p, err := fixtureProvider(name)
 			if err != nil {
 				log.WithField("error", err.Error()).Error("weather fixture")
@@ -205,7 +222,11 @@ func FromEnv(userAgent string) *Service {
 		}
 		c := upstream.NewClient(userAgent, dir)
 		log.WithFields(log.Fields{"mode": mode, "persistent": dir != ""}).Info("weather")
-		return newService(liveProvider{c: c}, mode)
+		lp := liveProvider{c: c}
+		if os.Getenv("WEATHER_SNOW") != "off" {
+			lp.snow = &snowFetch{}
+		}
+		return newService(lp, mode)
 	default:
 		return newService(offProvider{}, "off")
 	}

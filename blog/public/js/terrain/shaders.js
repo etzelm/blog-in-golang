@@ -84,6 +84,47 @@ vec4 wxAt(vec2 xn) {
   return texture2D(uWx, uv);
 }`;
 
+// snow on the ground (snow.js): mode 0 the fixed line at uSnowKm, 1 the
+// SNODAS depth grid (texture R = depth / 10 mm, G = has data; geo as WX),
+// 2 the SNOTEL fit (depth = (h - zero km) * mm per km). Depth becomes cover
+// with our own terrain: within a 1 km model cell more snow higher up and
+// less lower down, more on north faces, none on steep rock, patchy where
+// thin, and partly hidden under the forest canopy. Needs hAt and vnoise.
+const SNOW = `
+uniform float uSnowMode;
+uniform sampler2D uSnowTex;
+uniform vec4 uSnowGeo;
+uniform vec2 uSnowSize;
+uniform vec2 uSnowFit;
+float snowLine(float h, float slope) {
+  return smoothstep(uSnowKm - 0.12, uSnowKm + 0.08, h + (0.5 - slope) * 0.25);
+}
+float snowCover(vec2 xn, float h, float slope, vec3 n) {
+  if (uSnowMode < 0.5) return snowLine(h, slope);
+  float mm;
+  if (uSnowMode < 1.5) {
+    vec2 cell = vec2((xn.x - uSnowGeo.x) / uSnowGeo.z, (uSnowGeo.y - xn.y) / uSnowGeo.w);
+    vec2 uv = cell / uSnowSize;
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return snowLine(h, slope);
+    vec4 t = texture2D(uSnowTex, uv);
+    if (t.g < 0.5) return snowLine(h, slope);
+    vec2 cc = floor(cell) + 0.5;
+    float hc = hAt(vec2(uSnowGeo.x + cc.x * uSnowGeo.z, uSnowGeo.y - cc.y * uSnowGeo.w));
+    mm = t.r * 2550.0 * clamp(1.0 + (h - hc) * 2.0, 0.3, 2.0);
+  } else {
+    mm = max(h - uSnowFit.x, 0.0) * uSnowFit.y;
+  }
+  float horiz = length(n.xz);
+  mm *= 1.0 - 0.35 * (n.z / max(horiz, 1e-3)) * clamp(horiz * 3.0, 0.0, 1.0);
+  mm *= 1.0 - smoothstep(0.55, 0.85, slope);
+  float patchy = vnoise(xn * 3.0) * 0.6 + vnoise(xn * 9.0) * 0.4;
+  float c = smoothstep(15.0, 60.0, mm * (0.6 + 0.8 * patchy));
+  // seen from above, the forest canopy (the band between the high desert
+  // and the tree line) stands over the snow: about half shows through
+  float canopy = smoothstep(1.2, 1.45, h) * (1.0 - smoothstep(1.9, 2.2, h)) * (1.0 - smoothstep(0.35, 0.6, slope));
+  return c * (1.0 - canopy * (0.35 + 0.3 * vnoise(xn * 14.0)));
+}`;
+
 const surfaceFS = `
 uniform float uExag;
 uniform vec3 uLight;
@@ -115,6 +156,7 @@ ${NOISE}
 ${WX}
 ${DETAIL}
 float hAt(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
+${SNOW}
 void main() {
   vec2 xn = vec2(vPos.x, -vPos.z);
   bool core = uHasCore > 0.5 && inC(xn, 1.0);
@@ -141,7 +183,7 @@ void main() {
   vec3 snow = vec3(0.93, 0.95, 0.98);
   vec3 alb = mix(desert, forest, smoothstep(1.2, 1.45, h));
   alb = mix(alb, rock, smoothstep(1.95, 2.25, h) * 0.85 + smoothstep(0.35, 0.6, slope) * 0.4);
-  float sn = smoothstep(uSnowKm - 0.12, uSnowKm + 0.08, h + (0.5 - slope) * 0.25);
+  float sn = snowCover(xn, h, slope, n);
   alb = mix(alb, snow, clamp(sn, 0.0, 1.0));
   // baked cast shadows for the night, day and dusk lights, blended by theme
   vec3 shs = core ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb;
@@ -183,7 +225,7 @@ void main() {
   // and the haze of falling rain or snow over it
   vec4 w = wxAt(xn);
   if (w.r > 0.0) {
-    float snowy = max(step(0.45, w.g) * step(w.g, 0.8), step(uSnowKm, h));
+    float snowy = max(step(0.45, w.g) * step(w.g, 0.8), step(0.5, sn));
     col *= 1.0 - 0.28 * w.r * (1.0 - snowy);
     col = mix(col, uFog * 1.04 + 0.02 * snowy, w.r * 0.5);
   }

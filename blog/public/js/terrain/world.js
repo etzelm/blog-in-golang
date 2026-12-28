@@ -20,6 +20,7 @@ import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { TIERS, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
 import { scene as wxScene, dim as wxDim, texGeo, curtains, validSnapshot } from "./wx.js";
+import { snowScene, snowGeo, validSnow } from "./snow.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
 export const SNOW_KM = 2.25;
@@ -438,7 +439,7 @@ export async function start(root, win = window) {
       L = { ...wxDim(L, W), valley: W.fog };
       if (W.visKm != null && W.visKm < 12) fogK = [fogK[0] * Math.max(0.2, W.visKm / 12), fogK[1] * Math.min(6, 12 / Math.max(0.5, W.visKm))];
     }
-    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null }, L);
+    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null, snow: st.snowFrame }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -1018,6 +1019,7 @@ export async function start(root, win = window) {
       st.wxBroken = true;
       st.snap = null;
       st.wxFrame = null;
+      st.snowFrame = null;
       try { renderer.setWeather(null); } catch (e2) { /* nothing was drawn */ }
       st.wx = null;
       try { showWx(); } catch (e3) { /* the scene stays clear */ }
@@ -1030,13 +1032,23 @@ export async function start(root, win = window) {
     const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode, now: wallNow() });
     const was = st.wx;
     st.wx = wx;
+    // snow on the ground (data-world-snow="0" keeps the fixed line)
+    const sn = snowScene(snap, { enabled: wxOn && !st.wxBroken && root.dataset.worldSnow !== "0", mode: st.timeMode });
+    const snWas = st.snow;
+    st.snow = sn;
+    set("worldSnowCover", sn.state);
+    if (!snWas || snWas.tex !== sn.tex) renderer.setSnow(sn.tex ? { tex: sn.tex, geo: snowGeo(snap.snow, wideT.lon0, wideT.lat0) } : null);
+    st.snowFrame = sn.mode ? { mode: sn.mode, fit: sn.fit } : null;
+    // the snow line joins a shown readout; with the weather unavailable the
+    // readout stays hidden (no box over the peak labels) and the snow is drawn
+    const lines = sn.line && wx.lines.length ? [...wx.lines, sn.line] : wx.lines;
     set("worldWx", wx.state);
     root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
     root.dataset.worldWxEcho = String(wx.active ? wx.echo : 0);
     root.dataset.worldWxCloud = wx.active && wx.cover > 0 ? `${Math.round(wx.cover * 100)}% ${wx.baseKm != null ? Math.round(wx.baseKm * 1000) + " m" : "base unknown"}` : "none";
     if (wxEl) {
-      wxEl.hidden = !wx.lines.length;
-      wxEl.replaceChildren(...wx.lines.map((t, i) => {
+      wxEl.hidden = !lines.length;
+      wxEl.replaceChildren(...lines.map((t, i) => {
         const sp = doc.createElement("span");
         sp.className = "wx-line" + (i ? " wx-src" : "");
         sp.textContent = t;
@@ -1061,7 +1073,7 @@ export async function start(root, win = window) {
       st.wxFrame = null;
     }
     // redraw only for a real change, and never for a hidden page
-    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm)) kick();
+    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit))) kick();
   }
   function wxFetch() {
     wxTimer = 0;
@@ -1082,6 +1094,8 @@ export async function start(root, win = window) {
         // a snapshot the client cannot use counts as a failed request: the
         // last good copy stays until it ages out
         if (!v) throw new Error("invalid weather snapshot");
+        const sv = validSnow(snap.snow, Date.parse(v.now), v.status === "fixture");
+        if (sv) v.snow = sv;
         st.snap = v;
         // age by our own monotonic clock as well as the server's
         st.snapAt = perf.now();

@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"time"
+
+	"github.com/etzelm/blog-in-golang/src/weather/snow"
 )
 
 // maxFuture is how far ahead of our clock a provider timestamp may be
@@ -24,6 +26,8 @@ type Inputs struct {
 	Radar    *RadarGrid      // ReflectivityAtLowestAltitude
 	Flags    *RadarGrid      // PrecipFlag
 	Stale    map[string]bool // per source name
+	Snodas   *snow.Box       // SNODAS depth over the box
+	Snotel   []snow.Reading  // latest SNOTEL depth per station
 }
 
 // Snapshot is the JSON our endpoint serves. Every field says where it
@@ -40,7 +44,8 @@ type Snapshot struct {
 	SnowLevel    *SnowLevel    `json:"snowLevel,omitempty"`
 	Forecast     *Forecast     `json:"forecast,omitempty"`
 	Radar        *RadarOut     `json:"radar,omitempty"`
-	PrecipSource string        `json:"precipSource"` // radar, radar+station, station, none, unknown
+	Snow         *SnowOut      `json:"snow,omitempty"` // snow on the ground; see snow.go
+	PrecipSource string        `json:"precipSource"`   // radar, radar+station, station, none, unknown
 	LocalPrecip  []LocalPrecip `json:"localPrecip"`
 	Credit       string        `json:"credit"`
 	Fixture      string        `json:"fixture,omitempty"` // set only in fixture mode
@@ -346,6 +351,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 	default:
 		s.Status = "unavailable"
 	}
+	s.Snow = snowFrom(in, now)
 	return s
 }
 
