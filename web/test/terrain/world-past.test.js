@@ -321,6 +321,11 @@ describe("on a large screen", () => {
     // ten miles is as far as the station counts, and other views keep their haze
     expect(see(10, { ...view, sight: true })[0]).toBe(Infinity);
     expect(see(4, view)[1][0]).toBeGreaterThan(0);
+    // under mapped smoke those ten miles are not a clear day
+    const heavy = { source: "hms", time: iso(at), coverage: 1, density: "heavy", bend: "heavy" };
+    o.travel(at, { ...snap(10), smoke: heavy }, 0, { ...view, sight: true });
+    t.run(4, 300);
+    expect([t.st.sight, sent(t, "uniform2fv", "uFogK").at(-1)[1]]).toEqual([Infinity, expect.closeTo(2.996 / 0.85 / 48, 6)]);
   });
 
   it("draws a recorded day's fires as fronts, at a steady slow pace, and the live ones as before", async () => {

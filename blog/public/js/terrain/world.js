@@ -28,7 +28,7 @@ import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detail
 import { satBox } from "./sat.js";
 import { scene as wxScene, dim as wxDim, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow, CREST_LON as SHADOW_LON } from "./snow.js";
-import { smokeScene, smokeLight, smokeFog, validSmoke, sightFog, sightKm } from "./smoke.js";
+import { smokeScene, smokeLight, smokeFog, validSmoke, sightFog, sightKm, SMOKY_KM } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
 import { createForest, TILE_KM } from "./trees.js";
@@ -587,6 +587,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     // it reported is gone (smoke.js)
     st.sight = st.view && st.view.sight && W ? sightKm(W.visKm) : Infinity;
     if (st.sight < Infinity) fogK = sightFog(st.sight);
+    else if (st.view && st.view.sight && st.smokeK > 0) fogK = sightFog(SMOKY_KM);
     L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W, W.baseKm != null && c.eye[1] > W.baseKm * c.exag), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);

@@ -355,7 +355,8 @@ Rules:
   Butte in Bend, the fires from the top of Lava Butte south of town. On the fire
   day the view ends at the sight that Bend airport reported (5 percent of the
   contrast is left there, as stations measure it), so by day and late at night the smoke hides the fires.
-  Ten miles is as far as the station counts: then the usual haze is drawn.
+  Ten miles is as far as the station counts: then the usual haze is drawn, or
+  under mapped smoke 30 miles of sight, which is assumed.
 - Snow is one field a day: the SNODAS grid valid on the evening before, else
   the station fit. Without either the day says that snow is not on record and
   the scene keeps its fixed snow line, not that the ground was bare.

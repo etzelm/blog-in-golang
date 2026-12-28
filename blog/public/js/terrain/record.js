@@ -73,7 +73,7 @@ void main() {
     float broad = vnoise(vec2((x + drift) * 0.012 + s * 11.0, uTime * 0.010));
     float fine = vnoise(vec2((x + drift) * 0.034 + s * 23.0, uTime * 0.015));
     float ray = mix(broad * (0.62 + 0.6 * fine), broad * 0.88, smoothstep(4.0, 16.0, px));
-    ray = mix(0.18, 1.05, smoothstep(0.12, 0.85, ray));
+    ray = mix(0.15, 1.35, smoothstep(0.15, 0.85, ray));
     // a sheet seen along its own plane is a blur without rays, not a line
     float edge = smoothstep(0.12, 1.0, abs(along)) * (1.0 - smoothstep(8.0, 36.0, px));
     float thick = min(0.60 / (abs(along) + 0.14), 1.25) * edge;
@@ -90,7 +90,7 @@ void main() {
   // patches: brighter here, nearly gone there, slowly changing places
   vec2 sky = vec2(e, n) / (up + 0.35);
   float patchy = 0.6 * vnoise(sky * 1.2 + vec2(uTime * 0.0016, 3.0)) + 0.4 * vnoise(sky * 3.1 + vec2(9.0, -uTime * 0.0023));
-  col *= 0.42 + 0.85 * smoothstep(0.25, 0.72, patchy);
+  col *= 0.55 + 0.75 * smoothstep(0.25, 0.72, patchy);
   // as the eye has it, not a camera: night vision is nearly blind to red and to
   // colour, so most of it is a pale veil and only the brightest parts show a hint
   float seen = dot(col, vec3(0.28, 0.80, 0.10));
@@ -275,7 +275,7 @@ void main() {
   vec3 right = normalize(vec3(-to.z, 0.0, to.x));
   // in the heat of the day the columns rise high and lean far; at night they lie low
   p += right * aCorner.x * mix(2.2, 1.6, uNight) * big;
-  p.y += (v * mix(2.4, 1.1, uNight) - 0.12) * big * uExag;
+  p.y += (v * mix(2.7, 1.1, uNight) - 0.12) * big * uExag;
   p.xz += vec2(uWind.x, -uWind.y) * pow(v, 1.2) * mix(2.6, 1.0, uNight) * big;
   vUp = p.y / uExag;
   vUv = vec2(aCorner.x, v);
@@ -309,13 +309,13 @@ void main() {
   // narrow over the fire, wide and torn above
   float wide = mix(0.24, 0.62, pow(v, 0.7));
   float d = 1.0 - abs(vUv.x + 0.35 * (billow(vec2(v * 3.0 - uTime * 0.02, vSeed)) - 0.5)) / wide;
-  float a = smoothstep(0.0, 0.75, d + 1.0 * (n - 0.5)) * smoothstep(0.0, 0.16, v) * pow(1.0 - v, mix(1.0, 1.5, uNight));
+  float a = smoothstep(0.0, mix(0.32, 0.95, uNight), d + mix(1.7, 1.0, uNight) * (n - 0.5)) * smoothstep(0.0, 0.16, v) * pow(1.0 - v, mix(1.0, 1.5, uNight)) * (1.0 - smoothstep(0.62, 0.98, abs(vUv.x)));
   // it goes into the clouds, whose undersides hide the rest
   a *= 1.0 - smoothstep(uBase - 0.35, uBase, vUp);
   // lit from below by the fire, from above by what light the sky has
   float lit = exp(-v * 5.0) * (0.25 + 1.1 * n) * vHeat * uNight;
-  vec3 col = vec3(0.62, 0.57, 0.50) * (uAmb + uSun * 0.45) * (0.6 + 0.8 * n) + vec3(0.50, 0.21, 0.09) * lit;
-  gl_FragColor = vec4(hazed(col, vDist, vTo), clamp(a * mix(0.62, 0.7, uNight), 0.0, 1.0));
+  vec3 col = vec3(0.62, 0.57, 0.50) * (uAmb + uSun * 0.45) * mix(smoothstep(0.15, 0.85, n) * 0.9 + 0.55, 0.6 + 0.8 * n, uNight) + vec3(0.58, 0.23, 0.09) * lit;
+  gl_FragColor = vec4(hazed(col, vDist, vTo), clamp(a * mix(0.80, 0.7, uNight), 0.0, 1.0));
 }`;
 
 export const sources = { lights: [lightsVS, lightsFS], front: [frontVS, frontFS], plume: [plumeVS, plumeFS] };
