@@ -74,7 +74,7 @@ test("@desktop-only pause stops the loop, is remembered, and a hidden tab stops 
 // catalogue. The expected number is recomputed in the page with the shipped modules (the unit tests
 // check the maths against the US Naval Observatory), and one literal guards the pinned night.
 const NIGHT = "2026-12-22T06:00:00Z";
-const STARS_AT_NIGHT = 852;
+const STARS_AT_NIGHT = 1170;
 
 test("@desktop-only the pinned night shows the real star count, loaded after first paint", async ({ page }) => {
   const asked = [];

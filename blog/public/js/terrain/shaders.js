@@ -1,6 +1,7 @@
 import { GLSL as DETAIL } from "./detail.js";
 import { GLSL as LAND } from "./landcover.js";
 import { HALO } from "./moon.js";
+import { EXTINCTION_GLSL, K_EYE } from "./extinction.js";
 import { TOWN_GLSL } from "./lights.js";
 import { ATMOS } from "./sky.js";
 
@@ -507,23 +508,32 @@ uniform float uDim;
 uniform float uScale;
 varying vec3 vCol;
 varying float vA;
+${EXTINCTION_GLSL}
+// the size curve of spriteOf(), for the magnitude as seen through the air
+float spriteSize(float aMag) {
+  float over = max(0.0, ${glf(SPRITE.bright)} - aMag);
+  return (${glf(SPRITE.base)} + ${glf(SPRITE.slope)} * clamp(3.0 - aMag, 0.0, ${glf(3 - SPRITE.bright)}) + ${glf(SPRITE.extra)} * (1.0 - exp(-${glf(SPRITE.slope)} * over / ${glf(SPRITE.extra)})));
+}
 ${TOWN_GLSL}
 void main() {
   vec3 w = uStarRot * aDir;
   gl_Position = uMVP * vec4(uEye + w * 150.0, 1.0);
+  // the air near the horizon dims the star (extinction.js); everything below,
+  // limit, brightness and size, uses the magnitude it has left
+  float x = airmass(w.y) - 1.0;
+  float mag = aMag + ${K_EYE.toFixed(5)} * x;
   // brightness relative to a magnitude 2 star; the limit fades the faintest out
-  float flux = pow(10.0, -0.4 * (aMag - 2.0));
+  float flux = pow(10.0, -0.4 * (mag - 2.0));
   // a sky lit by towns hides the faintest stars there
   float lim = uLim - townLoss(w);
-  float fade = (1.0 - smoothstep(lim - 1.0, lim, aMag)) * smoothstep(0.0, 0.07, w.y);
+  float fade = (1.0 - smoothstep(lim - 1.0, lim, mag)) * smoothstep(0.0, 0.01, w.y);
   vA = fade * uDim * clamp(0.35 + 0.65 * pow(flux, 0.35), 0.0, 1.0);
-  float over = max(0.0, ${glf(SPRITE.bright)} - aMag);
-  gl_PointSize = uScale * (${glf(SPRITE.base)} + ${glf(SPRITE.slope)} * clamp(3.0 - aMag, 0.0, ${glf(3 - SPRITE.bright)}) + ${glf(SPRITE.extra)} * (1.0 - exp(-${glf(SPRITE.slope)} * over / ${glf(SPRITE.extra)})));
+  gl_PointSize = uScale * spriteSize(mag);
   // B-V: blue white below 0.3, white near 0.6, orange above 1.2; a light tint
   vec3 hot = vec3(0.72, 0.82, 1.0);
   vec3 warm = vec3(1.0, 0.78, 0.55);
   vec3 tint = mix(mix(hot, vec3(1.0), smoothstep(-0.1, 0.5, aBv)), warm, smoothstep(0.6, 1.5, aBv));
-  vCol = mix(vec3(1.0), tint, 0.6);
+  vCol = mix(vec3(1.0), tint, 0.6) * reddening(x);
 }`;
 
 const starsFS = `

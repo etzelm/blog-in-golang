@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -199,6 +200,11 @@ func TestChaosFaultKindsAndDegradation(t *testing.T) {
 			s := newStub(t, ok(goodJSON))
 			src := uniqueSource(s.host(), "chaos-"+v.name)
 			src.Decode = func(b []byte) ([]byte, error) {
+				// encoding/json reads a flipped byte inside a string as
+				// U+FFFD; a check of the encoding catches every flip
+				if !utf8.Valid(b) {
+					return nil, errors.New("invalid UTF-8")
+				}
 				var x map[string]any
 				if err := json.Unmarshal(b, &x); err != nil {
 					return nil, err

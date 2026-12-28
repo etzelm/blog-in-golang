@@ -91,6 +91,7 @@ func TestWorldHeroCarriesTheTerrainAttributes(t *testing.T) {
 		"data-world-core-small": "/public/terrain/terrain-core-small.bin",
 		"data-world-peaks":      "/public/terrain/peaks.json",
 		"data-stars-src":        "/public/terrain/stars.bin",
+		"data-milkyway-src":     "/public/terrain/milkyway.bin",
 		"data-world-water":      "/public/terrain/water.bin",
 		"data-world-lights":     "/public/terrain/lights.bin",
 		"data-world-land-src":   "/public/terrain/landcover.bin",

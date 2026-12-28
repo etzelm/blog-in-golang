@@ -1029,6 +1029,9 @@ html[data-world="live"][data-world-ink="light"] .hero.has-world .hero-title { co
 .footer-bottom .footer-credit { flex: 1 0 100%; margin: 0; }
 .footer-bottom .footer-credit a { text-decoration: none; }
 .footer-bottom .footer-credit a:hover { text-decoration: underline; }
+/* these stand inside a sentence, so colour alone would not mark them as links */
+.footer-bottom .footer-credit + .footer-credit { margin-top: calc(-1 * var(--space-2)); }
+.footer-bottom .footer-credit + .footer-credit a { text-decoration: underline; }
 /* 404: off trail, contour lines of the Three Sisters area */
 .status { position: relative; }
 .status > * { position: relative; z-index: 1; }

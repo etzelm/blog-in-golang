@@ -3,6 +3,8 @@ import { defineConfig } from "vitest/config";
 // Unit tests for the browser scripts in ../blog/public/js (served by the Go app).
 export default defineConfig({
   test: {
+    // the seeded fuzz and frame budget tests take 2 to 4 s alone, more on a busy machine
+    testTimeout: 20_000,
     environment: "jsdom",
     include: ["test/**/*.test.js"],
     coverage: {
