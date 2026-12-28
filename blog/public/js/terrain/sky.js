@@ -325,6 +325,14 @@ export const LIGHT_INK = 0.3, BAND = 0.5, BAND_AZ = 45;
 // the sunlight's exposure in the drawn disc
 const DISC_GAIN = 30;
 
+// Near sunset the lowest sky is several times brighter than the sky above it.
+// The eye adapts to each part of a view by itself, so the rim looks luminous,
+// not the brown that one exposure for all of it gives. The rim's exposure is
+// raised by up to RIM_LOW at the horizon, gone a few RIM_DEG up, while the sun is low
+export const RIM_LOW = 0.7, RIM_DEG = 3.5;
+export const rimLow = (alt) => RIM_LOW * (1 - smooth(5, 16, alt));
+export const rimGain = (elev, alt) => 1 + rimLow(alt) * Math.exp(-Math.max(0, elev) / RIM_DEG);
+
 // createAtmosphere keeps the last table. apply(L, sun, dusk, duskDir, low, now)
 // gives the light of light.js the physical zenith, horizon and haze colours
 // and the sky pass's uniforms (L.atm). sun is astro.js { alt, az }; dusk (0 to
@@ -364,14 +372,14 @@ export function createAtmosphere() {
     // a few directions, integrated once per bake, set the exposure and haze
     if (!table.probe) {
       const at = (elev, a) => skyRadiance(elev, a, table.sunAlt, size.steps);
-      table.probe = { zenith: at(90, 90), around: [45, 90, 135].map((a) => at(1.5, a)), band: [BAND_AZ, 90, 180].map((a) => at(12, a)) };
+      table.probe = { zenith: at(90, 90), around: [45, 90, 135].map((a) => at(1.5, a)), rim: [45, 90, 180].map((a) => at(0, a)), band: [BAND_AZ, 90, 180].map((a) => at(12, a)) };
     }
-    const { zenith, around, band } = table.probe;
+    const { zenith, around, rim, band } = table.probe;
     // halfway (geometric) between matching the palette's zenith and its
     // horizon (in twilight at least TWILIGHT): neither a dim dome nor a washed-out rim
     const low3 = [0, 1, 2].map((k) => (around[0][k] + around[1][k] + around[2][k]) / 3);
     let goal = Math.min(MAX_EXPOSURE, Math.sqrt(exposureFor(zenith, Math.max(lum(L.zenith), twilightLevel(alt, 1))) * exposureFor(low3, Math.max(lum(L.horizon), twilightLevel(alt, 2)))));
-    if (lum(display(zenith, goal)) <= LIGHT_INK) goal = Math.min(goal, ...band.map((v) => exposureFor(v, BAND)));
+    if (lum(display(zenith, goal)) <= LIGHT_INK) goal = Math.min(goal, ...band.map((v) => exposureFor(v, BAND) / rimGain(12, alt)));
     // never further than a factor of two off, so a jump in time does not glare
     shown = shown > 0 ? Math.min(goal * 2, Math.max(goal / 2, shown)) : goal;
     const gap = Math.log(goal / shown);
@@ -382,8 +390,18 @@ export function createAtmosphere() {
     }
     last = now;
     const exposure = shown;
-    const rim = around.map((v) => display(v, exposure));
-    const horizon = [0, 1, 2].map((k) => (rim[0][k] + rim[1][k] + rim[2][k]) / 3);
+    const mean = (v) => [0, 1, 2].map((k) => (v[0][k] + v[1][k] + v[2][k]) / 3);
+    const horizon = mean(around.map((v) => display(v, exposure * rimGain(1.5, alt))));
+    // haze is the colour of the sky right at the horizon, into which the land
+    // fades: about its mean, by the cosine of the angle from the sun as
+    // c0 + c1 cos + c2 cos^2, through the three directions looked at
+    const air0 = rim.map((v) => display(v, exposure * rimGain(0, alt)));
+    const fog = mean(air0);
+    const [near, side, far] = air0;
+    const c2 = side.map((v, k) => (near[k] - v + (far[k] - v) * Math.SQRT1_2) / (0.5 + Math.SQRT1_2));
+    const c1 = side.map((v, k) => c2[k] - (far[k] - v));
+    const fogDir = [side.map((v, k) => v - fog[k]), c1, c2].flat().map((v) => v * w);
+    const across = Math.max(1e-9, Math.hypot(dir[0], dir[2]));
     const mix = (a, b) => a.map((v, k) => v + (b[k] - v) * w);
     // the disc's colour is what is left of the sunlight after the air
     const air = sunColumns(ATMOS.ground + OBSERVER_KM, dir[1], [0, 0, 0]) ? toRgb(transmit(columns(ATMOS.ground + OBSERVER_KM, dir[1]))) : [0, 0, 0];
@@ -391,8 +409,10 @@ export function createAtmosphere() {
       ...L,
       zenith: mix(L.zenith, display(zenith, exposure)),
       horizon: mix(L.horizon, horizon),
-      fog: mix(L.fog, horizon),
-      atm: { table, w, exposure, sunDir: dir, disc: display(air, DISC_GAIN), mieK: 1, tintZ: IDENTITY, tintH: IDENTITY, sunK: L.sunK },
+      fog: mix(L.fog, fog),
+      fogDir,
+      fogSun: [dir[0] / across, dir[2] / across],
+      atm: { table, w, exposure, low: rimLow(alt), sunDir: dir, disc: display(air, DISC_GAIN), mieK: 1, tintZ: IDENTITY, tintH: IDENTITY, sunK: L.sunK },
     };
   };
   apply.busy = () => busy;
@@ -408,14 +428,16 @@ export const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 export function tinted(L, apply) {
   const out = apply(L);
   if (!L.atm) return out;
-  const tintZ = [], tintH = [];
+  const tintZ = [], tintH = [], fogDir = Array(9).fill(0);
   for (let i = 0; i < 3; i++) {
     const e = [0, 0, 0];
     e[i] = 1;
-    const p = apply({ ...L, zenith: e, horizon: e });
+    const p = apply({ ...L, zenith: e, horizon: e, fog: e });
     tintZ.push(...p.zenith);
     tintH.push(...p.horizon);
+    for (let j = 0; j < 9; j++) fogDir[j] += p.fog[j % 3] * L.fogDir[j - (j % 3) + i];
   }
   const mieK = L.atm.sunK > 0 ? Math.min(1, out.sunK / L.atm.sunK) : 0;
-  return { ...out, atm: { ...L.atm, tintZ, tintH, mieK } };
+  // what the haze adds toward the sun is its aureole, which the cloud takes away
+  return { ...out, fogDir: fogDir.map((v) => v * mieK), atm: { ...L.atm, tintZ, tintH, mieK } };
 }

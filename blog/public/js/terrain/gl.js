@@ -132,6 +132,7 @@ function mesh(gl, t, m) {
 
 export const LIGHTS = ["night", "day", "dusk"].map((k) => dirFrom(PRESETS[k].az, PRESETS[k].alt));
 const ZERO2 = new Float32Array(2);
+const NO_DIR = new Float32Array(9);
 
 export function createRenderer(gl, progs = prepare(gl).finish()) {
   const sky = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]));
@@ -331,8 +332,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform1f(u.uSunK, L.sunK);
       gl.uniform3fv(u.uSun, L.sun);
       gl.uniform3fv(u.uAmb, L.amb);
-      gl.uniform3fv(u.uFog, L.fog);
-      gl.uniform2fv(u.uFogK, f.fogK);
+      setHaze(u, f, L);
       gl.uniform1f(u.uTime, f.time || 0);
       gl.uniform1f(u.uRiver, kind === "river" ? 1 : 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
@@ -422,8 +422,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uSun, L.sun);
     gl.uniform3fv(u.uAmb, L.amb);
     gl.uniform1f(u.uLin, L.lin || 0);
-    gl.uniform3fv(u.uFog, L.fog);
-    gl.uniform2fv(u.uFogK, f.fogK);
+    setHaze(u, f, L);
     gl.uniform1f(u.uPxKm, T.pxKm);
     gl.uniform1f(u.uCast, cast ? 1 : 0);
     // a shadow is worth its pixels only under trees tall enough to see it
@@ -503,8 +502,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uSun, L.sun);
     gl.uniform1f(u.uSunK, L.sunK);
     gl.uniform3fv(u.uAmb, L.amb);
-    gl.uniform3fv(u.uFog, L.fog);
-    gl.uniform2fv(u.uFogK, f.fogK);
+    setHaze(u, f, L);
     bindGrids(p);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -567,8 +565,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uSun, L.sun);
     gl.uniform3fv(u.uAmb, L.amb);
     gl.uniform1f(u.uLin, L.lin || 0);
-    gl.uniform3fv(u.uFog, L.fog);
-    gl.uniform2fv(u.uFogK, f.fogK);
+    setHaze(u, f, L);
     bindGrids(prog);
   }
   // one buffer entry per instance for these attributes: [name, size, type, offset]
@@ -631,6 +628,14 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       instanced(a, [["aAt", 3, gl.FLOAT, 0], ["aSize", 4, gl.UNSIGNED_BYTE, 12], ["aKind", 4, gl.UNSIGNED_BYTE, 16]], HOUSE_STRIDE, () => gl.drawArraysInstanced(gl.TRIANGLES, 0, verts, t.homes));
     }
     gl.disableVertexAttribArray(a.aPart);
+  }
+
+  // the haze, for a program that holds HAZE (shaders.js)
+  function setHaze(u, f, L) {
+    gl.uniform3fv(u.uFog, L.fog);
+    gl.uniform2fv(u.uFogK, f.fogK);
+    gl.uniformMatrix3fv(u.uFogDir, false, L.fogDir || NO_DIR);
+    gl.uniform2fv(u.uFogSun, L.fogSun || ZERO2);
   }
 
   // the sky glow over towns for a program that holds TOWN_GLSL
@@ -839,8 +844,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(d.u.uSun, (over && L.sunOpen) || L.sun);
     gl.uniform3fv(d.u.uLight, L.dir);
     gl.uniform3fv(d.u.uAmb, (over && L.ambOpen) || L.amb);
-    gl.uniform3fv(d.u.uFog, L.fog);
-    gl.uniform2fv(d.u.uFogK, f.fogK);
+    setHaze(d.u, f, L);
     gl.uniform1f(d.u.uBelow, over ? 0 : 1);
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.enableVertexAttribArray(d.a.aPos);
@@ -862,8 +866,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(r.u.uSnowKm, W.snowKm || f.snowKm);
     gl.uniform3fv(r.u.uSun, L.sun);
     gl.uniform3fv(r.u.uAmb, L.amb);
-    gl.uniform3fv(r.u.uFog, L.fog);
-    gl.uniform2fv(r.u.uFogK, f.fogK);
+    setHaze(r.u, f, L);
     bindGrids(r);
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
     gl.enableVertexAttribArray(r.a.aCorner);
@@ -952,6 +955,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1i(u.uAtm, 7);
     gl.uniform2f(u.uAtmSize, A.table.w, A.table.h);
     gl.uniform1f(u.uAtmE, A.exposure);
+    gl.uniform1f(u.uLow, A.low);
     gl.uniform1f(u.uMieK, A.mieK);
     gl.uniform3fv(u.uAtmSun, A.sunDir);
     gl.uniformMatrix3fv(u.uTintZ, false, A.tintZ || IDENTITY);
@@ -969,7 +973,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniformMatrix4fv(s.u.uInvVP, false, f.inv);
     gl.uniform3fv(s.u.uEye, f.eye);
     gl.uniform1f(s.u.uExag, f.exag);
-    gl.uniform2fv(s.u.uFogK, f.fogK);
+    setHaze(s.u, f, L);
     gl.uniform3fv(s.u.uSun, L.sun);
     gl.uniform3fv(s.u.uAmb, L.amb);
     gl.uniform1f(s.u.uLin, L.lin || 0);
@@ -1023,8 +1027,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uShadowW, L.shadowW);
     gl.uniform3fv(u.uAmb, L.amb);
     gl.uniform1f(u.uLin, L.lin || 0);
-    gl.uniform3fv(u.uFog, L.fog);
-    gl.uniform2fv(u.uFogK, f.fogK);
+    setHaze(u, f, L);
     gl.uniform3fv(u.uInk, L.ink);
     gl.uniform1f(u.uInkK, L.inkK);
     gl.uniform1f(u.uSnowKm, f.snowKm);

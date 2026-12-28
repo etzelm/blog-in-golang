@@ -4,7 +4,7 @@ import { HALO } from "./moon.js";
 import { MAG_NORTH_DEG } from "./aurora.js";
 import { EXTINCTION_GLSL, K_EYE } from "./extinction.js";
 import { TOWN_GLSL } from "./lights.js";
-import { ATMOS } from "./sky.js";
+import { ATMOS, RIM_DEG } from "./sky.js";
 import { SHADOW_KM } from "./snow.js";
 import { SHARE_MAX, PATCH_KM } from "./fires.js";
 
@@ -186,6 +186,30 @@ vec3 fireGlow(vec3 col, vec2 xn, float fog) {
   return mix(col, hot, k);
 }`;
 
+// Aerial perspective, for everything that stands or lies on the ground. Haze
+// (droplets and dust, uFogK: its start and density) takes all colours alike.
+// Clean air takes blue far more than red (Rayleigh scattering: AIR, per km, is
+// that spread, from red), so dark land goes blue with distance and snow stays
+// warm. AIR adds to the haze, whose own share is HAZE_SHARE. What the air sends
+// back is the colour of the sky at the horizon in that direction: bright toward
+// a low sun, duller and redder opposite it (uFogDir, sky.js; zero keeps one
+// colour all round).
+export const AIR = [0, 0.003, 0.0095], HAZE_SHARE = 0.85;
+export const HAZE = `
+uniform vec3 uFog;
+uniform vec2 uFogK;
+uniform mat3 uFogDir;
+uniform vec2 uFogSun;
+// to: the way there from the eye, x and z in render space
+vec3 airlight(vec2 to) {
+  float c = dot(normalize(to + 1e-6), uFogSun);
+  return clamp(uFog + uFogDir * vec3(1.0, c, c * c), 0.0, 1.0);
+}
+vec3 clearAir(float d) {
+  return exp(-(${HAZE_SHARE.toFixed(2)} * max(d - uFogK.x, 0.0) * uFogK.y + d * vec3(${AIR.map((v) => v.toFixed(4)).join(", ")})));
+}
+vec3 hazed(vec3 col, float d, vec2 to) { return mix(airlight(to), col, clearAir(d)); }`;
+
 // sunlight and skylight on a surface, and the picture's bright end; shared by
 // the ground and the trees (trees.js)
 export const SHINE = `
@@ -209,8 +233,7 @@ const surfaceFS = `
 uniform float uExag;
 uniform vec3 uLight;
 ${SHINE}
-uniform vec3 uFog;
-uniform vec2 uFogK;
+${HAZE}
 uniform vec3 uInk;
 uniform float uInkK;
 uniform float uSnowKm;
@@ -274,7 +297,7 @@ void main() {
   // still show rock
   if (uLandOn > 0.5) {
     vec4 land = landAt(landEdge(xn));
-    land.rgb *= landTone(xn, max(length(dFdx(xn)), length(dFdy(xn))));
+    land.rgb *= landTone(xn, dFdx(xn), dFdy(xn));
     alb = mix(land.rgb, rock, smoothstep(0.35, 0.6, slope) * 0.4);
     gCanopy = land.a;
   }
@@ -336,9 +359,8 @@ void main() {
     col = mix(col, uFog * 1.04 + 0.02 * snowy, w.r * 0.5);
   }
   // aerial perspective
-  float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
-  col = mix(col, uFog, clamp(fog, 0.0, 1.0));
-  if (uFireOn > 0.5) col = fireGlow(col, xn, clamp(fog, 0.0, 1.0));
+  col = hazed(col, vDist, vPos.xz - uEye.xz);
+  if (uFireOn > 0.5) col = fireGlow(col, xn, 1.0 - clearAir(vDist).r);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -355,12 +377,14 @@ uniform vec3 uEye;
 varying vec2 vXn;
 varying vec2 vEdge;
 varying float vDist;
+varying vec2 vTo;
 void main() {
   vec2 xn = mix(uBox.xy, uBox.zw, aPos);
   vec3 p = vec3(xn.x, uDeckKm * uExag, -xn.y);
   vXn = xn;
   vEdge = aPos;
   vDist = distance(p, uEye);
+  vTo = p.xz - uEye.xz;
   gl_Position = uMVP * vec4(p, 1.0);
 }`;
 
@@ -370,8 +394,8 @@ uniform float uTime;
 uniform vec2 uWind;
 uniform vec3 uSun;
 uniform vec3 uAmb;
-uniform vec3 uFog;
-uniform vec2 uFogK;
+varying vec2 vTo;
+${HAZE}
 uniform float uBelow;
 uniform sampler2D uSat;
 uniform float uSatOn;
@@ -418,8 +442,7 @@ void main() {
     col = uSun * 0.8 * lam + uAmb * mix(0.85, 1.15, mix(0.5, h, fade));
     solid = 0.95;
   }
-  float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
-  col = mix(col, uFog, clamp(fog, 0.0, 1.0));
+  col = hazed(col, vDist, vTo);
   gl_FragColor = vec4(col, a * solid);
 }`;
 
@@ -443,6 +466,7 @@ varying float vD;
 varying float vKind;
 varying float vDist;
 varying float vSeed;
+varying vec2 vTo;
 void main() {
   vec2 c = aInst.xy;
   float g = hW(c);
@@ -458,6 +482,7 @@ void main() {
   vKind = aInst.w;
   vSeed = fract(c.x * 0.137 + c.y * 0.731);
   vDist = distance(p, uEye);
+  vTo = p.xz - uEye.xz;
   gl_Position = uMVP * vec4(p, 1.0);
 }`;
 
@@ -466,8 +491,8 @@ uniform float uTime;
 uniform float uSnowKm;
 uniform vec3 uSun;
 uniform vec3 uAmb;
-uniform vec3 uFog;
-uniform vec2 uFogK;
+varying vec2 vTo;
+${HAZE}
 varying vec2 vUV;
 varying float vH;
 varying float vD;
@@ -488,9 +513,8 @@ void main() {
   vec3 lit = uSun * 0.35 + uAmb * 1.1;
   // falling snow is never brighter than the sky behind it
   vec3 col = mix(lit * vec3(0.36, 0.4, 0.46), min(lit * 1.2 + 0.06, uFog * 0.98 + 0.01), snow);
-  float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
-  col = mix(col, uFog, clamp(fog, 0.0, 1.0));
-  gl_FragColor = vec4(col, a * (1.0 - 0.6 * clamp(fog, 0.0, 1.0)));
+  col = hazed(col, vDist, vTo);
+  gl_FragColor = vec4(col, a * (0.4 + 0.6 * clearAir(vDist).g));
 }`;
 
 // sky: full-screen triangle; ray direction from the inverse view-projection
@@ -516,6 +540,7 @@ uniform mat3 uTintZ;
 uniform mat3 uTintH;
 uniform vec3 uDisc;
 uniform vec2 uDiscR;
+uniform float uLow;
 vec3 atmosphere(vec3 dir) {
   vec2 h = dir.xz / max(length(dir.xz), 1e-5);
   vec2 s = uAtmSun.xz / max(length(uAtmSun.xz), 1e-5);
@@ -527,7 +552,9 @@ vec3 atmosphere(vec3 dir) {
   float g = ${ATMOS.g.toFixed(2)};
   float pm = 0.119366 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
   vec3 L = texture2D(uAtm, uv).rgb * pr + texture2D(uAtm, uv + vec2(0.0, 0.5)).rgb * mix(0.0795775, pm, uMieK);
-  vec3 c = 1.0 - exp(-uAtmE * max(L, 0.0));
+  // the eye adapts to the bright rim of the sky by itself (sky.js rimGain)
+  float gain = 1.0 + uLow * exp(-degrees(asin(clamp(dir.y, 0.0, 1.0))) / ${RIM_DEG.toFixed(1)});
+  vec3 c = 1.0 - exp(-uAtmE * gain * max(L, 0.0));
   return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }`;
 
@@ -551,8 +578,9 @@ uniform vec3 uAurora;
 // the land beyond the map: eye and vertical scale (render space), haze
 uniform vec3 uEye;
 uniform float uExag;
-uniform vec2 uFogK;
 varying vec2 vNdc;
+${HAZE}
+${NOISE}
 ${SHINE}
 // a soft arc around geomagnetic north, green below and red above, with faint
 // rays; added on top of whatever the sky is
@@ -588,15 +616,17 @@ vec3 moon(vec3 dir) {
 // The terrain ends about 100 km out, the land does not. A ray below the
 // horizon that misses the terrain meets a plain at the height of the map's
 // edge there, in the edge's mean colour (forest to the west, sage to the
-// east), under the same light and haze as the terrain. x, y, z: its colour,
-// w: how much of it the haze leaves
-vec4 beyond(vec3 dir) {
-  if (dir.y >= 0.0) return vec4(0.0);
+// east) with patches some kilometres wide, under the same light and haze as the
+// terrain. col: the sky in that direction
+vec3 beyond(vec3 dir, vec3 col) {
+  if (dir.y >= 0.0) return col;
   float east = smoothstep(-0.4, 0.4, dir.x / max(length(dir.xz), 1e-5));
   float above = max(uEye.y - mix(${EDGES.west.km.toFixed(2)}, ${EDGES.east.km.toFixed(2)}, east) * uExag, 0.0);
   float d = above / max(-dir.y, 1e-5);
   vec3 alb = mix(vec3(${EDGES.west.rgb.join(", ")}), vec3(${EDGES.east.rgb.join(", ")}), east);
-  return vec4(alb * shine(max(uLight.y, 0.0), 1.0), exp(-max(d - uFogK.x, 0.0) * uFogK.y));
+  vec2 q = uEye.xz + dir.xz * d;
+  alb *= 1.0 + 0.5 * (vnoise(q * 0.07) - 0.5) + 0.4 * (vnoise(q * 0.21 + 5.0) - 0.5) * (1.0 - smoothstep(60.0, 160.0, d));
+  return mix(col, alb * shine(max(uLight.y, 0.0), 1.0), clearAir(d));
 }
 void main() {
   vec4 a = uInvVP * vec4(vNdc, -1.0, 1.0);
@@ -624,8 +654,7 @@ void main() {
   col += townGlow(dir);
   // over a bright sky the moon turns it white, not brighter than white
   col += moon(dir) * open * (1.0 - clamp(col, 0.0, 1.0));
-  vec4 land = beyond(dir);
-  col = mix(col, land.rgb, land.w);
+  col = beyond(dir, col);
   // half a step of noise either way, so the dark sky shows no bands
   col += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);

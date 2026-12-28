@@ -234,9 +234,9 @@ describe("the land beyond the map", () => {
   });
   it("fills only rays below the horizon, last, and hides the sun and moon behind it", () => {
     const { fs } = source("sky", true);
-    expect(fs).toContain("if (dir.y >= 0.0) return vec4(0.0);");
-    expect(fs).toContain("exp(-max(d - uFogK.x, 0.0) * uFogK.y)");
-    expect(fs.indexOf("col = mix(col, land.rgb, land.w);")).toBeGreaterThan(fs.indexOf("col += moon(dir) * open"));
+    expect(fs).toContain("if (dir.y >= 0.0) return col;");
+    expect(fs).toContain("return mix(col, alb * shine(max(uLight.y, 0.0), 1.0), clearAir(d));");
+    expect(fs.indexOf("col = beyond(dir, col);")).toBeGreaterThan(fs.indexOf("col += moon(dir) * open"));
     expect(fs).toContain("uDisc * cov * open");
   });
 });

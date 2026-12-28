@@ -6,7 +6,7 @@
 // picks the ones in the picture. Pure: numbers and GLSL, no DOM, no GL.
 
 import { FormatError, viewOf } from "./format.js";
-import { header, grid, SHINE } from "./shaders.js";
+import { header, grid, HAZE, SHINE } from "./shaders.js";
 import { classAt, URBAN, WATER } from "./landcover.js";
 
 export const HIGHWAY = 0;
@@ -274,8 +274,8 @@ uniform float uHasCore;
 uniform sampler2D uSW;
 uniform sampler2D uSC;
 ${SHINE}
+${HAZE}
 varying vec3 vCol;
-varying float vDist;
 void main() {
   // sizes in km: see createTown
   vec2 half_ = aSize.xy * 0.051 * uKeep.y;
@@ -305,20 +305,13 @@ void main() {
   vec3 paint = s2 < 0.3 ? vec3(0.36, 0.31, 0.25) : s2 < 0.6 ? vec3(0.47, 0.44, 0.38) : s2 < 0.88 ? vec3(0.33, 0.36, 0.36) : vec3(0.6, 0.59, 0.56);
   // walls also get the sun back from the ground in front of them
   float lam = (max(dot(n, l), 0.0) + (roof ? 0.0 : 0.18 * max(l.y, 0.0))) * lit;
-  vCol = shoulder(roof ? tile * shine(lam, 0.95) : paint * shine(lam, 0.68 + 0.17 * aPart.z));
-  vDist = distance(p, uEye);
+  vCol = hazed(shoulder(roof ? tile * shine(lam, 0.95) : paint * shine(lam, 0.68 + 0.17 * aPart.z)), distance(p, uEye), -to.xz);
   gl_Position = uMVP * vec4(p, 1.0);
 }`;
 
 const houseFS = `
-uniform vec3 uFog;
-uniform vec2 uFogK;
 varying vec3 vCol;
-varying float vDist;
-void main() {
-  float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
-  gl_FragColor = vec4(mix(vCol, uFog, clamp(fog, 0.0, 1.0)), 1.0);
-}`;
+void main() { gl_FragColor = vec4(vCol, 1.0); }`;
 
 const roadVS = `
 attribute vec2 aCorner;
@@ -330,12 +323,14 @@ uniform float uExag;
 uniform vec3 uEye;
 uniform vec2 uView;
 uniform vec3 uShadowW;
+${HAZE}
 ${grid("W")}
 uniform sampler2D uSW;
+varying vec3 vAir;
+varying vec3 vThru;
 varying float vEdge;
 varying float vHalf;
 varying float vShare;
-varying float vDist;
 varying float vLit;
 void main() {
   // this corner's end of the piece, and the other one
@@ -348,8 +343,10 @@ void main() {
   vec3 across = vec3(-along.y, 0.0, along.x) * aHalf;
   // drawn a little toward the eye, so the ground it lies on does not cut it
   // by what lifts it about a pixel, which is how far off the mesh may be
-  vDist = distance(p, uEye);
-  p += (uEye - p) * min(0.004, 0.0006 * vDist / max(uEye.y - p.y, 1e-4));
+  float dist = distance(p, uEye);
+  vAir = airlight(p.xz - uEye.xz);
+  vThru = clearAir(dist);
+  p += (uEye - p) * min(0.004, 0.0006 * dist / max(uEye.y - p.y, 1e-4));
   vec4 a = uMVP * vec4(p, 1.0);
   vec4 b = uMVP * vec4(p + across, 1.0);
   vec4 c = uMVP * vec4(q, 1.0);
@@ -368,19 +365,17 @@ void main() {
 
 const roadFS = `
 uniform vec3 uLight;
-uniform vec3 uFog;
-uniform vec2 uFogK;
 ${SHINE}
+varying vec3 vAir;
+varying vec3 vThru;
 varying float vEdge;
 varying float vHalf;
 varying float vShare;
-varying float vDist;
 varying float vLit;
 void main() {
   // asphalt gone grey with age, sidewalks and drives; cleared of snow
   vec3 col = shoulder(vec3(0.5, 0.5, 0.505) * shine(max(normalize(uLight).y, 0.0) * vLit, 1.0));
-  float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
-  col = mix(col, uFog, clamp(fog, 0.0, 1.0));
+  col = mix(vAir, col, vThru);
   // one soft pixel at the edge
   float a = vShare * clamp(vHalf - abs(vEdge), 0.0, 1.0);
   gl_FragColor = vec4(col * a, a);

@@ -4,7 +4,7 @@
 // it stay clear and sunlit. With no data, old data or no inversion nothing
 // is drawn and nothing is said. Pure, apart from the GLSL text.
 
-import { header, grid, NOISE } from "./shaders.js";
+import { header, grid, NOISE, HAZE } from "./shaders.js";
 
 // the oldest reading of an inversion may be this old (server time)
 export const MAX_INVERSION_MS = 3 * 3600000;
@@ -108,8 +108,7 @@ uniform vec3 uEye;
 uniform vec3 uSun;
 uniform float uSunK;
 uniform vec3 uAmb;
-uniform vec3 uFog;
-uniform vec2 uFogK;
+${HAZE}
 ${grid("W")}
 ${grid("C")}
 uniform float uHasCore;
@@ -135,8 +134,7 @@ void main() {
   vec3 col = uSun * (0.12 + 0.38 * uSunK) + uAmb * 1.15;
   col *= mix(mix(0.86, 1.06, cl), 1.0, uHaze);
   col = mix(col, mix(uFog, col, 0.5) * vec3(1.0, 0.94, 0.84), uHaze);
-  float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
-  col = mix(col, uFog, clamp(fog, 0.0, 1.0));
+  col = hazed(col, vDist, vPos.xz - uEye.xz);
   gl_FragColor = vec4(col, a);
 }`;
 
