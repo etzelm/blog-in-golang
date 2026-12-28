@@ -20,6 +20,7 @@ It takes the newest `develop`, builds the site with recorded data, starts it on 
 | Part | What it does |
 | --- | --- |
 | `lh`, `use` | `measure.mjs`: Lighthouse, network logs, traces, frame times, memory, processor use in Chrome |
+| (after a miss) | when home misses its load time (L5) or response time (U1), `lh` and `use` run once more for home with still pictures in place of the live scene, about 6 more minutes. It has its own line under the table and its own `homeStills` part in `results.json`, and never counts as a pass or a miss |
 | `phone` | home on an emulated phone: weight in 30 s, heap |
 | `memory` | ten visits home and away, with Chrome's back-button cache on and off, heap after a forced clean-up |
 | `visits` | Lighthouse on home with a new profile, repeated, after a browser restart, and with Chrome's graphics cache emptied, three rounds; two more first visits; one with the profiler on, to name the functions |

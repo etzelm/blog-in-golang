@@ -1,5 +1,7 @@
 // Measures the site in the Chrome of this machine and writes the raw files.
-//   node measure.mjs <site address> [--out DIR] [--only lh,use] [--runs 5] [--types home,posts]
+//   node measure.mjs <site address> [--out DIR] [--only lh,use] [--runs 5] [--types home,posts] [--stills 1]
+// --stills 1: still pictures in place of the live scene, by the site's own setting:
+// the note it keeps for the session when a device is too slow (tier 0).
 // The first page opens in a new Chrome window with a profile of its own. When
 // the site wants a sign-in, sign in there: the script waits until the home page
 // shows, and never sees or stores what is typed. The profile is deleted at the end.
@@ -17,7 +19,8 @@ const site = (process.argv[2] || "").replace(/\/$/, "");
 if (!/^https?:\/\//.test(site)) { console.error("usage: node measure.mjs https://the-site"); process.exit(2); }
 const out = path.resolve(arg("out", path.join(os.homedir(), "blog-dev-evidence")));
 const only = arg("only", "lh,use").split(",");
-const runs = Number(arg("runs", 5));
+const runs = Number(arg("runs", 5)), stills = arg("stills", "") === "1";
+const useStills = (page) => page.evaluateOnNewDocument(() => { try { sessionStorage.setItem("terrain-tier", JSON.stringify({ tier: 0, reason: "probe-too-slow" })); } catch (e) { /* about:blank */ } });
 const chrome = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => fs.existsSync(p));
 const headless = !!process.env.HEADLESS;
 fs.mkdirSync(out, { recursive: true });
@@ -42,7 +45,7 @@ if (process.env.KIT_TMP) {
 }
 const browser = await puppeteer.launch({ executablePath: chrome, headless, userDataDir: profile, defaultViewport: null, protocolTimeout: 300000, args: ["--no-first-run", "--no-default-browser-check", "--window-size=1440,1000", ...(headless ? ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] : [])] });
 BROWSERS.add(browser);
-const summary = { site: new URL(site).host, at: new Date().toISOString(), machine: { os: `${os.type()} ${os.release()} ${os.arch()}`, cpu: os.cpus()[0].model, cores: os.cpus().length, ram: Math.round(os.totalmem() / 2 ** 30) + " GB" }, chrome: await browser.version(), lighthouse: {}, use: {} };
+const summary = { site: new URL(site).host, at: new Date().toISOString(), machine: { os: `${os.type()} ${os.release()} ${os.arch()}`, cpu: os.cpus()[0].model, cores: os.cpus().length, ram: Math.round(os.totalmem() / 2 ** 30) + " GB" }, chrome: await browser.version(), stills, lighthouse: {}, use: {} };
 const flush = () => fs.writeFileSync(path.join(out, "summary.json"), JSON.stringify(summary, null, 1));
 
 try {
@@ -66,6 +69,8 @@ try {
   if (only.includes("lh")) {
     const { default: lighthouse, desktopConfig } = await import("lighthouse");
     const port = Number(new URL(browser.wsEndpoint()).port);
+    // the setting lives in one tab, so with stills Lighthouse gets that tab
+    const own = stills ? await browser.newPage() : undefined; if (own) await useStills(own);
     for (const [type, p] of Object.entries(types)) for (const form of ["mobile", "desktop"]) {
       const rows = [];
       for (let n = 1; n <= runs; n++) {
@@ -75,9 +80,10 @@ try {
         await learn(cdp);
         await cdp.send("Storage.clearDataForOrigin", { origin: new URL(site).origin, storageTypes: "local_storage,indexeddb,cache_storage,service_workers" }).catch(() => {});
         await cdp.detach();
-        const r = await lighthouse(site + p, { port, output: "json", logLevel: "error", disableStorageReset: true, onlyCategories: ["performance", "accessibility", "best-practices", "seo"] }, form === "desktop" ? desktopConfig : undefined);
+        const r = await lighthouse(site + p, { port, output: "json", logLevel: "error", disableStorageReset: true, onlyCategories: ["performance", "accessibility", "best-practices", "seo"] }, form === "desktop" ? desktopConfig : undefined, own);
+        const shown = own ? await own.evaluate(() => ({ state: document.documentElement.dataset.world || null, why: document.documentElement.dataset.worldReason || null })).catch(() => null) : undefined;
         const l = r.lhr, num = (k) => { const a = l.audits[k]; return a && a.numericValue !== undefined ? +a.numericValue.toFixed(3) : null; };
-        const row = { ...Object.fromEntries(Object.entries(l.categories).map(([k, c]) => [k, c.score === null ? null : Math.round(c.score * 100)])), fcp: num("first-contentful-paint"), lcp: num("largest-contentful-paint"), cls: num("cumulative-layout-shift"), tbt: num("total-blocking-time"), si: num("speed-index"), bytes: num("total-byte-weight"), failed: Object.values(l.audits).filter((a) => a.score !== null && a.score < 0.9 && a.scoreDisplayMode !== "informative").map((a) => a.id), error: l.runtimeError ? l.runtimeError.code : undefined };
+        const row = { ...Object.fromEntries(Object.entries(l.categories).map(([k, c]) => [k, c.score === null ? null : Math.round(c.score * 100)])), fcp: num("first-contentful-paint"), lcp: num("largest-contentful-paint"), cls: num("cumulative-layout-shift"), tbt: num("total-blocking-time"), si: num("speed-index"), bytes: num("total-byte-weight"), failed: Object.values(l.audits).filter((a) => a.score !== null && a.score < 0.9 && a.scoreDisplayMode !== "informative").map((a) => a.id), error: l.runtimeError ? l.runtimeError.code : undefined, world: shown };
         rows.push(row);
         delete l.audits["screenshot-thumbnails"]; delete l.audits["final-screenshot"]; delete l.fullPageScreenshot;
         row.file = save(`lh-${type}-${form}-${n}.json`, l);
@@ -92,7 +98,7 @@ try {
 
   // ---- In use: load, rest, scroll, pointer, interactions, memory
   if (only.includes("use")) for (const [type, p] of Object.entries(types)) {
-    const page = await browser.newPage(); await page.bringToFront();
+    const page = await browser.newPage(); await page.bringToFront(); if (stills) await useStills(page);
     await page.setViewport(headless ? { width: 1440, height: 900 } : null);
     if (process.env.GL) await page.evaluateOnNewDocument((stub) => {
       if (stub) for (const k of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "readPixels"]) WebGL2RenderingContext.prototype[k] = () => {};
@@ -183,8 +189,8 @@ try {
     await sleep(3000); u.heapAfterScrollsMB = await heap();
     // hidden tab: nothing may be drawn
     if (wb.draws !== null) { const m0 = (await world()).draws; await page.evaluate(async () => { scrollTo(0, 300); await new Promise((r) => setTimeout(r, 800)); scrollTo(0, 0); }); await sleep(500); u.drawsBeforeHiding = (await world()).draws - m0; const cover = await browser.newPage(); await cover.bringToFront(); await sleep(1500); const h0 = (await world()).draws; await sleep(8000); u.hiddenDraws = (await world()).draws - h0; u.wasHidden = await page.evaluate(() => document.hidden); u.worldWhenHidden = (await world()).state || null; await cover.close(); }
-    for (let i = 0; i < 10 && type === "home"; i++) { await page.goto(site + "/posts", { waitUntil: "load" }); await page.goto(site + "/", { waitUntil: "load" }); await sleep(3000); }
-    if (type === "home") { await sleep(8000); u.heapAfterVisitsMB = await heap(); }
+    for (let i = 0; i < 10 && type === "home" && !stills; i++) { await page.goto(site + "/posts", { waitUntil: "load" }); await page.goto(site + "/", { waitUntil: "load" }); await sleep(3000); }
+    if (type === "home" && !stills) { await sleep(8000); u.heapAfterVisitsMB = await heap(); }
     u.files = files;
     console.log("in use", type.padEnd(9), JSON.stringify({ kib: u.weightKiB.all, js: u.weightKiB.js, rest: u.rest, scroll: u.scroll, pointer: u.pointer, inp: u.interactionMs.middle, heap: [u.heapMB, u.heapAfterScrollsMB, u.heapAfterVisitsMB], world: wb.state + "/" + wb.tier }));
     flush();

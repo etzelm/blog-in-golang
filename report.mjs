@@ -11,6 +11,15 @@ const WIDTH = 112, LINES = 40;
 const r0 = (x) => Math.round(x), sec = (ms) => (ms / 1000).toFixed(2), max = (a) => Math.max(...a);
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 2) + ".." : s);
 
+// Did home miss its load time (L5) or response time (U1)? The two limits that
+// decide on still pictures in limits.md. Unmeasured is not a miss.
+export function homeMissed(sum) {
+  const lh = (sum && sum.lighthouse) || {}, use = ((sum && sum.use) || {}).home || {}, why = [];
+  for (const [f, label] of FORMS) { const e = lh["home " + f]; if (e && e.median.lcp > 2500) why.push({ id: "L5", form: label, value: e.median.lcp }); }
+  if (use.interactionMs && use.interactionMs.middle > 200) why.push({ id: "U1", form: "desktop", value: use.interactionMs.middle });
+  return why;
+}
+
 export function build(dir) {
   const json = (n) => { try { return JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")); } catch (e) { return null; } };
   const gz = (n) => { try { return JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, n))).toString()); } catch (e) { return null; } };
@@ -144,6 +153,19 @@ export function build(dir) {
   const pick = (v) => v && { startRate: v.startRate, restRate: v.restRate, perFiveSeconds: v.perFiveSeconds, pointerMoved: v.timeline.pointerMoved, pointerSame: v.timeline.pointerSame, bodySizeChanges: v.timeline.events.bodySize || 0 };
   const details = { audits, heaviest, firstVisit: fv && { medians: fv.median, eachFirst: fv.rounds.flat().filter((x) => x.step === "first").map((x) => ({ performance: x.performance, tbt: x.tbt, lcp: x.lcp })), longTasks: fv.longTasksFirstVisit }, memory: mem && Object.fromEntries(["cacheOn", "cacheOff"].map((k) => [k, mem[k].failed ? mem[k] : { heapMB: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.heapMB), buffersMB: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.buffersMB), documents: [mem[k].start, ...mem[k].each, mem[k].end].map((x) => x.documents), restoredFromCache: mem[k].restoredFromCache, heapByKind: mem[k].heapByKind }])), safari: { cold: pick(saf.cold), warm: pick(saf.warm) }, chromeRedraws: rc && { startRate: rc.startRate, restRate: rc.restRate } };
 
+  // ---- home again with still pictures: only after a miss, and never part of the
+  // table, its counts or the exit code
+  const because = homeMissed(sum), s2 = json("stills/summary.json"); let homeStills = { ran: false, why: because.length ? "home missed, but the second measurement gave nothing" : lh["home mobile"] || use.home ? "home met its load and response time limits" : "home was not measured" };
+  if (s2) {
+    const e = (f) => (s2.lighthouse || {})["home " + f], u = (s2.use || {}).home, n = (f) => (e(f) ? e(f).runs.filter((r) => num(r.lcp)).length : 0), locked2 = !!((run.windows || {})["home-stills"] || {}).locked;
+    const states = [...FORMS.flatMap(([f]) => (e(f) ? e(f).runs.map((r) => r.world && r.world.state) : [])), ...(u ? [u.world && u.world.state] : [])], shown = states.length > 0 && states.every((x) => x === "static");
+    const got = { lcpMs: Object.fromEntries(FORMS.map(([f, l]) => [l, e(f) ? e(f).median.lcp : null])), performance: Object.fromEntries(FORMS.map(([f, l]) => [l, e(f) ? e(f).median.performance : null])), tbtMs: Object.fromEntries(FORMS.map(([f, l]) => [l, e(f) ? e(f).median.tbt : null])), runs: { phone: n("mobile"), desktop: n("desktop") }, interactionMs: u && u.interactionMs ? u.interactionMs.middle : null, longestTaskMs: u ? u.longestTaskMs : null, weightKiB: u && u.weightKiB ? u.weightKiB.all : null };
+    const check = because.map((b) => { const f = b.form === "phone" ? "mobile" : "desktop", v = b.id === "L5" ? (n(f) >= 5 ? got.lcpMs[b.form] : null) : u && !locked2 && u.interactionMs && u.interactionMs.each.filter(num).length === 5 ? got.interactionMs : null, bad = b.id === "L5" ? got.lcpMs[b.form] > 2500 : got.interactionMs > 200; return { ...b, limit: b.id === "L5" ? 2500 : 200, withStills: b.id === "L5" ? got.lcpMs[b.form] : got.interactionMs, outcome: !shown ? "not settled" : bad ? "still missed" : num(v) ? "met" : "unmeasured" }; });
+    homeStills = { ran: true, note: "separate measurement, not part of the table's pass or miss", setting: "sessionStorage terrain-tier 0, the site's own note for a device that is too slow", stillsShown: shown, why: because, check, ...got };
+    const unit = (c, v) => (!num(v) ? "-" : c.id === "L5" ? sec(v) + " s" : v + " ms");
+    answers.push({ q: "home with stills", text: `Stills on home (extra run, not in the table): ${check.map((c) => `${c.id} ${c.form} ${unit(c, c.value)} live, ${unit(c, c.withStills)} stills, ${c.outcome}`).join("; ")}${shown ? "" : " (the stills did not show in every run)"}.` });
+  } else if (because.length) answers.push({ q: "home with stills", text: "Stills on home: home missed, but the second measurement gave nothing." });
+
   const same = crypto.createHash("sha256").update(fs.readFileSync(path.join(KIT, "limits.md"))).digest("hex") === LIMITS_SHA;
   if (!same) notes.unshift("limits.md differs from the one this table was written for");
   if (sum.failed) notes.push("Chrome run stopped early: " + String(sum.failed).split("\n")[0]);
@@ -151,7 +173,7 @@ export function build(dir) {
   const asked = run.parts || null, shown = asked ? rows.filter((r) => r.part.split(" ").some((p) => asked.includes(p)) || (r.status !== "unmeasured")) : rows;
   const must = shown.filter((r) => r.status === "miss" && !/\(info/.test(r.check)).length;
   const count = (s) => shown.filter((r) => r.status === s).length;
-  const result = { kit: 2, commit: run.commit || null, ref: run.ref || null, at: run.at || null, minutes: run.minutes ?? null, complete: !!run.complete, parts: asked || "all", machine: sum.machine || run.machine || null, power: run.power || null, limits: same ? "unchanged" : "CHANGED", counts: { pass: count("pass"), miss: count("miss"), unmeasured: count("unmeasured") }, mustMisses: must, table: shown.map(({ part, ...x }) => x), answers, misses, details, notes };
+  const result = { kit: 2, commit: run.commit || null, ref: run.ref || null, at: run.at || null, minutes: run.minutes ?? null, complete: !!run.complete, parts: asked || "all", machine: sum.machine || run.machine || null, power: run.power || null, limits: same ? "unchanged" : "CHANGED", counts: { pass: count("pass"), miss: count("miss"), unmeasured: count("unmeasured") }, mustMisses: must, table: shown.map(({ part, ...x }) => x), answers, misses, homeStills, details, notes };
   fs.writeFileSync(path.join(dir, "results.json"), JSON.stringify(result, null, 1));
 
   // ---- at most 40 lines
@@ -160,9 +182,9 @@ export function build(dir) {
   const body = [line("id", "check", "limit", "result", "status"), ...shown.map((r) => line(r.id, r.check, r.limit, r.result, r.status))];
   const tail = [...answers.map((a) => a.text)], last = `files: ${dir}`;
   // what limits the numbers comes first; when the lines run out, the rest share the last one
-  const heavy = /limits\.md|network|locked|covered|front|stopped|killed|npm|used the page/, sorted = [...notes.filter((n) => heavy.test(n)), ...notes.filter((n) => !heavy.test(n))];
+  const heavy = /limits|network|locked|covered|front|stopped|killed|npm|used the page/, sorted = [...notes.filter((n) => heavy.test(n)), ...notes.filter((n) => !heavy.test(n))];
   const room = Math.max(1, LINES - head.length - body.length - tail.length - 1), extra = sorted.length > room ? [...sorted.slice(0, room - 1), sorted.slice(room - 1).join("; ")] : sorted;
-  return { result, text: [...head, ...body, ...tail, ...extra.map((n) => "note: " + n), last].map((l) => cut(l, l === last ? 400 : l.startsWith("Memory") || l.startsWith("First") || l.startsWith("Safari") || l.startsWith("note") ? 260 : WIDTH + 18)).slice(0, LINES).join("\n") };
+  return { result, text: [...head, ...body, ...tail, ...extra.map((n) => "note: " + n), last].map((l) => cut(l, l === last ? 400 : l.startsWith("Memory") || l.startsWith("First") || l.startsWith("Safari") || l.startsWith("Stills") || l.startsWith("note") ? 260 : WIDTH + 18)).slice(0, LINES).join("\n") };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

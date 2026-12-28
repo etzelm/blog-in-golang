@@ -3,7 +3,7 @@
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import net from "node:net"; import http from "node:http";
 import { spawn } from "node:child_process";
 import { KIT, MAC, sh, sleep, front, raise, locked, proxy, drawRate } from "./lib.mjs";
-import { build } from "./report.mjs";
+import { build, homeMissed } from "./report.mjs";
 
 const ALL = ["lh", "use", "phone", "memory", "visits", "redraw", "safari", "iphone", "ipad"], REPO = "https://github.com/etzelm/blog-in-golang";
 const argv = process.argv.slice(2), opt = {};
@@ -74,6 +74,10 @@ async function buildSite() {
   }
   await must("go build", "go", [...args, ...(swapped ? ["-overlay", path.join(app, "overlay.json")] : []), "."], { cwd: blog, env });
   await must("article data", "go", ["run", "-buildvcs=false", "./dev/cmd/fixture", "-articles", path.join(src, "daemon/articles"), "-out", path.join(app, "articles.json")], { cwd: blog, env });
+  // what the shipped image does to the files after the build, in the exported copy
+  const steps = [...new Set([...(fs.existsSync(path.join(blog, "Dockerfile")) ? fs.readFileSync(path.join(blog, "Dockerfile"), "utf8") : "").matchAll(/go run \.\/dev\/cmd\/(\w+)([^\n&|;\\]*)/g)].map((m) => `${m[1]}${m[2]}`.trim()))];
+  if (steps.includes("minjs public/js")) await must("scripts without comments", "go", ["run", "-buildvcs=false", "./dev/cmd/minjs", "public/js"], { cwd: blog, env });
+  for (const x of steps.filter((x) => x !== "minjs public/js")) note(`limits may read too high: the image build runs a step this script doesn't know: ${x.slice(0, 60)}`);
   return { blog, app, names, listings: path.join(src, "realtor/test-data"), swapped };
 }
 const freePort = () => new Promise((r, no) => { const s = net.createServer(); s.on("error", no); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
@@ -210,6 +214,10 @@ try {
   const port = await startSite(b), site = `http://127.0.0.1:${port}`;
   const only = ["lh", "use"].filter(need), chromeParts = ["phone", "memory", "visits", "redraw"].filter(need);
   if (only.length) await chromePart("chrome", ["measure.mjs", site, "--out", out, "--only", only.join(","), "--runs", runs, "--types", types], 45);
+  // home missed its load or response time: measure it again with still pictures,
+  // so that the choice between the two needs no second run
+  let summary = null; try { summary = JSON.parse(fs.readFileSync(path.join(out, "summary.json"), "utf8")); } catch (e) { /* no Chrome numbers */ }
+  if (only.length && !stopping && homeMissed(summary).length) await chromePart("home-stills", ["measure.mjs", site, "--out", path.join(out, "stills"), "--only", only.join(","), "--runs", runs, "--types", "home", "--stills", "1"], 15);
   for (const p of chromeParts) await chromePart(p, ["extra.mjs", p, site, out], p === "visits" ? 16 : 8);
   if (need("safari")) await macSafari(port);
   if (need("iphone")) await simulator(port, "iphone", "iPhone", "iPhone 17");
