@@ -203,8 +203,8 @@ and smoke tint the result as before.
 How it is drawn (blog/public/js/terrain/moon.js, shaders.js skyFS):
 
 * A disc of the mean angular diameter, 0.518 degrees (the real size runs from about 0.49 to
-  0.56). At the hero view (30 degree field of view) that is 15.2 device pixels wide at
-  1440x900 and 30.4 at twice the pixel density; on a 390x844 phone (73 degrees) 5.1 CSS
+  0.56). At the hero view (26 degree field of view) that is 17.6 device pixels wide at
+  1440x900 and 35.2 at twice the pixel density; on a 390x844 phone (73 degrees) 5.1 CSS
   pixels, 15.4 device pixels at three times. It is never drawn under 2.5 device pixels and
   is antialiased over one pixel. No surface detail and no image.
 * The phase comes from the geometry: a point on the disc is lit where the Moon's sphere

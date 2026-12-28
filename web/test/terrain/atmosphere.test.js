@@ -306,7 +306,7 @@ describe("weather and smoke on top of the sky table", () => {
 describe("the sky shader", () => {
   it("puts the moon over the tinted sky and uses the aerosol's asymmetry", () => {
     const fs = programs.sky.fs;
-    expect(fs.indexOf("col += moon(dir);")).toBeGreaterThan(fs.indexOf("uTintH * sky"));
+    expect(fs.indexOf("col += moon(dir)")).toBeGreaterThan(fs.indexOf("uTintH * sky"));
     expect(fs).toContain(`float g = ${A.ATMOS.g.toFixed(2)};`);
   });
 });

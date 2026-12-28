@@ -115,16 +115,24 @@ export function anchorsFrom(items, shots, climb, vh) {
   return out.sort((a, b) => a.y - b.y);
 }
 
-// compose: camera + matrices for one frame. The look point sits right of
-// centre on wide screens, where the panels leave the terrain open.
-// how far (px) to push the picture down so the highest summit clears the hero
-// panel by room px, never bringing it closer than floor px to the bottom edge;
-// weight blends it out as the page scrolls away from the hero shot
+// how far (px) to move the picture down so the highest summit stands room px
+// clear of the hero panel, or up (negative) where it would sit lower than
+// SKYLINE of the height with open sky above it (tall screens); never closer
+// than floor px to the bottom edge. weight blends it out as the page scrolls
+// away from the hero shot
+const SKYLINE = 0.7;
 export function frameDrop(top, panelBottom, h, room, floor, weight) {
   if (!(weight > 0) || top === null || panelBottom === null) return 0;
-  return Math.max(0, Math.min(panelBottom + room - top, h - floor - top)) * weight;
+  const clear = panelBottom + room;
+  const want = Math.min(h - floor, Math.max(clear, Math.min(top, Math.max(clear, h * SKYLINE))));
+  return (want - top) * weight;
 }
 
+// the eye stays at least this far above the ground
+const CLEAR_KM = 0.08;
+
+// compose: camera + matrices for one frame. The look point sits right of
+// centre on wide screens, where the panels leave the terrain open.
 export function compose(shot, size, o = {}) {
   const exag = EXAG;
   const aspect = size.w / Math.max(1, size.h);
@@ -132,6 +140,9 @@ export function compose(shot, size, o = {}) {
   const p = [o.panX || 0, o.panN || 0, 0];
   const base = { eye: [shot.eye[0] + p[0], shot.eye[1] + p[1], shot.eye[2]], look: [shot.look[0] + p[0], shot.look[1] + p[1], shot.look[2]] };
   const eyeR = orbit(base.eye, base.look, (o.yaw || 0) + (o.px || 0) * 0.035 + Math.sin((o.time || 0) * 0.06) * 0.01, (o.pitch || 0) + (o.py || 0) * 0.012, o.zoom || 1);
+  // never inside a hill: at least CLEAR_KM above the ground under the eye
+  const g = o.ground ? o.ground(eyeR[0], eyeR[1]) : null;
+  if (g !== null) eyeR[2] = Math.max(eyeR[2], g / 1000 + CLEAR_KM);
   const eye = toWorld(eyeR, exag);
   let look = base.look;
   let fovY = (shot.fov * Math.PI) / 180 / Math.max(1, Math.min(1.35, 1.6 / aspect));
@@ -380,14 +391,14 @@ export async function start(root, win = window) {
     st.orbitMoving = step(st.orbit, dt, st.mode, st.mode === "story" && now < st.homeUntil);
     st.day = themeBlend(st.dayFrom, st.dayTo, now - st.themeAt);
     const o = st.orbit;
-    const opts = { px: st.mode === "story" ? st.px : 0, py: st.mode === "story" ? st.py : 0, time: freeze || st.mode === "explore" ? 0 : Math.min(sec, SWAY_S), yaw: o.yaw, pitch: o.pitch, zoom: o.zoom, panX: o.panX, panN: o.panN, free: st.mode === "explore" };
+    const opts = { px: st.mode === "story" ? st.px : 0, py: st.mode === "story" ? st.py : 0, time: freeze || st.mode === "explore" ? 0 : Math.min(sec, SWAY_S), yaw: o.yaw, pitch: o.pitch, zoom: o.zoom, panX: o.panX, panN: o.panN, free: st.mode === "explore", ground: hAt };
     let c = compose(shot, { w: st.w, h: st.h }, opts);
-    // hero: keep the summits (and their labels) below the panel
+    // hero: keep the summits (and their labels) below the panel and on screen
     if (st.mode === "story" && shot.frame > 0) {
       let lh = 0;
       st.labelSize.forEach((m) => (lh = Math.max(lh, m.h)));
       const drop = frameDrop(summitTop(c), panelBottom, st.h, LABEL_ROOM + (lh || 38), 90, shot.frame);
-      if (drop > 0.5) c = compose(shot, { w: st.w, h: st.h }, { ...opts, drop });
+      if (Math.abs(drop) > 0.5) c = compose(shot, { w: st.w, h: st.h }, { ...opts, drop });
     }
     const climbing = shot.waypoint !== undefined;
     if (!st.anim) {

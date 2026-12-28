@@ -446,7 +446,8 @@ void main() {
   }
   // first-light band along the eastern horizon
   col += uGlowCol * uGlow * exp(-abs(up) * 14.0) * smoothstep(0.0, 1.0, dir.x * 0.5 + 0.5);
-  col += moon(dir);
+  // over a bright sky the moon turns it white, not brighter than white
+  col += moon(dir) * (1.0 - clamp(col, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
 }`;
 

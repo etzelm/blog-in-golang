@@ -139,9 +139,9 @@ describe("moon: drawn size", () => {
       const { fovY } = compose(hero, { w, h });
       return (2 * discRad(fovY, h * dpr)) / pixelRad(fovY, h * dpr);
     };
-    expect(compose(hero, { w: 1440, h: 900 }).fovY / D).toBeCloseTo(30, 6);
-    expect(px(1440, 900, 1)).toBeCloseTo(15.2, 1);
-    expect(px(1440, 900, 2)).toBeCloseTo(30.4, 1);
+    expect(compose(hero, { w: 1440, h: 900 }).fovY / D).toBeCloseTo(26, 6);
+    expect(px(1440, 900, 1)).toBeCloseTo(17.6, 1);
+    expect(px(1440, 900, 2)).toBeCloseTo(35.2, 1);
     expect(px(390, 844, 1)).toBeCloseTo(5.1, 1);
     expect(px(390, 844, 3)).toBeCloseTo(15.4, 1);
   });
@@ -171,7 +171,7 @@ describe("moon: halo", () => {
 
   it("is the profile the sky shader draws", () => {
     for (const [w, g] of HALO) expect(programs.sky.fs).toContain(`${w.toFixed(2)} * exp(-(t / ${g.toFixed(2)}) * (t / ${g.toFixed(2)}))`);
-    expect(programs.sky.fs).toContain("col += moon(dir);");
+    expect(programs.sky.fs).toContain("col += moon(dir) * (1.0 - clamp(col, 0.0, 1.0));");
   });
 });
 
