@@ -57,7 +57,7 @@ const faults = (page, least = 4) =>
     });
     // at the end of the page nothing more can scroll out from under a fixed row
     // (what a visitor has opened may lie there until it is closed)
-    if (fixed && !alone && !document.documentElement.dataset.worldPast) {
+    if (fixed && !alone && !document.documentElement.dataset.worldPast && !document.querySelector('.now-line [aria-expanded="true"]')) {
       const y = scrollY;
       scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
       const foot = [...document.querySelectorAll(".site-footer a, .site-footer p, .site-footer span:not(.profile)")].filter(shown).map((el) => ({ text: el.textContent.trim().slice(0, 30), ...box(el) }));
