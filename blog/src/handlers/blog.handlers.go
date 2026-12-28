@@ -267,6 +267,16 @@ func ContactPage(numOne *int, numTwo *int) gin.HandlerFunc {
 	return gin.HandlerFunc(fn)
 }
 
+// PreviousSum is the answer the contact form asked for before its last change,
+// 0 before the first one. It still counts, so that a visitor who had the page
+// open while the sum changed is not refused with the right answer.
+var PreviousSum atomic.Int64
+
+func rightAnswer(answer, sum int) bool {
+	before := int(PreviousSum.Load())
+	return answer == sum || (before != 0 && answer == before)
+}
+
 // ContactResponse : Saves the user's data in DynamoDB and displays static response.html
 func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 	fn := func(c *gin.Context) {
@@ -277,7 +287,7 @@ func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 			return
 		}
 
-		if form.RobotCheck != 1 || form.RobotNum != *numOne+*numTwo {
+		if form.RobotCheck != 1 || !rightAnswer(form.RobotNum, *numOne+*numTwo) {
 			renderErrorPage(c, 401, "401 (Unauthorized)", "Don't be a robot please!")
 			return
 		}
