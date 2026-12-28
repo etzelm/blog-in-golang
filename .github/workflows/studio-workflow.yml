@@ -514,7 +514,7 @@ jobs:
             export LOKI_PASSWORD='$LOKI_PASSWORD'
             $GCP_BIN/docker compose -p blog-master -f docker-compose.yml up -d --force-recreate
             sleep 10
-            # Running alone is not enough: a crash loop is "running" between restarts.
+            # Running alone is not enough: a crash loop is 'running' between restarts.
             [ \"\$($GCP_BIN/docker inspect -f '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' blog-in-golang)\" = 'true false 0' ]
             $GCP_BIN/docker images blog --format '{{.Tag}}' | grep '^sha-' | tail -n +6 \
               | xargs -r -I{} $GCP_BIN/docker rmi blog:{} || true
