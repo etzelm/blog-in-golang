@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/etzelm/blog-in-golang/src/weather/smoke"
 	"github.com/etzelm/blog-in-golang/src/weather/snow"
 )
 
@@ -20,14 +21,15 @@ const maxFutureRadar = 2 * time.Minute
 
 // Inputs are the validated upstream data at one moment.
 type Inputs struct {
-	Obs      map[string]*Obs // by station id
-	ObsStale map[string]bool // served stale by the fetch layer
-	Grid     *Grid           //
-	Radar    *RadarGrid      // ReflectivityAtLowestAltitude
-	Flags    *RadarGrid      // PrecipFlag
-	Stale    map[string]bool // per source name
-	Snodas   *snow.Box       // SNODAS depth over the box
-	Snotel   []snow.Reading  // latest SNOTEL depth per station
+	Obs      map[string]*Obs  // by station id
+	ObsStale map[string]bool  // served stale by the fetch layer
+	Grid     *Grid            //
+	Radar    *RadarGrid       // ReflectivityAtLowestAltitude
+	Flags    *RadarGrid       // PrecipFlag
+	Stale    map[string]bool  // per source name
+	Snodas   *snow.Box        // SNODAS depth over the box
+	Snotel   []snow.Reading   // latest SNOTEL depth per station
+	Smoke    *[]smoke.Polygon // HMS polygons near the box; nil = no data
 }
 
 // Snapshot is the JSON our endpoint serves. Every field says where it
@@ -44,8 +46,9 @@ type Snapshot struct {
 	SnowLevel    *SnowLevel    `json:"snowLevel,omitempty"`
 	Forecast     *Forecast     `json:"forecast,omitempty"`
 	Radar        *RadarOut     `json:"radar,omitempty"`
-	Snow         *SnowOut      `json:"snow,omitempty"` // snow on the ground; see snow.go
-	PrecipSource string        `json:"precipSource"`   // radar, radar+station, station, none, unknown
+	Snow         *SnowOut      `json:"snow,omitempty"`  // snow on the ground; see snow.go
+	Smoke        *SmokeOut     `json:"smoke,omitempty"` // smoke aloft; see smoke.go
+	PrecipSource string        `json:"precipSource"`    // radar, radar+station, station, none, unknown
 	LocalPrecip  []LocalPrecip `json:"localPrecip"`
 	Credit       string        `json:"credit"`
 	Fixture      string        `json:"fixture,omitempty"` // set only in fixture mode
@@ -352,6 +355,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 		s.Status = "unavailable"
 	}
 	s.Snow = snowFrom(in, now)
+	s.Smoke = smokeFrom(in, now)
 	return s
 }
 

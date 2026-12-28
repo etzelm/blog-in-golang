@@ -13,6 +13,14 @@ hosts, through `src/upstream`; browsers call only our own `/api/weather`
 
 | NOAA NWS NOHRSC SNODAS daily snow depth (product 1036), archive at NSIDC (data set G02158, doi:10.7265/N5TB14TC) | `https://noaadata.apps.nsidc.org/NOAA/G02158/masked/<yyyy>/<mm>_<Mon>/SNODAS_<yyyymmdd>.tar`, read with HTTP range requests: the tar headers, then only the depth member (about 4 MB of the 16 to 22 MB tar) | https://nsidc.org/data/g02158/versions/1 (read 2026-12-27): NOAA work, public domain in the United States; NSIDC asks for the citation above. The page notes the data set moved to a "Basic" level of service (a risk: posting could stop) | No login or key; no rate guidance published. One tar per day, posted about 14:00 UTC; the server sends `Accept-Ranges: bytes`, ETag and Last-Modified | Per day: one header walk, 6 range requests (`snow.Find`); a stored day is never asked for again; a missing day is tried again after 3 h at the earliest; 6 per hour ceiling, about 10 per day at most; served up to 72 h after it was fetched; a model day older than 80 h is not shown |
 | USDA NRCS SNOTEL, AWDB REST service | `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=<the 9 stations>&elements=SNWD&duration=HOURLY&beginDate=...&endDate=...` (one call for all nine stations, last 6 hours) | No terms page found for the API (2026-12-27); NRCS data are US government data, treated as public domain and credited to NRCS. Hourly values are provisional and subject to revision | No key; hourly values arrive about an hour late | At most hourly, 2 per hour ceiling, stale up to 6 h; a reading older than 6 h is not used |
+| NOAA NESDIS Hazard Mapping System (HMS) smoke polygons, KML | `https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/Smoke_Polygons/KML/<yyyy>/<mm>/hms_smoke<yyyymmdd>.kml` (the UTC day of now minus 3 hours) | https://www.ospo.noaa.gov/products/land/hms.html (read 2026-12-27 by the research for this round): NOAA product, public domain in the United States | No key; one file per UTC day, rewritten as analysts add satellite passes (several times a day); ETag and Last-Modified sent; a clean day is a valid file with no placemarks | At most every 30 min, 2 per hour ceiling, conditional; stale up to 12 h; only polygons near the box are kept; an analysis that ended more than 12 h ago does not count |
+
+Not used for smoke: EPA AirNow. Its data exchange guidelines need a form
+signed by the site owner and sent to the AirNow data centre before use; that
+is the owner's step, not ours. `WEATHER_SMOKE` (service.go) is the switch
+where a ground air-quality source would be added later; only `hms` and `off`
+exist. Not used: PurpleAir (paid key and a licence), HRRR-Smoke (a 150 MB
+GRIB2 forecast on a Lambert grid).
 
 Not used: the opengeo.ncep.noaa.gov GeoServer (WMS/WCS layer `conus_bref_qcd`).
 It serves the same MRMS product as a pre-coloured RGB image with a continuous
@@ -81,6 +89,29 @@ depth: USDA NRCS SNOTEL stations, provisional data, fitted to elevation."
 Egress: one SNODAS walk per day (about 4 MB in 6 requests), one SNOTEL
 answer per hour (about 5 KB), only while visitors come. `WEATHER_SNOW=off`
 turns both off.
+
+## Smoke aloft
+
+HMS polygons are smoke that NOAA analysts see from above in GOES and polar
+satellite images: smoke somewhere in the air column, not air quality at the
+ground. The scene says "smoke aloft: light | medium | heavy (NOAA HMS,
+<time of the analysis>)" and never claims anything about the air people
+breathe. The server tests the polygons at 15 x 8 points over the terrain box
+and at Bend; the highest density wins. The browser tints the sky and the
+distance haze by density and by the share of the box under smoke; the
+weights are a look, not a measured quantity. HMS describes its densities
+only as light, medium and heavy here; no concentration is quoted, because
+the mapping to a concentration was not checked on NOAA's own page. Haze from
+the measured visibility at the Bend station (already in the snapshot) is
+applied as before. With no file, or no polygon over the box, the sky is clear
+and the readout says nothing about smoke. Smoke is not mapped at night or
+under cloud; such gaps read as no smoke.
+
+Credit line (in the snapshot): "Smoke: NOAA NESDIS Hazard Mapping System
+smoke analysis (satellite, smoke aloft; not ground air quality)."
+
+Egress: at most 2 calls an hour while visitors come, usually a 304; the file
+is under 50 KB on a quiet day and a few MB on a busy fire day.
 
 ## Build-time data (no runtime calls)
 

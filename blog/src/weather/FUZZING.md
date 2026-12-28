@@ -16,6 +16,7 @@ visibility 0..200 km, forecast layers inside their own limits).
 | `src/weather/snow` | `FuzzSnodasTar` | tar bytes through `Scan` and the header walk `Find` | yes |
 | `src/weather/snow` | `FuzzSnodasDepth` | a gzipped SNODAS depth member through `DecodeBox` | yes |
 | `src/weather/snow` | `FuzzParseSnotel` | AWDB SNOTEL JSON | yes |
+| `src/weather/smoke` | `FuzzParseHMS` | NOAA HMS smoke KML | yes |
 | `src/upstream` | `FuzzStoreLoad` | the two disk cache files of one entry | yes |
 | `src/upstream` | `FuzzHeaderParsers` | Cache-Control, Expires, Retry-After | no |
 
