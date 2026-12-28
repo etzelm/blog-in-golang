@@ -4,6 +4,10 @@ Attribution line: Terrain: USGS 3DEP 1 and 1/3 arc-second DEMs. Names: USGS GNIS
 
 Stars attribution line: Stars: Yale Bright Star Catalogue, 5th revised ed. (Hoffleit and Warren, 1991), via NASA HEASARC table BSC5P (CDS V/50).
 
+Planets attribution line: Planets: JPL Solar System Dynamics, Keplerian elements for approximate positions (Standish and Williams).
+
+Water attribution line: Lakes and rivers: USGS National Hydrography Dataset (NHD). Public domain.
+
 ## Sources
 
 | Data | Name and URL | Last-Modified | SHA-256 |
@@ -128,14 +132,97 @@ heasarc_bsc5p.tdat.gz -out public/terrain/stars.bin -mag 5.8`):
   angles) and turns them with the local sidereal time of Bend. Proper motion, nutation,
   aberration and refraction are not applied; checked against the US Naval Observatory
   celestial navigation service, the altitudes and azimuths agree within 0.03 degrees.
-* Planets are not shown. The Moon and the Sun are drawn by the same code as before, and
-  the sky shows no meteors, no Milky Way and no star that is not in the catalogue.
+* Mercury, Venus, Mars, Jupiter and Saturn are drawn with the stars (see Planets below).
+  The Moon and the Sun are drawn by the same code as before, and the sky shows no meteors,
+  no Milky Way and no star that is not in the catalogue.
 
 The dark stills in stills/ (the page for visitors without WebGL, JavaScript or with reduced
 motion) show the real star sky over Bend, Oregon, on 27 December 2026 at 9:00 PM PST
 (2026-12-28 05:00 UTC), drawn by the same catalogue and code as the live page
 (blog/dev/terrain-demo/world-snap.js, web/scripts/terrain-snapshot.mjs). The light stills have
-no stars. Planets are not shown.
+no stars. At that moment Saturn (33 degrees up, south-west) and Jupiter (3 degrees up,
+east-north-east) are above the horizon; a planet is in frame only in experience-narrow-dark,
+experience-wide-dark and writing-wide-dark, so only those three were rendered again
+(2026-12-27). The others are unchanged.
+
+## Planets (computed, no data file)
+
+| Data | Name and URL | Read | Licence |
+| --- | --- | --- | --- |
+| Orbital elements and method | JPL Solar System Dynamics, E. M. Standish and J. G. Williams, "Keplerian Elements for Approximate Positions of the Major Planets", Table 1 (1800 AD to 2050 AD): https://ssd.jpl.nasa.gov/planets/approx_pos.html | 2026-12-27 | no licence stated on the page; JPL works for NASA, and the elements are published constants. Credited here and in planets.js. |
+| Magnitude formulas | Astronomical Almanac (1992) phase laws, as given in J. Meeus, Astronomical Algorithms, 2nd ed., ch. 41 | n/a | formulas, credited |
+| Test values | JPL Horizons API (https://ssd.jpl.nasa.gov/api/horizons.api), geocentric astrometric RA/Dec and visual magnitude every 100 days 2020 to 2040, and the airless azimuth and elevation from Bend at 2026-12-27 12:00 UT; saved in web/test/terrain/fixtures/horizons/ | 2026-12-27 | test data only, never fetched by the page |
+
+How it is used (blog/public/js/terrain/planets.js):
+
+* The browser computes the five planets for the scene time from the 36 Table 1 numbers
+  each, with the Earth-Moon barycentre for the Earth. No network request is made for them.
+* Positions are J2000 equatorial, the frame of the star catalogue, and go through the
+  same precession, sidereal time and latitude as the stars. No light time, aberration or
+  nutation. Against the saved Horizons values the largest error is 0.012 degrees for
+  Mercury, 0.015 for Venus, 0.033 for Mars, 0.082 for Jupiter and 0.123 for Saturn; the
+  Bend azimuths and elevations agree within 0.07 degrees.
+* Magnitudes are within 0.27 of Horizons (Mercury within 0.14 when its phase angle is
+  under 120 degrees; near superior conjunction, when it is lost in the Sun, up to 1.0).
+* Each planet is one point of light drawn by the star program with the star size and
+  brightness curve for its magnitude, never a disc. That curve was linear down to
+  magnitude -1.5 (Sirius, -1.46, is the brightest catalogue star); below that it now eases
+  toward a cap of 1.5 times the Sirius point, so Venus is the largest point. A light tint
+  comes from approximate published B-V colours (Mars 1.36 and Saturn 1.04 read warm, the
+  others near white). The stars do not twinkle and neither do the planets.
+* The Table 1 elements are valid until 2050. After that the errors grow slowly; Table 2 of
+  the same page would be needed.
+
+## Lakes and rivers (water.bin)
+
+| Data | Name and URL | Fetched | SHA-256 |
+| --- | --- | --- | --- |
+| Lakes and reservoirs | USGS National Hydrography Dataset, map service https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer, layer 12 (Waterbody, large scale): `where=FTYPE IN (390,436) AND AREASQKM>=0.05`, envelope 122.40 to 120.95 W, 43.70 to 44.45 N, `outSR=4326`, `maxAllowableOffset=0.0002`; 117 features, 122162 bytes | 2026-12-27 | 0f00aea59117c227840af80e4822773de1f2e14b7b87c01110d05be9596d52ad |
+| Rivers | same service, layer 6 (Flowline, large scale): `where=FTYPE IN (460,558) AND GNIS_NAME IN ('Deschutes River','Little Deschutes River','Tumalo Creek','Whychus Creek','Paulina Creek','Metolius River','McKenzie River')`, same envelope and settings; 508 features, 164187 bytes | 2026-12-27 | 396cef5d1904be3723de7aadf35df9eb0a01aa5081c5f2182c5a0cb62ec79704 |
+
+The full query URLs are in blog/dev/terrain/water_fetch.go (WaterQueries). The answers were
+pulled once with `go run ./dev/cmd/water -fetch <dir>` (User-Agent names this repository).
+A first pass the same day asked for stream type 460 only and missed the wide stretches of the
+Deschutes, Little Deschutes and Metolius, which NHD draws as areas with a type 558 centre
+line; the second pass above adds type 558. Lakes came back identical both times. No other
+request was made.
+
+Licence: USGS-authored data are in the public domain in the United States
+(https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits, read
+2026-12-27). Credit: U.S. Geological Survey. Not endorsed by the USGS.
+
+Modifications and build (`go run ./dev/cmd/water -src <dir> -out public/terrain/water.bin`):
+
+* Projected to the grids' local plane, cut to the wide grid (terrain-wide.bin), outlines
+  simplified to about 30 m (Douglas-Peucker; the tolerance is halved where 30 m would make
+  an outline cross itself). Islands of 2000 m2 or more are kept as holes.
+* Lakes: 117 kept (100 named). The surface height is not taken from NHD (its ELEVATION field
+  is empty for most lakes). It is the lowest cell of our own terrain grid inside the lake:
+  the 30 m core grid (terrain-core-fine.bin) where it covers the whole lake (22 lakes), else
+  the 250 m wide grid (89), else, for 6 lakes too small to hold a cell centre, the lowest
+  bilinear sample along the outline. The 3DEP grids are hydro-flattened, so a lake's cells
+  share one height. Checked against the nine lakes that do carry an NHD elevation: Waldo
+  Lake 1651 m (NHD 5414 ft, 1650 m), Big Lake 1417 m (4644 ft, 1416 m), Clear Lake 921 m
+  (3012 ft, 918 m), Lost Lake 1215 m (3980 ft, 1213 m), Smith Reservoir 794 m (2605 ft,
+  794 m); the reservoirs Cougar, Blue River and Hills Creek read lower than their NHD
+  value, as their levels vary. Wickiup Reservoir, Waldo Lake and Hills Creek Lake cross the
+  south edge of the box and are cut there.
+* Lakes are triangulated (ear clipping with the islands joined by bridges). Sparks Lake's
+  outline crosses itself in the source as thinned by the service, so its triangles overlap
+  by about 4% of its area; at the scene's scale this is not visible.
+* Rivers: the seven named rivers, without the stretches inside lakes, cut to the box and
+  simplified to about 30 m: 341 lines, 2208 points. The browser drapes them on the finest
+  terrain grid loaded.
+* Stored as WTR1 (described in blog/dev/terrain/water.go EncodeWater): positions in 2 m
+  steps, lake surfaces in whole metres, 36241 bytes (25503 gzipped), SHA-256
+  bfc8a78c003fe101d5e348b232ec33cd251a9339f1bd1a026ff1420def261d5c. Derived data: the
+  outlines are simplified and the heights are ours, not surveyed values.
+* The stills in stills/ (dark and light, all 28 .avif files) were rendered again on
+  2026-12-27 with the lakes and rivers drawn by the same asset and code
+  (blog/dev/terrain-demo/world-snap.js); hero-wide-dark.webp was not changed.
+  After the planets and the water were merged, experience-narrow-dark,
+  experience-wide-dark and writing-wide-dark were rendered once more (2026-12-27) so they
+  show both.
 
 ## Snow on the ground (live data, and two recorded test files)
 
@@ -154,4 +241,3 @@ Committed test fixtures in `blog/src/weather/fixtures/`:
 Modifications: the SNODAS grid is cut to the box and, in the snapshot,
 rounded to 10 mm steps; the test states snow-deep, snow-thin and snow-none
 scale it (shown as "Fixture", never as real data).
-
