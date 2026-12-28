@@ -19,10 +19,10 @@ export function sectionShots(peaks) {
   const k = (p) => [p.x / 1000, p.y / 1000, p.elevM / 1000];
   const B = k(bend), S = k(ss), T = k(bt), M = k(mb);
   const shots = {
-    hero: { name: "hero", eye: [B[0] + 4, B[1] - 1.5, B[2] + 1.5], look: [(S[0] + T[0]) / 2, (S[1] + T[1]) / 2 - 2.5, 5.9], fov: 30, dusk: 0, labels: true, center: true, frame: 1, hfovPhone: 38, phoneLift: 0.29 },
+    hero: { name: "hero", eye: [B[0] + 4, B[1] - 1.5, B[2] + 0.5], look: [(S[0] + T[0]) / 2, (S[1] + T[1]) / 2 - 2.5, 5.9], fov: 26, dusk: 0, labels: true, center: true, frame: 1, hfovPhone: 38, phoneLift: 0.29 },
     featured: { name: "summit-light", eye: [T[0] + 7, T[1] - 5, 3.4], look: [S[0], S[1] + 1.5, 2.75], fov: 34, dusk: 0, labels: true },
-    education: { name: "foothills", eye: [B[0] - 3.5, B[1] - 3.8, B[2] + 0.4], look: [T[0] + 2, T[1] - 1, 2.0], fov: 30, dusk: 0, labels: false },
-    about: { name: "deschutes", eye: [B[0] - 7, B[1] + 3.5, B[2] + 0.35], look: [T[0], T[1] + 3, 2.1], fov: 34, dusk: 0, labels: false },
+    education: { name: "foothills", eye: [B[0] - 3.5, B[1] - 3.8, B[2] + 0.6], look: [T[0] + 2, T[1] - 1, 2.0], fov: 26, dusk: 0, labels: false },
+    about: { name: "deschutes", eye: [B[0] - 7, B[1] + 3.5, B[2] + 0.7], look: [T[0], T[1] + 3, 2.1], fov: 28, dusk: 0, labels: false },
     skills: { name: "high-vista", eye: [M[0] + 4, M[1] - 17, 5.6], look: [S[0] + 1, S[1] + 3, 2.2], fov: 52, dusk: 0, labels: true, route: true },
     writing: { name: "dusk-east", eye: [S[0] - 3.5, S[1] + 1.5, 3.9], look: [B[0], B[1], B[2]], fov: 42, dusk: 1, labels: false },
   };
@@ -78,7 +78,9 @@ export function orbit(eye, look, yaw, pitch, zoom = 1) {
   const v = sub(eye, look);
   const r = Math.hypot(v[0], v[1], v[2]) * zoom;
   let az = Math.atan2(v[1], v[0]) + yaw;
-  let el = Math.asin(Math.max(-1, Math.min(1, v[2] / (Math.hypot(v[0], v[1], v[2]) || 1)))) + pitch;
-  el = Math.max(0.03, Math.min(1.35, el));
+  // a shot may look up from below its look point (the view from Bend); a drag
+  // goes no lower than the shot itself, or 0.03 for one that looks down
+  const el0 = Math.asin(Math.max(-1, Math.min(1, v[2] / (Math.hypot(v[0], v[1], v[2]) || 1))));
+  const el = Math.max(Math.min(0.03, el0), Math.min(1.35, el0 + pitch));
   return [look[0] + r * Math.cos(el) * Math.cos(az), look[1] + r * Math.cos(el) * Math.sin(az), look[2] + r * Math.sin(el)];
 }

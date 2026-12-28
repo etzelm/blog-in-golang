@@ -89,6 +89,12 @@ describe("shots", () => {
       expect(orbit(eye, look, 0, 0, 2)[2]).toBeCloseTo(8);
       expect(orbit(eye, look, 0, 10)[2]).toBeCloseTo(5 * Math.sin(1.35));
       expect(orbit(eye, look, 0, -10)[2]).toBeCloseTo(5 * Math.sin(0.03));
+      // a view that looks up keeps its eye low, and a drag cannot take it lower
+      const low = [30, 0, 1];
+      const peak = [0, 0, 3];
+      orbit(low, peak, 0, 0).forEach((v, i) => expect(v).toBeCloseTo(low[i]));
+      orbit(low, peak, 0, -1).forEach((v, i) => expect(v).toBeCloseTo(low[i]));
+      expect(orbit(low, peak, 0, 0.1)[2]).toBeGreaterThan(1);
     });
     it("survives an eye on the look point", () => {
       expect(orbit(look, look, 1, 0).every(Number.isFinite)).toBe(true);

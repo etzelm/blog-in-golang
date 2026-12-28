@@ -88,6 +88,10 @@ describe("pure helpers", () => {
 
     it("copes with a zero height", () => {
       expect(compose(shots.about, { w: 100, h: 0 }).mvp.every(Number.isFinite)).toBe(true);
+      // the eye keeps its height, and a hill under it lifts it clear
+      expect(compose(shots.hero, wide).eyeR[2]).toBeCloseTo(shots.hero.eye[2], 6);
+      expect(compose(shots.hero, wide, { ground: () => 2000 }).eyeR[2]).toBeCloseTo(2.08, 6);
+      expect(compose(shots.hero, wide, { ground: () => null }).eyeR[2]).toBeCloseTo(shots.hero.eye[2], 6);
     });
   });
 });
@@ -889,7 +893,11 @@ describe("peak label layout", () => {
     expect(frameDrop(500, 480, 800, 60, 90, 0.5)).toBe(20);
     expect(frameDrop(500, 700, 800, 60, 90, 1)).toBe(210);
     expect(frameDrop(700, 700, 800, 60, 90, 1)).toBe(10);
-    expect(frameDrop(750, 700, 800, 60, 90, 1)).toBe(0);
+    // already lower than the floor: up to it
+    expect(frameDrop(750, 700, 800, 60, 90, 1)).toBe(-40);
+    // a tall screen with open sky under the panel: up to 70 % of the height
+    expect(frameDrop(1100, 500, 1180, 60, 90, 1)).toBeCloseTo(826 - 1100, 6);
+    expect(frameDrop(1100, 900, 1180, 60, 90, 1)).toBe(960 - 1100);
     expect(frameDrop(null, 480, 800, 60, 90, 1)).toBe(0);
     expect(frameDrop(500, null, 800, 60, 90, 1)).toBe(0);
     expect(frameDrop(500, 480, 800, 60, 90, 0)).toBe(0);

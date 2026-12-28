@@ -50,6 +50,9 @@ test("@desktop-only peak labels never overlap each other or the page chrome at 1
     await page.waitForFunction(([ww]) => innerWidth === ww, [w]);
     const l = await layout(page);
     expectClean(l);
+    // the camera's coordinates stand in for the static line, never on top of it
+    await expect(page.locator("[data-world-hud]")).toBeVisible();
+    await expect(page.locator(".terrain-readout")).toBeHidden();
     // every summit of the skyline is named on a wide screen, Middle and North Sister included
     expect(l.labels.map((x) => x.name).sort(), `${w}x${h}`).toEqual(["Broken Top", "Middle Sister", "Mount Bachelor", "North Sister", "South Sister", "Tumalo Mountain"]);
   }

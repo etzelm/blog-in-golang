@@ -854,6 +854,11 @@ html:not([data-world="live"]) .route-strip { display: none; }
   font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2);
   background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.35rem 0.5rem;
 }
+/* where the live coordinates show (.world-hud) they take its place: the row is
+   fixed, and this line would scroll under it */
+@media (min-width: 761px) and (min-height: 501px) {
+  [data-world="live"] .terrain-readout { display: none; }
+}
 /* sections become panels in a column at the left frame line */
 body:has(.world) .section {
   width: min(100% - 2 * var(--edge), 46rem); margin-left: max(var(--edge), (100vw - var(--container)) / 2); margin-right: auto;
@@ -890,6 +895,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 @media (max-width: 1100px), (max-height: 500px) {
   .world-ui { position: absolute; top: var(--world-ui-top, calc(100svh - var(--space-4) - 2.75rem)); bottom: auto; }
   html[data-explore="1"] .world-ui { position: fixed; top: auto; bottom: var(--space-4); }
+  /* the readout keeps its measured line only, so it does not cover the peaks */
+  .world-wx .wx-src { display: none; }
 }
 @media (max-height: 500px) {
   .world-hud, .world-time { display: none; }
