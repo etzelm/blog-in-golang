@@ -25,7 +25,7 @@ func TestWorldAnimationSwitchAndControls(t *testing.T) {
 		}
 	}
 	ui := body[strings.Index(body, `<div class="world-ui">`):]
-	ui = ui[:strings.Index(ui, "</div>")]
+	ui = ui[:strings.Index(ui, "data-hero")]
 	order := []string{"data-world-time>", "data-world-hud", "data-world-time-mode", "data-world-pause", "data-world-reset", "data-explore"}
 	last := -1
 	for _, k := range order {
