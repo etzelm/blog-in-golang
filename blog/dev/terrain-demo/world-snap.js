@@ -7,6 +7,7 @@ import { ROUTE_PTS, catmull, drape, ribbon, waypoints } from "/public/js/terrain
 import { resolveSky, dirFrom, PRESETS } from "/public/js/terrain/light.js";
 import { createAtmosphere } from "/public/js/terrain/sky.js";
 import { uploadPlan, glParams, rect } from "/public/js/terrain/detail.js";
+import { townPoints } from "/public/js/terrain/town.js";
 import { treeBands } from "/public/js/terrain/trees.js";
 import { probe, createRenderer } from "/public/js/terrain/gl.js";
 import { skyState } from "/public/js/terrain/astro.js";
@@ -53,7 +54,9 @@ const water = decodeWater(await (await fetch("/public/terrain/water.bin")).array
 r.setWater("lakes", lakeMesh(water));
 r.setWater("rivers", riverMesh(water, hAt));
 // ground colours from land cover, the same asset and code as the live page
-r.setLand(landTexture(decodeLandCover(await (await fetch("/public/terrain/landcover.bin")).arrayBuffer()), true));
+const land = decodeLandCover(await (await fetch("/public/terrain/landcover.bin")).arrayBuffer());
+r.setLand(landTexture(land, true));
+r.setTown(townPoints(land.layers[0], hAt));
 const shots = sectionShots(peaks);
 const shot = shotName.startsWith("climb-") ? climbShot(wps[Number(shotName.slice(6))], Number(shotName.slice(6))) : shots[shotName];
 const c = compose(shot, { w, h }, {});
@@ -62,7 +65,7 @@ const sky = skyState(skyMs);
 const L = createAtmosphere()(resolveSky(sky, shot.dusk, 0), sky.sun, shot.dusk * sky.dayK, dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt), false, undefined);
 // the shadows for where the sun and moon stand
 r.setLights(L.bake);
-const frame = { mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, fogK: w < 760 ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, trees: treeBands(c, hAt(c.eyeR[0], c.eyeR[1]) / 1000, 3, canvas.height), routeProgress: shot.waypoint !== undefined ? wps[shot.waypoint].k : 0 };
+const frame = { mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, fogK: w < 760 ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, houses: true, trees: treeBands(c, hAt(c.eyeR[0], c.eyeR[1]) / 1000, 3, canvas.height), routeProgress: shot.waypoint !== undefined ? wps[shot.waypoint].k : 0 };
 if (theme !== "light") {
   // the real sky of that moment, the same catalogue, planets and maths as the live page
   r.setStars(decodeStars(await (await fetch("/public/terrain/stars.bin")).arrayBuffer()));

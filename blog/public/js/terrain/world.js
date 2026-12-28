@@ -9,7 +9,7 @@ import { decide, readEnv, pixelRatio, slowFirstFrame, HARD_FRAME_MS } from "./ca
 import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
 import { resolve, resolveSky, themeBlend, firstLight, dirFrom, PRESETS } from "./light.js";
-import { skyState } from "./astro.js";
+import { skyState, BEND } from "./astro.js";
 import { createAtmosphere, prepareSky, tinted } from "./sky.js";
 import { moonLight } from "./moon.js";
 import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
@@ -31,6 +31,7 @@ import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
 import { treeBands } from "./trees.js";
+import { townPoints, FLOATS as TOWN_FLOATS } from "./town.js";
 import { waterScene, riverAttr, lakeState, iceLine, snowAt, validFlow, validTemps } from "./flow.js";
 import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
@@ -493,7 +494,7 @@ export async function start(root, win = window) {
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
-    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c), fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
+    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c), houses: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -1179,6 +1180,13 @@ export async function start(root, win = window) {
     if (!st.land || st.landCore === wantCore) return;
     st.landCore = wantCore;
     renderer.setLand(landTexture(st.land, wantCore));
+    // houses stand on the built-up ground above the lowest tier
+    if (wantCore && !st.houses && root.dataset.worldTown !== "0") {
+      const pts = townPoints(st.land.layers[0], hAt);
+      st.houses = pts.length / TOWN_FLOATS;
+      renderer.setTown(pts);
+      set("worldHouses", String(st.houses));
+    }
     if (renderer.oom()) return stop("gpu-oom");
     set("worldLand", wantCore ? "full" : "low");
     kick();
@@ -1236,6 +1244,8 @@ export async function start(root, win = window) {
     st.snow = sn;
     set("worldSnowCover", sn.state);
     if (!snWas || snWas.tex !== sn.tex) renderer.setSnow(sn.tex ? { tex: sn.tex, geo: snowGeo(snap.snow, wideT.lon0, wideT.lat0) } : null);
+    // roofs turn white with the snow lying in Bend (1,100 m): from 2 to 8 cm
+    st.roofSnow = sn.mode ? Math.min(1, Math.max(0, (snowAt(snap.snow)(BEND.lat, BEND.lon, 1100) - 20) / 60)) : 0;
     st.snowFrame = sn.mode ? { mode: sn.mode, fit: sn.fit, crest: toKm(SHADOW_LON, wideT.lat0, wideT.lon0, wideT.lat0)[0] } : null;
     // the snow line joins a shown readout; with the weather unavailable the
     // readout stays hidden (no box over the peak labels) and the snow is drawn

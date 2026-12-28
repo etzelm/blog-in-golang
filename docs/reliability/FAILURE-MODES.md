@@ -159,6 +159,7 @@ Scope: the visitor's browser, GPU and network.
 | 1 | L1-54 snapshot fires field missing, malformed or old, or the fire texture cannot be made | `fires.validFires` drops it; `data-world-fires`; `data-world-wx="error"` | no glow, nothing said (a texture error turns live weather off for the page view) | shape, range and age checks; entry cap 4000 | next refresh | unit `fires.test.js` "validFires", `world-fires.test.js` |
 | 1 | L1-55 standing trees too slow, or their program does not compile | frame times (the tier monitor); a compile error stops the live scene as for any program (L1 GPU rows) | the page steps down a quality tier, and the lowest has no trees | at most 72,000 places looked at on the high tier and 24,000 on the medium one; none above 2.2 km over the ground; `data-world-trees="0"` | next page view | unit `trees.test.js`; e2e `trees.spec.js` |
 | 1 | L1-56 ground light no longer matches the sky (sky.js changed, light.js table not) | n/a | colours of sky and ground drift apart | the table is derived again and compared in a test | rebuild the table | unit `light.test.js` "is what the sky's atmosphere lets through" |
+| 1 | L1-57 the towns' houses too slow, or their program does not compile | frame times (the tier monitor); a compile error stops the live scene as for any program (L1 GPU rows) | the page steps down a quality tier, and the lowest has no houses | one draw of about 63,000 points, built once in about 20 ms; `data-world-town="0"` | next page view | unit `town.test.js`; e2e `town.spec.js` |
 
 ## Layer 2: Edge
 

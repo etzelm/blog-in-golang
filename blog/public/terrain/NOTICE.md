@@ -423,8 +423,10 @@ Modifications and build (`go run ./dev/cmd/landcover -src <dir> -out public/terr
   1 / sin of the angle, capped at 6).
 * Format LCV1 (blog/dev/terrain/landcover.go EncodeLandCover): 306082 bytes
   (39744 gzipped), SHA-256 2535912218eda28321f5ca2573192080c1b2b01ea61dde7633cb7e680530ff85.
-* The stills in stills/ were not rendered again with this change; they still show the old
-  height-band colours until they are.
+* The towns' houses (blog/public/js/terrain/town.js) stand only where this file says the ground
+  is urban. Which spots, how many (up to 22 sprites to a 250 m cell, yard trees included), the
+  streets they line, their sizes and their colours are drawing choices, not a survey and not
+  anyone's real house.
 
 ## Snow on the ground (live data, and two recorded test files)
 
