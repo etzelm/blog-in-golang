@@ -8,9 +8,6 @@ import { validSat, satTexture, satLine } from "./sat.js";
 export const R_KM = 6371.0088;
 // the snapshot is too old to show as current past this age
 export const MAX_AGE_MS = 15 * 60000;
-// clouds and fog drift along the measured wind, sped up this much so the
-// motion is visible (the direction is real, the speed is a time-lapse)
-export const LAPSE = 8;
 // a station report of precipitation the radar does not show is drawn as a
 // disc of this radius around the station
 export const STATION_KM = 8;
@@ -215,7 +212,7 @@ export function scene(raw, opts) {
   let wind = null;
   if (w) {
     const to = ((w.fromDeg + 180) * Math.PI) / 180;
-    const v = (w.kmh / 3600) * LAPSE;
+    const v = (w.kmh / 3600);
     wind = [Math.sin(to) * v, Math.cos(to) * v];
   }
   const tex = textureOf(snap);

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { start, WX_REFRESH_MS, SNOW_KM } from "../../../blog/public/js/terrain/world.js";
+import { paceMs, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
+import { source } from "../../../blog/public/js/terrain/shaders.js";
+import { inversionSource } from "../../../blog/public/js/terrain/inversion.js";
 import { build, MARKUP } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -56,6 +59,13 @@ async function boot(o = {}) {
 const flush = async (t, n = 2) => { for (let i = 0; i < n; i++) await t.settle(); };
 const redraw = (t, n = 1) => { t.fire("scroll"); t.run(n); };
 const last = (t, name) => t.calls("uniform1f").filter((c) => c[1] && c[1].name === name).pop()[2];
+// how far (km east, north) the air carries the clouds in s seconds
+const blown = (t, s) => {
+  t.st.drift = [0, 0];
+  t.st.airAt = -s;
+  redraw(t);
+  return lastV(t, "uniform2fv", "uDrift");
+};
 const lastV = (t, fn, name) => Array.from(t.calls(fn).filter((c) => c[1] && c[1].name === name).pop()[2]);
 const hide = (t) => { t.visible("hidden"); t.doc.dispatchEvent(new Event("visibilitychange")); };
 const show = (t) => { t.visible("visible"); t.doc.dispatchEvent(new Event("visibilitychange")); };
@@ -105,8 +115,8 @@ describe("live weather in the world", () => {
     expect(last(t, "uCover")).toBe(1);
     // clear air at 10 mi: the fog constants of the wide screen stay
     expect(lastV(t, "uniform2fv", "uFogK")).toEqual([12, 0.014]);
-    // the measured wind drives the drift
-    expect(lastV(t, "uniform2fv", "uWind")[0]).toBeCloseTo(0.04, 6);
+    // the measured wind carries the clouds at its own speed
+    expect(blown(t, 10)[0]).toBeCloseTo(0.05, 6);
   });
 
   it("thickens the air when the measured visibility is short, and not when it is long", async () => {
@@ -135,7 +145,7 @@ describe("live weather in the world", () => {
     expect(t.st.wxFrame).toMatchObject({ cover: 0.4, deckKm: 0, topKm: 0, snowKm: SNOW_KM, slant: [0, 0] });
     redraw(t);
     // no measured wind: the animation's own drift
-    expect(lastV(t, "uniform2fv", "uWind")).toEqual([0.035, 0.012]);
+    expect(blown(t, 10)).toEqual([expect.closeTo(0.085, 6), expect.closeTo(0.03, 6)]);
     // forecast cloud with a base: drawn as a deck, but the curtains stop short of it
     const f = await boot({ fetchOver: { "/api/weather": () => Promise.resolve({ ok: true, json: async () => snap({ clouds: { cover: 0.7, baseM: 2200, source: "forecast" } }) }) } });
     await flush(f);
@@ -390,6 +400,39 @@ describe("weather details", () => {
     expect(uploads()).toBe(2);
   });
 
+  it("is drawn at the pace of the wind while there is cloud, fog, an inversion or rain, and every five seconds in clear air", async () => {
+    const clear = { clouds: { cover: 0, baseM: null, source: "KBDN" }, fog: undefined, precipSource: "none", wind: { fromDeg: 270, kmh: 36 } };
+    const air = async (over) => {
+      const t = await boot({ fetchOver: reply(snap({ ...clear, ...over })) });
+      await flush(t);
+      redraw(t);
+      return paceMs(t.st.air);
+    };
+    expect(await air({})).toBe(STILL_MS);
+    expect(await air({ clouds: { cover: 0.3, baseM: 2200, source: "KBDN" } })).toBeCloseTo(500, 6);
+    expect(await air({ fog: { density: 0.2 } })).toBeCloseTo(500, 6);
+    for (const precipSource of ["radar", "station", "radar+station"]) expect(await air({ precipSource })).toBeCloseTo(500, 6);
+    const t = await boot({ fetchOver: reply(snap(clear)) });
+    await flush(t);
+    t.st.inv = { sigma: 0.3, topKm: 1.4, valley: 0.6 };
+    redraw(t);
+    expect(paceMs(t.st.air)).toBeCloseTo(500, 6);
+  });
+
+  it("carries the clouds on from where they are when the wind changes, with the wind and not against it", async () => {
+    const t = await boot({ fetchOver: reply(snap({ wind: { fromDeg: 270, kmh: 36 } })) });
+    await flush(t);
+    expect(blown(t, 3600)[0]).toBeCloseTo(36, 6);
+    t.st.wx.wind = [0, 0.02];
+    t.st.airAt = -1;
+    redraw(t);
+    expect(lastV(t, "uniform2fv", "uDrift")).toEqual([expect.closeTo(36, 6), expect.closeTo(0.02, 6)]);
+    // a pattern f(x - drift) moves along with it: every use has that form
+    const src = [source("surface", true), source("deck", true), inversionSource()].map((x) => x.fs).join(" ");
+    expect(src.match(/\w+ [-+] uDrift/g).length).toBeGreaterThan(4);
+    expect(src.match(/\+ uDrift/g)).toBeNull();
+  });
+
   it("slants no rain in calm air, and makes the curtains reach a base a station measured", async () => {
     const t = await boot({ fetchOver: reply(snap({ wind: { fromDeg: 90, kmh: 0 }, clouds: { cover: 0.5, baseM: null, source: "KBDN" } })) });
     await flush(t);
@@ -397,7 +440,7 @@ describe("weather details", () => {
     // (a calm wind is a zero that may carry a sign)
     expect(t.st.wxFrame.slant.map(Math.abs)).toEqual([0, 0]);
     redraw(t);
-    expect(lastV(t, "uniform2fv", "uWind").map(Math.abs)).toEqual([0, 0]);
+    expect(blown(t, 10).map(Math.abs)).toEqual([0, 0]);
   });
 
   it("runs the probe on a pinned page too, asking for the weather once", async () => {

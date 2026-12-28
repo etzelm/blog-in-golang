@@ -12,7 +12,7 @@ import { resolve, resolveSky, themeBlend, firstLight, dirFrom, PRESETS } from ".
 import { skyState, BEND } from "./astro.js";
 import { createAtmosphere, prepareSky, tinted } from "./sky.js";
 import { moonLight } from "./moon.js";
-import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
+import { animPlan, paceMs, due, moveScale, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
@@ -52,6 +52,12 @@ const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
 const BAKE_DEG = 1.5;
 const BAKE_MS = 250;
 const TIME_EASE_MS = 1500;
+// a scroll or a turn of the wheel counts as a move this long; the picture is
+// drawn sharp this long after the last frame of a move
+const HAND_MS = 250;
+const REST_MS = 120;
+// how slowly the view follows the pointer
+const LEAN_MS = 200;
 // live weather: fetched from our own origin (the server caches upstream);
 // refreshed this often while the page is visible
 export const WX_REFRESH_MS = 5 * 60000;
@@ -317,7 +323,7 @@ export async function start(root, win = window) {
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
@@ -380,6 +386,8 @@ export async function start(root, win = window) {
     canvas.height = Math.round(st.h * st.dpr);
     measure();
     measureLabels();
+    // the canvas is empty now: the next frame does not wait for its turn
+    st.drawnAt = -1e9;
     st.dirty = true;
   }
 
@@ -453,7 +461,9 @@ export async function start(root, win = window) {
     const glow = freeze ? 0 : firstLight(sec) * (1 - st.sky.dayK);
     // the sky's colours from the atmosphere model; the lowest tier bakes a small table
     const L = { ...atmosphere(resolveSky(st.sky, shot.dusk, glow), st.sky.sun, shot.dusk * st.sky.dayK, DUSK_DIR, st.tier < 2, freeze && !freeze.animate ? undefined : now), ...effects(st.sky) };
-    if (!st.baked || (now - st.bakedAt > BAKE_MS && L.bake.some((d, i) => angle(d, st.baked[i]) > Math.max(BAKE_DEG, TIERS[st.tier].rebakeDeg)))) {
+    st.bakeDue = !st.baked || L.bake.some((d, i) => angle(d, st.baked[i]) > Math.max(BAKE_DEG, TIERS[st.tier].rebakeDeg));
+    if (st.bakeDue && now - st.bakedAt > BAKE_MS) {
+      st.bakeDue = false;
       renderer.setLights(L.bake);
       st.baked = L.bake;
       st.bakedAt = now;
@@ -499,7 +509,20 @@ export async function start(root, win = window) {
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
-    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
+    // what the wind carries in this picture sets how often it is drawn again
+    const wind = W && W.wind ? W.wind : WIND;
+    st.air = (W ? W.cover > 0 || W.fog > 0 || /radar|station/.test(W.precipSource) : L.cloud > 0) || inv ? wind : null;
+    // how far it has carried it (km), so a new wind goes on from here
+    const air = c.time - st.airAt;
+    st.airAt = c.time;
+    st.drift = [st.drift[0] + wind[0] * air, st.drift[1] + wind[1] * air];
+    // while the view moves a dense screen gets fewer pixels, stretched over the page
+    const scale = st.fast ? moveScale(st.dpr) : 1;
+    if (scale !== st.scale) {
+      st.scale = scale;
+      canvas.style.transform = scale < 1 ? `scale(${canvas.width / Math.round(canvas.width * scale)}, ${canvas.height / Math.round(canvas.height * scale)})` : "";
+    }
+    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -525,7 +548,8 @@ export async function start(root, win = window) {
     // DOM work only when the view moved: same camera, scroll and size means
     // the markers, labels and HUD are already right
     const key = [st.w, st.h, win.scrollY, st.mode, ...c.mvp].join();
-    if (key === st.domKey) return sec;
+    st.moved = key !== st.domKey;
+    if (!st.moved) return sec;
     st.domKey = key;
     if (strip) strip.querySelectorAll("[data-mark]").forEach((g) => g.classList.toggle("is-active", climbing && Number(g.dataset.mark) === shot.waypoint));
     // markers: waypoints and peaks, real DOM positioned from projections
@@ -624,9 +648,18 @@ export async function start(root, win = window) {
   function frame(now) {
     st.raf = 0;
     if (!freeze && perf.now() < TAKEOVER_MS) return loop(true);
+    // no more frames than the kind of motion needs, however fast the screen is
+    const hand = now - st.handAt < HAND_MS || st.orbitMoving || st.orbit.dragging;
+    if (!freeze && st.probe.length >= PROBE_FRAMES && !due(now, st.drawnAt, hand)) return loop(true);
     if (!st.t0) st.t0 = now;
-    st.px += (st.tx - st.px) * 0.08;
-    st.py += (st.ty - st.py) * 0.08;
+    // the lean toward the pointer, the same at any frame rate
+    const gap = Math.max(0, now - st.drawnAt);
+    const lean = 1 - Math.exp(-(st.moving ? Math.min(100, gap) : 16) / LEAN_MS);
+    st.drawnAt = now;
+    // the monitor's clock runs only while the view moves
+    if (st.moving) st.movedMs += Math.min(1000, gap);
+    st.px += (st.tx - st.px) * lean;
+    st.py += (st.ty - st.py) * lean;
     const a = perf.now();
     const sec = draw(now);
     const n = st.probe.length;
@@ -677,12 +710,14 @@ export async function start(root, win = window) {
         }
       }
     }
-    // after the probe, time every SAMPLE_EVERY-th frame with a GPU sync and
-    // let the rolling monitor move the tier (not when the visitor chose one)
-    else if (!freeze && !forced && st.plan === "run" && (++st.frames % SAMPLE_EVERY === 0 || st.tierState.every === 1)) {
+    // after the probe, time every SAMPLE_EVERY-th frame of a move with a GPU
+    // sync and let the rolling monitor move the tier (not when the visitor
+    // chose one). At rest a frame says little, the GPU has to wake up for it:
+    // there only a run of very slow ones counts
+    else if (!freeze && !forced && (!st.moving || ++st.frames % SAMPLE_EVERY === 0 || st.tierState.every === 1)) {
       renderer.sync();
       const tier = TIERS[st.tier];
-      const r = adapt({ ...st.tierState, tier: st.tier }, now, perf.now() - a, 1000 / (env.coarse ? tier.fpsPhone : tier.fps), st.frames % SAMPLE_EVERY === 0);
+      const r = adapt({ ...st.tierState, tier: st.tier }, st.movedMs, perf.now() - a, 1000 / (env.coarse ? tier.fpsPhone : tier.fps), st.moving && st.frames % SAMPLE_EVERY === 0);
       st.tierState = r.state;
       if (r.changed) {
         if (r.state.tier === 0) {
@@ -694,7 +729,19 @@ export async function start(root, win = window) {
     }
     // keep animating while something moves; otherwise wait for an event, or
     // for the animation budget's next frame
-    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || st.planting || atmosphere.busy();
+    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || st.planting || st.bakeDue || atmosphere.busy();
+    st.moving = moving || hand || st.moved;
+    // fewer pixels from the second frame of a move on, all of them once it ends
+    // (not in the slow sway of the start, which is looked at)
+    if (!freeze && st.moved && sec >= SWAY_S && moveScale(st.dpr) < 1) {
+      st.fast = true;
+      if (st.rest) win.clearTimeout(st.rest);
+      st.rest = win.setTimeout(() => {
+        st.rest = 0;
+        st.fast = false;
+        kick();
+      }, REST_MS);
+    }
     loop(moving && !freeze);
     schedule(perf.now() - a, n >= PROBE_FRAMES);
   }
@@ -702,8 +749,7 @@ export async function start(root, win = window) {
   // the animation loop: a frame every plan.every ms while it runs
   function schedule(spent, armed) {
     // terrain-freeze {"animate": true} keeps the camera pinned but lets the loop run (e2e)
-    const tier = TIERS[st.tier];
-    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, coarse: env.coarse, fps: env.coarse ? tier.fpsPhone : tier.fps });
+    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, pace: paceMs(st.air) });
     if (plan.mode !== st.plan) set("worldAnim", (st.plan = plan.mode));
     if (!armed || st.raf || st.timer || plan.mode === "stop") return;
     st.timer = win.setTimeout(() => {
@@ -727,6 +773,7 @@ export async function start(root, win = window) {
   function stop(reason) {
     if (st.raf) win.cancelAnimationFrame(st.raf);
     if (st.timer) win.clearTimeout(st.timer);
+    if (st.rest) win.clearTimeout(st.rest);
     st.timer = 0;
     st.raf = 0;
     st.lost = true;
@@ -739,7 +786,7 @@ export async function start(root, win = window) {
     canvas.remove();
     wxStop();
     if (detailAbort) detailAbort.abort();
-    win.removeEventListener("scroll", kick);
+    win.removeEventListener("scroll", onScroll);
     win.removeEventListener("pagehide", onHide);
     win.removeEventListener("pageshow", onShow);
     win.removeEventListener("online", onOnline);
@@ -755,6 +802,7 @@ export async function start(root, win = window) {
     ro.disconnect();
   }
 
+  const onScroll = () => { st.handAt = perf.now(); kick(); };
   const onResize = () => { resize(); loop(); };
   const onPointer = (e) => { st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; st.lastInput = perf.now(); kick(); };
   // a hidden page drops the frame and the timer already asked for, so no
@@ -762,8 +810,10 @@ export async function start(root, win = window) {
   const park = () => {
     if (st.raf) win.cancelAnimationFrame(st.raf);
     if (st.timer) win.clearTimeout(st.timer);
+    if (st.rest) win.clearTimeout(st.rest);
     st.raf = 0;
     st.timer = 0;
+    st.fast = false;
   };
   const onVis = () => {
     st.visible = doc.visibilityState !== "hidden";
@@ -804,7 +854,7 @@ export async function start(root, win = window) {
   };
   win.addEventListener("pagehide", onHide);
   win.addEventListener("pageshow", onShow);
-  win.addEventListener("scroll", kick, { passive: true });
+  win.addEventListener("scroll", onScroll, { passive: true });
   for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.addEventListener(type, onInput, { passive: true });
   win.addEventListener("focus", onFocus);
   win.addEventListener("blur", onFocus);
@@ -869,7 +919,7 @@ export async function start(root, win = window) {
     if (st.mode !== "explore") return;
     e.preventDefault();
     zoomBy(st.orbit, Math.exp(e.deltaY * 0.0015), "explore");
-    kick();
+    onScroll();
   };
   const onDbl = (e) => {
     if (st.mode === "story" && blocked(e.target)) return;

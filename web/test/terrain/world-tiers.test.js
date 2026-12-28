@@ -122,8 +122,9 @@ describe("the probe sets the tier", () => {
   });
 });
 
+// it listens while the view moves (scrolling here)
 describe("the frame monitor", () => {
-  const steps = (t, n) => { for (let i = 0; i < n; i++) { t.fire("wheel", {}); t.run(10, 16); } };
+  const steps = (t, n) => { for (let i = 0; i < n; i++) { t.fire("scroll", {}); t.run(10, 16); } };
 
   it("steps down when sampled frames run late, one tier at a time, and ends at the stills", async () => {
     const t = await boot({ session: { "terrain-tier": JSON.stringify({ tier: 3, reason: "probe" }) } });
@@ -134,7 +135,7 @@ describe("the frame monitor", () => {
     expect(tierOf(t)).toEqual(["3", "session"]);
     t.cost.syncCost = 100;
     // frame by frame until the tier changes
-    const until = () => { const was = tierOf(t)[0]; let n = 0; while (tierOf(t)[0] === was && n < 200) { t.fire("wheel", {}); t.run(1, 16); n++; } return n; };
+    const until = () => { const was = tierOf(t)[0]; let n = 0; while (tierOf(t)[0] === was && n < 200) { t.fire("scroll", {}); t.run(1, 16); n++; } return n; };
     until();
     expect(tierOf(t)).toEqual(["2", "adapt-down"]);
     expect(stored(t)).toEqual({ tier: 2, reason: "adapt-down" });
@@ -146,6 +147,23 @@ describe("the frame monitor", () => {
     expect(t.root.dataset.worldReason).toBe("adapt-too-slow");
     expect(stored(t)).toMatchObject({ tier: 0, reason: "adapt-too-slow" });
     expect(t.raf.cb).toBeNull();
+  });
+
+  it("at rest steps down only after three very slow frames in a row, and keeps no other count there", async () => {
+    const t = await boot({ session: { "terrain-tier": JSON.stringify({ tier: 3, reason: "probe" }) } });
+    warm(t);
+    t.run(700, 16);
+    expect(t.st.moving).toBe(false);
+    const { movedMs } = t.st, kept = t.st.tierState.samples.length;
+    // over budget, but the GPU may have been asleep
+    t.cost.syncCost = 200;
+    t.run(30, 1000);
+    expect([tierOf(t)[0], t.st.movedMs, t.st.tierState.samples.length]).toEqual(["3", movedMs, kept]);
+    t.cost.syncCost = 400;
+    t.run(2, 1000);
+    expect(tierOf(t)[0]).toBe("3");
+    t.run(1, 1000);
+    expect(tierOf(t)).toEqual(["2", "adapt-down"]);
   });
 
   it("uses the phone budget on a coarse pointer", async () => {
@@ -163,10 +181,11 @@ describe("the frame monitor", () => {
   it("steps up once after a quiet period, and not again", async () => {
     const t = await boot({ session: { "terrain-tier": JSON.stringify({ tier: 1, reason: "session" }) } });
     warm(t);
-    for (let i = 0; i < 40 && tierOf(t)[0] === "1"; i++) { t.fire("wheel", {}); t.run(10, 100); }
+    // (the hold counts moving time only)
+    for (let i = 0; i < 120 && tierOf(t)[0] === "1"; i++) { t.fire("scroll", {}); t.run(10, 100); }
     expect(tierOf(t)).toEqual(["2", "adapt-up"]);
     expect(stored(t)).toEqual({ tier: 2, reason: "adapt-up" });
-    for (let i = 0; i < 60; i++) { t.fire("wheel", {}); t.run(10, 100); }
+    for (let i = 0; i < 180; i++) { t.fire("scroll", {}); t.run(10, 100); }
     expect(tierOf(t)[0]).toBe("2");
   });
 

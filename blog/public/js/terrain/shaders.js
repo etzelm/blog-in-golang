@@ -287,8 +287,7 @@ uniform float uHasCore;
 uniform sampler2D uSW;
 uniform sampler2D uSC;
 uniform vec3 uShadowW;
-uniform float uTime;
-uniform vec2 uWind;
+uniform vec2 uDrift;
 uniform float uCloud;
 uniform vec3 uAmbOpen;
 uniform float uValley;
@@ -364,7 +363,7 @@ void main() {
   // under the clouds and uAmbOpen the light above their base
   vec3 amb = uAmb;
   if (uCloud > 0.0 || uCover >= 0.0) {
-    vec2 q = xn * 0.12 - uWind * uTime;
+    vec2 q = (xn - uDrift) * 0.12;
     float cl = vnoise(q) * 0.65 + vnoise(q * 2.3 + 7.1) * 0.35;
     if (uCover < 0.0) {
       lam *= 1.0 - uCloud * 0.5 * smoothstep(0.5, 0.72, cl);
@@ -396,7 +395,7 @@ void main() {
   col = mix(col, uInk, line * uInkK);
   // valley fog: low in the basins, thinning with height, drifting slowly
   if (uValley > 0.0 && h < 1.4) {
-    float dn = vnoise(xn * 0.35 + uWind * uTime * 0.6);
+    float dn = vnoise((xn - uDrift) * 0.35);
     float vf = uValley * smoothstep(1.32, 1.08, h + (dn - 0.5) * 0.12);
     col = mix(col, uFog * 1.15 + 0.03, clamp(vf, 0.0, 0.85));
   }
@@ -440,8 +439,7 @@ void main() {
 
 const deckFS = `
 uniform float uCover;
-uniform float uTime;
-uniform vec2 uWind;
+uniform vec2 uDrift;
 uniform vec3 uSun;
 uniform vec3 uAmb;
 varying vec2 vTo;
@@ -463,7 +461,7 @@ float puff(vec2 p) {
   return a * 0.55 + b * 0.3 + vnoise(p * 3.1 + 4.2) * 0.15;
 }
 void main() {
-  vec2 q = vXn * 0.12 - uWind * uTime;
+  vec2 q = (vXn - uDrift) * 0.12;
   float cl = 0.5;
   if (uSatOn < 0.5 || uSatDetail > 0.5) cl = vnoise(q) * 0.5 + vnoise(q * 2.3 + 7.1) * 0.3 + vnoise(q * 5.1 + 3.3) * 0.2;
   float t = mix(0.86, 0.12, uCover);
@@ -483,7 +481,7 @@ void main() {
   // satellite sees the cloud it is solid, with tops lit from the sun's side
   float solid = uBelow > 0.5 ? 0.82 : 0.45;
   if (uBelow < 0.5 && uSatOn > 0.5 && uSatDetail > 0.5) {
-    vec2 p = vXn - uWind * uTime * 8.0;
+    vec2 p = vXn - uDrift;
     // finer than the screen can show: flatten instead of shimmering
     float fade = 1.0 - smoothstep(0.25, 1.2, max(length(dFdx(p)), length(dFdy(p))));
     float h = puff(p);
@@ -552,9 +550,10 @@ varying float vSeed;
 ${NOISE}
 void main() {
   float snow = max(step(1.5, vKind) * step(vKind, 2.5), smoothstep(uSnowKm - 0.1, uSnowKm + 0.1, vH));
-  // rain: long fast streaks; snow: slow soft flakes
-  float rain = vnoise(vec2(vUV.x * 22.0 + vSeed * 40.0, vH * 1.6 + uTime * 2.4));
-  float flake = vnoise(vec2(vUV.x * 9.0 + vSeed * 40.0 + sin(vH * 9.0 + uTime) * 0.4, vH * 9.0 + uTime * 0.35));
+  // rain: long streaks falling at 8 m/s; snow: soft flakes at 1.2 m/s. From
+  // kilometres away both seem to hang in the air
+  float rain = vnoise(vec2(vUV.x * 22.0 + vSeed * 40.0, vH * 1.6 + uTime * 0.0128));
+  float flake = vnoise(vec2(vUV.x * 9.0 + vSeed * 40.0 + sin(vH * 9.0 + uTime * 0.05) * 0.4, vH * 9.0 + uTime * 0.011));
   float tex = mix(0.25 + 0.75 * smoothstep(0.3, 0.8, rain), 0.35 + 0.65 * flake, snow);
   float edge = 1.0 - smoothstep(0.35, 1.0, abs(vUV.x));
   float ends = smoothstep(0.0, 0.08, vUV.y) * (1.0 - smoothstep(0.8, 1.0, vUV.y));

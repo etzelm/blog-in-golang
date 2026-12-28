@@ -763,7 +763,7 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 /* a fixed full-viewport layer behind the home page; the résumé scrolls over it
    in panels with open "vista" gaps between them */
 .world { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
-.world-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 500ms var(--ease); }
+.world-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transform-origin: 0 100%; opacity: 0; transition: opacity 500ms var(--ease); }
 [data-world="live"] .world-canvas { opacity: 1; }
 .world-peaks, .world-wps { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
 .world .peak, .world .wp { position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; transition: opacity 250ms var(--ease), visibility 0s 250ms; }
@@ -863,7 +863,9 @@ html:not([data-world="live"]) .route-strip { display: none; }
 body:has(.world) .section {
   width: min(100% - 2 * var(--edge), 46rem); margin-left: max(var(--edge), (100vw - var(--container)) / 2); margin-right: auto;
   margin-bottom: 0; padding: var(--space-8) var(--gutter);
-  background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  /* no blur behind it: that costs as much as the rest of a scrolled frame, and
+     hardly shows through a panel this solid */
+  background: color-mix(in srgb, var(--bg) 95%, transparent);
   border: 1px solid var(--border); border-radius: var(--radius);
 }
 body:has(.world) .section::before, body:has(.world) .section::after { display: none; }
@@ -919,7 +921,8 @@ html[data-world="live"][data-world-ink="light"] .hero.has-world .hero-title { co
   ::view-transition-group(post-media), ::view-transition-group(post-title) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease); }
   .rise { animation: rise var(--dur-slow) var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
   .frame-lines { animation: draw-y 900ms var(--ease) both; }
-  .frame-lines::before { animation: beam 9s linear 1.5s infinite; }
+  /* once: an endless one keeps the whole page compositing at the screen's rate */
+  .frame-lines::before { animation: beam 9s linear 1.5s both; }
   /* armed by site.js (html.reveal-armed), so content stays visible if scripts never run */
   .reveal-armed .reveal { opacity: 0; transform: translateY(12px); transition: opacity var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease); }
   .reveal-armed .reveal.is-visible { opacity: 1; transform: none; }

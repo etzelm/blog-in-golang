@@ -14,7 +14,9 @@ import { PRESETS, dirFrom } from "./light.js";
 import { chunksFor } from "./mesh.js";
 
 export function probe(canvas) {
-  const attrs = { antialias: true, alpha: false, depth: true, powerPreference: "high-performance", preserveDrawingBuffer: false };
+  // the browser picks the graphics chip: a laptop with two is not made to wake
+  // the big one
+  const attrs = { antialias: true, alpha: false, depth: true, powerPreference: "default", preserveDrawingBuffer: false };
   const gl = canvas.getContext("webgl2", attrs);
   if (gl) return { gl, gl2: true, gl1: false, uint: true, deriv: true, vtf: gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) > 1 };
   const g1 = canvas.getContext("webgl", attrs);
@@ -158,6 +160,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let roads = null;
   let land = null;
   let atm = null;
+  // the part of the canvas this frame draws into (draw)
+  let vw = 1, vh = 1;
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
 
@@ -355,8 +359,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
         gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
         gl.disable(gl.POLYGON_OFFSET_FILL);
       } else {
-        gl.uniform2f(u.uView, gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2);
-        gl.uniform1f(u.uWidth, Math.min(2.4, Math.max(1.1, (1.1 * gl.drawingBufferHeight) / 900)));
+        gl.uniform2f(u.uView, vw / 2, vh / 2);
+        gl.uniform1f(u.uWidth, Math.min(2.4, Math.max(1.1, (1.1 * vh) / 900)));
         gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 28, 0);
         gl.enableVertexAttribArray(p.a.aOther);
         gl.vertexAttribPointer(p.a.aOther, 3, gl.FLOAT, false, 28, 12);
@@ -497,8 +501,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uWest, mist.west);
     gl.uniform1f(u.uSigma, I.sigma);
     gl.uniform1f(u.uHaze, I.kind === "haze" ? 1 : 0);
-    gl.uniform1f(u.uTime, f.time || 0);
-    gl.uniform2fv(u.uWind, f.wind || ZERO2);
+    gl.uniform2fv(u.uDrift, f.drift || ZERO2);
     gl.uniform3fv(u.uSun, L.sun);
     gl.uniform1f(u.uSunK, L.sunK);
     gl.uniform3fv(u.uAmb, L.amb);
@@ -536,7 +539,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uExag, f.exag);
     gl.uniform3fv(u.uEye, f.eye);
     gl.uniform1f(u.uK, f.lamps);
-    gl.uniform1f(u.uScale, Math.min(2, Math.max(1, gl.drawingBufferHeight / 900)));
+    gl.uniform1f(u.uScale, Math.min(2, Math.max(1, vh / 900)));
     gl.uniform2fv(u.uFogK, f.fogK);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
@@ -595,7 +598,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   function drawRoads(f, L) {
     const { u, a } = roads.prog;
     bindScene(roads.prog, f, L);
-    gl.uniform2f(u.uView, gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2);
+    gl.uniform2f(u.uView, vw / 2, vh / 2);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -654,7 +657,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniformMatrix3fv(p.u.uStarRot, false, f.starRot);
     gl.uniform1f(p.u.uLim, f.starLim);
     gl.uniform1f(p.u.uDim, f.starDim);
-    gl.uniform1f(p.u.uScale, Math.min(2.5, Math.max(1, gl.drawingBufferHeight / 900)));
+    gl.uniform1f(p.u.uScale, Math.min(2.5, Math.max(1, vh / 900)));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.enableVertexAttribArray(p.a.aDir);
@@ -837,8 +840,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(d.u.uSatDetail, sat && sat.detail ? 1 : 0);
     gl.uniform3fv(d.u.uEye, f.eye);
     gl.uniform1f(d.u.uCover, W.cover);
-    gl.uniform1f(d.u.uTime, f.time || 0);
-    gl.uniform2fv(d.u.uWind, f.wind || ZERO2);
+    gl.uniform2fv(d.u.uDrift, f.drift || ZERO2);
     // the tops stand in the open sun, the base sees what comes through
     const over = f.eye[1] >= W.deckKm * f.exag;
     gl.uniform3fv(d.u.uSun, (over && L.sunOpen) || L.sun);
@@ -962,7 +964,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniformMatrix3fv(u.uTintH, false, A.tintH || IDENTITY);
     gl.uniform3fv(u.uDisc, A.disc);
     // the sun is about as wide as the moon, 0.53 degrees
-    gl.uniform2f(u.uDiscR, discRad(f.fovY || 1, gl.drawingBufferHeight), pixelRad(f.fovY || 1, gl.drawingBufferHeight));
+    gl.uniform2f(u.uDiscR, discRad(f.fovY || 1, vh), pixelRad(f.fovY || 1, vh));
   }
 
   // the sky lies at the far end of the depth range: only where nothing else is
@@ -991,7 +993,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(s.u.uMoonSun, M.moonSun);
     gl.uniform3fv(s.u.uMoonCol, M.moonCol);
     gl.uniform1f(s.u.uMoonHalo, M.moonHalo);
-    gl.uniform2f(s.u.uMoonR, discRad(fy, gl.drawingBufferHeight), pixelRad(fy, gl.drawingBufferHeight));
+    gl.uniform2f(s.u.uMoonR, discRad(fy, vh), pixelRad(fy, vh));
     gl.uniform3fv(s.u.uAurora, L.aurora || NO_AURORA);
     drawAtmosphere(s.u, L.atm, f);
     gl.bindBuffer(gl.ARRAY_BUFFER, sky);
@@ -1004,8 +1006,12 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   }
 
   // f: frame from compose(); L: light from light.js
+  // f.scale: the share of the canvas's pixels to use, from its lower left corner
+  // (world.js stretches that part over the page while the view moves)
   function draw(f, L) {
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    vw = Math.round(gl.drawingBufferWidth * (f.scale || 1));
+    vh = Math.round(gl.drawingBufferHeight * (f.scale || 1));
+    gl.viewport(0, 0, vw, vh);
     gl.clearColor(L.horizon[0], L.horizon[1], L.horizon[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -1034,8 +1040,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uGlow, L.glow);
     gl.uniform3fv(u.uGlowCol, L.glowCol);
     gl.uniform1f(u.uContour, f.contour);
-    gl.uniform1f(u.uTime, f.time || 0);
-    gl.uniform2fv(u.uWind, f.wind || ZERO2);
+    gl.uniform2fv(u.uDrift, f.drift || ZERO2);
     gl.uniform1f(u.uCloud, L.cloud || 0);
     gl.uniform1f(u.uValley, L.valley || 0);
     const radarOn = f.wx && wx && !wx.off;

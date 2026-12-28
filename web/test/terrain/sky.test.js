@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveSky, resolve, PRESETS, daylight, dirFrom } from "../../../blog/public/js/terrain/light.js";
-import { animPlan, bendDay0, sceneMs, readout, effects, angle, WIND, TIME_MODES, FPS, FPS_PHONE, IDLE_MS, SLOW_MS } from "../../../blog/public/js/terrain/anim.js";
+import { animPlan, bendDay0, sceneMs, readout, effects, angle, WIND, TIME_MODES, IDLE_MS, SLOW_MS, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
 import { skyState, sunTimes, BEND } from "../../../blog/public/js/terrain/astro.js";
 
 const utc = (s) => Date.parse(s + "Z");
@@ -52,17 +52,16 @@ describe("resolveSky", () => {
 });
 
 describe("animation plan", () => {
-  const base = { enabled: true, paused: false, hidden: false, reducedMotion: false, saveData: false, weak: false, focused: true, idleMs: 0, coarse: false };
-  it("runs at the capped rate while focused and in use", () => {
-    expect(animPlan(base)).toEqual({ mode: "run", every: 1000 / FPS });
-    expect(animPlan({ ...base, coarse: true })).toEqual({ mode: "run", every: 1000 / FPS_PHONE });
-    expect([FPS, FPS_PHONE]).toEqual([30, 20]);
+  const base = { enabled: true, paused: false, hidden: false, reducedMotion: false, saveData: false, weak: false, focused: true, idleMs: 0, pace: 500 };
+  it("runs at the picture's own pace while focused and in use", () => {
+    expect(animPlan(base)).toEqual({ mode: "run", every: 500 });
+    expect(animPlan({ ...base, pace: STILL_MS })).toEqual({ mode: "run", every: 5000 });
   });
-  it("drops to a slow tick without focus or after a while without input", () => {
-    expect(animPlan({ ...base, focused: false })).toEqual({ mode: "slow", every: SLOW_MS });
-    expect(animPlan({ ...base, idleMs: IDLE_MS + 1 })).toEqual({ mode: "slow", every: SLOW_MS });
+  it("drops to a quarter of it without focus or after a while without input, ten seconds at most", () => {
+    expect(animPlan({ ...base, focused: false })).toEqual({ mode: "slow", every: 2000 });
+    expect(animPlan({ ...base, idleMs: IDLE_MS + 1, pace: STILL_MS })).toEqual({ mode: "slow", every: SLOW_MS });
     expect(animPlan({ ...base, idleMs: IDLE_MS }).mode).toBe("run");
-    expect([IDLE_MS, SLOW_MS]).toEqual([20000, 3000]);
+    expect([IDLE_MS, SLOW_MS]).toEqual([20000, 10000]);
   });
   it("stops when off, paused, hidden, with reduced motion, Save-Data or on a weak device", () => {
     for (const k of ["paused", "hidden", "reducedMotion", "saveData", "weak"]) expect(animPlan({ ...base, [k]: true })).toEqual({ mode: "stop", every: 0 });
@@ -109,7 +108,8 @@ describe("stars and effects", () => {
     const dawn = effects(sky(8, 120, 0, 0, 0, 0.9));
     expect(dawn.valley).toBeGreaterThan(0.1);
     expect(dawn.valley).toBeLessThan(0.55);
-    expect(WIND).toEqual([0.035, 0.012]);
+    // about 20 mph
+    expect(Math.hypot(...WIND) * 3600 / 1.609).toBeCloseTo(20, 0);
   });
 
   it("measures the angle between directions", () => {

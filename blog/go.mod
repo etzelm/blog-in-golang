@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.34.3
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
 	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.21.33
-	github.com/aws/aws-sdk-go-v2/feature/dynamodb/expression v1.10.21
+	github.com/aws/aws-sdk-go-v2/feature/dynamodb/expression v1.10.20
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
 	github.com/caddyserver/certmagic v0.25.6

@@ -102,8 +102,7 @@ uniform float uTopKm;
 uniform float uWest;
 uniform float uSigma;
 uniform float uHaze;
-uniform float uTime;
-uniform vec2 uWind;
+uniform vec2 uDrift;
 uniform vec3 uEye;
 uniform vec3 uSun;
 uniform float uSunK;
@@ -119,7 +118,7 @@ ${NOISE}
 void main() {
   vec2 xn = vec2(vPos.x, -vPos.z);
   float h = uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn);
-  vec2 q = xn * 0.55 - uWind * uTime * 3.0;
+  vec2 q = (xn - uDrift) * 0.55;
   float cl = vnoise(q) * 0.6 + vnoise(q * 2.7 + 5.2) * 0.4;
   // billows on fog; haze has a flat, even top
   float deep = uTopKm + (cl - 0.5) * 0.06 * (1.0 - uHaze) - h;

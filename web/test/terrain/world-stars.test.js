@@ -83,7 +83,8 @@ describe("the star sky in the world", () => {
     expect(t.root.dataset.worldSky).toBe("night");
     expect(t.st.probe).toHaveLength(10);
     expect(starRequests(t)).toHaveLength(0);
-    t.run(1);
+    // the frame after them (every other screen refresh in the sway of the start)
+    t.run(2);
     expect(starRequests(t)).toHaveLength(1);
     await t.settle();
     t.run(3);
