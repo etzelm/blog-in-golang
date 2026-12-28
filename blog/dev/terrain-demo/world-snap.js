@@ -10,6 +10,7 @@ import { skyState } from "/public/js/terrain/astro.js";
 import { decodeStars, starFrame, skyLimits } from "/public/js/terrain/stars.js";
 import { planetsAt, planetData } from "/public/js/terrain/planets.js";
 import { compose, SNOW_KM } from "/public/js/terrain/world.js";
+import { decodeWater, lakeMesh, riverMesh } from "/public/js/terrain/water.js";
 
 const q = new URLSearchParams(location.search);
 const w = Number(q.get("w")), h = Number(q.get("h")), dpr = Number(q.get("dpr") || 1);
@@ -33,6 +34,10 @@ const hAt = (x, n) => heightAt(core, x, n) || heightAt(wide, x, n);
 const p3 = drape(catmull(ROUTE_PTS, 0.08), hAt);
 const wps = waypoints(p3, nWp);
 r.setRoute(ribbon(p3, 0.022));
+// lakes and rivers, the same asset and code as the live page
+const water = decodeWater(await (await fetch("/public/terrain/water.bin")).arrayBuffer());
+r.setWater("lakes", lakeMesh(water));
+r.setWater("rivers", riverMesh(water, hAt));
 const shots = sectionShots(peaks);
 const shot = shotName.startsWith("climb-") ? climbShot(wps[Number(shotName.slice(6))], Number(shotName.slice(6))) : shots[shotName];
 const c = compose(shot, { w, h }, {});

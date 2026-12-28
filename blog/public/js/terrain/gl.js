@@ -2,6 +2,7 @@
 // All maths lives in the pure modules; this file only talks to the GPU.
 
 import { source, starsSource } from "./shaders.js";
+import { waterSource } from "./water.js";
 import { PRESETS, dirFrom } from "./light.js";
 
 export function probe(canvas) {
@@ -121,6 +122,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let core = null;
   let route = null;
   let stars = null;
+  let water = null;
   const dead = [];
   let lights = LIGHTS;
   let exagNow = 1;
@@ -211,6 +213,78 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     if (stars.pvbo) gl.deleteBuffer(stars.pvbo);
     stars.pvbo = buffer(gl, gl.ARRAY_BUFFER, data);
     stars.pn = data.length / 5;
+  }
+
+  // lakes and rivers (water.js lakeMesh, riverMesh): the programs are
+  // compiled when the asset arrives; rivers are replaced when a finer grid
+  // lands under them
+  function waterProgs() {
+    if (!water) water = { lake: check(gl, link(gl, "lake", waterSource("lake")), ["aPos"]), river: check(gl, link(gl, "river", waterSource("river")), ["aPos", "aOther", "aSide"]), lakes: null, rivers: null };
+    return water;
+  }
+  const meshOf = (m) => ({ vbo: buffer(gl, gl.ARRAY_BUFFER, m.verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.idx), count: m.count });
+  const dropMesh = (m) => {
+    if (!m) return;
+    gl.deleteBuffer(m.vbo);
+    gl.deleteBuffer(m.ibo);
+  };
+  function setWater(which, m) {
+    const w = waterProgs();
+    dropMesh(w[which]);
+    w[which] = m && m.count ? meshOf(m) : null;
+  }
+
+  function drawWater(f, L) {
+    for (const kind of ["lake", "river"]) {
+      const m = water[kind === "lake" ? "lakes" : "rivers"];
+      if (!m) continue;
+      const p = water[kind];
+      const u = p.u;
+      gl.useProgram(p.p);
+      gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
+      gl.uniform1f(u.uExag, f.exag);
+      gl.uniform3fv(u.uEye, f.eye);
+      gl.uniform3fv(u.uZenith, L.zenith);
+      gl.uniform3fv(u.uHorizon, L.horizon);
+      gl.uniform3fv(u.uLight, L.dir);
+      gl.uniform3fv(u.uSunCol, L.sunDisc);
+      gl.uniform1f(u.uSunK, L.sunK);
+      gl.uniform3fv(u.uSun, L.sun);
+      gl.uniform3fv(u.uAmb, L.amb);
+      gl.uniform3fv(u.uFog, L.fog);
+      gl.uniform2fv(u.uFogK, f.fogK);
+      gl.uniform1f(u.uTime, f.time || 0);
+      gl.uniform1f(u.uRiver, kind === "river" ? 1 : 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ibo);
+      gl.enableVertexAttribArray(p.a.aPos);
+      if (kind === "lake") {
+        // flat water on hydro-flattened ground: pulled forward in depth so it
+        // wins over the lake bed it lies on, never lifted over the shore
+        gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 12, 0);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(-1, -4);
+        gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+      } else {
+        gl.uniform2f(u.uView, gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2);
+        gl.uniform1f(u.uWidth, Math.min(2.4, Math.max(1.1, (1.1 * gl.drawingBufferHeight) / 900)));
+        gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 28, 0);
+        gl.enableVertexAttribArray(p.a.aOther);
+        gl.vertexAttribPointer(p.a.aOther, 3, gl.FLOAT, false, 28, 12);
+        gl.enableVertexAttribArray(p.a.aSide);
+        gl.vertexAttribPointer(p.a.aSide, 1, gl.FLOAT, false, 28, 24);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+        gl.disableVertexAttribArray(p.a.aOther);
+        gl.disableVertexAttribArray(p.a.aSide);
+      }
+      gl.disableVertexAttribArray(p.a.aPos);
+    }
   }
 
   function drawStars(f) {
@@ -489,6 +563,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
     }
     gl.disableVertexAttribArray(p.a.aPos);
+    if (water) drawWater(f, L);
 
     if (route && f.route > 0) {
       const r = progs.route;
@@ -521,6 +596,13 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     free();
     if (route) gl.deleteBuffer(route.vbo);
     route = null;
+    if (water) {
+      dropMesh(water.lakes);
+      dropMesh(water.rivers);
+      gl.deleteProgram(water.lake.p);
+      gl.deleteProgram(water.river.p);
+      water = null;
+    }
     if (stars) {
       gl.deleteBuffer(stars.vbo);
       if (stars.pvbo) gl.deleteBuffer(stars.pvbo);
@@ -548,5 +630,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setPlanets, setWeather, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

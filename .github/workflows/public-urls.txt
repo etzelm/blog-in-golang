@@ -41,6 +41,7 @@ https://mitchelletzel.com/public/js/terrain/route.js
 https://mitchelletzel.com/public/js/terrain/shaders.js
 https://mitchelletzel.com/public/js/terrain/shots.js
 https://mitchelletzel.com/public/js/terrain/tiers.js
+https://mitchelletzel.com/public/js/terrain/water.js
 https://mitchelletzel.com/public/js/terrain/world.js
 https://mitchelletzel.com/public/js/terrain/wx.js
 https://mitchelletzel.com/public/terrain/NOTICE.md
@@ -88,6 +89,7 @@ https://mitchelletzel.com/public/terrain/terrain-main.bin
 https://mitchelletzel.com/public/terrain/terrain-small.bin
 https://mitchelletzel.com/public/terrain/terrain-wide-small.bin
 https://mitchelletzel.com/public/terrain/terrain-wide.bin
+https://mitchelletzel.com/public/terrain/water.bin
 https://mitchelletzel.com/public/site.webmanifest
 https://mitchelletzel.com/public/images/logo.svg
 https://mitchelletzel.com/public/images/awesome.png

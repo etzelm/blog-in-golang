@@ -13,6 +13,7 @@ import { skyState } from "./astro.js";
 import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
+import { decodeWater, lakeMesh, riverMesh } from "./water.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
@@ -929,6 +930,7 @@ export async function start(root, win = window) {
     if (st.lost) return;
     coreT = t;
     renderer.setGrid("core", t, cv, ct, EXAG);
+    drapeRivers(hAt);
     if (renderer.oom()) return stop("gpu-oom");
     kick();
     loadDetail();
@@ -972,11 +974,31 @@ export async function start(root, win = window) {
           if (renderer.oom()) return stop("gpu-oom");
           // the route follows the finer surface it now lies on
           renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), ROUTE_W));
+          drapeRivers((x, n) => heightAt(ft, x, n) || hAt(x, n));
           set("worldFine", "1");
           kick();
         });
       })
       .catch(() => { st.detailTier = 0; });
+  }
+  // lakes and rivers (USGS NHD, built once; data-world-water on the hero),
+  // asked for once after the probe on every live tier; rivers drape on the
+  // finest grid loaded and follow it when a finer one lands. No asset, or a
+  // bad one: no water, the rest of the scene carries on.
+  let water = null;
+  const drapeRivers = (h) => { if (water) renderer.setWater("rivers", riverMesh(water, h)); };
+  function loadWater() {
+    if (!root.dataset.worldWater) return;
+    get(root.dataset.worldWater).then((buf) => {
+      if (st.lost) return;
+      water = decodeWater(buf);
+      renderer.setWater("lakes", lakeMesh(water));
+      drapeRivers(hAt);
+      if (renderer.oom()) return stop("gpu-oom");
+      set("worldLakes", String(water.lakes.length));
+      set("worldRivers", String(water.rivers.length));
+      kick();
+    }).catch(() => {});
   }
   // live weather, last: after the probe and the core grid request. One
   // request to our own origin per WX_REFRESH_MS while visible; none when
@@ -1110,6 +1132,7 @@ export async function start(root, win = window) {
   };
   st.afterProbe = () => {
     loadCore();
+    loadWater();
     if (!st.wxStarted) startWx();
     watchLongTasks();
   };
