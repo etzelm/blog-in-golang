@@ -16,6 +16,7 @@ import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
+import { decodeLandCover, landTexture } from "./landcover.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
@@ -911,6 +912,7 @@ export async function start(root, win = window) {
     if (keep && !forced) writeSession(win, { tier: t, reason });
     resize();
     applyWx();
+    showLand();
     // a lower tier drops the extra geometry and the big maps at once
     if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
       renderer.setFine(null);
@@ -1024,6 +1026,26 @@ export async function start(root, win = window) {
       set("worldLakes", String(water.lakes.length));
       set("worldRivers", String(water.rivers.length));
       kick();
+    }).catch(() => {});
+  }
+  // land cover colours (NLCD and LANDFIRE, built once; data-world-land on the
+  // hero), asked for once after the probe on every live tier. The lowest tier
+  // keeps only the 250 m layer. No asset, or a bad one: the height bands stay.
+  function showLand() {
+    const wantCore = st.tier > 1;
+    if (!st.land || st.landCore === wantCore) return;
+    st.landCore = wantCore;
+    renderer.setLand(landTexture(st.land, wantCore));
+    if (renderer.oom()) return stop("gpu-oom");
+    set("worldLand", wantCore ? "full" : "low");
+    kick();
+  }
+  function loadLand() {
+    if (!root.dataset.worldLandSrc) return;
+    get(root.dataset.worldLandSrc).then((buf) => {
+      if (st.lost) return;
+      st.land = decodeLandCover(buf);
+      showLand();
     }).catch(() => {});
   }
   // live weather, last: after the probe and the core grid request. One
@@ -1181,6 +1203,7 @@ export async function start(root, win = window) {
   st.afterProbe = () => {
     loadCore();
     loadWater();
+    loadLand();
     if (!st.wxStarted) startWx();
     watchLongTasks();
   };

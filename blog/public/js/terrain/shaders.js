@@ -1,4 +1,5 @@
 import { GLSL as DETAIL } from "./detail.js";
+import { GLSL as LAND } from "./landcover.js";
 import { HALO } from "./moon.js";
 import { ATMOS } from "./sky.js";
 
@@ -121,10 +122,14 @@ float snowCover(vec2 xn, float h, float slope, vec3 n) {
   mm *= 1.0 - smoothstep(0.55, 0.85, slope);
   float patchy = vnoise(xn * 3.0) * 0.6 + vnoise(xn * 9.0) * 0.4;
   float c = smoothstep(15.0, 60.0, mm * (0.6 + 0.8 * patchy));
-  // seen from above, the forest canopy (the band between the high desert
-  // and the tree line) stands over the snow: about half shows through
-  float canopy = smoothstep(1.2, 1.45, h) * (1.0 - smoothstep(1.9, 2.2, h)) * (1.0 - smoothstep(0.35, 0.6, slope));
-  return c * (1.0 - canopy * (0.35 + 0.3 * vnoise(xn * 14.0)));
+  // the forest canopy (the band between the high desert and the tree line)
+  // stands over the snow: seen from above about half shows through, and less
+  // the lower the eye (gLook = 1 / sin of its angle over the ground), because
+  // the line of sight then crosses more crowns (Beer-Lambert gap fraction).
+  // With land cover the share comes from the class here (gCanopy), else from
+  // height and slope
+  float canopy = gCanopy >= 0.0 ? gCanopy : smoothstep(1.2, 1.45, h) * (1.0 - smoothstep(1.9, 2.2, h)) * (1.0 - smoothstep(0.35, 0.6, slope));
+  return c * pow(1.0 - canopy * (0.35 + 0.3 * vnoise(xn * 14.0)), gLook);
 }`;
 
 const surfaceFS = `
@@ -157,6 +162,10 @@ varying float vDist;
 ${NOISE}
 ${WX}
 ${DETAIL}
+${LAND}
+uniform vec3 uEye;
+float gCanopy = -1.0;
+float gLook = 1.0;
 float hAt(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
 ${SNOW}
 void main() {
@@ -185,6 +194,15 @@ void main() {
   vec3 snow = vec3(0.93, 0.95, 0.98);
   vec3 alb = mix(desert, forest, smoothstep(1.2, 1.45, h));
   alb = mix(alb, rock, smoothstep(1.95, 2.25, h) * 0.85 + smoothstep(0.35, 0.6, slope) * 0.4);
+  gLook = clamp(length(uEye - vPos) / max(uEye.y - vPos.y, 1e-3), 1.0, 6.0);
+  // with land cover the class colour replaces the height bands; steep faces
+  // still show rock
+  if (uLandOn > 0.5) {
+    vec4 land = landAt(landEdge(xn));
+    land.rgb *= landTone(xn, max(length(dFdx(xn)), length(dFdy(xn))));
+    alb = mix(land.rgb, rock, smoothstep(0.35, 0.6, slope) * 0.4);
+    gCanopy = land.a;
+  }
   float sn = snowCover(xn, h, slope, n);
   alb = mix(alb, snow, clamp(sn, 0.0, 1.0));
   // baked cast shadows for the night, day and dusk lights, blended by theme

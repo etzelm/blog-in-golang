@@ -135,6 +135,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let detail = null;
   let fine = null;
   let snow = null;
+  let land = null;
   let atm = null;
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
@@ -407,6 +408,22 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     snow = { tex, geo: d.geo, size: [d.tex.w, d.tex.h] };
   }
 
+  // land cover colours (landcover.landTexture); null removes them
+  function setLand(d) {
+    if (land) gl.deleteTexture(land.tex);
+    land = null;
+    if (!d) return;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.w, d.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d.px);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    land = { tex, size: [d.w, d.h], wide: d.wide, core: d.core };
+  }
+
   function drawDeck(f, L, W) {
     const d = wx.progs.deck;
     gl.useProgram(d.p);
@@ -624,6 +641,21 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     } else if (S) {
       gl.uniform2fv(u.uSnowFit, S.fit);
     }
+    gl.uniform1f(u.uLandOn, land ? 1 : 0);
+    if (land) {
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, land.tex);
+      gl.uniform1i(u.uLand, 7);
+      gl.uniform2fv(u.uLandSize, land.size);
+      gl.uniform3fv(u.uLandWGeo, land.wide.geo);
+      gl.uniform2fv(u.uLandWCells, land.wide.size);
+      // offset 0: no core layer (the wide one sits at 0)
+      gl.uniform1f(u.uLandCOff, land.core ? land.core.off : 0);
+      if (land.core) {
+        gl.uniform3fv(u.uLandCGeo, land.core.geo);
+        gl.uniform2fv(u.uLandCCells, land.core.size);
+      }
+    }
     bindGrids(p);
     gl.uniform1f(u.uDetailAmt, detail && core ? 1 : 0);
     if (detail && core) {
@@ -697,6 +729,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     setDetail(null);
     setFine(null);
     setSnow(null);
+    setLand(null);
     if (wx) {
       setWeather(null);
       for (const k in wx.progs) gl.deleteProgram(wx.progs[k].p);
@@ -712,5 +745,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setLand, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }
