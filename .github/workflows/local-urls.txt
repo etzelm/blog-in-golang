@@ -36,6 +36,7 @@ http://$STUDIO_ADDR:85/public/js/terrain/labelsolve.js
 http://$STUDIO_ADDR:85/public/js/terrain/light.js
 http://$STUDIO_ADDR:85/public/js/terrain/mat.js
 http://$STUDIO_ADDR:85/public/js/terrain/mesh.js
+http://$STUDIO_ADDR:85/public/js/terrain/moon.js
 http://$STUDIO_ADDR:85/public/js/terrain/planets.js
 http://$STUDIO_ADDR:85/public/js/terrain/route.js
 http://$STUDIO_ADDR:85/public/js/terrain/shaders.js

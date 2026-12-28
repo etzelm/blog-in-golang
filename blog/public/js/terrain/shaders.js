@@ -1,4 +1,5 @@
 import { GLSL as DETAIL } from "./detail.js";
+import { HALO } from "./moon.js";
 
 // GLSL for the world. Written once in ESSL 1.00 style; header() turns it into
 // ESSL 3.00 for WebGL2. Heights live in RGBA8 textures (R = high byte, G = low
@@ -362,6 +363,9 @@ attribute vec2 aPos;
 varying vec2 vNdc;
 void main() { vNdc = aPos; gl_Position = vec4(aPos, 0.9999, 1.0); }`;
 
+// the moon's halo profile (moon.js HALO) in GLSL, t in degrees from the centre
+const haloGLSL = HALO.map(([w, g]) => `${w.toFixed(2)} * exp(-(t / ${g.toFixed(2)}) * (t / ${g.toFixed(2)}))`).join(" + ");
+
 const skyFS = `
 uniform mat4 uInvVP;
 uniform vec3 uZenith;
@@ -371,7 +375,27 @@ uniform vec3 uSunCol;
 uniform float uSunK;
 uniform vec3 uGlowCol;
 uniform float uGlow;
+uniform vec3 uMoon;
+uniform vec3 uMoonSun;
+uniform vec3 uMoonCol;
+uniform float uMoonHalo;
+uniform vec2 uMoonR;
 varying vec2 vNdc;
+// the moon (moon.js): a disc of radius uMoonR.x radians, antialiased over one
+// pixel (uMoonR.y radians), lit where its sphere faces the sun, so the lit
+// fraction and the bright limb follow the real geometry; a trace of earthshine
+// on the dark side and a small halo
+vec3 moon(vec3 dir) {
+  vec3 dm = dir - uMoon * dot(dir, uMoon);
+  float th = length(dir - uMoon);
+  float cov = clamp((uMoonR.x - th) / uMoonR.y + 0.5, 0.0, 1.0);
+  vec3 q = dm / max(uMoonR.x, length(dm));
+  vec3 n = q - uMoon * sqrt(max(0.0, 1.0 - dot(q, q)));
+  float w = clamp(uMoonR.y / uMoonR.x, 0.03, 1.0);
+  float lit = smoothstep(-w, w, dot(n, uMoonSun));
+  float t = degrees(th);
+  return uMoonCol * (cov * (lit + 0.012) + uMoonHalo * (${haloGLSL}));
+}
 void main() {
   vec4 a = uInvVP * vec4(vNdc, -1.0, 1.0);
   vec4 b = uInvVP * vec4(vNdc, 1.0, 1.0);
@@ -382,6 +406,7 @@ void main() {
   col += uSunCol * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.25) * uSunK;
   // first-light band along the eastern horizon
   col += uGlowCol * uGlow * exp(-abs(up) * 14.0) * smoothstep(0.0, 1.0, dir.x * 0.5 + 0.5);
+  col += moon(dir);
   gl_FragColor = vec4(col, 1.0);
 }`;
 

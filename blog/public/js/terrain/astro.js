@@ -100,6 +100,28 @@ export function moonPosition(ms, lat, lon) {
 // a unit vector toward a body in render space (x east, y up, z south)
 export const toward = ({ alt, az }) => [sin(az) * cos(alt), sin(alt), -cos(az) * cos(alt)];
 
+// the moon's mean angular diameter in degrees, 2 asin(1737.4 km / 384400 km).
+// The series above carries no distance; the real size runs from about 0.49
+// (apogee) to 0.56 (perigee).
+export const MOON_DEG = 0.518;
+
+// the bright limb's position angle as seen from the ground, in degrees: the
+// direction on the sky from the moon's centre toward the sun, measured from
+// straight up (toward the zenith) through the left (east when facing south).
+// It is the usual position angle of the bright limb with the zenith in place
+// of north. sun and moon: { alt, az } as from sunPosition and moonPosition.
+export function moonLimb(sun, moon) {
+  const m = toward(moon);
+  const s = toward(sun);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // "up" on the sky at the moon: the zenith minus its part along m; "left" = up x m
+  const up = [-m[1] * m[0], 1 - m[1] * m[1], -m[1] * m[2]];
+  const left = [up[1] * m[2] - up[2] * m[1], up[2] * m[0] - up[0] * m[2], up[0] * m[1] - up[1] * m[0]];
+  const sm = dot(s, m);
+  const t = [s[0] - sm * m[0], s[1] - sm * m[1], s[2] - sm * m[2]];
+  return wrap(Math.atan2(dot(t, left), dot(t, up)) * DEG);
+}
+
 // light state from the sun's altitude: night below -6 degrees (civil
 // twilight), golden hour up to 6 degrees, day above; dayK eases 0 to 1
 export function skyState(ms, place = BEND) {
