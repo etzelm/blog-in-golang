@@ -31,9 +31,11 @@ type Inputs struct {
 	Snodas   *snow.Box        // SNODAS depth over the box
 	Snotel   []snow.Reading   // latest SNOTEL depth per station
 	Smoke    *[]smoke.Polygon // HMS polygons near the box; nil = no data
-	Flow     []GaugeReading   // latest river discharge per gauge
-	Temps    *flow.Series     // daily air temperature since 1 October
-	Aurora   *AuroraInput     // SWPC Kp and OVATION; nil = no data
+	// latest SNOTEL air temperatures; nil with WEATHER_INVERSION=off
+	SnotelTemps []snow.Temp
+	Flow        []GaugeReading // latest river discharge per gauge
+	Temps       *flow.Series   // daily air temperature since 1 October
+	Aurora      *AuroraInput   // SWPC Kp and OVATION; nil = no data
 }
 
 // Snapshot is the JSON our endpoint serves. Every field says where it
@@ -50,12 +52,13 @@ type Snapshot struct {
 	SnowLevel    *SnowLevel    `json:"snowLevel,omitempty"`
 	Forecast     *Forecast     `json:"forecast,omitempty"`
 	Radar        *RadarOut     `json:"radar,omitempty"`
-	Snow         *SnowOut      `json:"snow,omitempty"`     // snow on the ground; see snow.go
-	Smoke        *SmokeOut     `json:"smoke,omitempty"`    // smoke aloft; see smoke.go
-	Flow         *FlowOut      `json:"flow,omitempty"`     // river discharge; see water.go
-	LakeTemp     *LakeTempOut  `json:"lakeTemp,omitempty"` // for the lake ice estimate
-	Aurora       *AuroraOut    `json:"aurora,omitempty"`   // northern lights; see aurora.go
-	PrecipSource string        `json:"precipSource"`       // radar, radar+station, station, none, unknown
+	Snow         *SnowOut      `json:"snow,omitempty"`      // snow on the ground; see snow.go
+	Smoke        *SmokeOut     `json:"smoke,omitempty"`     // smoke aloft; see smoke.go
+	Flow         *FlowOut      `json:"flow,omitempty"`      // river discharge; see water.go
+	LakeTemp     *LakeTempOut  `json:"lakeTemp,omitempty"`  // for the lake ice estimate
+	Inversion    *InversionOut `json:"inversion,omitempty"` // valley inversion; see inversion.go
+	Aurora       *AuroraOut    `json:"aurora,omitempty"`    // northern lights; see aurora.go
+	PrecipSource string        `json:"precipSource"`        // radar, radar+station, station, none, unknown
 	LocalPrecip  []LocalPrecip `json:"localPrecip"`
 	Credit       string        `json:"credit"`
 	Fixture      string        `json:"fixture,omitempty"` // set only in fixture mode
@@ -363,6 +366,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 	}
 	s.Snow = snowFrom(in, now)
 	s.Smoke = smokeFrom(in, now)
+	s.Inversion = inversionFrom(in, now)
 	s.Flow = flowFrom(in, now)
 	s.LakeTemp = lakeTempFrom(in, now)
 	s.Aurora = auroraFrom(in, now)

@@ -13,6 +13,7 @@ hosts, through `src/upstream`; browsers call only our own `/api/weather`
 
 | NOAA NWS NOHRSC SNODAS daily snow depth (product 1036), archive at NSIDC (data set G02158, doi:10.7265/N5TB14TC) | `https://noaadata.apps.nsidc.org/NOAA/G02158/masked/<yyyy>/<mm>_<Mon>/SNODAS_<yyyymmdd>.tar`, read with HTTP range requests: the tar headers, then only the depth member (about 4 MB of the 16 to 22 MB tar) | https://nsidc.org/data/g02158/versions/1 (read 2026-12-27): NOAA work, public domain in the United States; NSIDC asks for the citation above. The page notes the data set moved to a "Basic" level of service (a risk: posting could stop) | No login or key; no rate guidance published. One tar per day, posted about 14:00 UTC; the server sends `Accept-Ranges: bytes`, ETag and Last-Modified | Per day: one header walk, 6 range requests (`snow.Find`); a stored day is never asked for again; a missing day is tried again after 3 h at the earliest; 6 per hour ceiling, about 10 per day at most; served up to 72 h after it was fetched; a model day older than 80 h is not shown |
 | USDA NRCS SNOTEL, AWDB REST service | `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=<the 9 stations>&elements=SNWD&duration=HOURLY&beginDate=...&endDate=...` (one call for all nine stations, last 6 hours) | No terms page found for the API (2026-12-27); NRCS data are US government data, treated as public domain and credited to NRCS. Hourly values are provisional and subject to revision | No key; hourly values arrive about an hour late | At most hourly, 2 per hour ceiling, stale up to 6 h; a reading older than 6 h is not used |
+| USDA NRCS SNOTEL air temperature (inversions) | the SNOTEL call above with `elements=SNWD,TOBS` and one more station (671, Ochoco Meadows); still one call | as above; provisional | as above | no extra requests: at most hourly, 2 per hour ceiling, stale up to 6 h |
 | NOAA NESDIS Hazard Mapping System (HMS) smoke polygons, KML | `https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/Smoke_Polygons/KML/<yyyy>/<mm>/hms_smoke<yyyymmdd>.kml` (the UTC day of now minus 3 hours) | https://www.ospo.noaa.gov/products/land/hms.html (read 2026-12-27 by the research for this round): NOAA product, public domain in the United States | No key; one file per UTC day, rewritten as analysts add satellite passes (several times a day); ETag and Last-Modified sent; a clean day is a valid file with no placemarks | At most every 30 min, 2 per hour ceiling, conditional; stale up to 12 h; only polygons near the box are kept; an analysis that ended more than 12 h ago does not count |
 | NOAA Space Weather Prediction Center, planetary K index (observed, estimated and 3 day forecast) | `https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json` (about 7 KB) | SWPC pages link https://www.weather.gov/disclaimer as their terms (read 2026-12-27): public domain, free for any lawful purpose; do not claim it as your own, imply endorsement, or present modified content as official | No key; no rate guidance published; `cache-control: max-age=60`, ETag and Last-Modified sent | At most every 15 min, 5 per hour ceiling, stale up to 3 h |
 | NOAA SWPC OVATION aurora 30 to 90 minute forecast | `https://services.swpc.noaa.gov/json/ovation_aurora_latest.json` (about 0.9 MB) | as above | as above | Only while Kp is 6.67 or more; at most every 15 min, 5 per hour ceiling, stale up to 1 h; a model run older than 90 min does not count |
@@ -217,3 +218,37 @@ not done it gets `{"status":"unavailable","reason":"warming"}` with
 `Cache-Control: no-store`, and the build carries on for the next request.
 Provider timestamps ahead of our clock (10 minutes for observations and the
 forecast, 2 minutes for radar) are rejected, never shown.
+
+## Valley inversions
+
+Cold air trapped in the Deschutes basin. Valley: the four NWS stations
+(median temperature and elevation, at least two, at most 2 h old). Aloft:
+hourly air temperature at Mckenzie, Hogg Pass, Ochoco Meadows, Irish Taylor
+and Three Creeks Meadow SNOTEL (1,454 to 1,731 m, at most 3 h old, and not
+served stale). api.weather.gov lists only airport stations near Bend, and the
+nearest radiosondes (Salem, Medford, Boise) are outside the basin.
+
+An inversion needs at least two high sites, and at least half of those
+reporting, 2.0 C or more warmer than the valley. On 2026-11-01 to 12-28 that
+held in about 2 % of hours. Strength is the median of those differences; the
+lapse rate is -dT/dz from the valley to each warm site.
+
+Estimated, not measured: the top of the cold air. It is somewhere between the
+valley floor and the lowest warm site; the snapshot takes the middle (about
+1,200 to 1,350 m). Surface stations on slopes also differ from the free air,
+and SNOTEL temperatures are provisional.
+
+Fog or haze: fog when a station sees under 1 km or reports fog, or the median
+relative humidity (Magnus formula, Alduchov and Eskridge 1996) is 95 % or
+more and no station sees 5 km or more; otherwise haze, thicker with humidity.
+The layer's thickness follows the visibility the valley stations measure
+(Koschmieder: extinction = 3.912 / visibility; the lowest one in fog, the
+median otherwise). They report nothing beyond 10 miles, so a clear cold pool
+is drawn at most as thick as 10 miles of visibility allows, and the readout
+says "cold air", not haze. The billows on the fog are a look, not data. West of
+121.75 W (the crest) nothing is drawn.
+
+Switches: `WEATHER_INVERSION=off` on the server (no TOBS in the call, nothing
+in the snapshot; `WEATHER_SNOW=off` has the same effect), or
+`data-world-inversion="0"` on the hero in the page. The lowest quality tier
+has no layer and uses the scene's valley fog term, whose top is fixed.

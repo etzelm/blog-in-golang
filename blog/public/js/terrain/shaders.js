@@ -22,7 +22,7 @@ export function header(gl2, stage, defines = "") {
 
 // one height grid: texture, geo = (x0 km, y0 km north of cell (0,0), cell km),
 // size = (w, h), range = (min km, step km)
-const grid = (n) => `
+export const grid = (n) => `
 uniform sampler2D u${n};
 uniform vec3 u${n}Geo;
 uniform vec2 u${n}Size;
@@ -64,7 +64,7 @@ void main() {
 }`;
 
 // cheap hash without sin (after Dave Hoskins, "Hash without Sine")
-const NOISE = `
+export const NOISE = `
 float vhash(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
