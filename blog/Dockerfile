@@ -94,13 +94,14 @@ FROM alpine:3.25 AS runtime
 # adds a `klogd` group, which takes the first free system gid. Run after the
 # upgrade, `addgroup -g 101` fails with "gid '101' in use". The host volumes
 # are owned by 101:101, so the ids stay fixed.
-RUN addgroup -g 101 -S blog && adduser -u 101 -S blog -G blog
 
 # Update package index and upgrade all packages to latest versions for security
 # Combine RUN commands to reduce layers and improve build cache efficiency
 RUN apk update && apk upgrade && \
     apk --no-cache add ca-certificates tzdata && \
     rm -rf /var/cache/apk/*
+
+RUN addgroup -g 101 -S blog && adduser -u 101 -S blog -G blog
 
 # Create and configure the certmagic directory for the blog user
 # Ensure the non-root user owns the directory where certmagic stores data
