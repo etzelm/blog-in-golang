@@ -273,7 +273,7 @@ func (r *records) times() ([]time.Time, error) {
 	for _, p := range r.smoke {
 		ts = append(ts, p.Start, p.End.Add(hold))
 	}
-	_, err := filterAWDB(r.awdb, func(_ string, t time.Time) bool {
+	_, err := filterAWDB(r.awdb, func(_, _ string, t time.Time) bool {
 		ts = append(ts, t, t.Add(hold))
 		return true
 	})
@@ -302,7 +302,7 @@ func (r *records) inputs(t time.Time) (weather.Inputs, error) {
 		}
 	}
 	if r.day.Temps {
-		b, err := filterAWDB(r.awdb, func(_ string, at time.Time) bool { return holds(at, t) })
+		b, err := filterAWDB(r.awdb, func(_, _ string, at time.Time) bool { return holds(at, t) })
 		if err != nil {
 			return in, err
 		}
@@ -356,19 +356,19 @@ func (r *records) smokeAt(t time.Time) *[]smoke.Polygon {
 }
 
 // snow is the depth field for the whole day, from the model or the stations
-// at its start.
+// as the day began.
 func (r *records) snow() (map[string]any, error) {
 	in := weather.Inputs{Snodas: r.snodas}
 	if !r.day.Snodas.IsZero() && r.awdb != nil {
-		b, err := filterAWDB(r.awdb, func(_ string, t time.Time) bool { return !t.After(r.from) })
+		b, err := filterAWDB(r.awdb, func(_, _ string, t time.Time) bool { return !t.After(r.day.From) })
 		if err != nil {
 			return nil, err
 		}
-		if in.Snotel, err = snow.ParseSnotel(b, r.from); err != nil {
+		if in.Snotel, err = snow.ParseSnotel(b, r.day.From); err != nil {
 			return nil, err
 		}
 	}
-	s := weather.Build(in, r.from).Snow
+	s := weather.Build(in, r.day.From).Snow
 	if s == nil {
 		return nil, nil
 	}
@@ -450,7 +450,7 @@ type awdbValue struct {
 }
 
 // filterAWDB cuts an AWDB hourly answer to the values keep wants.
-func filterAWDB(body []byte, keep func(element string, t time.Time) bool) ([]byte, error) {
+func filterAWDB(body []byte, keep func(site, element string, t time.Time) bool) ([]byte, error) {
 	if body == nil {
 		return []byte("[]"), nil
 	}
@@ -464,7 +464,7 @@ func filterAWDB(body []byte, keep func(element string, t time.Time) bool) ([]byt
 		for _, d := range st.Data {
 			d.Values = slices.DeleteFunc(d.Values, func(v awdbValue) bool {
 				t, err := time.ParseInLocation("2006-01-02 15:04", v.Date, flow.PST)
-				return err != nil || v.Value == nil || !keep(d.Element.Code, t.UTC())
+				return err != nil || v.Value == nil || !keep(st.Triplet, d.Element.Code, t.UTC())
 			})
 			if len(d.Values) > 0 {
 				data = append(data, d)

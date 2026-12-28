@@ -300,6 +300,62 @@ cloud mask (many bands, handles low cloud at night) but is NetCDF4/HDF5, which
 needs a reader we do not have. NESDIS STAR sector JPGs are in satellite
 projection with drawn borders and about 740 KB each.
 
+## Recorded days
+
+`public/terrain/moments/` holds a few past days for the time control, built by
+`dev/cmd/moments` and committed. Nothing is fetched at runtime. From `blog/`:
+
+    go run ./dev/cmd/moments -fetch dev/cmd/moments/raw && go run ./dev/cmd/moments
+
+The first half reads the archives once, one request at a time with a pause and
+a plain User-Agent, checks each answer with the live parsers and keeps only
+the box and the hours needed (`dev/cmd/moments/raw/`, under 200 KB). A file
+that is there is not asked for again; one that cannot be had is named and left
+out, and a later run asks for it again. The second half works offline and
+gives the same bytes every time.
+
+| Day | Hours (Bend) | In the repo already |
+| --- | --- | --- |
+| Northern lights, 2024-05-10 | 6 PM to 6 AM, opens 11:45 PM | Kp (`kp-20240511.json`) |
+| Wildfires, 2024-09-10 | 3 PM to 3 PM, opens 3:20 AM, after the night pass of 3:13 AM, which has the most detections | FIRMS rows (`firms-*-20240910.csv`) |
+| Valley fog, 2026-12-20 | 10 to 11 AM while only the reports of 10:55 and 10:56 are known, the whole day with the station archive; opens 10:56 AM | three stations and five SNOTEL sites (`inversion-20261220.json`) |
+
+| Archive | What for | URL |
+| --- | --- | --- |
+| Iowa Environmental Mesonet, ASOS and AWOS reports of BDN, RDM, 6K5 and S39 | temperature, wind, visibility, clouds, present weather | `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=<id>&data=...&tz=Etc%2FUTC&format=onlycomma&missing=M` (no key; its terms page has not been read yet) |
+| NOAA HMS smoke, NOAA SNODAS, USDA NRCS SNOTEL, OWRD | smoke, snow, mountain temperature, rivers | the URLs in the table at the top, with the day's dates |
+
+Rules:
+
+- A frame is `Build`'s snapshot of the records that stand at its time, and
+  stands until the next frame. A station report, a mountain temperature and a
+  gauge value count for an hour and then end, with nothing in their place. The
+  live limits are longer.
+- Smoke counts during the hours of the satellite images it was drawn from and
+  one hour more. At night there is none: unknown, not clean air.
+- A fire detection counts from its satellite pass on, for 24 hours. What burned
+  before the first pass in the record is unknown.
+- Snow is one field a day: the SNODAS grid valid on the evening before, else
+  the station fit. No snow archive is asked for in September; that day says
+  nothing about snow, not that the ground was bare.
+- No forecast grid, radar or satellite cloud picture: there is no archive of
+  them here. The snow level that `Build` estimates is dropped.
+- Never read: the constructed fixtures (`ovation-storm.json` and others). A test
+  holds the list of files that may be read.
+
+The northern lights are computed. Recorded is only Kp. NOAA SWPC
+(https://www.spaceweather.gov/content/tips-viewing-aurora): on average the
+oval's edge toward the equator is at 66 degrees magnetic latitude at Kp 0 and
+moves about 2 degrees per Kp, to 48 at Kp 9. The edge is turned into a latitude
+at Bend's longitude in a dipole field with the IGRF-14 pole (80.8 N 72.8 W) and
+held between 44 and 53 N; that night it was at 44, over Bend, throughout. The probability north of it is our
+own rule, a look: 10 percent at Kp 6.67 (the live threshold) rising in a
+straight line to 60 at Kp 9, where the scene is at full brightness.
+
+Each file has `facts`: per thing in the scene whether it is recorded, modelled
+(SNODAS), computed (sun and moon, aurora, inversion, the station snow fit) or
+unknown, with its source. The tool writes them from the files that are there.
+
 ## Build-time data (no runtime calls)
 
 The elevation data (USGS 3DEP) and the star catalogue are assets built by the

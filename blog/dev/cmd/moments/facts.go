@@ -160,9 +160,9 @@ func (r *records) stationFacts() []fact {
 	one("visibility", "Visibility", func(o *weather.Obs) bool { return o.VisM != nil }, func(o *weather.Obs) string {
 		mi := *o.VisM / 1609.344
 		if mi >= 9.95 {
-			return "clear sight for 10 miles or more"
+			return "sight for 10 miles or more"
 		}
-		return fmt.Sprintf("sight for only %s miles", trim(mi))
+		return fmt.Sprintf("sight for %s miles", trim(mi))
 	})
 	one("wind", "Wind", func(o *weather.Obs) bool { return o.WindKmh != nil }, func(o *weather.Obs) string {
 		mph := math.Round(*o.WindKmh / 1.609344)
@@ -216,7 +216,7 @@ func (r *records) smokeFact(m *moment) fact {
 	}
 	switch {
 	case rank > 0:
-		return say("smoke", recorded, srcHMS, "Analysts drew %s smoke high above this map from satellite images, which is not the air at the ground.", smoke.Names[rank])
+		return say("smoke", recorded, srcHMS, "Analysts drew %s smoke above this map from daylight satellite images, which say nothing of the air at the ground or of the night.", smoke.Names[rank])
 	case r.smokeDays > 0 && r.smokeDays == len(r.day.Smoke):
 		return say("smoke", recorded, srcHMS, "Analysts drew no smoke over this map in these hours, though they cannot see it at night.")
 	}

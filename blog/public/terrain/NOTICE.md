@@ -14,6 +14,8 @@ Water attribution line: Lakes and rivers: USGS National Hydrography Dataset (NHD
 
 Night lights attribution line: Night lights: VIIRS Day/Night Band monthly composites by the Earth Observation Group (Payne Institute, Colorado School of Mines) from NOAA NCEI data, via World Bank Light Every Night. CC BY 4.0.
 
+Recorded days attribution line: Recorded days (moments/): Kp from GFZ Potsdam (CC BY 4.0); NASA FIRMS; airport reports from the Iowa Environmental Mesonet; USDA NRCS SNOTEL; and, for the days whose archive files are committed, NOAA HMS, NOAA SNODAS via NSIDC and the Oregon Water Resources Department. Sources and rules: `blog/src/weather/DATA-SOURCES.md`, "Recorded days".
+
 ## Sources
 
 | Data | Name and URL | Last-Modified | SHA-256 |
