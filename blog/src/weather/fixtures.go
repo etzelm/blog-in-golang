@@ -42,7 +42,7 @@ var fixtureFS embed.FS
 // polygon over the whole box), smoke-heavy (heavy over Bend inside medium
 // and light), smoke-missing (no HMS file); they carry the recorded snow.
 // The weather and snow states carry no smoke data.
-var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "water-open", "water-frozen"}
+var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "inversion", "inversion-haze", "water-open", "water-frozen"}
 
 // auroraStates are the northern lights states (fixtureaurora.go). They are
 // kept apart because their moment is a night in May 2024, without snow or
@@ -56,6 +56,10 @@ type fixture struct {
 	// recorded snow
 	snodas *snow.Box
 	snotel []snow.Reading
+	// SNOTEL air temperatures, and for the inversion states the station
+	// values of the recorded inversion
+	temps []snow.Temp
+	inv   map[string]*Obs
 	// the moment the fixture describes: 12 minutes after the recorded KBDN
 	// observation; snapshots of a fixture are built at this time
 	at time.Time
@@ -120,7 +124,21 @@ func fixtureProvider(name string) (provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &fixture{name: name, obs: obs, grid: g, snodas: box, snotel: rs, at: obs["KBDN"].Time.Add(12 * time.Minute)}
+	file, ok := inversionFiles[name]
+	if !ok {
+		file = normalTemps
+	}
+	inv, temps, err := loadInversion(file)
+	if err != nil {
+		return nil, err
+	}
+	at := obs["KBDN"].Time.Add(12 * time.Minute)
+	if inv != nil {
+		for i := range temps {
+			temps[i].Time = at.Add(-time.Hour)
+		}
+	}
+	f := &fixture{name: name, obs: obs, grid: g, snodas: box, snotel: rs, temps: temps, inv: inv, at: at}
 	if strings.HasPrefix(name, "aurora-") {
 		f.at = stormAt
 	}
@@ -129,6 +147,7 @@ func fixtureProvider(name string) (provider, error) {
 
 // fixtureSnow sets the snow inputs of a state.
 func (f *fixture) fixtureSnow(in *Inputs) {
+	in.SnotelTemps = append([]snow.Temp{}, f.temps...)
 	box := *f.snodas
 	box.MM = append([]int16{}, f.snodas.MM...)
 	rs := append([]snow.Reading{}, f.snotel...)
@@ -229,6 +248,10 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 		bend.Present = nil
 		setLayer(&g, "skyCover", 100)
 	}
+	if f.inv != nil {
+		f.invert(in.Obs)
+		setLayer(&g, "skyCover", 5)
+	}
 	in.Radar, in.Flags = radar, flags
 	return in
 }
@@ -274,4 +297,48 @@ func (f *fixture) fixtureSmoke() *[]smoke.Polygon {
 		return nil
 	}
 	return &ps
+}
+
+// Inversion states: clear weather with the station values and SNOTEL air
+// temperatures of a recorded inversion (stations from the Iowa Environmental
+// Mesonet ASOS archive, SNOTEL from AWDB, read 2026-12-27), moved to the
+// fixture's moment like every other state's changes. "inversion" is basin fog
+// on 2026-12-20 18:55Z, "inversion-haze" a dry inversion on 2026-11-09
+// 15:56Z. Every other state carries the SNOTEL temperatures of its own
+// recorded hour (2026-12-26 16:00 PST), a normal profile.
+var inversionFiles = map[string]string{"inversion": "fixtures/inversion-20261220.json", "inversion-haze": "fixtures/inversion-20261109.json"}
+
+const normalTemps = "fixtures/inversion-none-20261226.json"
+
+// loadInversion reads a recorded file: station observations in our compact
+// form (none in the normal file) and the AWDB answer as received.
+func loadInversion(file string) (map[string]*Obs, []snow.Temp, error) {
+	b, err := fixtureFS.ReadFile(file)
+	if err != nil {
+		return nil, nil, err
+	}
+	var doc struct {
+		Obs    map[string]*Obs `json:"obs"`
+		Snotel json.RawMessage `json:"snotel"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return nil, nil, err
+	}
+	temps, err := snow.ParseSnotelTemps(doc.Snotel)
+	return doc.Obs, temps, err
+}
+
+// invert gives the stations the recorded inversion's values; a station the
+// record lacks is left out.
+func (f *fixture) invert(obs map[string]*Obs) {
+	for id, o := range obs {
+		r := f.inv[id]
+		if r == nil {
+			delete(obs, id)
+			continue
+		}
+		o.Text, o.TempC, o.DewC, o.VisM = "", r.TempC, r.DewC, r.VisM
+		o.Clouds, o.Present, o.CloudsRep = r.Clouds, r.Present, true
+		o.WindKmh, o.WindDir, o.GustKmh = f64(0), nil, nil
+	}
 }

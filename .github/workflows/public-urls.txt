@@ -34,6 +34,7 @@ https://mitchelletzel.com/public/js/terrain/flow.js
 https://mitchelletzel.com/public/js/terrain/format.js
 https://mitchelletzel.com/public/js/terrain/gl.js
 https://mitchelletzel.com/public/js/terrain/interact.js
+https://mitchelletzel.com/public/js/terrain/inversion.js
 https://mitchelletzel.com/public/js/terrain/labels.js
 https://mitchelletzel.com/public/js/terrain/labelsolve.js
 https://mitchelletzel.com/public/js/terrain/landcover.js

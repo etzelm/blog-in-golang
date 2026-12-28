@@ -24,9 +24,10 @@ import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { TIERS, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
-import { scene as wxScene, dim as wxDim, texGeo, curtains, validSnapshot } from "./wx.js";
+import { scene as wxScene, dim as wxDim, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
+import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
 import { waterScene, riverAttr, lakeState, iceLine, snowAt, validFlow, validTemps } from "./flow.js";
 import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
@@ -459,7 +460,13 @@ export async function start(root, win = window) {
     const avoid = keepOut();
     const fr = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
     const { shot, c, climbing, sec, ms } = fr;
-    const W = st.wx && st.wx.active ? st.wx : null;
+    let W = st.wx && st.wx.active ? st.wx : null;
+    let wxFrame = W ? st.wxFrame : null;
+    // a valley inversion: clear above its top, and its own layer below (tiers
+    // 2 and 3, seen from above) or the valley fog term (tier 1, or from inside)
+    const inv = W && st.inv && st.inv.sigma > 0 ? st.inv : null;
+    const layer = inv && TIERS[st.tier].inversionLayer && c.eye[1] > inv.topKm * c.exag ? inv : null;
+    if (inv) ({ wx: W, frame: wxFrame } = clearAbove(W, wxFrame, inv));
     let L = fr.L;
     let fogK = small ? [8, 0.022] : [12, 0.014];
     if (W) {
@@ -468,7 +475,7 @@ export async function start(root, win = window) {
     }
     // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
     if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
-    L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W), valley: W.fog } : x, st.smokeK));
+    L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
     // the moon at its true size and phase, dimmed by cloud and smoke like the sun
@@ -483,7 +490,7 @@ export async function start(root, win = window) {
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
-    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null, snow: st.snowFrame }, L);
+    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -1192,6 +1199,7 @@ export async function start(root, win = window) {
       st.wxFrame = null;
       st.snowFrame = null;
       st.smokeK = 0;
+      st.inv = null;
       st.aurora = null;
       try { renderer.setWeather(null); } catch (e2) { /* nothing was drawn */ }
       st.wx = null;
@@ -1218,13 +1226,19 @@ export async function start(root, win = window) {
     const smWas = st.smokeK;
     st.smokeK = sm.k;
     set("worldSmoke", sm.state);
+    // a valley inversion (data-world-inversion="0" turns it off)
+    const iv = inversionScene(snap, { enabled: wx.active && root.dataset.worldInversion !== "0", mode: st.timeMode });
+    const ivWas = st.inv;
+    st.inv = iv;
+    set("worldInversionState", iv.state);
+    renderer.setInversion(iv.sigma > 0 ? { west: toKm(CREST_LON, wideT.lat0, wideT.lon0, wideT.lat0)[0] } : null);
     const wa = showWater(snap);
     // northern lights, only with live weather: without it the cloud over them is
     // unknown. The state is published with the next frame (draw)
     const au = auroraScene(snap, { enabled: wx.active || wx.state === "moment", mode: st.timeMode });
     const auWas = st.aurora;
     st.aurora = au;
-    const extra = [sn.line, sm.line, au.line, ...wa.lines].filter(Boolean);
+    const extra = [iv.line, sn.line, sm.line, au.line, ...wa.lines].filter(Boolean);
     const lines = extra.length && wx.lines.length ? [...wx.lines, ...extra] : wx.lines;
     set("worldWx", wx.state);
     root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
@@ -1258,7 +1272,7 @@ export async function start(root, win = window) {
       st.wxFrame = null;
     }
     // redraw only for a real change, and never for a hidden page
-    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k || wa.changed) kick();
+    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k || wa.changed || (ivWas && ivWas.line) !== iv.line) kick();
     else if (st.visible && (!auWas || auWas.state !== au.state || auWas.k !== au.k || auWas.green !== au.green)) kick();
   }
   function wxFetch() {
@@ -1284,6 +1298,8 @@ export async function start(root, win = window) {
         if (sv) v.snow = sv;
         const smv = validSmoke(snap.smoke, Date.parse(v.now), v.status === "fixture");
         if (smv) v.smoke = smv;
+        const ivv = validInversion(snap.inversion, Date.parse(v.now), v.status === "fixture");
+        if (ivv) v.inversion = ivv;
         const fl = validFlow(snap.flow, Date.parse(v.now), v.status === "fixture");
         if (fl) v.flow = fl;
         const lt = validTemps(snap.lakeTemp, Date.parse(v.now), v.status === "fixture");

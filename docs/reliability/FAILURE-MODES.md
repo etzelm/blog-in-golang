@@ -299,6 +299,9 @@ test reaches the network.
 | 4 | L4W-48 a gauge reads nonsense (negative, absurd, ice affected) | values outside 0 to 200000 cfs and USGS ice qualifiers are dropped | as L4W-47 | line width bounded to 0.6 to 1.6 of normal whatever the value | next good value | `TestParseOWRD`, `TestParseUSGS`; unit `flow.test.js` |
 | 4 | L4W-49 daily air temperatures missing, full of gaps, or from another season | fewer than 3 stations make no day; over 15 percent of days missing, a record ending over 5 days ago, or another water year is refused | open lakes and nothing said about ice | no estimate from a poor record | next good answer | `TestLakeTempFrom`, `TestParseTemps`; unit `flow.test.js`, `world-flow.test.js`; fuzz `FuzzParseTemps` |
 | 4 | L4W-50 the ice estimate read as an observation | n/a | none | the readout says "estimated from air temperatures", the credit "not an observation of the ice" | n/a | unit `flow.test.js` "says frozen lakes or open water, as an estimate"; e2e `flow.spec.js` |
+| 4 | L4W-51 SNOTEL air temperatures missing, old (over 3 h), served stale, or out of range | the snapshot has no `inversion`; `blog_upstream_calls_total{source="snotel"}` | no layer and no line; the scene as without the feature | ages and ranges checked, at least two sites; nothing assumed | next hourly call | `TestInversionOffWhenMissingOrStale`, `TestSnotelStoredForm` |
+| 4 | L4W-52 one bad valley or high sensor (a false inversion) | n/a | fog or haze drawn that is not there | two stations per level, medians, half of the high sites must agree, 2 C margin | `WEATHER_INVERSION=off` | `TestInversionThresholds` |
+| 4 | L4W-53 old disk cache entry (depth only) after a release | n/a | no inversion until the next SNOTEL call | both stored forms are read | next hourly call | `TestSnotelStoredForm` |
 ## Layer 5: Host and deploy
 
 | Layer | Failure | Detection | Visitor impact | Mitigation | Recovery | Proof |

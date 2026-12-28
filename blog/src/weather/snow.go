@@ -126,6 +126,19 @@ func snotelURL(now time.Time) string {
 // snotelZone: AWDB takes and gives station local standard time.
 var snotelZone = time.FixedZone("PST", -8*3600)
 
+// withTemps adds air temperature, and the high sites that report it, to the
+// SNOTEL call: still one request, for inversion.go.
+func withTemps(u string) string {
+	u = strings.Replace(u, "stationTriplets="+snow.Triplets(), "stationTriplets="+snow.TempTriplets(), 1)
+	return strings.Replace(u, "elements=SNWD&", "elements=SNWD,TOBS&", 1)
+}
+
+// storedSnotel is the fetch layer's stored form of one AWDB answer.
+type storedSnotel struct {
+	Depth []snow.Reading `json:"depth"`
+	Temps []snow.Temp    `json:"temps,omitempty"`
+}
+
 // decodeSnotel keeps the latest valid reading per station (ages are
 // checked when the snapshot is built).
 func decodeSnotel(body []byte) ([]byte, error) {
@@ -133,7 +146,22 @@ func decodeSnotel(body []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(rs)
+	temps, err := snow.ParseSnotelTemps(body)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(storedSnotel{Depth: rs, Temps: temps})
+}
+
+// decodeStoredSnotel also reads the depth-only array an earlier release left
+// in the disk cache.
+func decodeStoredSnotel(body []byte) (storedSnotel, bool) {
+	var s storedSnotel
+	if json.Unmarshal(body, &s) == nil {
+		return s, true
+	}
+	err := json.Unmarshal(body, &s.Depth)
+	return s, err == nil
 }
 
 // snowFetch is the live snow input: SNODAS from the cache at once, with a
@@ -163,10 +191,16 @@ func (p liveProvider) gatherSnow(ctx context.Context, now time.Time, in *Inputs)
 			in.Snodas, in.Stale["snodas"] = b, r.Stale
 		}
 	}
-	if r, err := p.c.Get(ctx, srcSnotel, "box", snotelURL(now)); err == nil {
-		var rs []snow.Reading
-		if json.Unmarshal(r.Body, &rs) == nil {
-			in.Snotel, in.Stale["snotel"] = rs, r.Stale
+	su := snotelURL(now)
+	if p.inversion {
+		su = withTemps(su)
+	}
+	if r, err := p.c.Get(ctx, srcSnotel, "box", su); err == nil {
+		if s, ok := decodeStoredSnotel(r.Body); ok {
+			in.Snotel, in.Stale["snotel"] = s.Depth, r.Stale
+			if p.inversion {
+				in.SnotelTemps = s.Temps
+			}
 		}
 	}
 }

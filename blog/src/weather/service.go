@@ -30,8 +30,11 @@ type liveProvider struct {
 	c     *upstream.Client
 	snow  *snowFetch
 	smoke bool // HMS smoke polygons (WEATHER_SMOKE); off in test providers
-	flow  bool // river gauges (WEATHER_FLOW); off in test providers
-	ice   bool // season temperatures for lake ice (WEATHER_ICE); off in test providers
+	// SNOTEL air temperatures for inversions (WEATHER_INVERSION); off in
+	// test providers
+	inversion bool
+	flow      bool // river gauges (WEATHER_FLOW); off in test providers
+	ice       bool // season temperatures for lake ice (WEATHER_ICE); off in test providers
 	// SWPC northern lights (WEATHER_AURORA); off in test providers
 	aurora bool
 }
@@ -94,7 +97,7 @@ func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
 		sn.Stale = map[string]bool{}
 		p.gatherSnow(ctx, now, &sn)
 		mu.Lock()
-		in.Snodas, in.Snotel = sn.Snodas, sn.Snotel
+		in.Snodas, in.Snotel, in.SnotelTemps = sn.Snodas, sn.Snotel, sn.SnotelTemps
 		for k, v := range sn.Stale {
 			in.Stale[k] = v
 		}
@@ -214,6 +217,8 @@ func newService(p provider, mode string) *Service {
 //	WEATHER=live (default) | off | fixture:<one of fixtureStates or auroraStates>
 //	        | fixtures (e2e: ?state=<one of those> picks it per request)
 //	WEATHER_SNOW=off       no snow sources (SNODAS, SNOTEL) in live mode
+//	WEATHER_INVERSION=off  no SNOTEL air temperatures, so no inversion
+//	                       (WEATHER_SNOW=off turns it off too)
 //	WEATHER_SMOKE=hms (default) | off   smoke aloft from NOAA HMS; any
 //	                       other value turns smoke off (a ground air-quality
 //	                       source such as AirNow would be a new value here)
@@ -271,7 +276,7 @@ func FromEnv(userAgent string) *Service {
 		}
 		c := upstream.NewClient(userAgent, dir)
 		log.WithFields(log.Fields{"mode": mode, "persistent": dir != ""}).Info("weather")
-		lp := liveProvider{c: c}
+		lp := liveProvider{c: c, inversion: os.Getenv("WEATHER_INVERSION") != "off"}
 		if os.Getenv("WEATHER_SNOW") != "off" {
 			lp.snow = &snowFetch{}
 		}

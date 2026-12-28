@@ -5,6 +5,7 @@ import { header, source, starsSource } from "./shaders.js";
 import { discRad, pixelRad } from "./moon.js";
 import { IDENTITY } from "./sky.js";
 import { waterSource } from "./water.js";
+import { inversionSource } from "./inversion.js";
 import { milkyWaySource } from "./milkyway.js";
 import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { PRESETS, dirFrom } from "./light.js";
@@ -140,6 +141,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let detail = null;
   let fine = null;
   let snow = null;
+  let mist = null;
   let land = null;
   let atm = null;
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
@@ -359,6 +361,48 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       if (m.look) gl.disableVertexAttribArray(look);
       gl.disableVertexAttribArray(p.a.aPos);
     }
+  }
+
+  // the inversion layer (inversion.js): the program is compiled the first
+  // time there is one to draw; west = its western limit in grid km
+  function setInversion(d) {
+    if (d && !mist) mist = { prog: check(gl, link(gl, "inversion", inversionSource()), ["aPos"]), west: 0 };
+    if (d) mist.west = d.west;
+  }
+
+  function drawInversion(f, L) {
+    const I = f.inversion;
+    const p = mist.prog;
+    const u = p.u;
+    const [x0, n0, cell] = wide.g.geo;
+    const [w, h] = wide.g.size;
+    gl.useProgram(p.p);
+    gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
+    gl.uniform1f(u.uExag, f.exag);
+    gl.uniform3fv(u.uEye, f.eye);
+    gl.uniform1f(u.uTopKm, I.topKm);
+    gl.uniform4f(u.uBox, x0, n0 - (h - 1) * cell, x0 + (w - 1) * cell, n0);
+    gl.uniform1f(u.uWest, mist.west);
+    gl.uniform1f(u.uSigma, I.sigma);
+    gl.uniform1f(u.uHaze, I.kind === "haze" ? 1 : 0);
+    gl.uniform1f(u.uTime, f.time || 0);
+    gl.uniform2fv(u.uWind, f.wind || ZERO2);
+    gl.uniform3fv(u.uSun, L.sun);
+    gl.uniform1f(u.uSunK, L.sunK);
+    gl.uniform3fv(u.uAmb, L.amb);
+    gl.uniform3fv(u.uFog, L.fog);
+    gl.uniform2fv(u.uFogK, f.fogK);
+    bindGrids(p);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(p.a.aPos);
+    gl.vertexAttribPointer(p.a.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disableVertexAttribArray(p.a.aPos);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
   }
 
   // town lights (lights.js lampPoints): the program is compiled when they
@@ -789,6 +833,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
     gl.disableVertexAttribArray(p.a.aPos);
     if (water) drawWater(f, L);
+    // over the ground and the water, under the route line
+    if (mist && f.inversion) drawInversion(f, L);
     drawLamps(f);
 
     if (route && f.route > 0) {
@@ -850,6 +896,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     setDetail(null);
     setFine(null);
     setSnow(null);
+    if (mist) gl.deleteProgram(mist.prog.p);
+    mist = null;
     setLand(null);
     if (wx) {
       setWeather(null);
@@ -866,5 +914,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWaterLook, setWeather, setSnow, setDetail, setFine, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setInversion, setDetail, setFine, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }
