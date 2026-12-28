@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/etzelm/blog-in-golang/src/weather/fires"
 	"github.com/etzelm/blog-in-golang/src/weather/flow"
 	"github.com/etzelm/blog-in-golang/src/weather/smoke"
 	"github.com/etzelm/blog-in-golang/src/weather/snow"
@@ -22,15 +23,18 @@ const maxFutureRadar = 2 * time.Minute
 
 // Inputs are the validated upstream data at one moment.
 type Inputs struct {
-	Obs      map[string]*Obs  // by station id
-	ObsStale map[string]bool  // served stale by the fetch layer
-	Grid     *Grid            //
-	Radar    *RadarGrid       // ReflectivityAtLowestAltitude
-	Flags    *RadarGrid       // PrecipFlag
-	Stale    map[string]bool  // per source name
-	Snodas   *snow.Box        // SNODAS depth over the box
-	Snotel   []snow.Reading   // latest SNOTEL depth per station
-	Smoke    *[]smoke.Polygon // HMS polygons near the box; nil = no data
+	Obs      map[string]*Obs    // by station id
+	ObsStale map[string]bool    // served stale by the fetch layer
+	Grid     *Grid              //
+	Radar    *RadarGrid         // ReflectivityAtLowestAltitude
+	Flags    *RadarGrid         // PrecipFlag
+	Stale    map[string]bool    // per source name
+	Snodas   *snow.Box          // SNODAS depth over the box
+	Snotel   []snow.Reading     // latest SNOTEL depth per station
+	Smoke    *[]smoke.Polygon   // HMS polygons near the box; nil = no data
+	Fires    *[]fires.Detection // FIRMS detections over the box; nil = no data
+	// FiresAsOf is set by fixtures only: the recorded moment of their fires.
+	FiresAsOf time.Time
 	// latest SNOTEL air temperatures; nil with WEATHER_INVERSION=off
 	SnotelTemps []snow.Temp
 	Flow        []GaugeReading // latest river discharge per gauge
@@ -54,6 +58,7 @@ type Snapshot struct {
 	Radar        *RadarOut     `json:"radar,omitempty"`
 	Snow         *SnowOut      `json:"snow,omitempty"`      // snow on the ground; see snow.go
 	Smoke        *SmokeOut     `json:"smoke,omitempty"`     // smoke aloft; see smoke.go
+	Fires        *FiresOut     `json:"fires,omitempty"`     // active fires; see fires.go
 	Flow         *FlowOut      `json:"flow,omitempty"`      // river discharge; see water.go
 	LakeTemp     *LakeTempOut  `json:"lakeTemp,omitempty"`  // for the lake ice estimate
 	Inversion    *InversionOut `json:"inversion,omitempty"` // valley inversion; see inversion.go
@@ -366,6 +371,7 @@ func Build(in Inputs, now time.Time) Snapshot {
 	}
 	s.Snow = snowFrom(in, now)
 	s.Smoke = smokeFrom(in, now)
+	s.Fires = firesFrom(in, now)
 	s.Inversion = inversionFrom(in, now)
 	s.Flow = flowFrom(in, now)
 	s.LakeTemp = lakeTempFrom(in, now)

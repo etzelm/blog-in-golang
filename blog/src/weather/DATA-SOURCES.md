@@ -15,6 +15,7 @@ hosts, through `src/upstream`; browsers call only our own `/api/weather`
 | USDA NRCS SNOTEL, AWDB REST service | `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=<the 9 stations>&elements=SNWD&duration=HOURLY&beginDate=...&endDate=...` (one call for all nine stations, last 6 hours) | No terms page found for the API (2026-12-27); NRCS data are US government data, treated as public domain and credited to NRCS. Hourly values are provisional and subject to revision | No key; hourly values arrive about an hour late | At most hourly, 2 per hour ceiling, stale up to 6 h; a reading older than 6 h is not used |
 | USDA NRCS SNOTEL air temperature (inversions) | the SNOTEL call above with `elements=SNWD,TOBS` and one more station (671, Ochoco Meadows); still one call | as above; provisional | as above | no extra requests: at most hourly, 2 per hour ceiling, stale up to 6 h |
 | NOAA NESDIS Hazard Mapping System (HMS) smoke polygons, KML | `https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/Smoke_Polygons/KML/<yyyy>/<mm>/hms_smoke<yyyymmdd>.kml` (the UTC day of now minus 3 hours) | https://www.ospo.noaa.gov/products/land/hms.html (read 2026-12-27 by the research for this round): NOAA product, public domain in the United States | No key; one file per UTC day, rewritten as analysts add satellite passes (several times a day); ETag and Last-Modified sent; a clean day is a valid file with no placemarks | At most every 30 min, 2 per hour ceiling, conditional; stale up to 12 h; only polygons near the box are kept; an analysis that ended more than 12 h ago does not count |
+| NASA FIRMS active fire detections, public 24 hour CSV files | `https://firms.modaps.eosdis.nasa.gov/data/active_fire/<dir>/csv/<name>_USA_contiguous_and_Hawaii_24h.csv` for `noaa-20-viirs-c2` (J1_VIIRS_C2), `noaa-21-viirs-c2` (J2_VIIRS_C2), `suomi-npp-viirs-c2` (SUOMI_VIIRS_C2) and `modis-c6.1` (MODIS_C6_1) | https://www.earthdata.nasa.gov/data/tools/firms/faq and https://www.earthdata.nasa.gov/engage/open-data-services-software-policies/data-use-guidance (read 2026-12-27): NASA mission data are CC0 unless marked; NASA asks to be credited, "NASA FIRMS" for imagery; no endorsement may be implied; near real time data carry the LANCE disclaimer (not for safety decisions) | No key and no login for these files (the area API needs a MAP_KEY and is not used). No rate guidance published for them; ETag and Last-Modified sent; rewritten several times a day | Per file: at most every 30 min, 2 per hour ceiling, conditional; stale up to 12 h; only detections over the box are kept |
 | NOAA Space Weather Prediction Center, planetary K index (observed, estimated and 3 day forecast) | `https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json` (about 7 KB) | SWPC pages link https://www.weather.gov/disclaimer as their terms (read 2026-12-27): public domain, free for any lawful purpose; do not claim it as your own, imply endorsement, or present modified content as official | No key; no rate guidance published; `cache-control: max-age=60`, ETag and Last-Modified sent | At most every 15 min, 5 per hour ceiling, stale up to 3 h |
 | NOAA SWPC OVATION aurora 30 to 90 minute forecast | `https://services.swpc.noaa.gov/json/ovation_aurora_latest.json` (about 0.9 MB) | as above | as above | Only while Kp is 6.67 or more; at most every 15 min, 5 per hour ceiling, stale up to 1 h; a model run older than 90 min does not count |
 | Oregon Water Resources Department (OWRD) near real time stream gauges, 8 stations on the rivers we draw | `https://apps.wrd.state.or.us/apps/sw/hydro_near_real_time/hydro_download.aspx?station_nbr=<id>&start_date=...&end_date=...&dataset=Instantaneous_Flow&format=tsv` (about 200 rows of 15 minute values) | No terms or licence page found (2026-12-28). https://www.oregon.gov/owrd/programs/streamslakessanddams/surfacewater/SurfaceWaterData/Pages/DataProcessing.aspx: same day values have "little or no data quality review", are provisional and may change; users are asked to say so, and the readout does | No key; no rate guidance published; gauges send about hourly | Per station: at most hourly, 2 per hour ceiling, stale up to 12 h; a value older than 12 h is not used |
@@ -200,6 +201,41 @@ open lakes. Egress, only while visitors come: at most 8 OWRD answers an hour,
 
 Fixtures: `water-open` is as recorded on 2026-12-26; `water-frozen` is the
 same record with colder temperatures and higher flows, constructed.
+
+## Active fires
+
+Each FIRMS row is one satellite pixel that was hot when the satellite passed:
+375 m (VIIRS) or 1 km (MODIS) at nadir, larger toward the edge of the swath
+(the `scan` and `track` columns), with its fire radiative power in MW (`frp`).
+The flames are far smaller than the pixel and their place in it is unknown.
+The scene scatters 30 m patches of fire over a disc with the pixel's area, as
+many as the power accounts for: flames near 1000 K give off about 57 kW per
+square metre, and a patch holds a front about 3 m deep (our assumption), so a
+16 MW detection lights 3 of the 156 patches in its pixel. The ground in the
+disc is drawn darker. At night the patches shine; in daylight they are glints.
+Rows FIRMS classes as low confidence (VIIRS "low", MODIS below 30) are
+dropped. The near real time files have no type column, so a hot industrial
+source would show too. Cloud and thick smoke hide fires from the satellites,
+and polar satellites pass only a few times a day, so "no detections" is not
+"no fire"; the scene then says nothing. The readout says how many detections
+and how old the newest one is. Data older than 24 hours is not drawn.
+`WEATHER_FIRES=off` turns the source off.
+
+Also checked, not used: NOAA HMS fire points (keyless, same host as the smoke
+file, but no pixel size per detection and it mixes in 2 km GOES pixels) and
+NIFC WFIGS incidents and perimeters (mapped outlines and reports, not
+satellite detections).
+
+The recorded fixtures are rows over the box from the FIRMS country archive
+(`/data/country/viirs-snpp/2024/viirs-snpp_2024_United_States.csv` and
+`/data/country/modis/2024/modis_2024_United_States.csv`, no login, fetched
+2026-12-27), 2024-09-09 22:00 to 2024-09-10 22:00 UTC.
+
+Credit line (in the snapshot): "Fires: NASA FIRMS active fire detections
+(VIIRS 375 m, MODIS 1 km), near real time satellite data."
+
+Egress: at most 8 calls an hour while visitors come, mostly 304s; a quiet
+winter day is about 0.3 MB for the four files, a fire season day a few MB.
 
 ## Build-time data (no runtime calls)
 

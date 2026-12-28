@@ -5,6 +5,7 @@ import { MAG_NORTH_DEG } from "./aurora.js";
 import { EXTINCTION_GLSL, K_EYE } from "./extinction.js";
 import { TOWN_GLSL } from "./lights.js";
 import { ATMOS } from "./sky.js";
+import { SHARE_MAX, PATCH_KM } from "./fires.js";
 
 // GLSL for the world. Written once in ESSL 1.00 style; header() turns it into
 // ESSL 3.00 for WebGL2. Heights live in RGBA8 textures (R = high byte, G = low
@@ -135,6 +136,40 @@ float snowCover(vec2 xn, float h, float slope, vec3 n) {
   return c * pow(1.0 - canopy * (0.35 + 0.3 * vnoise(xn * 14.0)), gLook);
 }`;
 
+// active fires (fires.js): R the satellite pixel footprints, G the share of
+// 30 m patches alight in them (of SHARE_MAX); box = (west x km, north n km,
+// width km, height km). A flame is thousands of times brighter than the night
+// ground, so even a patch far smaller than a screen pixel shows; in daylight
+// it is only a glint and the burnt ground shows instead.
+const FIRE = `
+uniform float uFireOn;
+uniform float uFireNight;
+uniform sampler2D uFire;
+uniform vec4 uFireBox;
+vec2 fireAt(vec2 xn, float blur) {
+  return texture2D(uFire, vec2((xn.x - uFireBox.x) / uFireBox.z, (uFireBox.y - xn.y) / uFireBox.w), blur).rg;
+}
+vec3 burnt(vec3 col, vec2 xn) {
+  return col * (1.0 - fireAt(xn, 0.0).r * (0.3 + 0.3 * vnoise(xn * 9.0)));
+}
+vec3 fireGlow(vec3 col, vec2 xn, float fog) {
+  float share = fireAt(xn, 0.0).g * ${SHARE_MAX.toFixed(2)};
+  vec2 q = xn / ${PATCH_KM.toFixed(3)};
+  // patches smaller than a screen pixel melt into their average
+  float far = smoothstep(0.5, 2.0, max(length(dFdx(q)), length(dFdy(q))));
+  vec2 cell = floor(q);
+  float r = length(fract(q) - 0.5);
+  float spot = vhash(cell) < share ? (1.0 - smoothstep(0.15, 0.5, r)) : 0.0;
+  float lit = mix(spot, share, far);
+  float gain = mix(0.5, 25.0, uFireNight);
+  float k = (1.0 - exp(-gain * lit)) * (1.0 - 0.5 * fog);
+  vec3 hot = mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.7, 0.32), k);
+  // light on the smoke and ground around it, at night
+  float around = 1.0 - exp(-12.0 * fireAt(xn, 2.5).g * ${SHARE_MAX.toFixed(2)});
+  col += vec3(0.20, 0.065, 0.012) * around * uFireNight * (1.0 - fog);
+  return mix(col, hot, k);
+}`;
+
 const surfaceFS = `
 uniform float uExag;
 uniform vec3 uLight;
@@ -171,6 +206,7 @@ float gCanopy = -1.0;
 float gLook = 1.0;
 float hAt(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
 ${SNOW}
+${FIRE}
 void main() {
   vec2 xn = vec2(vPos.x, -vPos.z);
   bool core = uHasCore > 0.5 && inC(xn, 1.0);
@@ -206,6 +242,7 @@ void main() {
     alb = mix(land.rgb, rock, smoothstep(0.35, 0.6, slope) * 0.4);
     gCanopy = land.a;
   }
+  if (uFireOn > 0.5) alb = burnt(alb, xn);
   float sn = snowCover(xn, h, slope, n);
   alb = mix(alb, snow, clamp(sn, 0.0, 1.0));
   // baked cast shadows for the night, day and dusk lights, blended by theme
@@ -255,6 +292,7 @@ void main() {
   // aerial perspective
   float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
   col = mix(col, uFog, clamp(fog, 0.0, 1.0));
+  if (uFireOn > 0.5) col = fireGlow(col, xn, clamp(fog, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
 }`;
 

@@ -30,6 +30,7 @@ https://mitchelletzel.com/public/js/terrain/aurora.js
 https://mitchelletzel.com/public/js/terrain/caps.js
 https://mitchelletzel.com/public/js/terrain/detail.js
 https://mitchelletzel.com/public/js/terrain/extinction.js
+https://mitchelletzel.com/public/js/terrain/fires.js
 https://mitchelletzel.com/public/js/terrain/flow.js
 https://mitchelletzel.com/public/js/terrain/format.js
 https://mitchelletzel.com/public/js/terrain/gl.js

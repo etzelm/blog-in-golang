@@ -141,6 +141,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let detail = null;
   let fine = null;
   let snow = null;
+  let fires = null;
   let mist = null;
   let land = null;
   let atm = null;
@@ -563,6 +564,25 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     snow = { tex, geo: d.geo, size: [d.tex.w, d.tex.h] };
   }
 
+  // active fires: the two-channel footprint texture (fires.fireTexture) and
+  // where it sits; null removes it
+  function setFires(d) {
+    if (fires) gl.deleteTexture(fires.tex);
+    fires = null;
+    if (!d) return;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, d.w, d.h, 0, gl.RG, gl.UNSIGNED_BYTE, d.px);
+    // mipmaps: distant footprints average instead of shimmering
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    fires = { tex, box: d.geo };
+  }
+
   // land cover colours (landcover.landTexture); null removes them
   function setLand(d) {
     if (land) gl.deleteTexture(land.tex);
@@ -799,6 +819,15 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     } else if (S) {
       gl.uniform2fv(u.uSnowFit, S.fit);
     }
+    const F = fires && f.fire;
+    gl.uniform1f(u.uFireOn, F ? 1 : 0);
+    if (F) {
+      gl.activeTexture(gl.TEXTURE9);
+      gl.bindTexture(gl.TEXTURE_2D, fires.tex);
+      gl.uniform1i(u.uFire, 9);
+      gl.uniform4fv(u.uFireBox, fires.box);
+      gl.uniform1f(u.uFireNight, F.night);
+    }
     gl.uniform1f(u.uLandOn, land ? 1 : 0);
     if (land) {
       gl.activeTexture(gl.TEXTURE7);
@@ -896,6 +925,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     setDetail(null);
     setFine(null);
     setSnow(null);
+    setFires(null);
     if (mist) gl.deleteProgram(mist.prog.p);
     mist = null;
     setLand(null);
@@ -914,5 +944,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setInversion, setDetail, setFine, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setFires, setDetail, setFine, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }
