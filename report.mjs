@@ -133,10 +133,11 @@ export function build(dir) {
 
   // ---- what the fixes need, in the same file: names, not only numbers
   const audits = {}, heaviest = {};
-  for (const [k, e] of Object.entries(lh)) {
-    const l = gz((e.runs.find((r) => num(r.performance)) || {}).file || ""); if (!l) continue; const items = (a) => ((l.audits[a] || {}).details || {}).items || [], a = {};
-    const old = items("deprecations").map((x) => `${String(x.value).slice(0, 200)} @ ${x.source ? `${String(x.source.url).replace(/^https?:\/\/[^/]+/, "").split("?")[0]}:${x.source.line + 1}` : "?"}`), con = items("color-contrast").slice(0, 12).map((x) => ({ selector: String((x.node || {}).selector).slice(0, 160), why: String((x.node || {}).explanation).replace(/\s+/g, " ").slice(0, 260) }));
-    if (old.length) a.deprecations = old.slice(0, 12); if (con.length) a.contrast = con; if (Object.keys(a).length) audits[k] = a;
+  for (const [name, e] of Object.entries(lh)) {
+    // every run counts: some findings only show once the scene is up
+    const a = {}, ls = e.runs.map((r) => r.file && gz(r.file)).filter(Boolean), items = (k) => ls.flatMap((l) => ((l.audits[k] || {}).details || {}).items || []), once = (x) => [...new Map(x.map((v) => [JSON.stringify(v), v])).values()];
+    const old = once(items("deprecations").map((x) => `${String(x.value).slice(0, 200)} @ ${x.source ? `${String(x.source.url).replace(/^https?:\/\/[^/]+/, "").split("?")[0]}:${x.source.line + 1}` : "?"}`)), con = once(items("color-contrast").map((x) => ({ selector: String((x.node || {}).selector).slice(0, 160), why: String((x.node || {}).explanation).replace(/\s+/g, " ").slice(0, 260) }))).slice(0, 12);
+    if (old.length) a.deprecations = old.slice(0, 12); if (con.length) a.contrast = con; if (Object.keys(a).length) audits[name] = a;
   }
   for (const t of TYPES) { const net = gz(`use-${t}-network.json.gz`); if (net) heaviest[t] = net.filter((x) => x.bytes).sort((a, b) => b.bytes - a.bytes).slice(0, 10).map((x) => `${r0(x.bytes / 1024)} KiB ${String(x.path).slice(0, 120)}`); }
   if (phone) heaviest["home phone"] = phone.network.filter((x) => x.bytes).sort((a, b) => b.bytes - a.bytes).slice(0, 10).map((x) => `${r0(x.bytes / 1024)} KiB ${String(x.path).slice(0, 120)}`);
