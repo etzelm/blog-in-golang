@@ -57,13 +57,14 @@ export function build(dir) {
     row(id, name, limit, (bad.length ? bad : a.slice(0, 1)).slice(0, 3).map((x) => `${show(x.v)} ${x.t}`).join(", ") + (a.length < types.length ? ` (${a.length} of ${types.length} pages)` : ""), bad.length ? false : types.filter((t) => WANT.includes(t)).every((t) => a.some((x) => x.t === t)) ? true : null, "use");
   };
   const slow = (o, k) => { const v = ["scroll", "pointer", "explore"].map((x) => o && o[x] && o[x][k]).filter(num); return v.length ? max(v) : null; };
-  const wasLocked = !!((run.windows || {}).chrome || {}).locked, home = use.home || {}, safOk = saf.warm || saf.cold, live = (v) => v && v.state && v.state.world === "live" && v.result && v.result.before.world === "live" && v.result.after.world === "live";
-  worst("U1", "Slowest interaction (no menu or link)", "200 ms", (u) => u.interactionMs && u.interactionMs.middle, 200, (v) => v + " ms");
+  const wasLocked = !!((run.windows || {}).chrome || {}).locked, home = use.home || {}, both = [saf.cold, saf.warm].filter(Boolean), safOk = both[0], live = (v) => v && v.state && v.state.world === "live" && v.result && v.result.before.world === "live" && v.result.after.world === "live";
+  worst("U1", "Slowest interaction (no menu or link)", "200 ms", (u) => (u.interactionMs && u.interactionMs.each.filter(num).length === 5 ? u.interactionMs.middle : null), 200, (v) => v + " ms");
   worst("U2", "Layout shift, whole visit", "0.1", (u) => u.shiftWholeVisit, 0.1, (v) => v);
-  const cf = !wasLocked && home.world && home.world.state === "live" ? slow(home, "middleMs") : null, sf = live(safOk) ? slow(safOk.result, "middleMs") : null;
-  row("U3", "Middle frame moving, Chrome on Mac", "33 ms", num(cf) ? cf + " ms" : wasLocked ? "the screen was locked" : home.world ? "scene not live: " + (home.world.why || home.world.state) : "", num(cf) ? cf <= 33 : null, "use");
-  row("U3", "Middle frame moving, Safari on Mac", "33 ms", num(sf) ? sf + " ms" : safOk ? "scene not live" : saf.why || "", num(sf) ? sf <= 33 : null, "safari");
-  const p95 = [!wasLocked && home.world && home.world.state === "live" ? slow(home, "p95Ms") : null, live(safOk) ? slow(safOk.result, "p95Ms") : null];
+  const homeLive = !!home.world && home.world.state === "live" && home.worldAfterMoving === "live", safLive = both.length === 2 && both.every(live);
+  const cf = !wasLocked && homeLive ? slow(home, "middleMs") : null, sf = safLive ? max(both.map((v) => slow(v.result, "middleMs"))) : null;
+  row("U3", "Middle frame moving, Chrome on Mac", "33 ms", num(cf) ? cf + " ms" : wasLocked ? "the screen was locked" : home.world ? "the scene did not stay live" : "", num(cf) ? cf <= 33 : null, "use");
+  row("U3", "Middle frame moving, Safari on Mac", "33 ms", num(sf) ? sf + " ms" : both.length === 1 ? "only one of two loads" : safOk ? "scene not live" : saf.why || "", num(sf) ? sf <= 33 : null, "safari");
+  const p95 = [!wasLocked && homeLive ? slow(home, "p95Ms") : null, safLive ? max(both.map((v) => slow(v.result, "p95Ms"))) : null];
   row("U4", "Slowest 5% of frames (info)", "50 ms", `Chrome ${p95[0] ?? "-"}, Safari ${p95[1] ?? "-"} ms`, p95.filter(num).some((v) => v > 50) ? false : p95.every(num) ? true : null, "use safari");
   worst("U5", "Longest task, first 30 s (info)", "200 ms", (u) => u.longestTaskMs, 200, (v) => v + " ms");
 
@@ -81,22 +82,23 @@ export function build(dir) {
   const grew = (a, b) => (num(a) && num(b) ? b <= a * 1.1 || b - a < 5 : null), on = mem && !mem.cacheOn.failed ? mem.cacheOn : null, off = mem && !mem.cacheOff.failed ? mem.cacheOff : null;
   row("R1", "Heap, home, phone (emulated)", "50 MB", phone ? phone.heapMB + " MB" : "", phone ? phone.heapMB <= 50 : null, "phone");
   worst("R1", "Heap, home, desktop", "100 MB", (u) => u.heapMB, 100, (v) => v + " MB", ["home"]);
-  row("R2", "Heap growth, ten scrolls", "10% or <5 MB", num(home.heapAfterScrollsMB) ? `${home.heapMB} to ${home.heapAfterScrollsMB} MB` : "", grew(home.heapMB, home.heapAfterScrollsMB), "use");
+  row("R2", "Heap growth, ten scrolls", "10% or <5 MB", num(home.heapAfterScrollsMB) ? `${home.heapMB} to ${home.heapAfterScrollsMB} MB${homeLive ? "" : ", scene not live"}` : "", homeLive ? grew(home.heapMB, home.heapAfterScrollsMB) : null, "use");
   const inScene = (m) => m.world.state === "live", few = mem && mem.visits < 10 ? ` (${mem.visits} visits)` : "";
   row("R2", "Heap growth, ten visits, as shipped", "10% or <5 MB", on ? `${on.start.heapMB} to ${on.end.heapMB} MB${few}` : "", on && inScene(on) ? grew(on.start.heapMB, on.end.heapMB) : null, "memory");
   row("R2", "Same, back-button cache off", "10% or <5 MB", off ? `${off.start.heapMB} to ${off.end.heapMB} MB${few}` : "", off && inScene(off) && off.restoredFromCache === false ? grew(off.start.heapMB, off.end.heapMB) : null, "memory");
   row("R4", "Graphics memory, home (info, whole Mac)", "1024 MB", rc && num(rc.graphicsMB) ? `about ${rc.graphicsMB} MB more` : "", rc && num(rc.graphicsMB) && rc.graphicsMB > 0 ? rc.graphicsMB <= 1024 : null, "redraw");
 
-  // ---- at rest
-  worst("P1", "Home at rest, main thread", "2% of a core", (u) => u.rest && u.rest.mainPct, 2, (v) => v + "%", ["home"]);
-  worst("P2", "Home at rest, all processes", "10% of a core", (u) => u.rest && u.rest.allProcessesPct, 10, (v) => v + "%", ["home"]);
-  worst("P3", "Other pages at rest", "1% of a core", (u) => u.rest && u.rest.mainPct, 1, (v) => v + "%", TYPES.slice(1));
-  row("P4", "Hidden tab draws nothing", "0 frames", num(home.hiddenDraws) ? home.hiddenDraws + " frames" + (home.wasHidden && home.drawsBeforeHiding > 0 ? "" : ", but the test did not hold") : "", num(home.hiddenDraws) && home.wasHidden && home.drawsBeforeHiding > 0 ? home.hiddenDraws === 0 : null, "use");
+  // ---- at rest (home counts only with the scene live and the screen on)
+  const rested = !!home.rest && !wasLocked && !!home.world && home.world.state === "live";
+  worst("P1", "Home at rest, main thread", "2% of a core", (u) => (rested ? u.rest.mainPct : null), 2, (v) => v + "%", ["home"]);
+  worst("P2", "Home at rest, all processes", "10% of a core", (u) => (rested ? u.rest.allProcessesPct : null), 10, (v) => v + "%", ["home"]);
+  worst("P3", "Other pages at rest", "1% of a core", (u) => (u.rest && !wasLocked ? u.rest.mainPct : null), 1, (v) => v + "%", TYPES.slice(1));
+  row("P4", "Hidden tab draws nothing", "0 frames", num(home.hiddenDraws) ? home.hiddenDraws + " frames" + (home.wasHidden && home.drawsBeforeHiding > 0 && home.worldWhenHidden === "live" ? "" : ", but the test did not hold") : "", num(home.hiddenDraws) && home.wasHidden && home.drawsBeforeHiding > 0 && home.worldWhenHidden === "live" ? home.hiddenDraws === 0 : null, "use");
 
   // ---- Safari and the devices nobody can script
-  const why = safOk && ((safOk.result && safOk.result.after.why) || safOk.state.why);
-  row("B3", "Scene in Safari on Mac", "live, stays live", safOk ? (live(safOk) ? `live, tier ${safOk.result.after.tier}` : `${safOk.state.world || "not started"}: ${why}`) : saf.why || "", safOk ? !!live(safOk) : null, "safari");
-  const simText = Object.entries(sims).map(([n, s]) => { const v = s.warm || s.cold; return v ? `${n} ${live(v) ? slow(v.result, "middleMs") + " ms" : v.state.world}` : null; }).filter(Boolean);
+  const down = both.find((v) => !live(v));
+  row("B3", "Scene in Safari on Mac", "live, stays live", down ? `${down.state.world || "not started"}: ${(down.result && down.result.after.why) || down.state.why}` : both.length ? `live, tier ${both.map((v) => v.result.after.tier).join(" and ")}${both.length < 2 ? ", only one of two loads" : ""}` : saf.why || "", down ? false : both.length === 2 ? true : null, "safari");
+  const simText = Object.entries(sims).map(([n, s]) => { const v = [s.cold, s.warm].filter(Boolean).find((x) => !live(x)) || s.cold || s.warm; return v ? `${n} ${live(v) ? slow(v.result, "middleMs") + " ms" : v.state.world}` : null; }).filter(Boolean);
   row("U3+", "Real iPhone and iPad: U3 R3 P5 B3", "limits.md", simText.length ? `SIMULATORS only: ${simText.join(", ")}` : Object.values(sims).map((s) => s.why).filter(Boolean)[0] || "needs the devices", null, "iphone ipad");
   row("B1+", "B1 B2 G1-G7 K1-K3 V1", "limits.md", "not in this script", null, "");
 
@@ -116,17 +118,18 @@ export function build(dir) {
       answers.push({ q: "first visit", text: `First visit, home phone: score ${m.first.performance}, then ${m.second.performance ?? "-"}, ${m.third.performance}; blocking ${f}, ${t("second") ?? "-"}, ${th} ms (${many} round${many > 1 ? "s" : ""}): ${say}.${where}` });
     }
   }
-  const st = safOk && safOk.timeline.samples, seen = rc && rc.state.world === "live", cs = seen ? rc.startRate : null, cr = seen ? rc.restRate : null;
+  const st = safOk && live(safOk) && safOk.timeline.samples, seen = rc && rc.state.world === "live", cs = seen ? rc.startRate : null, cr = seen ? rc.restRate : null;
   if (st) {
     const moved = st.filter((x) => x[0] >= 4900 && x[0] <= 55000).map((x) => x[5] || 0), mouse = moved.length && moved[moved.length - 1] > moved[0];
     const s1 = drawRate(st, 4900, 30100), s2 = drawRate(st, 29900, 55000);
     if (num(s1) && num(s2)) {
-      const say = mouse ? "the mouse moved over the page, so not settled" : s2 <= 0.5 ? (s1 >= 1 ? "the opening camera move was counted, not rest" : "quiet from the start") : num(cr) && cr > 0.5 ? "both redraw at rest" : "Safari really redraws more at rest; see events in safari.json";
+      const unfocused = st.some((x) => x[0] >= 4900 && x[0] <= 55000 && x[3] === 0);
+      const say = unfocused ? "Safari was not the active window all the time, so not settled" : mouse ? "the mouse moved over the page, so not settled" : s2 <= 0.5 ? (s1 >= 1 ? "the opening camera move was counted, not rest" : "quiet from the start") : !num(cr) ? "redraws at rest, and no Chrome number to compare" : cr > 0.5 ? "both redraw at rest" : "Safari really redraws more at rest; see events in safari.json";
       answers.push({ q: "Safari redraws", text: `Safari redraws a second: ${s1} at 5 to 30 s, ${s2} after 30 s; Chrome ${cs ?? "-"} and ${cr ?? "-"}: ${say}.` });
     }
   }
-  const loads = [["Mac", saf], ...Object.entries(sims).map(([n, s]) => [n + " SIM", s])].filter(([, s]) => s.cold && s.cold.result).map(([n, s]) => `${n} ${s.cold.result.kib} KiB ${s.cold.result.lcp ?? s.cold.fcpMs} ms, warm ${s.warm && s.warm.result ? `${s.warm.result.kib} KiB ${s.warm.result.lcp ?? s.warm.fcpMs} ms` : "-"}`);
-  if (loads.length) answers.push({ q: "Safari loads", text: `Safari cold load: ${loads.join("; ")}.` });
+  const loads = [["Mac", saf], ...Object.entries(sims).map(([n, s]) => [n + " SIM", s])].filter(([, s]) => s.cold && s.cold.result).map(([n, s]) => `${n} ${s.cold.result.kib} KiB ${s.cold.timeline.lcpMs ?? "?"} ms, warm ${s.warm && s.warm.result ? `${s.warm.result.kib} KiB ${s.warm.timeline.lcpMs ?? "?"} ms` : "-"}`);
+  if (loads.length) answers.push({ q: "Safari loads", text: `Safari, bytes and largest paint, cold load: ${loads.join("; ")}.` });
 
   const same = crypto.createHash("sha256").update(fs.readFileSync(path.join(KIT, "limits.md"))).digest("hex") === LIMITS_SHA;
   if (!same) notes.unshift("limits.md differs from the one this table was written for");

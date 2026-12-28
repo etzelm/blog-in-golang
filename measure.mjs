@@ -159,6 +159,7 @@ try {
     await frames("scroll", async () => { for (let i = 0; i < 240; i++) { await page.mouse.wheel({ deltaY: i < 160 ? 90 : -180 }); await sleep(25); } });
     await page.evaluate(() => scrollTo(0, 0)); await sleep(500);
     await frames("pointer", async () => { for (let i = 0; i < 240; i++) { await page.mouse.move(vp[0] * (0.5 + 0.35 * Math.sin(i / 18)), vp[1] * (0.5 + 0.2 * Math.cos(i / 11))); await sleep(16); } });
+    u.worldAfterMoving = (await world()).state || null;
     files.push(save(`use-${type}-move.trace.json`, JSON.parse(Buffer.from(await page.tracing.stop()).toString())));
     // interactions: theme twice, search open, type, close; on home the scene buttons
     const press = async (sel) => { const el = await page.$(sel); if (el && (await el.isVisible())) { await el.click().catch(() => {}); await sleep(900); return true; } return false; };
@@ -181,7 +182,7 @@ try {
     for (let i = 0; i < 10; i++) { await page.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 900) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); } scrollTo(0, 0); }); await sleep(300); }
     await sleep(3000); u.heapAfterScrollsMB = await heap();
     // hidden tab: nothing may be drawn
-    if (wb.draws !== null) { const m0 = (await world()).draws; await page.evaluate(async () => { scrollTo(0, 300); await new Promise((r) => setTimeout(r, 800)); scrollTo(0, 0); }); await sleep(500); u.drawsBeforeHiding = (await world()).draws - m0; const cover = await browser.newPage(); await cover.bringToFront(); await sleep(1500); const h0 = (await world()).draws; await sleep(8000); u.hiddenDraws = (await world()).draws - h0; u.wasHidden = await page.evaluate(() => document.hidden); await cover.close(); }
+    if (wb.draws !== null) { const m0 = (await world()).draws; await page.evaluate(async () => { scrollTo(0, 300); await new Promise((r) => setTimeout(r, 800)); scrollTo(0, 0); }); await sleep(500); u.drawsBeforeHiding = (await world()).draws - m0; const cover = await browser.newPage(); await cover.bringToFront(); await sleep(1500); const h0 = (await world()).draws; await sleep(8000); u.hiddenDraws = (await world()).draws - h0; u.wasHidden = await page.evaluate(() => document.hidden); u.worldWhenHidden = (await world()).state || null; await cover.close(); }
     for (let i = 0; i < 10 && type === "home"; i++) { await page.goto(site + "/posts", { waitUntil: "load" }); await page.goto(site + "/", { waitUntil: "load" }); await sleep(3000); }
     if (type === "home") { await sleep(8000); u.heapAfterVisitsMB = await heap(); }
     u.files = files;

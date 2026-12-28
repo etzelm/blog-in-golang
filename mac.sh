@@ -21,7 +21,7 @@ fail() { echo "NOT RUN: $1"; exit 1; }
 command -v git  >/dev/null 2>&1 || fail "git is missing"
 command -v go   >/dev/null 2>&1 || fail "Go is missing"
 command -v node >/dev/null 2>&1 || fail "Node is missing"
-node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' || fail "Node 22 or newer is needed"
+node -e 'process.exit(+process.versions.node.split(".")[0] * 100 + +process.versions.node.split(".")[1] >= 2219 ? 0 : 1)' || fail "Node 22.19 or newer is needed"
 
 # limited SECONDS command...: runs it quietly and gives up on it after that long
 limited() {
@@ -48,6 +48,12 @@ sweep() {
     for p in $found; do [ "$p" = "$$" ] || kill -"$sig" "$p" 2>/dev/null; done
     sleep 2
   done
+  # a stop in the very moment a simulator is made: find it by its name
+  if [ -f "$sweep_dir/sims-wanted" ]; then
+    limited 60 sh -c 'xcrun simctl list devices > "$1/simlist.txt"' _ "$sweep_dir"
+    named=$(grep -F -- "$(basename "$sweep_dir")-" "$sweep_dir/simlist.txt" 2>/dev/null | sed -n 's/.*(\([0-9A-Fa-f-]\{36\}\)).*/\1/p')
+    for udid in $named; do echo "$udid" >> "$sweep_dir/sims.txt"; done
+  fi
   if [ -f "$sweep_dir/sims.txt" ]; then
     while read -r udid; do
       case "$udid" in ''|*[!A-Fa-f0-9-]*) ;; *) limited 60 xcrun simctl shutdown "$udid"; limited 60 xcrun simctl delete "$udid";; esac
@@ -85,7 +91,7 @@ trap 'stopped=1; [ -n "$child" ] && kill -TERM "$child" 2>/dev/null' INT TERM HU
 command -v caffeinate >/dev/null 2>&1 && { caffeinate -dims -w $$ >/dev/null 2>&1 & }
 
 # only Lighthouse and puppeteer-core, pinned, in the kit's own folder
-(cd "$kit" && exec npm ci --ignore-scripts --no-audit --no-fund) >"$work/npm.log" 2>&1 &
+(cd "$kit" && exec npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/) >"$work/npm.log" 2>&1 &
 child=$!; n=0
 while kill -0 "$child" 2>/dev/null; do
   if [ "$n" -ge 180 ]; then kill -TERM "$child" 2>/dev/null; break; fi

@@ -40,27 +40,21 @@ const parent = process.ppid; setInterval(() => { if (process.ppid !== parent && 
 // ---- the site: this commit, exported from a clone, built outside of it
 const must = async (what, cmd, args, o = {}) => { log(`$ ${cmd} ${args.join(" ")}`); const r = await sh(cmd, args, { timeout: 600000, ...o }); if (!r.ok) { log(r.out + r.err); throw new Error(`${what} failed: ${(r.err || r.out).trim().split("\n").pop().slice(0, 160)}`); } return r.out.trim(); };
 // public repository: no password, passphrase or keychain question can come up
-const gitEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "true", SSH_ASKPASS: "true", GIT_SSH_COMMAND: "ssh -o BatchMode=yes" }, noHelper = ["-c", "credential.helper="];
+const gitEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "true", SSH_ASKPASS: "true", GIT_SSH_COMMAND: "ssh -o BatchMode=yes", GIT_CONFIG_GLOBAL: "/dev/null" }, noHelper = ["-c", "credential.helper="];
 async function clone() {
   const mine = path.join(home, "blog-dev-src");
-  if (fs.existsSync(mine)) {
-    const u = await sh("git", ["-C", mine, "remote", "get-url", "origin"]);
-    if (u.ok && /[/:]etzelm\/blog-in-golang(\.git)?\/?$/.test(u.out.trim())) {
-      // fetch only: whatever is checked out there stays as it is
-      await must("git fetch", "git", ["-C", mine, ...noHelper, "fetch", "-q", REPO, "+refs/heads/*:refs/remotes/origin/*"], { env: gitEnv }); return mine;
-    }
-  }
-  const to = fs.existsSync(mine) ? path.join(work, "clone") : mine;
-  await must("git clone", "git", [...noHelper, "clone", "-q", "--no-checkout", REPO, to], { env: gitEnv }); return to;
+  if (!fs.existsSync(mine)) { await must("git clone", "git", [...noHelper, "clone", "-q", "--no-checkout", REPO, mine], { env: gitEnv }); return mine; }
+  const u = await sh("git", ["-C", mine, "remote", "get-url", "origin"]);
+  if (u.ok && /[/:]etzelm\/blog-in-golang(\.git)?\/?$/.test(u.out.trim())) return mine;
+  const to = path.join(work, "clone"); await must("git clone", "git", [...noHelper, "clone", "-q", "--no-checkout", REPO, to], { env: gitEnv }); return to;
 }
 async function buildSite() {
-  const git = await clone();
-  let c = await sh("git", ["-C", git, "rev-parse", "--verify", "-q", `refs/remotes/origin/${ref}^{commit}`]);
-  if (!c.ok && /^[0-9a-f]{7,40}$/i.test(ref)) {
-    c = await sh("git", ["-C", git, "rev-parse", "--verify", "-q", ref + "^{commit}"]);
-    if (!c.ok && ref.length === 40) { await sh("git", ["-C", git, ...noHelper, "fetch", "-q", REPO, ref], { env: gitEnv }); c = await sh("git", ["-C", git, "rev-parse", "--verify", "-q", ref + "^{commit}"]); }
-  }
-  if (!c.ok) throw new Error(`no branch or commit "${ref}" on GitHub`);
+  // fetches one branch into a name of its own (refs/blogkit/target): the branches
+  // and whatever is checked out in that clone stay as they are
+  const git = await clone(), full = /^[0-9a-f]{40}$/i.test(ref), sha = /^[0-9a-f]{7,40}$/i.test(ref), at = (n) => sh("git", ["-C", git, "rev-parse", "--verify", "-q", n + "^{commit}"]);
+  let c = { ok: false }; const got = await sh("git", ["-C", git, ...noHelper, "fetch", "-q", REPO, full ? ref : `+refs/heads/${ref}:refs/blogkit/target`], { env: gitEnv, timeout: 300000 });
+  if (got.ok) c = await at(full ? ref : "refs/blogkit/target"); else if (sha) c = await at(ref);
+  if (!c.ok) throw new Error(/couldn't find remote ref|not our ref/i.test(got.err) ? `no branch or commit "${ref}" on GitHub${sha && !full ? " (give all 40 characters of a commit)" : ""}` : `GitHub could not be read: ${got.err.trim().split("\n").pop().slice(0, 160)}`);
   commit = c.out.trim();
   const src = path.join(work, "src"), app = path.join(work, "app"); fs.mkdirSync(src); fs.mkdirSync(app);
   await must("export", "git", ["-C", git, "archive", "-o", path.join(work, "src.tar"), commit, "blog", "daemon/articles", "realtor/test-data"]);
@@ -131,8 +125,10 @@ async function chromePart(name, args, minutes) {
 // ---- Safari: a cold load, then a warm one, each with probe.js after 28 s
 const good = (v) => {
   if (!v) return "no answer from the page";
-  const s = v.timeline.samples, gap = Math.max(0, ...s.slice(1).map((x, i) => x[0] - s[i][0]));
-  if (v.timeline.hiddenAt.length || s.some((x) => x[2] === 0) || gap > 4000) return "the window was covered or paused";
+  // the first seconds don't count: the browser may still be coming to the front,
+  // and building the scene can hold the page
+  const s = v.timeline.samples.filter((x) => x[0] >= Math.max(4000, v.timeline.settledMs || 0)), gap = Math.max(0, ...s.slice(1).map((x, i) => x[0] - s[i][0]));
+  if (v.timeline.hiddenAt.some((t) => t >= 4000) || s.some((x) => x[2] === 0) || gap > 4000) return "the window was covered or paused";
   if (v.error || !v.result) return "the probe failed: " + v.error;
   if (v.timeline.settledMs === null) return "the scene never settled";
   if (["keydown", "wheel", "pointerdown"].some((k) => (v.timeline.events[k] || 0) > (k === "pointerdown" ? 1 : 0))) return "someone used the page while it was measured";
@@ -184,7 +180,8 @@ async function simulator(port, name, family, like) {
   if (!runtime) return skip(name, "no iOS simulator is installed");
   const kinds = (runtime.supportedDeviceTypes && runtime.supportedDeviceTypes.length ? runtime.supportedDeviceTypes : all.devicetypes || []).filter((d) => String(d.name).startsWith(family)), kind = kinds.find((d) => d.name === like) || kinds[kinds.length - 1];
   if (!kind) return skip(name, `no ${family} simulator for iOS ${runtime.version}`);
-  const made = await sh("xcrun", ["simctl", "create", `blogkit-${name}-${path.basename(work).split(".").pop()}`, kind.identifier, runtime.identifier], { timeout: 120000 }), udid = made.out.trim().split("\n").pop();
+  fs.writeFileSync(path.join(work, "sims-wanted"), "");
+  const made = await sh("xcrun", ["simctl", "create", `${path.basename(work)}-${name}`, kind.identifier, runtime.identifier], { timeout: 120000 }), udid = made.out.trim().split("\n").pop();
   if (!made.ok || !/^[0-9A-Fa-f-]{36}$/.test(udid)) return skip(name, "the simulator could not be made");
   fs.appendFileSync(path.join(work, "sims.txt"), udid + "\n");
   try {

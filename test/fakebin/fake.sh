@@ -14,7 +14,7 @@ case "$me" in
   caffeinate) exec sleep 1;;
   xcode-select) echo /Applications/Xcode.app;;
   xcrun) shift; case "$1" in
-      list) cat "$(dirname "$0")/../devices.json";;
+      list) [ "$2" = devices ] && { awk '{print "    " $2 " (" $1 ") (Booted) "}' "$S/made"; exit 0; }; cat "$(dirname "$0")/../devices.json";;
       create) u="$(printf '%08X' $RANDOM)-0000-4000-8000-$( [[ $3 == *iPad* ]] && echo AAAAAAAAAAAA || echo BBBBBBBBBBBB)"; echo "$u $2" >> "$S/made"; echo "$u";;
       delete) echo "$2" >> "$S/deleted";;
       boot) echo "$2" >> "$S/booted";;

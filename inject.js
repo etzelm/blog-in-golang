@@ -11,6 +11,7 @@
     addEventListener(n, (e) => { if ((n !== "focus" && n !== "blur") || e.target === window) count(n); }, { passive: true });
   document.addEventListener("visibilitychange", () => { if (document.hidden) T.hiddenAt.push(Math.round(performance.now())); });
   try { new ResizeObserver(() => count("bodySize")).observe(document.body); } catch (e) { /* not here */ }
+  let lcp = null; try { new PerformanceObserver((l) => l.getEntries().forEach((e) => { lcp = Math.round(e.startTime); })).observe({ type: "largest-contentful-paint", buffered: true }); } catch (e) { /* not here */ }
   const sample = () => { const w = world(); T.samples.push([Math.round(performance.now()), w ? w.draws : null, document.hidden ? 0 : 1, document.hasFocus() ? 1 : 0, d.worldAnim || "", T.events.pointermove || 0]); };
   sample();
   setInterval(sample, 1000);
@@ -21,6 +22,7 @@
     let result = null, error = null;
     if (cfg.probe) {
       await wait(Math.max(0, 28000 - performance.now()));
+      T.lcpMs = lcp; // before the probe scrolls: what it uncovers would count too
       T.probeAt = Math.round(performance.now());
       try { await __PROBE__; result = JSON.parse(window.__probe); } catch (e) { error = String(e); }
     } else await wait(Math.max(0, 61000 - performance.now()));
