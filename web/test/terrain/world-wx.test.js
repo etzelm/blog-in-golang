@@ -93,6 +93,7 @@ describe("live weather in the world", () => {
     expect(text.children[0].textContent).toBe("Bend: Light Rain, 41°F, wind W 6 mph, gusts 15");
     expect(t.calls("linkProgram")).toHaveLength(6);
     expect(t.st.wxFrame).toMatchObject({ cover: 1, deckKm: 1.955, topKm: 1.955, snowKm: 1.5 });
+    expect(t.st.wxFrame.floor).toBe(false);
     expect(t.st.wxFrame.slant[0]).toBeCloseTo(0.25, 6);
     expect(t.st.wxFrame.slant[1]).toBeCloseTo(0, 6);
     // the next ask waits five minutes
@@ -139,6 +140,8 @@ describe("live weather in the world", () => {
     const f = await boot({ fetchOver: { "/api/weather": () => Promise.resolve({ ok: true, json: async () => snap({ clouds: { cover: 0.7, baseM: 2200, source: "forecast" } }) }) } });
     await flush(f);
     expect(f.st.wxFrame).toMatchObject({ deckKm: 2.2, topKm: 0 });
+    // ...and marked as a floor, so the renderer never draws it from above
+    expect(f.st.wxFrame.floor).toBe(true);
     const clear = await boot({ fetchOver: { "/api/weather": () => Promise.resolve({ ok: true, json: async () => snap({ clouds: undefined, radar: undefined, precipSource: "none" }) }) } });
     await flush(clear);
     expect(ds(clear).worldWxCloud).toBe("none");

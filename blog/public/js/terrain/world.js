@@ -1078,8 +1078,9 @@ export async function start(root, win = window) {
       const sl = wx.snowKm != null ? wx.snowKm : SNOW_KM;
       const slant = wx.wind ? [(wx.wind[0] / Math.hypot(wx.wind[0], wx.wind[1] || 1e-9)) * 0.25, (wx.wind[1] / Math.hypot(wx.wind[0] || 1e-9, wx.wind[1])) * 0.25] : [0, 0];
       // a deck is drawn at any known base; the curtains reach it only when a
-      // station measured it (a forecast-only base is a lower bound)
-      st.wxFrame = { cover: wx.cover, deckKm: wx.baseKm || 0, topKm: wx.cloudSource && wx.cloudSource !== "forecast" ? wx.baseKm || 0 : 0, snowKm: sl, slant };
+      // station measured it (a forecast-only base is a lower bound, so the
+      // renderer does not draw that sheet from above)
+      st.wxFrame = { cover: wx.cover, deckKm: wx.baseKm || 0, topKm: wx.cloudSource && wx.cloudSource !== "forecast" ? wx.baseKm || 0 : 0, floor: wx.cloudSource === "forecast", snowKm: sl, slant };
     } else {
       if (was && was.active) renderer.setWeather(null);
       st.wxFrame = null;

@@ -433,6 +433,25 @@ describe("weather, detail and fine mesh", () => {
     expect(u(gl, "uniform2fv", "uWind").slice(-1)).toEqual([[0.2, 0.1]]);
   });
 
+  it("draws a forecast-only deck (a lower bound) from below but not from above", () => {
+    const { gl, r } = setup();
+    r.setWeather(wxData());
+    const decks = () => called(gl, "drawArrays").filter((c) => c[1] === "TRIANGLE_STRIP").length;
+    gl.calls.length = 0;
+    r.draw(frame({ wx: W({ floor: true, topKm: 0 }) }), L);
+    expect(decks()).toBe(1);
+    expect(u(gl, "uniform1f", "uBelow")).toEqual([1]);
+    // above the floor: no sheet, the rain still falls
+    gl.calls.length = 0;
+    r.draw(frame({ eye: [0, 9, 0], wx: W({ floor: true, topKm: 0 }) }), L);
+    expect(decks()).toBe(0);
+    expect(called(gl, "drawArraysInstanced")).toHaveLength(1);
+    // a measured base is drawn from above as before
+    gl.calls.length = 0;
+    r.draw(frame({ eye: [0, 9, 0], wx: W({ floor: false }) }), L);
+    expect(decks()).toBe(1);
+  });
+
   it("leaves out the deck without cover or a base, and the rain when asked or when nothing falls", () => {
     const { gl, r } = setup();
     r.setWeather(wxData());
