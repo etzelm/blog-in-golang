@@ -83,6 +83,20 @@ describe("theme-init.js", () => {
     expect(root.getAttribute("data-theme")).toBe("dark");
   });
 
+  it("holds back the stills further down until the scene is known, eight seconds at most", async () => {
+    vi.useFakeTimers();
+    try {
+      const root = await run({ stored: "dark" });
+      expect(root.hasAttribute("data-world-wait")).toBe(true);
+      vi.advanceTimersByTime(7999);
+      expect(root.hasAttribute("data-world-wait")).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(root.hasAttribute("data-world-wait")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("is a classic script (no module syntax) that evaluates standalone", () => {
     const src = readFileSync(SCRIPT_PATH, "utf8");
     expect(src).not.toMatch(/^\s*(import|export)\s/m);

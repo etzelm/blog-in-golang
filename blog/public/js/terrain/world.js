@@ -185,20 +185,10 @@ export function compose(shot, size, o = {}) {
   return { eye, target, exag, mvp, inv: invert(mvp), fovY, eyeR };
 }
 
-// outside start(), so that the waiting page keeps nothing of the old scene
-function startOnShow(root, win, timeMode) {
-  const html = root.ownerDocument.documentElement;
-  const over = () => { delete html.dataset.worldResting; };
-  // while the scene is away the page keeps its height (CSS), so the reader
-  // comes back to the same line
-  html.dataset.worldResting = "1";
-  win.addEventListener("pageshow", () => start(root, win, timeMode).then((w) => { if (!w) over(); }, () => {
-    over();
-    for (const el of [root, html]) Object.assign(el.dataset, { world: "static", worldReason: "error" });
-  }), { once: true });
-}
-
-export async function start(root, win = window, timeMode = "now") {
+// page holds what fx.js does for the scene, from outside its frame: rest() is
+// called when the browser keeps the page for the back button, after this scene
+// has let go of everything, and longTasks() reports a busy main thread
+export async function start(root, win = window, timeMode = "now", page = {}) {
   const doc = root.ownerDocument;
   const host = doc.querySelector(".world");
   // every listener of this scene, so that stop() takes all of them back
@@ -819,7 +809,9 @@ export async function start(root, win = window, timeMode = "now") {
     if (st.timer) win.clearTimeout(st.timer);
     if (st.rest) win.clearTimeout(st.rest);
     for (const w of waits) win.clearTimeout(w.id);
-    if (gone) gone.abort();
+    // with a reason of its own: the browser's keeps the call stack, and with it
+    // this whole scene, for as long as the page is kept
+    if (gone) gone.abort("gone");
     st.timer = 0;
     st.raf = 0;
     st.lost = true;
@@ -832,7 +824,7 @@ export async function start(root, win = window, timeMode = "now") {
     set("worldReason", reason);
     canvas.remove();
     wxStop();
-    if (detailAbort) detailAbort.abort();
+    if (detailAbort) detailAbort.abort("gone");
     if (ltObs) ltObs.disconnect();
     for (const off of offs.splice(0)) off();
     set("explore", "0");
@@ -893,7 +885,7 @@ export async function start(root, win = window, timeMode = "now") {
     const lose = gl.getExtension("WEBGL_lose_context");
     if (lose) lose.loseContext();
     root.__world = null;
-    startOnShow(root, win, st.timeMode);
+    if (page.rest) page.rest(st.timeMode);
   }
   on(win, "pagehide", onHide);
   on(win, "scroll", onScroll, { passive: true });
@@ -1193,7 +1185,11 @@ export async function start(root, win = window, timeMode = "now") {
     // Firefox report none): only the texture size limits the 12.5 m maps
     let name = tierFor(caps);
     if (!name) return;
-    name = tier.detail >= 3 && !env.coarse && caps.maxTextureSize >= 2490 ? "t3" : "t2";
+    // a visitor who picks High after the 25 m maps came keeps them for this
+    // visit, with the finer mesh: both maps would make the page too heavy. The
+    // 12.5 m maps come on the next visit
+    name = tier.detail >= 3 && !env.coarse && !st.midMaps && caps.maxTextureSize >= 2490 ? "t3" : "t2";
+    st.midMaps = name === "t2";
     st.detailTier = name === "t3" ? 3 : 2;
     detailAbort = new win.AbortController();
     const signal = detailAbort.signal;
@@ -1225,7 +1221,10 @@ export async function start(root, win = window, timeMode = "now") {
           kick();
         });
       })
-      .catch(() => { st.detailTier = 0; });
+      .catch(() => {
+        st.detailTier = 0;
+        st.midMaps = false;
+      });
   }
   // lakes and rivers (USGS NHD, built once; data-world-water on the hero),
   // asked for once after the probe on every live tier; rivers drape on the
@@ -1579,13 +1578,11 @@ export async function start(root, win = window, timeMode = "now") {
   // a busy main thread (a slow CPU) shows as long tasks: too much blocking in
   // a window moves the tier down, and below tier 1 the still takes over
   function watchLongTasks() {
-    const PO = win.PerformanceObserver;
-    if (freeze || forced || !PO || !(PO.supportedEntryTypes || []).includes("longtask")) return;
-    st.ltState = { tier: st.tier, since: perf.now(), list: [] };
-    ltObs = new PO((l) => {
+    if (freeze || forced || !page.longTasks) return;
+    ltObs = page.longTasks((list) => {
       if (st.lost) return;
-      for (const e of l.getEntries()) {
-        const r = longTaskStep({ ...st.ltState, tier: st.tier }, e.startTime + e.duration, e.duration);
+      for (const [at, ms] of list) {
+        const r = longTaskStep({ ...st.ltState, tier: st.tier }, at + ms, ms);
         st.ltState = r.state;
         if (!r.changed) continue;
         set("worldLongTaskMs", String(Math.round(r.blockedMs)));
@@ -1598,7 +1595,7 @@ export async function start(root, win = window, timeMode = "now") {
         st.tierState = { ...st.tierState, raised: true, upAt: 0, samples: [] };
       }
     });
-    ltObs.observe({ type: "longtask" });
+    if (ltObs) st.ltState = { tier: st.tier, since: perf.now(), list: [] };
   }
   // a frozen page (tests, stills) draws on demand and may never finish the
   // probe: ask for the weather right away
@@ -1606,3 +1603,6 @@ export async function start(root, win = window, timeMode = "now") {
 
   return { stop, state: st };
 }
+
+// fx.js runs this module in a frame and takes start() from its window
+globalThis.startScene = start;

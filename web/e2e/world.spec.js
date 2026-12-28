@@ -176,6 +176,11 @@ test.describe("world path", () => {
       await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".world-canvas")).opacity)).toBe("1");
       await expect(page.locator(".hero .still")).toBeHidden();
       await expect(page.locator(".vista .still").first()).toBeHidden();
+      // the scene covers the stills further down: a wide screen gets the hero's only
+      if (m.iw > 760) {
+        const stills = await page.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.includes("/terrain/stills/")));
+        expect(stills.filter((n) => !n.includes("/hero-")), stills.join("\n")).toEqual([]);
+      }
       await expect(page.locator("button[data-explore]")).toBeVisible();
     } else {
       expect(s.reason).toMatch(testInfo.project.metadata?.softwareGL ? /^software-gl$/ : STATIC_REASONS);

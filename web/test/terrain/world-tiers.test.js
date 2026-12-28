@@ -278,10 +278,23 @@ describe("detail maps and the fine mesh", () => {
     await flush(t);
     expect(t.requests.length).toBe(n);
     expect(t.root.dataset.worldDetail).toBe("none");
-    // High asks for the finer ones
+    // High keeps to the maps that came (the browser has them) and adds the
+    // finer mesh: a second, bigger set would put the page over its weight limit
     t.doc.querySelector("[data-world-quality]").click();
     await flush(t);
-    expect(t.requests.slice(n).map((r) => r[0])).toEqual(["/d/t3.jpg", "/t/core-fine.bin"]);
+    expect(t.requests.slice(n).map((r) => r[0])).toEqual(["/d/t2.jpg", "/t/core-fine.bin"]);
+    expect(t.root.dataset.worldFine).toBe("1");
+  });
+
+  it("gets the 12.5 m maps on High when the 25 m ones never came", async () => {
+    const t = await boot({ session: { "terrain-tier": JSON.stringify({ tier: 2, reason: "probe" }) }, fetchOver: { ...OVER, "/d/t2.jpg": () => Promise.reject(new Error("offline")) } });
+    warm(t);
+    await flush(t);
+    expect(t.root.dataset.worldDetail).toBeUndefined();
+    t.doc.querySelector("[data-world-quality]").click();
+    t.doc.querySelector("[data-world-quality]").click();
+    await flush(t);
+    expect(t.root.dataset.worldDetail).toBe("t3");
   });
 
   it("uses 25 m maps at tier 3 when the texture limit is too small for 12.5 m, and none under 1245", async () => {
@@ -322,7 +335,8 @@ describe("detail maps and the fine mesh", () => {
     t.doc.querySelector("[data-world-quality]").click();
     t.doc.querySelector("[data-world-quality]").click();
     await flush(t);
-    expect(t.root.dataset.worldDetail).toBe("t3");
+    // the way there passes Auto, which asked for the 25 m maps: High keeps those
+    expect(t.root.dataset.worldDetail).toBe("t2");
   });
 
   it("uploads without closing an image that has no close", async () => {
@@ -330,6 +344,14 @@ describe("detail maps and the fine mesh", () => {
     warm(t);
     await flush(t);
     expect(t.root.dataset.worldDetail).toBe("t3");
+  });
+
+  it("rests for good when nothing outside its frame would start it again", async () => {
+    const t = await boot({ store: { "terrain-quality": "high" } });
+    warm(t);
+    t.fire("pagehide", { persisted: true });
+    expect(t.root.__world).toBeNull();
+    expect(t.doc.documentElement.dataset.worldResting).toBeUndefined();
   });
 
   it("drops the maps when the world stops first, and aborts the download", async () => {
