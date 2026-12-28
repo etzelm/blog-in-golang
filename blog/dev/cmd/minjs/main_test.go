@@ -1,0 +1,67 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, dir, name, src string) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestRunStripsCommentsOnly(t *testing.T) {
+	dir := t.TempDir()
+	js := write(t, dir, "terrain/a.js", "// a note\nimport { b } from \"./b.js\";\n/* more */\nexport const longName = `void main() {\n  // kept: inside the shader\n}`;\nexport function pick(first) { return b(first) + \"é\"; }\n")
+	css := write(t, dir, "a.css", "/* stays */")
+	files, before, after, err := run(dir)
+	if err != nil || files != 1 || after >= before {
+		t.Fatalf("run = %d files, %d to %d bytes, %v", files, before, after, err)
+	}
+	got, _ := os.ReadFile(js)
+	for _, want := range []string{`import{b}from"./b.js"`, "longName", "// kept: inside the shader\n", "pick(first)", "é"} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("lost %q in %s", want, got)
+		}
+	}
+	for _, gone := range []string{"a note", "more"} {
+		if strings.Contains(string(got), gone) {
+			t.Errorf("kept %q", gone)
+		}
+	}
+	if b, _ := os.ReadFile(css); string(b) != "/* stays */" {
+		t.Error("touched a file that is not a script")
+	}
+}
+
+func TestRunFailsLoudly(t *testing.T) {
+	bad := t.TempDir()
+	write(t, bad, "a.js", "const = ;")
+	for name, dir := range map[string]string{"syntax error": bad, "no scripts": t.TempDir(), "no directory": filepath.Join(bad, "none")} {
+		if _, _, _, err := run(dir); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// Every script of the site goes through, and the whole set loses at least a
+// quarter: what the change is for.
+func TestSiteScripts(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("../../../public/js")); err != nil {
+		t.Fatal(err)
+	}
+	files, before, after, err := run(dir)
+	if err != nil || files < 10 || float64(after) > 0.75*float64(before) {
+		t.Errorf("run = %d files, %d to %d bytes, %v", files, before, after, err)
+	}
+}

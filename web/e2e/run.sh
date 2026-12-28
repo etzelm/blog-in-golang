@@ -4,7 +4,8 @@
 #   output-dir (or $E2E_OUT): where to copy test-results, playwright-report
 #   and shots after the run. Exit code is the suite result.
 # Env: E2E_TAG (image tag, default "local"), SHOTS=1 (run the screenshot spec
-# instead of the suite), E2E_ARGS (extra args for `playwright test`),
+# instead of the suite), LIMITS=1 (run the limits gate, limits.mjs, instead of
+# the suite), E2E_ARGS (extra args for `playwright test`),
 # E2E_DEADLINE (hard limit for the run inside the container, default 15m),
 # E2E_DOCKER_ARGS (extra docker run flags), E2E_NAME (container name).
 set -euo pipefail
@@ -67,6 +68,7 @@ args=(--name "$name" --label "$label" --init --network none --ipc=host -e "SHOTS
 args+=(${E2E_DOCKER_ARGS:-})
 # shellcheck disable=SC2206
 cmd=(timeout -k 30s "$deadline" yarn playwright test ${E2E_ARGS:-})
+if [ "${LIMITS:-}" = "1" ]; then cmd=(timeout -k 30s "$deadline" node e2e/limits.mjs); fi
 
 status=0
 # In the background so the traps run as soon as a signal arrives.

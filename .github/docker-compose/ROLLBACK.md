@@ -43,3 +43,11 @@ still points at the last good image. GCP has no healthcheck, so there
 The CDN may hold pages from the bad build. Invalidate `/*` on the main
 distribution. A rollback does not change git: revert the bad commit on
 `master`, or the next deploy ships it again.
+
+## Practice
+
+The "Rollback drill (dev)" workflow (Actions > Rollback drill (dev) > Run
+workflow, on develop) rolls the dev site back one image and forward again on the
+Studio, and prints how long each took. It fails if either takes over two
+minutes, if the page does not answer, or if dev does not end on the image it
+started from. Production is never touched.

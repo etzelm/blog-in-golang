@@ -1,0 +1,26 @@
+name: Rollback drill (dev)
+
+# Started by hand only. Rolls the dev site back one image and forward again and
+# prints how long each took. Production is never touched: rollback.sh is only
+# called with studio-dev. See ROLLBACK.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: [self-hosted, Linux, ARM64, studio]
+    timeout-minutes: 10
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+      STUDIO_ADDR: ${{ secrets.STUDIO_ADDR }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Roll dev back and forward
+        run: bash .github/scripts/rollback-drill.sh

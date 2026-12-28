@@ -66,6 +66,9 @@ jobs:
           BRANCH=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}
           echo "BRANCH: $BRANCH"
 
+          # The step that merges: quick, offline, with a stand-in for gh
+          bash .github/scripts/test/merge-pr.test.sh
+
           pushd realtor
           echo "React Build Starting"
           retry 3 5 "yarn install"
@@ -116,6 +119,36 @@ jobs:
           bash web/e2e/run.sh
           echo "E2E Finished"
 
+          # The limits a page may not exceed (web/e2e/limits.json): Lighthouse
+          # scores, speed, weight, memory, processor use at rest. Same image,
+          # offline. Not retried: the middle of three runs already counts.
+          echo "Limits Starting"
+          LIMITS=1 bash web/e2e/run.sh
+          echo "Limits Finished"
+
+      # The amd64 image is built for production only, so a Dockerfile or base
+      # image change that breaks it used to show up after the sync to master:
+      # from Dec 2 to Dec 24, 2026 every production deploy failed there. This
+      # builds it the same way and throws it away.
+      - name: Production image builds (amd64, not pushed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in 1 2; do
+            echo "amd64 build attempt $i..."
+            if docker buildx build --platform linux/amd64 \
+                --build-arg GAPI=pull-request-check \
+                --secret id=aws_access_key_id,env=AWS_ACCESS_KEY_ID \
+                --secret id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY \
+                --output type=cacheonly \
+                -f blog/Dockerfile .; then
+              exit 0
+            fi
+            [ "$i" -eq 2 ] || sleep 15
+          done
+          echo "::error::The production (amd64) image does not build."
+          exit 1
+
   dependabot:
     name: 'Dependabot'
     needs: [studio-build]
@@ -128,31 +161,20 @@ jobs:
       # This job only runs after studio-build passed, so merge directly.
       # `gh pr merge --auto` failed whenever the PR was already mergeable
       # with a non-required check neutral or failing ("unstable status"),
-      # which left Dependabot PRs open for days. The loop also covers the
-      # other two failures seen in this step: Dependabot closing a PR it
-      # superseded (nothing to do), and two merges racing ("Base branch
-      # was modified").
+      # which left Dependabot PRs open for days. merge-pr.sh merges only the
+      # commit this run tested, waits for that commit's code scan and stops on
+      # a red one. It also covers Dependabot closing a PR it superseded
+      # (nothing to do), and two merges racing ("Base branch was modified").
+      - name: Checkout
+        uses: actions/checkout@v7
       - name: Approve Dependabot PR
         if: github.actor == 'dependabot[bot]'
         run: gh pr review "$PR_URL" --approve -b "LGTM! Approved for merge." || true
       - name: Merge PR
-        run: |
-          ADMIN=""
-          if [ "$GITHUB_ACTOR" = "etzelm" ]; then ADMIN="--admin"; fi
-          for attempt in 1 2 3 4 5; do
-            state=$(gh pr view "$PR_URL" --json state -q .state)
-            if [ "$state" != "OPEN" ]; then
-              echo "PR is $state; nothing to merge."
-              exit 0
-            fi
-            if gh pr merge $ADMIN --merge "$PR_URL"; then
-              exit 0
-            fi
-            echo "Merge attempt $attempt failed; retrying in $((attempt * 15))s..."
-            sleep $((attempt * 15))
-          done
-          echo "Could not merge $PR_URL after 5 attempts."
-          exit 1
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+        run: bash .github/scripts/merge-pr.sh
 
   # ───────────────────────────── Phase 2a: develop ─────────────────────────────
   # build-push: build the image natively on the Studio (arm64) and push it to
@@ -185,8 +207,7 @@ jobs:
           files: |
             blog/go.mod
             blog/go.sum
-            blog/app.go
-            blog/app_test.go
+            blog/*.go
             blog/Dockerfile
             blog/data/**
             blog/public/**
@@ -228,8 +249,18 @@ jobs:
             exit 1
           fi
           echo "PUSHING $IMAGE TO THE NAS REGISTRY"
-          docker push "$IMAGE"
-          docker push "$SHA_IMAGE"
+          # A push that times out is tried again (one did on Dec 28, 2026, and
+          # stopped a deploy).
+          push() {
+            for i in 1 2 3; do
+              if docker push "$1"; then return 0; fi
+              echo "Push attempt $i of $1 failed."
+              [ "$i" -eq 3 ] || sleep $((i * 20))
+            done
+            return 1
+          }
+          push "$IMAGE"
+          push "$SHA_IMAGE"
           docker system prune -f
       - name: Build & Push (master, arm64 for Studio prod + amd64 buildx for GCP tarball)
         if: github.ref == 'refs/heads/master' && (steps.changed-build-files.outputs.any_changed == 'true' || github.event.inputs.force_deploy == 'true')
@@ -262,8 +293,18 @@ jobs:
           done
           $ARM_OK || { echo "arm64 build ultimately failed."; exit 1; }
           echo "PUSHING $IMAGE_ARM TO THE NAS REGISTRY"
-          docker push "$IMAGE_ARM"
-          docker push "$SHA_ARM"
+          # A push that times out is tried again (one did on Dec 28, 2026, and
+          # stopped a deploy).
+          push() {
+            for i in 1 2 3; do
+              if docker push "$1"; then return 0; fi
+              echo "Push attempt $i of $1 failed."
+              [ "$i" -eq 3 ] || sleep $((i * 20))
+            done
+            return 1
+          }
+          push "$IMAGE_ARM"
+          push "$SHA_ARM"
 
           # ── amd64 buildx cross-build → local image (deploy job will save it) ──
           # blog/Dockerfile pins the Go + React builder stages to $BUILDPLATFORM
