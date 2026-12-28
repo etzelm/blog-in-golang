@@ -262,6 +262,35 @@ describe("createRenderer", () => {
       expect(called(gl, "deleteProgram")).toHaveLength(5);
     });
 
+    it("draws the planets as five more points with the star program, after the stars", () => {
+      const { gl, r } = setup();
+      // no star program yet: the planets wait for it
+      r.setPlanets(new Float32Array(25));
+      expect(called(gl, "bufferData")).toHaveLength(3);
+      r.setStars(cat);
+      gl.calls.length = 0;
+      r.setPlanets(new Float32Array(25));
+      expect(called(gl, "deleteBuffer")).toHaveLength(0);
+      gl.calls.length = 0;
+      r.draw(night(), L);
+      const pts = called(gl, "drawArrays").filter((c) => c[1] === "POINTS");
+      expect(pts).toEqual([["drawArrays", "POINTS", 0, 3], ["drawArrays", "POINTS", 0, 5]]);
+      expect(called(gl, "useProgram").filter((c) => c[1] === called(gl, "useProgram")[0][1]).length).toBeGreaterThan(0);
+      // one program, one set of uniforms for both: a planet is sized like a star of its magnitude
+      expect(called(gl, "uniform1f").filter((c) => c[1].name === "uScale")).toHaveLength(1);
+      expect(called(gl, "vertexAttribPointer").filter((c) => c[2] === 1 && c[6] === 12)).toHaveLength(2);
+      gl.calls.length = 0;
+      r.setPlanets(new Float32Array(20));
+      expect(called(gl, "deleteBuffer")).toHaveLength(1);
+      gl.calls.length = 0;
+      r.draw(night(), L);
+      expect(called(gl, "drawArrays").filter((c) => c[1] === "POINTS").map((c) => c[3])).toEqual([3, 4]);
+      gl.calls.length = 0;
+      r.dispose();
+      // the planet buffer goes too
+      expect(called(gl, "deleteBuffer")).toHaveLength(5);
+    });
+
     it("throws when the sprite program does not link", () => {
       const gl = mockGL();
       const r = createRenderer(gl);

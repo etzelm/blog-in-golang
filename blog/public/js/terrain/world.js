@@ -12,6 +12,7 @@ import { resolve, resolveSky, themeBlend, firstLight } from "./light.js";
 import { skyState } from "./astro.js";
 import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
+import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
@@ -286,7 +287,7 @@ export async function start(root, win = window) {
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
     anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
-    cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true };
+    cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true, planetsUp: "" };
   root.__world = st;
 
   function measure() {
@@ -407,6 +408,10 @@ export async function start(root, win = window) {
     if (st.starsDirty) {
       st.starsDirty = false;
       st.starN = starsUp ? visibleCount(st.cat, starFrame(ms), st.lim.lim) : 0;
+      // the planets ride with the stars: same pass, frame, limit and tier
+      const planets = starsUp ? planetsAt(ms) : [];
+      if (starsUp) renderer.setPlanets(planetData(planets));
+      st.planetsUp = starsUp ? planetsUp(planets, starFrame(ms), st.lim.lim).join(" ") : "";
     }
     const glow = freeze ? 0 : firstLight(sec) * (1 - st.sky.dayK);
     const L = { ...resolveSky(st.sky, shot.dusk, glow), ...effects(st.sky) };
@@ -440,6 +445,7 @@ export async function start(root, win = window) {
     if (st.anim) {
       if (root.dataset.worldSky !== st.sky.state) set("worldSky", st.sky.state);
       if (root.dataset.worldStars !== String(st.starN)) set("worldStars", String(st.starN));
+      if (root.dataset.worldPlanets !== st.planetsUp) set("worldPlanets", st.planetsUp);
       // the readout changes once a minute at most
       const minute = Math.floor(ms / 60000);
       if (timeEl && minute !== st.minute) {
@@ -671,7 +677,21 @@ export async function start(root, win = window) {
 
   const onResize = () => { resize(); loop(); };
   const onPointer = (e) => { st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; st.lastInput = perf.now(); kick(); };
-  const onVis = () => { st.visible = doc.visibilityState !== "hidden"; schedule(0, false); wxVisible(); kick(); };
+  // a hidden page drops the frame and the timer already asked for, so no
+  // draw lands after it hides; kick() asks again once it is visible
+  const park = () => {
+    if (st.raf) win.cancelAnimationFrame(st.raf);
+    if (st.timer) win.clearTimeout(st.timer);
+    st.raf = 0;
+    st.timer = 0;
+  };
+  const onVis = () => {
+    st.visible = doc.visibilityState !== "hidden";
+    if (!st.visible) park();
+    schedule(0, false);
+    wxVisible();
+    kick();
+  };
   // any input restarts the full frame rate; focus and blur pick the budget
   const onInput = () => { st.lastInput = perf.now(); };
   const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
@@ -691,6 +711,7 @@ export async function start(root, win = window) {
   const onHide = (e) => {
     if (e.persisted) {
       st.visible = false;
+      park();
       return schedule(0, false);
     }
     win.removeEventListener("pagehide", onHide);
