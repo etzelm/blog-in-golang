@@ -9,8 +9,8 @@
 // read from the page's rules, and REST covers what the files here cannot show.
 // On develop 163b056 the sums came within 4 KiB of a real Chromium's in all
 // four cases (measured: 2,435, 2,515, 2,608 and 2,688). A visit as the limit
-// has it: nobody scrolls, and the scene is live within eight seconds. After
-// that the lower stills come too, up to 195 KiB in the light theme.
+// has it: nobody scrolls, and the scene is live within eight seconds. A reader
+// who scrolls sooner, or waits longer, also gets the lower stills near them.
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -60,11 +60,11 @@ function scripts() {
 
 // the still pictures a wide screen loads: the hero's, and the lower sections'
 // only when nothing holds them back until the scene covers them
-function stills(theme) {
-  const held = css.includes("html[data-world-wait]:not([data-world]) .vista .still{display:none}")
+function stills(theme, near = []) {
+  const held = css.includes("html[data-world-wait]:not([data-world]) .vista:not([data-near]) .still{display:none}")
     && String(read("public/js/theme-init.js")).includes('setAttribute("data-world-wait"');
-  // Chromium gets as far as the third section at 1440x900
-  const lower = held ? [] : ["featured", "education", "about"];
+  // left to itself, Chromium gets as far as the third section at 1440x900
+  const lower = held ? near : ["featured", "education", "about"];
   return ["hero", ...lower].map((s) => `public/terrain/stills/${s}-wide-${theme}.avif`);
 }
 
@@ -116,7 +116,7 @@ async function visit(time, { tier = 3, press = false, early = false } = {}) {
   return [...new Set(t.requests.map((r) => r[0]))];
 }
 
-const weigh = (theme, asked) => Math.round(REST + sum(SITE) + sum(stills(theme)) + sum(asked));
+const weigh = (theme, asked, near) => Math.round(REST + sum(SITE) + sum(stills(theme, near)) + sum(asked));
 
 describe("the home page at the highest quality stays under its weight limit", () => {
   const CASES = [["dark", "day", DAY], ["dark", "night", NIGHT], ["light", "day", DAY], ["light", "night", NIGHT]];
@@ -139,6 +139,14 @@ describe("the home page at the highest quality stays under its weight limit", ()
     const kib = weigh(theme, asked);
     console.log(`home, High after medium, ${theme} theme, ${when}: ${kib} KiB of ${LIMIT}`);
     expect(kib).toBeLessThanOrEqual(LIMIT - ROOM);
+  });
+
+  it("a reader on the page before the scene is: at the first gap, at Experience, and at any two gaps in a row", async () => {
+    const asked = await visit(NIGHT);
+    expect(weigh("light", asked, ["featured"])).toBeLessThanOrEqual(LIMIT - ROOM);
+    expect(weigh("light", asked, ["experience"])).toBeLessThanOrEqual(LIMIT - ROOM);
+    const order = ["featured", "education", "about", "experience", "skills", "writing"];
+    for (let i = 1; i < order.length; i++) expect(weigh("light", asked, order.slice(i - 1, i + 1)), order[i]).toBeLessThanOrEqual(LIMIT);
   });
 
   it("High pressed while the medium maps are still on their way: the same files, and the finer maps stay", async () => {

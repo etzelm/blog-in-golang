@@ -83,25 +83,79 @@ describe("theme-init.js", () => {
     expect(root.getAttribute("data-theme")).toBe("dark");
   });
 
-  it("holds back the stills further down until the scene is known, eight seconds at most", async () => {
-    vi.useFakeTimers();
-    try {
+  describe("the stills further down", () => {
+    // three gaps, and an observer the test moves by hand
+    let seen;
+    const gaps = () => [...document.querySelectorAll(".vista")];
+    const near = () => gaps().map((v) => v.hasAttribute("data-near"));
+    const move = (i, isIntersecting) => seen.cb([{ target: gaps()[i], isIntersecting }], seen);
+    beforeEach(() => {
+      vi.useFakeTimers();
+      document.body.innerHTML = '<div class="vista"></div>'.repeat(3);
+      seen = null;
+      vi.stubGlobal("IntersectionObserver", class {
+        constructor(cb, o) { this.cb = cb; this.o = o; this.on = new Set(); this.made = (seen ? seen.made : 0) + 1; seen = this; }
+        observe(el) { this.on.add(el); }
+        unobserve(el) { this.on.delete(el); }
+      });
+    });
+    afterEach(() => {
+      window.dispatchEvent(new Event("scroll"));
+      vi.clearAllTimers();
+      vi.useRealTimers();
+      document.body.innerHTML = "";
+    });
+
+    it("wait for the scene, eight seconds at most, then only those near the reader show", async () => {
       const root = await run({ stored: "dark" });
       expect(root.hasAttribute("data-world-wait")).toBe(true);
       vi.advanceTimersByTime(7999);
-      expect(root.hasAttribute("data-world-wait")).toBe(true);
+      expect(seen).toBeNull();
       vi.advanceTimersByTime(1);
-      expect(root.hasAttribute("data-world-wait")).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+      expect([...seen.on]).toEqual(gaps());
+      expect(seen.o).toEqual({ rootMargin: "50% 0px" });
+      move(0, true);
+      move(1, false);
+      vi.advanceTimersByTime(150);
+      expect(near()).toEqual([true, false, false]);
+      // shown once, it stays, and the others go on waiting
+      expect([...seen.on]).toEqual(gaps().slice(1));
+      expect(root.hasAttribute("data-world-wait")).toBe(true);
+    });
 
-  it("shows them at the first scroll, so a slow or missing scene leaves no empty gap", async () => {
-    const root = await run({ stored: "dark" });
-    expect(root.hasAttribute("data-world-wait")).toBe(true);
-    window.dispatchEvent(new Event("scroll"));
-    expect(root.hasAttribute("data-world-wait")).toBe(false);
+    it("show from the first scroll on, once, and not where the reader only flies past", async () => {
+      await run({ stored: "dark" });
+      window.dispatchEvent(new Event("scroll"));
+      expect(seen.made).toBe(1);
+      window.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersByTime(8000);
+      expect(seen.made).toBe(1);
+      // a jump over the first two to the last
+      move(0, true);
+      vi.advanceTimersByTime(100);
+      move(0, false);
+      move(2, true);
+      vi.advanceTimersByTime(150);
+      expect(near()).toEqual([false, false, true]);
+    });
+
+    it("look for the gaps only when the page has arrived", async () => {
+      await run({ stored: "dark" });
+      const state = vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+      window.dispatchEvent(new Event("scroll"));
+      expect(seen).toBeNull();
+      state.mockReturnValue("interactive");
+      document.dispatchEvent(new Event("readystatechange"));
+      expect(seen.on.size).toBe(3);
+      state.mockRestore();
+    });
+
+    it("all show in a browser that cannot say what is near", async () => {
+      vi.stubGlobal("IntersectionObserver", undefined);
+      const root = await run({ stored: "dark" });
+      window.dispatchEvent(new Event("scroll"));
+      expect(root.hasAttribute("data-world-wait")).toBe(false);
+    });
   });
 
   it("is a classic script (no module syntax) that evaluates standalone", () => {
