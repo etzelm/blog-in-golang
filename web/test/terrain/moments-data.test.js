@@ -79,7 +79,7 @@ describe.each(index.days.map((d) => [d.id, doc(d.file)]))("%s", (id, m) => {
       const min = (Date.parse(f) - from) / 60000;
       const d = m.fires.rows.filter((r) => min >= r[4] && min - r[4] <= WINDOW_MIN).map((r) => [...r.slice(0, 4), min - r[4], r[5], r[6]]);
       expect(validFires({ source: "firms", asOf: f, d }, Date.parse(f), true).d).toHaveLength(d.length);
-      if (f === m.at) expect(d.length).toBeGreaterThan(300);
+      if (f === m.at) expect(d.length).toBeGreaterThan(40);
     }
   });
 

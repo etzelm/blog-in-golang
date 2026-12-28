@@ -84,7 +84,7 @@ func (r *records) kpFacts() []fact {
 		say("kp", recorded, srcKp, "The planet's magnetic storm index Kp stood between %.1f and %.1f, on a scale that ends at 9.", lo, hi),
 		say("aurora", computed, srcSWPC, "How far south the lights reach is computed from Kp with NOAA's rule of thumb."),
 		say("colors", recorded, srcSurvey, "Watchers around the world reported red, pink and green light that night, many of them by eye."),
-		say("rays", drawn, srcWWeek, "The rays, their colors and their movement are a drawing, as strong as a camera catches such lights. By eye they were paler, and some people in Oregon saw only faint streaks."),
+		say("rays", drawn, srcWWeek, "The patches, the rays and their movement are a drawing, as pale as such lights look to the eye. Some people in Oregon saw only faint streaks, while phones caught far more color."),
 	}
 }
 
@@ -101,7 +101,7 @@ func (r *records) fireFacts() []fact {
 	first := local(ds[0].Time)
 	return []fact{
 		say("fires", recorded, srcFIRMS, "Satellites marked %d hot spots on this map in %d passes, the first at %s. Marks of low confidence are left out, and one fire can be marked in several passes.", len(ds), passes, first),
-		say("flames", drawn, srcFIRMS, "The fire lines follow the edge of the pixels that satellites marked in the 12 hours before, and burn brighter where more heat was measured. Where in a pixel the fire stood is not known, so their gaps, the embers and the smoke columns are a drawing."),
+		say("flames", drawn, srcFIRMS, "The points of fire follow the edge of the pixels that satellites marked in the 12 hours before, and are brighter where more heat was measured. Where in a pixel the fire stood is not known, so each point, the gaps and the smoke are a drawing."),
 		say("fires", unknown, none, "Fires before %s: no satellite pass in this record.", first),
 	}
 }

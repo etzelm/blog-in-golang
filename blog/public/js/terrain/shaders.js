@@ -705,6 +705,8 @@ void main() {
   // over a bright sky the moon turns it white, not brighter than white
   col += moon(dir) * open * (1.0 - clamp(col, 0.0, 1.0));
   col = beyond(dir, col);
+  // in smoke as thick as sightFog (smoke.js) makes it, the low sky is that smoke
+  if (uFogK.x <= 0.0) col = mix(airlight(dir.xz), col, smoothstep(0.02, 0.32, dir.y));
   // half a step of noise either way, so the dark sky shows no bands
   col += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);

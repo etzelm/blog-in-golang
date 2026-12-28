@@ -1,5 +1,5 @@
 // A fake page and window for driving world.js start() end to end.
-import { layer, fronts } from "../../../blog/public/js/terrain/record.js";
+import { layer, fronts, ACTIVE_MIN } from "../../../blog/public/js/terrain/record.js";
 import { vi } from "vitest";
 import { bin, peaksDoc } from "./data.js";
 import { mockGL } from "./mockgl.js";
@@ -51,7 +51,7 @@ export function fakePast() {
   const m = { o: null, loads: [] };
   m.load = async (u) => {
     m.loads.push(u);
-    return { layer, fronts, open: (o) => { m.o = o; return { close: () => o.closed(), drop: () => { o.panel.hidden = true; o.panel.replaceChildren(); } }; } };
+    return { layer, fronts, ACTIVE_MIN, open: (o) => { m.o = o; return { close: () => o.closed(), drop: () => { o.panel.hidden = true; o.panel.replaceChildren(); } }; } };
   };
   m.open = async (t) => {
     t.doc.querySelector("[data-world-time-mode]").click();

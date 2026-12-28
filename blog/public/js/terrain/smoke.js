@@ -71,3 +71,11 @@ export function smokeFog(fogK, k) {
   if (!(k > 0)) return fogK;
   return [fogK[0] * (1 - 0.45 * k), fogK[1] * (1 + 1.6 * k)];
 }
+
+// how far an eye sees (km) where a station reported visKm: 10 miles is as far
+// as an automatic station counts, so from there on it says nothing
+export const sightKm = (visKm) => (visKm > 0 && visKm < 16 ? visKm : Infinity);
+
+// the haze that leaves 5 percent of the contrast at that distance, which is how
+// a station measures sight (WMO: 2.996 / km); the shader takes 0.85 of it
+export const sightFog = (km) => [0, 2.996 / 0.85 / km];

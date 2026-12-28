@@ -56,7 +56,7 @@ var days = []day{
 		// saw the most (over half of all the detections), and fire shows best in
 		// the dark.
 		ID: "2024-09-10", Title: "Wildfires", Label: "September 10, 2024",
-		From: utc("2024-09-09 22:00"), To: utc("2024-09-10 22:00"), At: utc("2024-09-10 10:20"),
+		From: utc("2024-09-09 22:00"), To: utc("2024-09-10 22:00"), At: utc("2024-09-10 05:10"),
 		Fires: []string{"firms-viirs-20240910.csv", "firms-modis-20240910.csv"},
 		Smoke: []time.Time{utc("2024-09-09 00:00"), utc("2024-09-10 00:00")},
 		// valid the evening before, as for May

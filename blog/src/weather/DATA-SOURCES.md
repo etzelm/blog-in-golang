@@ -145,7 +145,8 @@ southernmost latitude that reaches 10 percent, on a round earth, held between
 2 and 14 degrees so it stays low), and the arc centred on geomagnetic north (10.7 degrees east
 of true north from Bend, IGRF-14 pole). The glow is washed out by twilight
 (nothing with the sun above -8 degrees, full below -14), a high bright moon,
-cloud cover and smoke, and is off on the lowest quality tier and whenever
+cloud cover and smoke, and is off on the lowest quality tier (a recorded storm is
+not, it only gets fewer curtains) and whenever
 there is no live weather (the cloud would be unknown).
 
 Credit line (in the snapshot): "Northern lights: NOAA Space Weather
@@ -318,7 +319,7 @@ gives the same bytes every time.
 | Day | Hours (Bend) | In the repo already |
 | --- | --- | --- |
 | Northern lights, 2024-05-10 | 6 PM to 6 AM, opens 11:45 PM | Kp (`kp-20240511.json`) |
-| Wildfires, 2024-09-10 | 3 PM to 3 PM, opens 3:20 AM, after the night pass of 3:13 AM, which has the most detections | FIRMS rows (`firms-*-20240910.csv`) |
+| Wildfires, 2024-09-10 | 3 PM to 3 PM, opens 10:10 PM, after the pass of 10:02 PM, when the airport last saw 10 miles and the clouds hung above the view | FIRMS rows (`firms-*-20240910.csv`) |
 | Valley fog, 2026-12-20 | the whole day; opens 10:56 AM. Without the station archive it is that one moment, with no slider | three stations and five SNOTEL sites (`inversion-20261220.json`) |
 
 | Archive | What for | URL |
@@ -345,9 +346,16 @@ Rules:
 - A fire detection counts from its satellite pass on, for 24 hours. What burned
   before the first pass in the record is unknown. Low-confidence detections are
   dropped, and one fire can be marked in several passes. Where inside its pixel
-  a fire burned is unknown too: the scene draws the flames along the edge of
-  what was marked in the 12 hours before (record.js), and its smoke columns are
-  a drawing.
+  a fire burned is unknown too: the scene draws points of fire along the edge of
+  what was marked in the 12 hours before (record.js), and its smoke is a
+  drawing. Their size and glow were held against a Forest Service photo of the
+  Flat Top Fire at night, taken miles away on 2024-09-14
+  (https://inciweb.fs2c.usda.gov/incident-photos-gallery/ordef-flat-top-and-firestone-fires).
+- The two nights are seen from real lookouts: the lights from the top of Pilot
+  Butte in Bend, the fires from the top of Lava Butte south of town. On the fire
+  day the view ends at the sight that Bend airport reported (5 percent of the
+  contrast is left there, as stations measure it), so by day and late at night the smoke hides the fires.
+  Ten miles is as far as the station counts: then the usual haze is drawn.
 - Snow is one field a day: the SNODAS grid valid on the evening before, else
   the station fit. Without either the day says that snow is not on record and
   the scene keeps its fixed snow line, not that the ground was bare.
@@ -364,8 +372,13 @@ at Bend's longitude in a dipole field with the IGRF-14 pole (80.8 N 72.8 W) and
 written as `edgeLat`; that night it was at 42 to 44 N, at or south of Bend,
 throughout, so the scene draws the lights overhead (record.js): curtains on the
 magnetic field (dip 66, 14 degrees east of north) from that edge to the north,
-green near 110 km, red from 200 km up. Their rays, movement and strength are a
-drawing, as a camera catches such lights. Watchers all over the world reported
+green near 110 km, red from 200 km up. Their rays, patches and movement are a
+drawing. Their strength is what an eye has, not a camera: night vision is nearly
+blind to red and to color, so most of it is a pale veil with a hint of pink or
+green where it is brightest. An observer on Vancouver Island called it "a faint,
+milky haze to our eyes" with colors now and then
+(https://being-outdoors.ca/2024/05/29/vignette-in-awe-of-the-aurora-10-may-2024/),
+one in Nevada saw "mostly grey and white". Watchers all over the world reported
 red, pink and green, many by eye (Grandin et al. 2024,
 https://gc.copernicus.org/articles/7/297/2024/); an observer at 47 N in
 Washington saw them slow and over the whole sky, with rays running together

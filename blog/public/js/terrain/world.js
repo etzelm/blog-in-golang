@@ -28,7 +28,7 @@ import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detail
 import { satBox } from "./sat.js";
 import { scene as wxScene, dim as wxDim, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow, CREST_LON as SHADOW_LON } from "./snow.js";
-import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
+import { smokeScene, smokeLight, smokeFog, validSmoke, sightFog, sightKm } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
 import { createForest, TILE_KM } from "./trees.js";
@@ -583,6 +583,10 @@ export async function start(root, win = window, load = (u) => import(u)) {
     }
     // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
     if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
+    // standing in the air that the airport measured, what lies beyond the sight
+    // it reported is gone (smoke.js)
+    st.sight = st.view && st.view.sight && W ? sightKm(W.visKm) : Infinity;
+    if (st.sight < Infinity) fogK = sightFog(st.sight);
     L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W, W.baseKm != null && c.eye[1] > W.baseKm * c.exag), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
@@ -613,7 +617,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
       st.scale = scale;
       canvas.style.transform = scale < 1 ? `scale(${canvas.width / Math.round(canvas.width * scale)}, ${canvas.height / Math.round(canvas.height * scale)})` : "";
     }
-    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind) } : null }, L);
+    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: st.view && cover >= 0.99 ? -9 : c.starLim - (L.auroraKm ? 1.5 * L.aurora[0] : 0), starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind), baseKm: W && W.baseKm != null && cover > 0 ? W.baseKm : 99 } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -640,7 +644,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     }
     // DOM work only when the view moved: same camera, scroll and size means
     // the markers, labels and HUD are already right
-    const key = [st.w, st.h, win.scrollY, st.mode, ...c.mvp].join();
+    const key = [st.w, st.h, win.scrollY, st.mode, st.sight, ...c.mvp].join();
     st.moved = key !== st.domKey;
     if (!st.moved) return sec;
     st.domKey = key;
@@ -649,7 +653,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     const size = { w: st.w, h: st.h };
     const vis = (p) => {
       const s = project(c.mvp, p, st.w, st.h);
-      return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !occluded(c.eye, p, hAt, 0, c.exag, 48) ? s : null;
+      return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !(Math.hypot(p[0] - c.eye[0], p[2] - c.eye[2]) > st.sight) && !occluded(c.eye, p, hAt, 0, c.exag, 48) ? s : null;
     };
     markerEls.forEach((el) => {
       const i = Number(el.dataset.wpMarker);
@@ -1161,7 +1165,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     const km = ([lat, lon, h]) => [...toKm(lon, lat, wideT.lon0, wideT.lat0), h];
     if (!view && !st.view) return;
     st.viewFrom = st.shown;
-    st.view = view && { name: "record", eye: km(view.at), look: km(view.to), fov: view.fov, dusk: 0, frame: 0, center: true, hfovPhone: 46, phoneLift: -0.15 };
+    st.view = view && { name: "record", eye: km(view.at), look: km(view.to), fov: view.fov, dusk: 0, frame: 0, sight: !!view.sight, center: true, hfovPhone: 46, phoneLift: -0.15 };
     st.viewAt = perf.now();
     kick();
   }
@@ -1203,8 +1207,12 @@ export async function start(root, win = window, load = (u) => import(u)) {
       timeBtn.removeAttribute("title");
       st.record = m;
       renderer.setRecord(m.layer);
+      // the hero card lies over the sky a recorded day is about: it steps aside
+      // as in explore, on a phone from the start, and comes back with the present
+      const small = st.w <= 760 || st.h <= 500;
+      const story = st.mode === "story";
       st.pastOpen = m.open({
-        panel: pastEl, button: timeBtn, get: (u) => get(u, "json"), index: root.dataset.worldMoments, now: wallNow, travel,
+        panel: pastEl, button: timeBtn, get: (u) => get(u, "json"), index: root.dataset.worldMoments, now: wallNow, travel, alone: () => st.alone || (small && story),
         closed: () => {
           st.pastOpen = st.aside = null;
           comeBack();
@@ -1214,10 +1222,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
           st.alone = false;
         },
       });
-      // the hero card lies over the sky a recorded day is about: it steps aside
-      // as in explore, on a phone from the start, and comes back with the present
-      const small = st.w <= 760 || st.h <= 500;
-      if (st.mode === "story") {
+      if (story) {
         st.aside = (on) => {
           if (st.alone === (on || small)) return;
           st.alone = on || small;

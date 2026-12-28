@@ -32,7 +32,7 @@ function page(o = {}) {
   const answers = { "/public/terrain/moments/index.json?v=1": async () => INDEX, [LIGHTS_URL]: async () => LIGHTS, [FIRES_URL]: async () => FIRES, ...o.answers };
   const s = { panel, button, asked: [], went: [], closed: vi.fn() };
   s.m = open({
-    panel, button, index: "/public/terrain/moments/index.json?v=1", now: () => NOW, closed: s.closed,
+    panel, button, index: "/public/terrain/moments/index.json?v=1", now: () => NOW, closed: s.closed, alone: () => !!o.alone && s.went.length > 0,
     get: (u) => { s.asked.push(u); return answers[u](); },
     travel: (ms, raw, ease, view) => s.went.push({ ms, raw, ease, view }),
   });
@@ -131,7 +131,7 @@ describe("a recorded day", () => {
     expect(w.raw.fires.d).toHaveLength(3);
     expect([Number(p.range.min), Number(p.range.max)]).toEqual([Date.parse(FIRES.from), Date.parse(FIRES.to)]);
     expect(p.range.getAttribute("aria-valuetext")).toBe("September 10, 2024, 3:20 AM");
-    expect(p.note()).toBe("September 10, 2024. Satellites had marked 3 hot spots by now.");
+    expect(p.note()).toBe("September 10, 2024. Satellites had marked 3 hot spots by now. Seen from Lava Butte, south of Bend.");
     expect([...p.panel.querySelectorAll("details h3")].map((h) => h.textContent)).toEqual(["Recorded"]);
     await pick("2024-05-10");
     expect(p.last().view).toBe(VIEWS["2024-05-10"]);
@@ -139,6 +139,20 @@ describe("a recorded day", () => {
     await ready({ answers: { "/public/terrain/moments/index.json?v=1": async () => ({ v: 1, days: [{ ...INDEX.days[0], id: "other" }] }) } });
     await pick("other");
     expect(p.last().view).toBeNull();
+  });
+
+  it("tells those who cannot see it that the page has gone, and only while it has", async () => {
+    const said = () => p.panel.querySelector("p.visually-hidden").textContent;
+    await ready();
+    await pick("2024-05-10");
+    expect(said()).toBe("");
+    await ready({ alone: true });
+    expect(said()).toBe("");
+    await pick("2024-05-10");
+    expect(said()).toBe("The rest of the page is hidden. Back to now brings it back.");
+    const node = p.panel.querySelector("p.visually-hidden").firstChild;
+    await pick("2024-09-10");
+    expect(p.panel.querySelector("p.visually-hidden").firstChild).toBe(node);
   });
 
   it("sends the record again only when it changes along the slider", async () => {
@@ -154,7 +168,7 @@ describe("a recorded day", () => {
   it("says when the lights cannot be seen for the twilight", async () => {
     await ready();
     await pick("2024-05-10");
-    expect(p.note()).toBe("May 10, 2024. Storm strength Kp 8.3 of 9. Drawn as strong as a camera catches it.");
+    expect(p.note()).toBe("May 10, 2024. Storm strength Kp 8.3 of 9. Drawn as faint as the eye saw it, from Pilot Butte.");
     p.slide(utc("2024-05-11T03:20:00")); // 8:20 PM: the sun has just set
     expect(p.note()).toBe("May 10, 2024. Storm strength Kp 8.3 of 9, but the sky is still too bright to see the lights.");
   });
@@ -315,7 +329,7 @@ describe("midnight in Bend", () => {
     for (const [now, hours] of [["2026-03-08T20:00:00", 23], ["2026-11-01T20:00:00", 25]]) {
       document.body.innerHTML = '<div data-panel></div><button data-b>x</button>';
       const panel = document.querySelector("[data-panel]");
-      open({ panel, button: document.querySelector("[data-b]"), index: "/i", now: () => utc(now), get: async () => ({ days: [] }), travel() {}, closed() {} });
+      open({ panel, button: document.querySelector("[data-b]"), index: "/i", now: () => utc(now), get: async () => ({ days: [] }), travel() {}, closed() {}, alone: () => false });
       const r = panel.querySelector("input[type=range]");
       expect(Number(r.max) - Number(r.min)).toBe(hours * HOUR - MIN);
     }
@@ -350,19 +364,7 @@ describe("the snapshot of a moment", () => {
     expect(precipTexture({ radar: box }).px.every((v, i) => (i % 4 === 3 ? v === 255 : v === 0))).toBe(true);
     expect(precipTexture({ radar: radar(day({ localPrecip: rain })), localPrecip: rain }).px.some((v, i) => i % 4 === 0 && v > 0)).toBe(true);
     expect([radar(day({})), radar(day(deck(1600, 0)))]).toEqual([undefined, undefined]);
-    // a deck between the eye and the fires is left out, one above the eye is not
-    expect(radar(day(deck(1600), { fires: { rows: [] } }))).toBeUndefined();
-    expect(radar(day(deck(3000), { fires: { rows: [] } }))).toBeTruthy();
-    expect(radar(day(deck(1600), { id: "other", fires: { rows: [] } }))).toBeTruthy();
-  });
-
-  it("says when clouds are left out of a day of fires", async () => {
-    const low = { ...FIRES, id: "2024-09-10", frames: [{ v: 1, now: FIRES.from, clouds: { cover: 1, baseM: 1600 } }] };
-    for (const [d, n] of [[low, 1], [FIRES, 0]]) {
-      await ready({ answers: { [FIRES_URL]: async () => d } });
-      await pick("2024-09-10");
-      expect([...p.panel.querySelectorAll(".past-facts li")].filter((l) => /left out, because they would hide the fires\.$/.test(l.textContent))).toHaveLength(n);
-    }
+    expect(radar(day(deck(1600), { fires: { rows: [] } }))).toBeTruthy();
   });
 
   it("carries the day's snow, and does not change the day it was read from", () => {
@@ -376,9 +378,12 @@ describe("the snapshot of a moment", () => {
 describe("the sentence under the slider", () => {
   const say = (day, raw, fires = 0) => caption(day, { raw, fires });
   it("speaks of the fires, the storm, the airport, or of nothing", () => {
-    expect(say({ fires: {} }, {}, 1234)).toBe("Satellites had marked 1,234 hot spots by now.");
-    expect(say({ fires: {} }, {})).toBe("No satellite pass in this record yet. The fires were already burning.");
-    expect(say({}, { aurora: storm(9) })).toBe("Storm strength Kp 9.0 of 9. Drawn as strong as a camera catches it.");
+    expect(say({ fires: {} }, {}, 1234)).toBe("Satellites had marked 1,234 hot spots by now. Seen from Lava Butte, south of Bend.");
+    expect(say({ fires: {} }, {})).toBe("No satellite pass in this record yet. The fires were already burning. Seen from Lava Butte, south of Bend.");
+    expect(say({ fires: {} }, { bend: { visMi: 4 } }, 2)).toBe("Satellites had marked 2 hot spots by now. The air was so thick that Bend airport saw only 4 mi, so the fires are out of sight.");
+    // ten miles is as far as the station counts, and no report says nothing
+    for (const visMi of [10, null]) expect(say({ fires: {} }, { bend: { visMi } }, 2)).toContain("Seen from Lava Butte");
+    expect(say({}, { aurora: storm(9) })).toBe("Storm strength Kp 9.0 of 9. Drawn as faint as the eye saw it, from Pilot Butte.");
     expect(say({}, { bend: { time: "2026-12-20T18:55:00Z", tempF: 34, visMi: 0.25 } })).toBe("Bend airport at 10:55 AM: 34°F, sight 0.25 mi.");
     expect(say({}, { bend: { time: "2026-12-20T18:55:00Z", tempF: 34 } })).toBe("Bend airport at 10:55 AM: 34°F.");
     expect(say({}, { bend: {} })).toBe("No airport report here for this hour.");

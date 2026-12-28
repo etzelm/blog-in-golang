@@ -289,8 +289,38 @@ describe("on a large screen", () => {
   it("Escape on the page brings it back with the present", async () => {
     const t = await boot();
     (await t.past.open(t)).travel(STORM_AT, storm());
+    const focus = vi.spyOn(btn(t), "focus");
     t.doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect([ds(t).worldPast, t.st.mode, t.st.pastOpen, t.st.trip]).toEqual(["", "story", null, null]);
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
+  it("builds the fires again when a mark burns out, though the record is the same", async () => {
+    const t = await boot();
+    const o = await t.past.open(t);
+    const from = Date.parse("2024-09-10T10:20:00Z");
+    const fire = (age) => ({ v: 1, now: iso(from + age * 60000), fires: { source: "firms", asOf: iso(from + age * 60000), d: [[44.05, -121.6, 0.4, 0.4, age, 375, 80]] } });
+    o.travel(from + 700 * 60000, fire(700));
+    t.run(2, 300);
+    expect(t.st.front.front.length).toBeGreaterThan(0);
+    o.travel(from + 721 * 60000, fire(721));
+    t.run(2, 300);
+    expect([t.st.front.front.length, t.st.alight]).toEqual([0, 0]);
+  });
+
+  it("ends the view at the sight the airport reported, where the visitor stands in that air", async () => {
+    const t = await boot();
+    const o = await t.past.open(t);
+    const at = Date.parse("2024-09-10T19:40:00Z");
+    const snap = (visMi) => ({ v: 1, now: iso(at), bend: { name: "Bend", station: "KBDN", time: iso(at), tempF: 60, visMi } });
+    const view = { at: [43.918, -121.356, 1.545], to: [43.9, -121.68, 3.4], fov: 32 };
+    const see = (visMi, v) => { o.travel(at, snap(visMi), 0, v); t.run(4, 300); return [t.st.sight, sent(t, "uniform2fv", "uFogK").at(-1)]; };
+    const [km, fog] = see(4, { ...view, sight: true });
+    expect(km).toBeCloseTo(6.437, 3);
+    expect([fog[0], Math.exp(-0.85 * fog[1] * km)]).toEqual([0, expect.closeTo(0.05, 3)]);
+    // ten miles is as far as the station counts, and other views keep their haze
+    expect(see(10, { ...view, sight: true })[0]).toBe(Infinity);
+    expect(see(4, view)[1][0]).toBeGreaterThan(0);
   });
 
   it("draws a recorded day's fires as fronts, at a steady slow pace, and the live ones as before", async () => {
@@ -548,8 +578,8 @@ describe("with the real panel", () => {
     await pick(t, "2024-09-10", "recorded");
     await until(t, () => t.st.trip.snap.fires);
     t.run(80, 30);
-    expect([ds(t).worldFires, Number(ds(t).worldFireCount) > 300, ds(t).worldAurora]).toEqual(["active", true, "missing"]);
-    expect(panel.querySelector("[role=status]").textContent).toBe(`September 10, 2024. Satellites had marked ${Number(ds(t).worldFireCount).toLocaleString("en-US")} hot spots by now.`);
+    expect([ds(t).worldFires, Number(ds(t).worldFireCount) > 40, ds(t).worldAurora]).toEqual(["active", true, "missing"]);
+    expect(panel.querySelector("[role=status]").textContent).toBe(`September 9, 2024. Satellites had marked ${ds(t).worldFireCount} hot spots by now. Seen from Lava Butte, south of Bend.`);
 
     await pick(t, "2026-12-20", "recorded");
     await until(t, () => t.st.trip.snap.inversion);

@@ -1,7 +1,7 @@
 // What only the recorded days draw: where a fire's fronts and smoke stand, and
 // what the three passes send to the GPU.
 import { describe, expect, it, vi } from "vitest";
-import { ACTIVE_MIN, CURTAINS, MAX_FRONT, MAX_PLUMES, fronts, layer, sources } from "../../../blog/public/js/terrain/record.js";
+import { ACTIVE_MIN, CURTAINS, MAX_FRONT, MAX_PLUMES, SPACE_KM, fronts, layer, sources } from "../../../blog/public/js/terrain/record.js";
 import { smokeWind } from "../../../blog/public/js/terrain/world.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { resolve } from "../../../blog/public/js/terrain/light.js";
@@ -23,14 +23,15 @@ describe("fronts", () => {
     const d = Array.from({ length: 24 }, (_, i) => mark({ lon: -121.8 + 0.005 * i }));
     const n = toKm(-121.8, 44, LON0, LAT0)[1];
     const { front } = at(d);
-    const r = rows(front), line = r.slice(0, -5 * d.length), embers = r.slice(-5 * d.length);
-    expect(line.length).toBeGreaterThan(50);
+    const r = rows(front), line = r.slice(0, -d.length), embers = r.slice(-d.length);
+    expect(line.length).toBeGreaterThan(10);
     for (const v of line) expect(Math.abs(v[1] - n)).toBeLessThan(0.6);
-    expect(line.filter((v) => Math.abs(v[1] - n) > 0.1).length).toBeGreaterThan(0.6 * line.length);
+    expect(line.filter((v) => Math.abs(v[1] - n) > 0.1).length).toBeGreaterThan(0.5 * line.length);
     for (const v of embers) expect(Math.abs(v[1] - n)).toBeLessThan(0.23);
-    for (const v of r) expect([v[2], v[3] >= 0 && v[3] <= 1]).toEqual([1.5, true]);
+    // on the ground or, where it flares, up to a tall tree above it
+    for (const v of r) expect([v[2] >= 1.5 && v[2] <= 1.551, v[3] >= 0 && v[3] <= 1]).toEqual([true, true]);
     // a lone mark has its embers at least, and the same marks give the same fire
-    expect(at([mark()]).front.length).toBeGreaterThanOrEqual(20);
+    expect(at([mark()]).front.length).toBeGreaterThanOrEqual(4);
     expect(at(d).front).toEqual(front);
   });
 
@@ -48,14 +49,20 @@ describe("fronts", () => {
     const many = Array.from({ length: 1500 }, (_, i) => mark({ lat: 43.75 + 0.012 * (i % 50), lon: -122.3 + 0.016 * Math.floor(i / 50) * 2 }));
     const f = at(many, () => null);
     expect(f.front.length / 4).toBeLessThanOrEqual(MAX_FRONT + 1);
-    expect(f.front[2]).toBe(0);
+    expect(f.front[2]).toBeLessThan(0.051);
     expect(f.plumes.length / 4).toBe(MAX_PLUMES);
-    expect(f.plumes[2]).toBe(0);
+    expect(f.plumes[2]).toBeLessThan(0.051);
   });
 
-  it("raise one column of smoke for marks that stand close, with their heat together", () => {
-    const f = rows(at([mark({ mw: 10 }), mark({ lat: 44.004, mw: 30 }), mark({ lat: 44.1, mw: 5 })]).plumes);
-    expect(f.map((r) => r[3])).toEqual([40, 5]);
+  it("raise smoke where the front burns, the brightest point first, no two columns close", () => {
+    const { front, plumes } = at(Array.from({ length: 24 }, (_, i) => mark({ lon: -121.8 + 0.005 * i })));
+    const f = rows(plumes), burning = rows(front);
+    expect(f.length).toBeGreaterThan(2);
+    for (const [i, a] of f.entries()) {
+      expect(burning.some((b) => b[0] === a[0] && b[1] === a[1] && b[2] === a[2])).toBe(true);
+      for (const b of f.slice(i + 1)) expect([Math.hypot(a[0] - b[0], a[1] - b[1]) >= SPACE_KM, a[3] >= b[3]]).toEqual([true, true]);
+    }
+    expect(f[0][3]).toBeCloseTo(700 * Math.max(...burning.map((b) => b[3])), 3);
   });
 });
 
@@ -105,7 +112,7 @@ describe("the passes", () => {
     r.setFront(f);
     r.draw(frame, night); // no fire in this frame
     r.draw(fire(1), night);
-    expect(called(gl, "drawArraysInstanced").map((c) => c[4])).toEqual([f.front.length / 4, 2]);
+    expect(called(gl, "drawArraysInstanced").map((c) => c[4])).toEqual([2, f.front.length / 4]);
     const list = () => called(gl, "bufferData").at(-1)[2];
     const far = (a, i, e) => Math.hypot(a[i] - e[0], -a[i + 1] - e[2]);
     expect(far(list(), 0, [0, 2, 0])).toBeGreaterThan(far(list(), 4, [0, 2, 0]));

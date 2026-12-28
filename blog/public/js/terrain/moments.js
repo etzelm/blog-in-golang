@@ -6,6 +6,7 @@
 // nobody has on record is said in the panel, from the day's own list.
 
 import { skyState } from "./astro.js";
+import { sightKm } from "./smoke.js";
 export { layer, fronts, ACTIVE_MIN } from "./record.js";
 
 const DAY = 86400000;
@@ -16,8 +17,8 @@ const DARK_DEG = -8;
 // where to stand for a day that the view from Bend does not show: at and to are
 // [latitude, longitude, km above the sea]
 export const VIEWS = {
-  "2024-05-10": { at: [43.9, -121.17, 1.9], to: [44.16, -121.75, 13], fov: 52 },
-  "2024-09-10": { at: [43.83, -121.42, 2.6], to: [43.91, -121.68, 4.4], fov: 32 },
+  "2024-05-10": { at: [44.0605, -121.2835, 1.275], to: [44.24, -121.72, 12], fov: 52 },
+  "2024-09-10": { at: [43.918, -121.356, 1.545], to: [43.90, -121.68, 3.4], fov: 32, sight: true },
   "2026-12-20": { at: [44.03, -121.02, 2.1], to: [44.07, -121.72, 10.5], fov: 28 },
 };
 
@@ -45,8 +46,6 @@ export function midnight(ms, zone = "America/Los_Angeles") {
 // the rain and the clouds a station reported have a place: a recorded day has
 // no radar picture
 const NO_RADAR = { rows: 75, cols: 145, step: 0.01, north: 44.45, west: -122.4, echo: 0, dbz: "/".repeat(14500) };
-// clouds under the view of a fire day would hide the fires
-const hides = (day, f) => !!day.fires && !!f.clouds && f.clouds.cover > 0 && f.clouds.baseM < ((VIEWS[day.id] || { at: [0, 0, 0] }).at[2]) * 1000;
 
 // the snapshot of a recorded day at a moment: the last frame up to then, the
 // fires a satellite had marked in the 24 hours before, the day's snow. key says
@@ -57,7 +56,7 @@ export function at(day, ms) {
   while (i + 1 < day.frames.length && Date.parse(day.frames[i + 1].now) <= ms) f = day.frames[++i];
   const raw = { v: 1, ...f, now: new Date(ms).toISOString() };
   if (day.snow) raw.snow = day.snow;
-  if (raw.localPrecip || (raw.clouds && raw.clouds.cover > 0 && !hides(day, raw))) raw.radar = { ...NO_RADAR, time: raw.now };
+  if (raw.localPrecip || (raw.clouds && raw.clouds.cover > 0)) raw.radar = { ...NO_RADAR, time: raw.now };
   let n = 0;
   if (day.fires) {
     const m = (ms - Date.parse(day.from)) / 60000;
@@ -71,10 +70,14 @@ export function at(day, ms) {
 // one sentence on what is seen at this moment
 export function caption(day, x, o = {}) {
   const r = x.raw;
-  if (day.fires) return x.fires ? `Satellites had marked ${x.fires.toLocaleString("en-US")} hot spots by now.` : "No satellite pass in this record yet. The fires were already burning.";
+  if (day.fires) {
+    const far = r.bend && sightKm(r.bend.visMi * 1.609344) < Infinity;
+    const marks = x.fires ? `Satellites had marked ${x.fires.toLocaleString("en-US")} hot spots by now.` : "No satellite pass in this record yet. The fires were already burning.";
+    return `${marks} ${far ? `The air was so thick that Bend airport saw only ${r.bend.visMi} mi, so the fires are out of sight.` : "Seen from Lava Butte, south of Bend."}`;
+  }
   if (r.aurora) {
     if (o.bright) return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9, but the sky is still too bright to see the lights.`;
-    return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9. Drawn as strong as a camera catches it.`;
+    return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9. Drawn as faint as the eye saw it, from Pilot Butte.`;
   }
   if (r.bend && r.bend.tempF != null) return `Bend airport at ${fmt("time", Date.parse(r.bend.time))}: ${r.bend.tempF}°F${r.bend.visMi != null ? `, sight ${r.bend.visMi} mi` : ""}.`;
   return "No airport report here for this hour.";
@@ -124,11 +127,9 @@ export function factList(doc, facts) {
   return box;
 }
 
-const LEFT_OUT = { kind: "drawn", text: "The view stands about as high as the low clouds that the airport reported. They are left out, because they would hide the fires.", source: "", url: "" };
-
 // open(o) fills o.panel and returns { close }. o: { panel, button, index
 // (address of the list of days), get (address -> JSON), now(), travel(ms,
-// snapshot, ease), closed() }, and drop(), which only clears the panel:
+// snapshot, ease), closed(), alone() (the page is hidden until it closes) }, and drop(), which only clears the panel:
 // for a scene that has ended
 export function open(o) {
   const { panel, button } = o;
@@ -209,17 +210,16 @@ export function open(o) {
     range.value = String(ms);
     // of today there is nothing to list: the note says it all
     more.hidden = !!d.today;
-    aside.textContent = d.today ? "" : "The rest of the page is hidden while a recorded day is shown. Back to now brings it back.";
-    facts(d.today ? [] : d.data.frames.some((f) => hides(d.data, f)) ? [...d.data.facts, LEFT_OUT] : d.data.facts);
+    facts(d.today ? [] : d.data.facts);
     if (d.today && !panel.dataset.moved) {
       // opening the panel changes nothing in the picture
       when.textContent = fmt("time", ms);
       range.setAttribute("aria-valuetext", say(d, ms));
       range.style.setProperty("--k", String((ms - Number(range.min)) / (Number(range.max) - Number(range.min))));
       note.textContent = "Pick a recorded day, or slide through today.";
-      return;
-    }
-    put(ms, EASE_MS);
+    } else put(ms, EASE_MS);
+    const gone = o.alone() ? "The rest of the page is hidden. Back to now brings it back." : "";
+    if (aside.textContent !== gone) aside.textContent = gone;
   }
   function add(d) {
     const l = el(doc, "label", "past-day");

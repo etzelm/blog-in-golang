@@ -106,7 +106,7 @@ test.describe("with motion allowed", () => {
     await openPast(page);
     // the code and the list only; a day comes when it is picked
     expect(asked.filter((u) => /moments/.test(u)).map((u) => u.split("/").pop())).toEqual(["moments.js", "index.json"]);
-    for (const [day, note, clock] of [["Northern lights", /^May 1[01], 2024\. .*Kp \d\.\d of 9/, "recorded"], ["Wildfires", /^September 10, 2024\. Satellites had marked [\d,]+ hot spots/, "recorded"], ["Valley fog", /^December 20, 2026\. /, "recorded"]]) {
+    for (const [day, note, clock] of [["Northern lights", /^May 1[01], 2024\. .*Kp \d\.\d of 9/, "recorded"], ["Wildfires", /^September 9, 2024\. Satellites had marked [\d,]+ hot spots/, "recorded"], ["Valley fog", /^December 20, 2026\. /, "recorded"]]) {
       await page.getByRole("radio", { name: day }).check({ force: true });
       // the card leaves the sky to the day
       await expect(page.locator(".hero-title")).toBeHidden();
