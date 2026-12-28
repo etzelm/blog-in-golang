@@ -662,3 +662,53 @@ func TestDefaults(t *testing.T) {
 		t.Error("default MaxStale")
 	}
 }
+
+// stuckWriter is a client that takes no bytes until it is let go.
+type stuckWriter struct {
+	*httptest.ResponseRecorder
+	writing chan struct{}
+	letGo   chan struct{}
+	once    sync.Once
+}
+
+func (w *stuckWriter) Write(b []byte) (int, error) {
+	w.once.Do(func() { close(w.writing) })
+	<-w.letGo
+	return w.ResponseRecorder.Write(b)
+}
+
+// The requests that wait for a render get the page once it exists, not once
+// the client that asked first has read all of it.
+func TestSlowLeaderDoesNotHoldTheOthers(t *testing.T) {
+	pc := New(Options{})
+	p := newPage(longBody("s"))
+	p.gate = make(chan struct{})
+	h := server(t, pc, p).Config.Handler
+	leader := &stuckWriter{ResponseRecorder: httptest.NewRecorder(), writing: make(chan struct{}), letGo: make(chan struct{})}
+	leaderDone := make(chan struct{})
+	go func() { defer close(leaderDone); h.ServeHTTP(leader, httptest.NewRequest("GET", "/page/s", nil)) }()
+	for p.calls.Load() != 1 {
+		time.Sleep(time.Millisecond)
+	}
+	waiter := httptest.NewRecorder()
+	waiterDone := make(chan struct{})
+	go func() { defer close(waiterDone); h.ServeHTTP(waiter, httptest.NewRequest("GET", "/page/s", nil)) }()
+	for pc.waiting.Load() != 1 {
+		time.Sleep(time.Millisecond)
+	}
+	close(p.gate)
+	<-leader.writing
+	select {
+	case <-waiterDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiter waits for the leader's client")
+	}
+	if waiter.Body.String() != longBody("s") || waiter.Header().Get(HeaderState) != "coalesced" {
+		t.Errorf("waiter: %d bytes, %q", waiter.Body.Len(), waiter.Header().Get(HeaderState))
+	}
+	close(leader.letGo)
+	<-leaderDone
+	if leader.Body.String() != longBody("s") {
+		t.Errorf("leader: %d bytes", leader.Body.Len())
+	}
+}

@@ -1,6 +1,7 @@
 import { GLSL as DETAIL } from "./detail.js";
 import { GLSL as LAND } from "./landcover.js";
 import { HALO } from "./moon.js";
+import { MAG_NORTH_DEG } from "./aurora.js";
 import { EXTINCTION_GLSL, K_EYE } from "./extinction.js";
 import { TOWN_GLSL } from "./lights.js";
 import { ATMOS } from "./sky.js";
@@ -430,7 +431,24 @@ uniform vec3 uMoonSun;
 uniform vec3 uMoonCol;
 uniform float uMoonHalo;
 uniform vec2 uMoonR;
+// northern lights (aurora.js): strength, elevation of the green and of the red
+// band (radians); strength 0 nearly always
+uniform vec3 uAurora;
 varying vec2 vNdc;
+// a soft arc around geomagnetic north, green below and red above, with faint
+// rays; added on top of whatever the sky is
+vec3 aurora(vec3 dir) {
+  if (uAurora.x <= 0.0) return vec3(0.0);
+  float el = asin(clamp(dir.y, -1.0, 1.0));
+  float az = atan(dir.x, -dir.z) - ${((MAG_NORTH_DEG * Math.PI) / 180).toFixed(4)};
+  az = atan(sin(az), cos(az));
+  // the green arc fades faster below than above; the red sits over it
+  float g = (el - uAurora.y) / (el < uAurora.y ? 0.5 * uAurora.y + 0.01 : 0.6 * uAurora.y + 0.02);
+  float r = (el - uAurora.z) / (0.3 * uAurora.z + 0.02);
+  float ray = 0.9 + 0.1 * sin(az * 17.0 + 2.0 * sin(az * 5.0)) * sin(az * 41.0 + 1.7);
+  vec3 c = vec3(0.03, 0.20, 0.10) * exp(-g * g) + vec3(0.17, 0.025, 0.06) * exp(-r * r) * ray;
+  return uAurora.x * exp(-az * az) * ray * c;
+}
 ${TOWN_GLSL}
 ${atmosGLSL}
 // the moon (moon.js): a disc of radius uMoonR.x radians, antialiased over one
@@ -467,6 +485,7 @@ void main() {
   }
   // first-light band along the eastern horizon
   col += uGlowCol * uGlow * exp(-abs(up) * 14.0) * smoothstep(0.0, 1.0, dir.x * 0.5 + 0.5);
+  col += aurora(dir);
   // the glow over towns (lights.js), added on top of the sky's own colour
   col += townGlow(dir);
   // over a bright sky the moon turns it white, not brighter than white

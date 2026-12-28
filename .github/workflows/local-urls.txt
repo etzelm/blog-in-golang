@@ -26,6 +26,7 @@ http://$STUDIO_ADDR:85/public/js/site.js
 http://$STUDIO_ADDR:85/public/js/fx.js
 http://$STUDIO_ADDR:85/public/js/terrain/anim.js
 http://$STUDIO_ADDR:85/public/js/terrain/astro.js
+http://$STUDIO_ADDR:85/public/js/terrain/aurora.js
 http://$STUDIO_ADDR:85/public/js/terrain/caps.js
 http://$STUDIO_ADDR:85/public/js/terrain/detail.js
 http://$STUDIO_ADDR:85/public/js/terrain/extinction.js
@@ -34,7 +35,9 @@ http://$STUDIO_ADDR:85/public/js/terrain/gl.js
 http://$STUDIO_ADDR:85/public/js/terrain/interact.js
 http://$STUDIO_ADDR:85/public/js/terrain/labels.js
 http://$STUDIO_ADDR:85/public/js/terrain/labelsolve.js
+http://$STUDIO_ADDR:85/public/js/terrain/landcover.js
 http://$STUDIO_ADDR:85/public/js/terrain/light.js
+http://$STUDIO_ADDR:85/public/js/terrain/lights.js
 http://$STUDIO_ADDR:85/public/js/terrain/mat.js
 http://$STUDIO_ADDR:85/public/js/terrain/mesh.js
 http://$STUDIO_ADDR:85/public/js/terrain/milkyway.js
@@ -44,10 +47,11 @@ http://$STUDIO_ADDR:85/public/js/terrain/route.js
 http://$STUDIO_ADDR:85/public/js/terrain/shaders.js
 http://$STUDIO_ADDR:85/public/js/terrain/shots.js
 http://$STUDIO_ADDR:85/public/js/terrain/sky.js
+http://$STUDIO_ADDR:85/public/js/terrain/smoke.js
+http://$STUDIO_ADDR:85/public/js/terrain/snow.js
+http://$STUDIO_ADDR:85/public/js/terrain/stars.js
 http://$STUDIO_ADDR:85/public/js/terrain/tiers.js
 http://$STUDIO_ADDR:85/public/js/terrain/water.js
-http://$STUDIO_ADDR:85/public/js/terrain/lights.js
-http://$STUDIO_ADDR:85/public/js/terrain/landcover.js
 http://$STUDIO_ADDR:85/public/js/terrain/world.js
 http://$STUDIO_ADDR:85/public/js/terrain/wx.js
 http://$STUDIO_ADDR:85/public/terrain/NOTICE.md

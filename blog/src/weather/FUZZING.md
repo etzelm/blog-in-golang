@@ -17,6 +17,8 @@ visibility 0..200 km, forecast layers inside their own limits).
 | `src/weather/snow` | `FuzzSnodasDepth` | a gzipped SNODAS depth member through `DecodeBox` | yes |
 | `src/weather/snow` | `FuzzParseSnotel` | AWDB SNOTEL JSON | yes |
 | `src/weather/smoke` | `FuzzParseHMS` | NOAA HMS smoke KML | yes |
+| `src/weather/aurora` | `FuzzParseKp` | NOAA SWPC planetary K index JSON | yes |
+| `src/weather/aurora` | `FuzzParseOvation` | NOAA SWPC OVATION aurora grid JSON | yes |
 | `src/upstream` | `FuzzStoreLoad` | the two disk cache files of one entry | yes |
 | `src/upstream` | `FuzzHeaderParsers` | Cache-Control, Expires, Retry-After | no |
 
