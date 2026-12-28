@@ -348,7 +348,10 @@ The northern lights are computed. Recorded is only Kp. NOAA SWPC
 oval's edge toward the equator is at 66 degrees magnetic latitude at Kp 0 and
 moves about 2 degrees per Kp, to 48 at Kp 9. The edge is turned into a latitude
 at Bend's longitude in a dipole field with the IGRF-14 pole (80.8 N 72.8 W) and
-held between 44 and 53 N; that night it was at 44, over Bend, throughout. The probability north of it is our
+written as `edgeLat`; that night it was at 42 to 44 N, at or south of Bend,
+throughout, so the scene draws the lights overhead: a green layer at 120 km and
+a red one at 250 km over all the ground north of the edge. Their rays and
+colours are a look. The probability north of it is our
 own rule, a look: 10 percent at Kp 6.67 (the live threshold) rising in a
 straight line to 60 at Kp 9, where the scene is at full brightness.
 

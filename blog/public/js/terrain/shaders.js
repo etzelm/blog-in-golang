@@ -624,6 +624,7 @@ uniform vec2 uMoonR;
 // northern lights (aurora.js): strength, elevation of the green and of the red
 // band (radians); strength 0 nearly always
 uniform vec3 uAurora;
+uniform float uAuroraKm;
 // the land beyond the map: eye and vertical scale (render space), haze
 uniform vec3 uEye;
 uniform float uExag;
@@ -631,12 +632,34 @@ varying vec2 vNdc;
 ${HAZE}
 ${NOISE}
 ${SHINE}
+const float MAG = ${((MAG_NORTH_DEG * Math.PI) / 180).toFixed(4)};
+// The lights when the oval lies over Bend: two glowing layers, green at 120 km
+// and red at 250 km, over all the ground from uAuroraKm south of here to the
+// north. A low ray runs a longer way through a layer and more air. The rays
+// lean toward the magnetic zenith (the field dips 66 degrees here); their
+// pattern and the patches are a look.
+float layer(float el, float az, float h, float soft) {
+  float q = 6371.0 / (6371.0 + h) * cos(el);
+  float km = 6371.0 * (acos(q) - el) * cos(az) + uAuroraKm;
+  return smoothstep(-soft, soft, km) * min(1.0 / sqrt(1.0 - q * q), 3.0) * exp(-0.12 / (sin(el) + 0.05));
+}
+vec3 overhead(float el, float az, vec3 dir) {
+  vec3 zen = vec3(sin(MAG) * -0.407, 0.914, cos(MAG) * 0.407);
+  vec3 side = normalize(vec3(cos(MAG), 0.0, sin(MAG)));
+  float phi = atan(dot(dir, side), dot(dir, cross(zen, side)));
+  float far = acos(clamp(dot(dir, zen), -1.0, 1.0));
+  float ray = mix(1.0, 0.55 + 0.9 * vnoise(vec2(phi * 22.0 + 40.0, far * 1.5)) * vnoise(vec2(phi * 7.0 + 9.0, far * 2.5 + 3.0)) * 1.6, smoothstep(0.1, 0.5, far));
+  float g = layer(el, az, 120.0, 220.0);
+  float r = layer(el, az, 250.0, 380.0);
+  return uAurora.x * (vec3(0.02, 0.13, 0.06) * g * ray + vec3(0.11, 0.012, 0.065) * r * mix(1.0, ray, 0.6));
+}
 // a soft arc around geomagnetic north, green below and red above, with faint
 // rays; added on top of whatever the sky is
 vec3 aurora(vec3 dir) {
   if (uAurora.x <= 0.0) return vec3(0.0);
   float el = asin(clamp(dir.y, -1.0, 1.0));
-  float az = atan(dir.x, -dir.z) - ${((MAG_NORTH_DEG * Math.PI) / 180).toFixed(4)};
+  if (uAuroraKm > 0.0) return overhead(max(el, 0.0), atan(dir.x, -dir.z) - MAG, dir) * smoothstep(-0.01, 0.03, el);
+  float az = atan(dir.x, -dir.z) - MAG;
   az = atan(sin(az), cos(az));
   // the green arc fades faster below than above; the red sits over it
   float g = (el - uAurora.y) / (el < uAurora.y ? 0.5 * uAurora.y + 0.01 : 0.6 * uAurora.y + 0.02);

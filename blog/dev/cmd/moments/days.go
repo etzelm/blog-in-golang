@@ -58,6 +58,8 @@ var days = []day{
 		From: utc("2024-09-09 22:00"), To: utc("2024-09-10 22:00"), At: utc("2024-09-10 10:20"),
 		Fires: []string{"firms-viirs-20240910.csv", "firms-modis-20240910.csv"},
 		Smoke: []time.Time{utc("2024-09-09 00:00"), utc("2024-09-10 00:00")},
+		// valid the evening before, as for May
+		Snodas: utc("2024-09-09 00:00"),
 	},
 	{
 		// the whole day PST, or 10 to 11 AM while only that moment is known;

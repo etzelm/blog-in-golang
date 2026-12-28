@@ -224,6 +224,11 @@ func buildDay(d day, rec, raw fs.FS) (*moment, error) {
 		if err != nil {
 			return nil, err
 		}
+		if a, ok := f["aurora"].(map[string]any); ok {
+			if w, ok := aurora.At(r.kp, t); ok && a["edgeLat"] != nil {
+				a["edgeLat"] = round(min(aurora.MaxLat, max(36, ovalEdge(w.Kp))), 1)
+			}
+		}
 		// one frame an hour, and one more at each change
 		b, err := json.Marshal(f)
 		if err != nil {

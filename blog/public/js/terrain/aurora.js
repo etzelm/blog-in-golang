@@ -30,7 +30,7 @@ export function validAurora(raw, serverMs, fixture) {
   const out = { kp: raw.kp, visible: raw.visible, stale: raw.stale === true };
   if (!raw.visible) return out;
   const t = typeof raw.time === "string" && raw.time.length < 40 ? Date.parse(raw.time) : NaN;
-  if (!fin(raw.probability, 1, 100) || !fin(raw.edgeLat, 44, 53) || !(t > Date.UTC(2000, 0, 1) && t < Date.UTC(2100, 0, 1))) return null;
+  if (!fin(raw.probability, 1, 100) || !fin(raw.edgeLat, fixture ? 36 : 44, 53) || !(t > Date.UTC(2000, 0, 1) && t < Date.UTC(2100, 0, 1))) return null;
   // a forecast is 30 to 90 minutes ahead; an old one says nothing about now
   if (!fixture && !(serverMs - t <= MAX_AURORA_MS && t - serverMs <= MAX_AURORA_MS + SKEW_MS)) return null;
   return { ...out, probability: raw.probability, edgeLat: raw.edgeLat, time: new Date(t).toISOString() };
@@ -50,7 +50,7 @@ function clock(ms, zone) {
   return hhmm.get(zone).format(ms);
 }
 
-const NONE = { k: 0, green: 0, red: 0, line: "" };
+const NONE = { k: 0, green: 0, red: 0, reach: 0, line: "" };
 
 // scene from the data alone: k (0..1) brightness on a clear dark night, green
 // and red the elevations (degrees) of the two bands. opts: { enabled, mode,
@@ -69,7 +69,9 @@ export function auroraScene(snap, opts) {
   const green = clamp(elevation(GREEN_KM, d), 2, 7);
   const red = clamp(elevation(RED_KM, d), green + 4, 14);
   const line = `northern lights possible low in the north on a dark clear night: Kp ${a.kp.toFixed(1)}, ${Math.round(a.probability)}% (NOAA SWPC, ${clock(Date.parse(a.time), opts.zone || "America/Los_Angeles")})${a.stale ? " (stale)" : ""}`;
-  return { k, green, red, state: "forecast", line };
+  // a recorded storm whose oval passed over Bend: how far south it reached (km)
+  const reach = a.edgeLat < 44 ? (BEND.lat - a.edgeLat) * KM_PER_DEG : 0;
+  return { k, green, red, reach, state: "forecast", line };
 }
 
 // what is left of it in this sky: gone by nautical twilight's end (sun above

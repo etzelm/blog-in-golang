@@ -46,7 +46,8 @@ export const moveScale = (dpr) => Math.min(1, MOVE_DPR / dpr);
 const formats = new Map();
 const fmt = (zone, kind) => {
   const key = zone + kind;
-  if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat("en-US", kind === "date" ? { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" } : { timeZone: zone, hour: "numeric", minute: "2-digit" }));
+  const parts = { date: { year: "numeric", month: "2-digit", day: "2-digit" }, long: { year: "numeric", month: "short", day: "numeric" }, time: { hour: "numeric", minute: "2-digit" } };
+  if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat("en-US", { timeZone: zone, ...parts[kind] }));
   return formats.get(key);
 };
 
@@ -56,19 +57,43 @@ export function bendDay0(ms, zone = "America/Los_Angeles") {
   return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day));
 }
 
-// the moment the scene shows for a time control setting
-export const TIME_MODES = ["now", "day", "golden", "night"];
-export function sceneMs(mode, now, place = BEND) {
-  if (mode === "now") return now;
-  const t = sunTimes(bendDay0(now), place.lat, place.lon);
-  if (mode === "day") return t.noon;
-  if (mode === "golden") return t.set - 20 * 60000;
-  return t.noon + 10 * 3600000;
+// The opening: once a visit the sky runs from the last sunrise to this minute.
+export const SWEEP_MS = 2600;
+// a page that took longer than this to come alive is being read: no opening
+export const SWEEP_BY_MS = 8000;
+// a sweep with frames this slow, three in a row, is cut short
+export const SWEEP_SLOW_MS = 90;
+export function sweepFrom(now, place = BEND) {
+  const day0 = bendDay0(now);
+  const rise = sunTimes(day0, place.lat, place.lon).rise;
+  return rise <= now ? rise : sunTimes(day0 - 86400000, place.lat, place.lon).rise;
 }
 
-// "Bend 2:14 PM, sun 21° above the horizon"; at night the moon's light too
-export function readout(ms, sky, zone = "America/Los_Angeles") {
-  const time = fmt(zone, "time").format(ms);
+// why the opening does not play, or "" when it may. o: what the page knows
+export function sweepSkip(o) {
+  if (o.pinned) return "pinned";
+  if (o.seen) return "seen";
+  if (o.paused) return "paused";
+  if (o.hidden) return "hidden";
+  if (o.touched || o.scrollY > 4 || o.hash) return "reading";
+  if (o.sinceLoad > SWEEP_BY_MS) return "late";
+  if (o.now - sweepFrom(o.now) < 3600000) return "sunrise";
+  return "";
+}
+
+// where an eased change of the scene's moment starts: at the sky's present
+// time of day, at most half a day from the target, so a jump of years turns the
+// sky once and does not spin it
+export function easeStart(from, target) {
+  const day = 86400000;
+  const d = (((from - target) % day) + day) % day;
+  return target + (d > day / 2 ? d - day : d);
+}
+
+// "Bend 2:14 PM, sun 21° above the horizon"; at night the moon's light too;
+// dated for any day but today
+export function readout(ms, sky, zone = "America/Los_Angeles", dated = false) {
+  const time = (dated ? `${fmt(zone, "long").format(ms)}, ` : "") + fmt(zone, "time").format(ms);
   const a = Math.round(sky.sun.alt);
   const sun = a >= 0 ? `sun ${a}° above the horizon` : `sun ${-a}° below the horizon`;
   const moon = sky.state === "night" && sky.moon.alt > 0 ? `, moon ${Math.round(sky.moon.frac * 100)}% lit` : "";

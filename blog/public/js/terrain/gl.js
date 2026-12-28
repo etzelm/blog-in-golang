@@ -995,6 +995,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(s.u.uMoonHalo, M.moonHalo);
     gl.uniform2f(s.u.uMoonR, discRad(fy, vh), pixelRad(fy, vh));
     gl.uniform3fv(s.u.uAurora, L.aurora || NO_AURORA);
+    gl.uniform1f(s.u.uAuroraKm, L.auroraKm || 0);
     drawAtmosphere(s.u, L.atm, f);
     gl.bindBuffer(gl.ARRAY_BUFFER, sky);
     gl.enableVertexAttribArray(s.a.aPos);

@@ -28,8 +28,13 @@ func magLat(lat, lon float64) float64 {
 }
 
 // edgeLat is the edge's latitude at Bend's longitude, held inside the view
-// from Bend (44 to 53 N).
+// from Bend (44 to 53 N); ovalEdge is the same without the hold: on this night
+// the oval reached past Bend, which the browser draws as lights overhead.
 func edgeLat(kp float64) float64 {
+	return min(aurora.MaxLat, max(aurora.MinLat, ovalEdge(kp)))
+}
+
+func ovalEdge(kp float64) float64 {
 	lo, hi := 0.0, poleLat
 	for range 40 {
 		if mid := (lo + hi) / 2; magLat(mid, bendLon) < edgeMag(kp) {
@@ -38,7 +43,7 @@ func edgeLat(kp float64) float64 {
 			hi = mid
 		}
 	}
-	return min(aurora.MaxLat, max(aurora.MinLat, lo))
+	return lo
 }
 
 // share is the probability used everywhere north of the edge: from the site's

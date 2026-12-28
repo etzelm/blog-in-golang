@@ -12,6 +12,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -68,7 +69,8 @@ func build(rec, raw fs.FS) ([]outFile, error) {
 		From  time.Time `json:"from"`
 		To    time.Time `json:"to"`
 		At    time.Time `json:"at"`
-		File  string    `json:"file"`
+		// with a hash of its content: static files are cached for a year
+		File string `json:"file"`
 	}
 	index := struct {
 		V    int     `json:"v"`
@@ -85,7 +87,7 @@ func build(rec, raw fs.FS) ([]outFile, error) {
 			return nil, err
 		}
 		files = append(files, outFile{d.ID + ".json", append(b, '\n')})
-		index.Days = append(index.Days, entry{m.ID, m.Title, m.Label, m.From, m.To, m.At, d.ID + ".json"})
+		index.Days = append(index.Days, entry{m.ID, m.Title, m.Label, m.From, m.To, m.At, fmt.Sprintf("%s.json?v=%x", d.ID, sha256.Sum256(b))[:len(d.ID)+len(".json?v=")+10]})
 	}
 	b, err := json.Marshal(index)
 	if err != nil {
