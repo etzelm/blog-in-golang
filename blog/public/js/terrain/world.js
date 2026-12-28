@@ -342,7 +342,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewOn: false, viewAt: 0, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
@@ -352,7 +352,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
   // terrain-freeze {"opening": true} lets a pinned page play it (e2e)
   const sweepWhy = () => {
     const nav = win.navigator || {};
-    return sweepSkip({ pinned: !st.anim || (!!freeze && !freeze.opening), seen: sweepSeen(win), paused: st.paused, hidden: doc.visibilityState === "hidden", touched: st.lastInput > 0 || !!(nav.userActivation && nav.userActivation.hasBeenActive), scrollY: win.scrollY, hash: win.location ? win.location.hash : "", sinceLoad: freeze ? 0 : perf.now(), now: wallNow() });
+    return sweepSkip({ pinned: !st.anim || (!!freeze && !freeze.opening), seen: sweepSeen(win), paused: st.paused, hidden: doc.visibilityState === "hidden", touched: st.touched || !!(nav.userActivation && nav.userActivation.hasBeenActive), scrollY: win.scrollY, hash: win.location ? win.location.hash : "", sinceLoad: freeze ? 0 : perf.now(), now: wallNow() });
   };
   const skip = sweepWhy();
   if (!skip) {
@@ -443,14 +443,20 @@ export async function start(root, win = window, load = (u) => import(u)) {
     let shot = st.mode === "explore" && st.base ? st.base : cameraAt(st.anchors, y);
     // a recorded day may have its own place to stand: from the hero's view (or
     // explore) the camera goes there and back; the other sections keep theirs
+    const page = shot;
     if (st.view) {
-      const u = freeze ? 1 : Math.min(1, Math.max(0, (now - st.viewAt) / VIEW_MS));
-      const k = st.viewOn ? u : 1 - u;
-      const name = shot.name;
-      const share = st.mode === "explore" ? 1 : shot.frame || 0;
-      if (k * share > 0) shot = { ...mixShot(shot, st.view, k * share), name, labels: true };
-      if (!st.viewOn && u === 1) st.view = null;
+      const top = cameraAt(st.anchors, st.h * 0.5).frame || 1;
+      const share = st.mode === "explore" ? 1 : Math.min(1, (shot.frame || 0) / top);
+      if (share > 0) shot = { ...mixShot(shot, st.view, share), labels: true };
     }
+    // on the way there, back, or from one such place to the next
+    if (st.viewFrom) {
+      const u = freeze ? 1 : (now - st.viewAt) / VIEW_MS;
+      if (u < 1) shot = mixShot(st.viewFrom, shot, u);
+      else st.viewFrom = null;
+    }
+    st.shown = shot;
+    if (shot !== page) shot = { ...shot, name: page.name };
     // a new section eases any drag offset home so the story carries on
     if (st.mode === "story" && shot.name !== st.last) {
       if (st.last) st.homeUntil = now + 1600;
@@ -582,7 +588,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
       const minute = Math.floor(shown / 60000);
       if (timeEl && minute !== st.minute) {
         st.minute = minute;
-        timeEl.textContent = st.clock = readout(shown, st.sweep ? skyState(shown) : st.sky, undefined, !!st.trip);
+        timeEl.textContent = st.clock = readout(shown, st.sweep ? skyState(shown) : st.sky, undefined, !!(st.trip && st.trip.snap));
       }
     }
     if (hudEl) {
@@ -780,7 +786,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     }
     // keep animating while something moves; otherwise wait for an event, or
     // for the animation budget's next frame
-    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < st.timeEase || (st.view && now - st.viewAt < VIEW_MS) || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || st.planting || st.bakeDue || atmosphere.busy();
+    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < st.timeEase || !!st.viewFrom || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || st.planting || st.bakeDue || atmosphere.busy();
     st.moving = moving || hand || st.moved;
     // fewer pixels from the second frame of a move on, all of them once it ends
     // (not in the slow sway of the start, which is looked at)
@@ -882,6 +888,12 @@ export async function start(root, win = window, load = (u) => import(u)) {
     win.removeEventListener("pointermove", onPointer);
     doc.removeEventListener("visibilitychange", onVis);
     set("explore", "0");
+    if (st.pastOpen) {
+      st.pastOpen = null;
+      set("worldPast", "");
+      pastEl.hidden = true;
+      pastEl.replaceChildren();
+    }
     mo.disconnect();
     ro.disconnect();
   }
@@ -910,7 +922,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     kick();
   };
   // any input restarts the full frame rate; focus and blur pick the budget
-  const onInput = () => { st.lastInput = perf.now(); settle(SETTLE_MS); };
+  const onInput = () => { st.touched = true; st.lastInput = perf.now(); settle(SETTLE_MS); };
   const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
   const mo = new win.MutationObserver(() => {
     const k = themeK(doc);
@@ -1099,9 +1111,9 @@ export async function start(root, win = window, load = (u) => import(u)) {
   // view: { at, to: [lat, lon, km above the sea], fov }, or null for the page's own
   function turnTo(view) {
     const km = ([lat, lon, h]) => [...toKm(lon, lat, wideT.lon0, wideT.lat0), h];
-    if (!view && !(st.view && st.viewOn)) return;
-    if (view) st.view = { name: "record", eye: km(view.at), look: km(view.to), fov: view.fov, dusk: 0, frame: 0, center: true, hfovPhone: 46, phoneLift: -0.15 };
-    st.viewOn = !!view;
+    if (!view && !st.view) return;
+    st.viewFrom = st.shown;
+    st.view = view && { name: "record", eye: km(view.at), look: km(view.to), fov: view.fov, dusk: 0, frame: 0, center: true, hfovPhone: 46, phoneLift: -0.15 };
     st.viewAt = perf.now();
     kick();
   }
@@ -1129,6 +1141,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     try {
       const m = await load(root.dataset.worldMomentsSrc);
       if (st.lost) return;
+      timeBtn.removeAttribute("title");
       st.pastOpen = m.open({
         panel: pastEl, button: timeBtn, get: (u) => get(u, "json"), index: root.dataset.worldMoments, now: wallNow, travel, low: () => st.tier < 2,
         closed: () => {
