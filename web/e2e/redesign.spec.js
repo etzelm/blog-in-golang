@@ -246,11 +246,16 @@ test.describe("timeline", () => {
 });
 
 // ---------- i. post card to article ----------
-test("the featured post card opens its article @smoke", async ({ page }) => {
+test("posts show as equal cards and the first one opens its article @smoke", async ({ page }) => {
   await page.goto("/posts");
-  const card = page.locator(".post-card--featured");
-  await expect(card).toHaveCount(1);
-  const link = card.locator(".post-title a");
+  await expect(page.locator(".post-card--featured")).toHaveCount(0);
+  const cards = page.locator(".post-grid > .post-card");
+  const n = await cards.count();
+  expect(n).toBeGreaterThan(1);
+  const widths = [];
+  for (let i = 0; i < n; i++) widths.push(Math.round((await cards.nth(i).boundingBox()).width));
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(2);
+  const link = cards.first().locator(".post-title a");
   const title = (await link.innerText()).trim();
   await link.click();
   await expect(page).toHaveURL(/\/article\/\d+$/);
