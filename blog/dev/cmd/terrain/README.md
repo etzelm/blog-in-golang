@@ -106,6 +106,14 @@ small 27447, wide 164954, wide-small 46138, core 129804, core-small 39444 bytes)
   surface has beyond the slope of the 75 m mesh, B holds a baked sky view. Exact
   encoding and the extent are in `detail.json`; the asset table the page uses is
   `public/js/terrain/detail.js`.
+* `detail/terrain-detail-t3-next.avif`: the same 12.5 m maps in a smaller file, for
+  a visit that already asked for the 25 m maps and then moves up to these (two full
+  sets in one visit are too heavy). This program does not write it. Make it from the JPEG after each run, with
+  Pillow 13 (Python):
+
+  ```sh
+  python3 -c 'from PIL import Image; d = "public/terrain/detail/terrain-detail-t3"; Image.open(d + ".jpg").save(d + "-next.avif", quality=74, subsampling="4:4:4", speed=4)'
+  ```
 * `peaks.json`: summits and Bend with local x/y metres in the grid projection.
   Summit elevations are the highest 1/3 arc-second DEM pixel within 250 m of the
   GNIS point (a DEM summit, not a surveyed elevation), so they differ from

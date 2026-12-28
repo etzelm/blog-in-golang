@@ -11,7 +11,10 @@
   }
   d.setAttribute("data-theme", t);
   // the stills further down wait until the scene is live or not (site.css): a
-  // live scene covers them, and then they need not load. Eight seconds at most
+  // live scene covers them, and then they need not load. Eight seconds at most,
+  // and no longer than the first scroll: a reader there needs them
+  function show() { d.removeAttribute("data-world-wait"); }
   d.setAttribute("data-world-wait", "");
-  setTimeout(function () { d.removeAttribute("data-world-wait"); }, 8000);
+  setTimeout(show, 8000);
+  addEventListener("scroll", show, { once: true, passive: true });
 })();

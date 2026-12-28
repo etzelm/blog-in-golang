@@ -1136,7 +1136,13 @@ export async function start(root, win = window, timeMode = "now") {
       renderer.setRoute(ribbon(p3, ROUTE_W));
       set("worldFine", "0");
     }
-    if (!TIERS[t].detail) { renderer.setDetail(null); st.detailTier = 0; set("worldDetail", "none"); }
+    if (!TIERS[t].detail) {
+      // what is still on its way is not wanted any more
+      if (detailAbort) detailAbort.abort();
+      renderer.setDetail(null);
+      st.detailTier = 0;
+      set("worldDetail", "none");
+    }
     else loadDetail();
     if (!TIERS[t].milkyWay && st.mwReq) { renderer.setMilkyWay(null); st.mw = false; st.mwReq = false; }
     kick();
@@ -1185,6 +1191,10 @@ export async function start(root, win = window, timeMode = "now") {
   // 12.5 m maps and the 30 m core mesh. Nothing for tier 1, Save-Data or
   // phones' coarse pointers at tier 3; all of it stops with the world.
   let detailAbort = null;
+  // whether this session asked for the 25 m maps (kept over page views, so that
+  // the finer ones come from the browser's cache the next time)
+  const MID = "terrain-mid-maps";
+  try { st.midMaps = !!win.sessionStorage.getItem(MID); } catch (e) { /* storage blocked */ }
   function loadDetail() {
     const tier = TIERS[st.tier];
     if (st.lost || !coreT || !tier.detail || env.saveData || !detailMatches(coreT) || st.detailTier >= tier.detail) return;
@@ -1193,33 +1203,45 @@ export async function start(root, win = window, timeMode = "now") {
     // Firefox report none): only the texture size limits the 12.5 m maps
     let name = tierFor(caps);
     if (!name) return;
-    // a visitor who picks High after the 25 m maps came keeps them for this
-    // visit, with the finer mesh: both maps would make the page too heavy. The
-    // 12.5 m maps come on the next visit
-    name = tier.detail >= 3 && !env.coarse && !st.midMaps && caps.maxTextureSize >= 2490 ? "t3" : "t2";
-    st.midMaps = name === "t2";
+    name = tier.detail >= 3 && !env.coarse && caps.maxTextureSize >= 2490 ? "t3" : "t2";
     st.detailTier = name === "t3" ? 3 : 2;
+    // one set at a time: an older one must not land on top of this one
+    if (detailAbort) detailAbort.abort();
     detailAbort = new win.AbortController();
     const signal = detailAbort.signal;
     const plan = uploadPlan(name, { gl2: true, maxAnisotropy: 4 });
-    win.fetch(root.dataset["worldDetail" + name.toUpperCase()], { priority: "low", signal })
+    const load = (src) => win.fetch(src, { priority: "low", signal })
       .then((r) => {
         if (r.ok === false) throw new Error("HTTP " + r.status);
         return r.blob();
       })
-      .then((b) => win.createImageBitmap(b, plan.decode))
+      .then((b) => win.createImageBitmap(b, plan.decode));
+    const src = root.dataset["worldDetail" + name.toUpperCase()];
+    // the 12.5 m maps after the 25 m ones (High picked, or the frame rate
+    // allows more): in a smaller file, because two sets in one visit are too
+    // heavy. A browser that cannot read it gets the usual one
+    const next = name === "t3" && st.midMaps && root.dataset.worldDetailNext;
+    if (name === "t2") {
+      st.midMaps = true;
+      try { win.sessionStorage.setItem(MID, "1"); } catch (e) { /* storage blocked */ }
+    }
+    const orUsual = (e) => {
+      if (signal.aborted) throw e;
+      return load(src);
+    };
+    (next ? load(next).catch(orUsual) : load(src))
       .then((img) => {
-        if (st.lost) return;
+        if (signal.aborted) return;
         renderer.setDetail({ img, plan, params: glParams(gl, plan), rect: detailRect(coreT) });
         if (img.close) img.close();
         if (renderer.oom()) return stop("gpu-oom");
         set("worldDetail", name);
         kick();
         if (tier.fineCore && !small && root.dataset.worldCoreFine) return get(root.dataset.worldCoreFine).then(async (buf) => {
-          if (st.lost || !buf || TIERS[st.tier].fineCore !== true) return;
+          if (signal.aborted || !buf || TIERS[st.tier].fineCore !== true) return;
           const ft = decode(buf);
           const m = await build(ft);
-          if (st.lost) return;
+          if (signal.aborted) return;
           renderer.setFine(m);
           if (renderer.oom()) return stop("gpu-oom");
           // the route follows the finer surface it now lies on
@@ -1229,10 +1251,7 @@ export async function start(root, win = window, timeMode = "now") {
           kick();
         });
       })
-      .catch(() => {
-        st.detailTier = 0;
-        st.midMaps = false;
-      });
+      .catch(() => { if (!signal.aborted) st.detailTier = 0; });
   }
   // lakes and rivers (USGS NHD, built once; data-world-water on the hero),
   // asked for once after the probe on every live tier; rivers drape on the
