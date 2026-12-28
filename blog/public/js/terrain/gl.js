@@ -2,6 +2,7 @@
 // All maths lives in the pure modules; this file only talks to the GPU.
 
 import { source, starsSource } from "./shaders.js";
+import { waterSource } from "./water.js";
 import { PRESETS, dirFrom } from "./light.js";
 
 export function probe(canvas) {
@@ -121,12 +122,14 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let core = null;
   let route = null;
   let stars = null;
+  let water = null;
   const dead = [];
   let lights = LIGHTS;
   let exagNow = 1;
   let wx = null;
   let detail = null;
   let fine = null;
+  let snow = null;
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
 
@@ -198,10 +201,91 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // setStars uploads the catalogue (stars.js decodeStars) and compiles the
   // sprite program the first time; a night sky only
   function setStars(cat) {
-    if (!stars) stars = { prog: check(gl, link(gl, "stars", starsSource(true)), ["aDir", "aMag", "aBv"]), vbo: null, n: 0 };
+    if (!stars) stars = { prog: check(gl, link(gl, "stars", starsSource(true)), ["aDir", "aMag", "aBv"]), vbo: null, n: 0, pvbo: null, pn: 0 };
     if (stars.vbo) gl.deleteBuffer(stars.vbo);
     stars.vbo = buffer(gl, gl.ARRAY_BUFFER, cat.data);
     stars.n = cat.n;
+  }
+
+  // planets: five more sprites in the star layout (planets.js planetData),
+  // moved every few seconds of scene time and drawn with the star program
+  function setPlanets(data) {
+    if (!stars) return;
+    if (stars.pvbo) gl.deleteBuffer(stars.pvbo);
+    stars.pvbo = buffer(gl, gl.ARRAY_BUFFER, data);
+    stars.pn = data.length / 5;
+  }
+
+  // lakes and rivers (water.js lakeMesh, riverMesh): the programs are
+  // compiled when the asset arrives; rivers are replaced when a finer grid
+  // lands under them
+  function waterProgs() {
+    if (!water) water = { lake: check(gl, link(gl, "lake", waterSource("lake")), ["aPos"]), river: check(gl, link(gl, "river", waterSource("river")), ["aPos", "aOther", "aSide"]), lakes: null, rivers: null };
+    return water;
+  }
+  const meshOf = (m) => ({ vbo: buffer(gl, gl.ARRAY_BUFFER, m.verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.idx), count: m.count });
+  const dropMesh = (m) => {
+    if (!m) return;
+    gl.deleteBuffer(m.vbo);
+    gl.deleteBuffer(m.ibo);
+  };
+  function setWater(which, m) {
+    const w = waterProgs();
+    dropMesh(w[which]);
+    w[which] = m && m.count ? meshOf(m) : null;
+  }
+
+  function drawWater(f, L) {
+    for (const kind of ["lake", "river"]) {
+      const m = water[kind === "lake" ? "lakes" : "rivers"];
+      if (!m) continue;
+      const p = water[kind];
+      const u = p.u;
+      gl.useProgram(p.p);
+      gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
+      gl.uniform1f(u.uExag, f.exag);
+      gl.uniform3fv(u.uEye, f.eye);
+      gl.uniform3fv(u.uZenith, L.zenith);
+      gl.uniform3fv(u.uHorizon, L.horizon);
+      gl.uniform3fv(u.uLight, L.dir);
+      gl.uniform3fv(u.uSunCol, L.sunDisc);
+      gl.uniform1f(u.uSunK, L.sunK);
+      gl.uniform3fv(u.uSun, L.sun);
+      gl.uniform3fv(u.uAmb, L.amb);
+      gl.uniform3fv(u.uFog, L.fog);
+      gl.uniform2fv(u.uFogK, f.fogK);
+      gl.uniform1f(u.uTime, f.time || 0);
+      gl.uniform1f(u.uRiver, kind === "river" ? 1 : 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ibo);
+      gl.enableVertexAttribArray(p.a.aPos);
+      if (kind === "lake") {
+        // flat water on hydro-flattened ground: pulled forward in depth so it
+        // wins over the lake bed it lies on, never lifted over the shore
+        gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 12, 0);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(-1, -4);
+        gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+      } else {
+        gl.uniform2f(u.uView, gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2);
+        gl.uniform1f(u.uWidth, Math.min(2.4, Math.max(1.1, (1.1 * gl.drawingBufferHeight) / 900)));
+        gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 28, 0);
+        gl.enableVertexAttribArray(p.a.aOther);
+        gl.vertexAttribPointer(p.a.aOther, 3, gl.FLOAT, false, 28, 12);
+        gl.enableVertexAttribArray(p.a.aSide);
+        gl.vertexAttribPointer(p.a.aSide, 1, gl.FLOAT, false, 28, 24);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+        gl.disableVertexAttribArray(p.a.aOther);
+        gl.disableVertexAttribArray(p.a.aSide);
+      }
+      gl.disableVertexAttribArray(p.a.aPos);
+    }
   }
 
   function drawStars(f) {
@@ -215,14 +299,17 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(p.u.uScale, Math.min(2.5, Math.max(1, gl.drawingBufferHeight / 900)));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
-    gl.bindBuffer(gl.ARRAY_BUFFER, stars.vbo);
     gl.enableVertexAttribArray(p.a.aDir);
-    gl.vertexAttribPointer(p.a.aDir, 3, gl.FLOAT, false, 20, 0);
     gl.enableVertexAttribArray(p.a.aMag);
-    gl.vertexAttribPointer(p.a.aMag, 1, gl.FLOAT, false, 20, 12);
     gl.enableVertexAttribArray(p.a.aBv);
-    gl.vertexAttribPointer(p.a.aBv, 1, gl.FLOAT, false, 20, 16);
-    gl.drawArrays(gl.POINTS, 0, stars.n);
+    for (const [vbo, n] of [[stars.vbo, stars.n], [stars.pvbo, stars.pn]]) {
+      if (!n) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.vertexAttribPointer(p.a.aDir, 3, gl.FLOAT, false, 20, 0);
+      gl.vertexAttribPointer(p.a.aMag, 1, gl.FLOAT, false, 20, 12);
+      gl.vertexAttribPointer(p.a.aBv, 1, gl.FLOAT, false, 20, 16);
+      gl.drawArrays(gl.POINTS, 0, n);
+    }
     gl.disableVertexAttribArray(p.a.aDir);
     gl.disableVertexAttribArray(p.a.aMag);
     gl.disableVertexAttribArray(p.a.aBv);
@@ -295,6 +382,23 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     c.forEach((k, i) => inst.set([k.x, k.n, k.d, k.kind], i * 4));
     const g = d.geo;
     wx = { progs: wx.progs, tex, size: [d.tex.w, d.tex.h], geo: g, box: [g[0], g[1] - d.tex.h * g[3], g[0] + d.tex.w * g[2], g[1]], inst: c.length ? buffer(gl, gl.ARRAY_BUFFER, inst) : null, count: c.length, cell: Math.max(g[2], g[3]) * (d.block || 1) };
+  }
+
+  // snow on the ground: the SNODAS depth texture (snow.snowTexture) and
+  // where it sits (snow.snowGeo); null removes it
+  function setSnow(d) {
+    if (snow) gl.deleteTexture(snow.tex);
+    snow = null;
+    if (!d || !d.tex) return;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.tex.w, d.tex.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d.tex.px);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    snow = { tex, geo: d.geo, size: [d.tex.w, d.tex.h] };
   }
 
   function drawDeck(f, L, W) {
@@ -459,6 +563,18 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform4fv(u.uWxGeo, wx.geo);
       gl.uniform2fv(u.uWxSize, wx.size);
     }
+    // snow: grid mode only with its texture; the fit needs none
+    const S = f.snow && (f.snow.mode === 2 || (f.snow.mode === 1 && snow)) ? f.snow : null;
+    gl.uniform1f(u.uSnowMode, S ? S.mode : 0);
+    if (S && S.mode === 1) {
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, snow.tex);
+      gl.uniform1i(u.uSnowTex, 6);
+      gl.uniform4fv(u.uSnowGeo, snow.geo);
+      gl.uniform2fv(u.uSnowSize, snow.size);
+    } else if (S) {
+      gl.uniform2fv(u.uSnowFit, S.fit);
+    }
     bindGrids(p);
     gl.uniform1f(u.uDetailAmt, detail && core ? 1 : 0);
     if (detail && core) {
@@ -477,6 +593,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
     }
     gl.disableVertexAttribArray(p.a.aPos);
+    if (water) drawWater(f, L);
 
     if (route && f.route > 0) {
       const r = progs.route;
@@ -509,8 +626,16 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     free();
     if (route) gl.deleteBuffer(route.vbo);
     route = null;
+    if (water) {
+      dropMesh(water.lakes);
+      dropMesh(water.rivers);
+      gl.deleteProgram(water.lake.p);
+      gl.deleteProgram(water.river.p);
+      water = null;
+    }
     if (stars) {
       gl.deleteBuffer(stars.vbo);
+      if (stars.pvbo) gl.deleteBuffer(stars.pvbo);
       gl.deleteProgram(stars.prog.p);
       stars = null;
     }
@@ -520,6 +645,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     for (const k in progs) gl.deleteProgram(progs[k].p);
     setDetail(null);
     setFine(null);
+    setSnow(null);
     if (wx) {
       setWeather(null);
       for (const k in wx.progs) gl.deleteProgram(wx.progs[k].p);
@@ -535,5 +661,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setWeather, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

@@ -80,12 +80,12 @@ jobs:
           retry 2 5 "go test -v -coverprofile=coverage.out ./..."
           go tool cover -func=coverage.out
 
-          # Fuzz smoke: the byte parsers for 5 s each, about 40 s in all (the
+          # Fuzz smoke: the byte parsers for 5 s each, about a minute in all (the
           # seed corpora also run in the unit tests above). Not retried: a
           # finding must fail the job. -fuzzminimizetime keeps the workers
           # fuzzing instead of shrinking their first finds. The other
           # targets and longer runs: blog/src/weather/FUZZING.md
-          for pt in ./src/weather:FuzzParseObs ./src/weather:FuzzParseGrid ./src/weather:FuzzDecodeS3List ./src/upstream:FuzzStoreLoad ./src/weather/grib2:FuzzDecodeSubset ./src/weather/smoke:FuzzParseHMS; do
+          for pt in ./src/weather:FuzzParseObs ./src/weather:FuzzParseGrid ./src/weather:FuzzDecodeS3List ./src/upstream:FuzzStoreLoad ./src/weather/grib2:FuzzDecodeSubset ./src/weather/snow:FuzzSnodasTar ./src/weather/snow:FuzzSnodasDepth ./src/weather/snow:FuzzParseSnotel ./src/weather/smoke:FuzzParseHMS; do
             go test -run '^$' -fuzz "^${pt##*:}\$" -fuzztime=5s -fuzzminimizetime=1s "${pt%%:*}"
           done
 

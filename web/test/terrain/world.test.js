@@ -538,6 +538,24 @@ describe("frames", () => {
     expect(t.st.day).toBe(1);
   });
 
+  it("drops the frame already asked for when the page hides, so no draw lands after it", async () => {
+    const t = await boot();
+    warm(t);
+    expect(t.raf.cb).toBeTruthy();
+    const draws = t.st.draws;
+    t.visible("hidden");
+    t.doc.dispatchEvent(new Event("visibilitychange"));
+    expect(t.win.cancelAnimationFrame).toHaveBeenCalled();
+    expect(t.st.raf).toBe(0);
+    expect(t.frame()).toBe(false);
+    expect(t.st.draws).toBe(draws);
+    // visible again: a new frame is asked for and draws
+    t.visible("visible");
+    t.doc.dispatchEvent(new Event("visibilitychange"));
+    expect(t.frame()).toBe(true);
+    expect(t.st.draws).toBe(draws + 1);
+  });
+
   it("pauses while hidden, resumes when visible, and redraws on resize", async () => {
     const t = await boot();
     warm(t);
@@ -962,6 +980,28 @@ describe("animation", () => {
   const pin = (time) => ({ "terrain-freeze": JSON.stringify({ y: 1, time }) });
   const q = (t, sel) => t.doc.querySelector(sel);
 
+  it("drops the pending frame timer when the page hides or goes into the back/forward cache", async () => {
+    const t = await boot({ html: ANIM });
+    warm(t);
+    t.run(200, 100);
+    // a timer that waits, so the loop has one pending
+    t.win.setTimeout = () => 7;
+    t.win.clearTimeout = vi.fn();
+    const arm = () => { while (t.frame(t.at.now + 100)); expect(t.st.timer).toBe(7); };
+    arm();
+    t.visible("hidden");
+    t.doc.dispatchEvent(new Event("visibilitychange"));
+    expect(t.win.clearTimeout).toHaveBeenCalledWith(7);
+    expect(t.st.timer).toBe(0);
+    t.visible("visible");
+    t.doc.dispatchEvent(new Event("visibilitychange"));
+    arm();
+    t.fire("pagehide", { persisted: true });
+    expect(t.win.clearTimeout).toHaveBeenCalledTimes(2);
+    expect(t.st.timer).toBe(0);
+    expect(t.frame()).toBe(false);
+  });
+
   it("reads the remembered pause choice", () => {
     expect(pausedPref({ localStorage: { getItem: (k) => (k === "terrain-anim" ? "paused" : null) } })).toBe(true);
     expect(pausedPref({ localStorage: { getItem: () => "on" } })).toBe(false);
@@ -1132,8 +1172,7 @@ describe("page life and layout helpers", () => {
     t.fire("pagehide", { persisted: true });
     expect(t.st.visible).toBe(false);
     expect(t.st.lost).toBe(false);
-    // the frame already requested runs, then nothing more while cached
-    t.run(1);
+    // the frame already requested is dropped, and nothing more while cached
     expect(t.frame()).toBe(false);
     t.fire("pageshow", { persisted: false });
     expect(t.st.visible).toBe(false);

@@ -12,12 +12,15 @@ import { resolve, resolveSky, themeBlend, firstLight } from "./light.js";
 import { skyState } from "./astro.js";
 import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
+import { planetsAt, planetData, planetsUp } from "./planets.js";
+import { decodeWater, lakeMesh, riverMesh } from "./water.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { TIERS, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
 import { scene as wxScene, dim as wxDim, texGeo, curtains, validSnapshot } from "./wx.js";
+import { snowScene, snowGeo, validSnow } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
@@ -286,7 +289,7 @@ export async function start(root, win = window) {
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
     anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
-    cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true };
+    cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true, planetsUp: "" };
   root.__world = st;
 
   function measure() {
@@ -407,6 +410,10 @@ export async function start(root, win = window) {
     if (st.starsDirty) {
       st.starsDirty = false;
       st.starN = starsUp ? visibleCount(st.cat, starFrame(ms), st.lim.lim) : 0;
+      // the planets ride with the stars: same pass, frame, limit and tier
+      const planets = starsUp ? planetsAt(ms) : [];
+      if (starsUp) renderer.setPlanets(planetData(planets));
+      st.planetsUp = starsUp ? planetsUp(planets, starFrame(ms), st.lim.lim).join(" ") : "";
     }
     const glow = freeze ? 0 : firstLight(sec) * (1 - st.sky.dayK);
     const L = { ...resolveSky(st.sky, shot.dusk, glow), ...effects(st.sky) };
@@ -438,13 +445,14 @@ export async function start(root, win = window) {
       L = smokeLight(L, st.smokeK);
       fogK = smokeFog(fogK, st.smokeK);
     }
-    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null }, L);
+    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null, snow: st.snowFrame }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
     if (st.anim) {
       if (root.dataset.worldSky !== st.sky.state) set("worldSky", st.sky.state);
       if (root.dataset.worldStars !== String(st.starN)) set("worldStars", String(st.starN));
+      if (root.dataset.worldPlanets !== st.planetsUp) set("worldPlanets", st.planetsUp);
       // the readout changes once a minute at most
       const minute = Math.floor(ms / 60000);
       if (timeEl && minute !== st.minute) {
@@ -676,7 +684,21 @@ export async function start(root, win = window) {
 
   const onResize = () => { resize(); loop(); };
   const onPointer = (e) => { st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; st.lastInput = perf.now(); kick(); };
-  const onVis = () => { st.visible = doc.visibilityState !== "hidden"; schedule(0, false); wxVisible(); kick(); };
+  // a hidden page drops the frame and the timer already asked for, so no
+  // draw lands after it hides; kick() asks again once it is visible
+  const park = () => {
+    if (st.raf) win.cancelAnimationFrame(st.raf);
+    if (st.timer) win.clearTimeout(st.timer);
+    st.raf = 0;
+    st.timer = 0;
+  };
+  const onVis = () => {
+    st.visible = doc.visibilityState !== "hidden";
+    if (!st.visible) park();
+    schedule(0, false);
+    wxVisible();
+    kick();
+  };
   // any input restarts the full frame rate; focus and blur pick the budget
   const onInput = () => { st.lastInput = perf.now(); };
   const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
@@ -696,6 +718,7 @@ export async function start(root, win = window) {
   const onHide = (e) => {
     if (e.persisted) {
       st.visible = false;
+      park();
       return schedule(0, false);
     }
     win.removeEventListener("pagehide", onHide);
@@ -914,6 +937,7 @@ export async function start(root, win = window) {
     if (st.lost) return;
     coreT = t;
     renderer.setGrid("core", t, cv, ct, EXAG);
+    drapeRivers(hAt);
     if (renderer.oom()) return stop("gpu-oom");
     kick();
     loadDetail();
@@ -957,11 +981,31 @@ export async function start(root, win = window) {
           if (renderer.oom()) return stop("gpu-oom");
           // the route follows the finer surface it now lies on
           renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), ROUTE_W));
+          drapeRivers((x, n) => heightAt(ft, x, n) || hAt(x, n));
           set("worldFine", "1");
           kick();
         });
       })
       .catch(() => { st.detailTier = 0; });
+  }
+  // lakes and rivers (USGS NHD, built once; data-world-water on the hero),
+  // asked for once after the probe on every live tier; rivers drape on the
+  // finest grid loaded and follow it when a finer one lands. No asset, or a
+  // bad one: no water, the rest of the scene carries on.
+  let water = null;
+  const drapeRivers = (h) => { if (water) renderer.setWater("rivers", riverMesh(water, h)); };
+  function loadWater() {
+    if (!root.dataset.worldWater) return;
+    get(root.dataset.worldWater).then((buf) => {
+      if (st.lost) return;
+      water = decodeWater(buf);
+      renderer.setWater("lakes", lakeMesh(water));
+      drapeRivers(hAt);
+      if (renderer.oom()) return stop("gpu-oom");
+      set("worldLakes", String(water.lakes.length));
+      set("worldRivers", String(water.rivers.length));
+      kick();
+    }).catch(() => {});
   }
   // live weather, last: after the probe and the core grid request. One
   // request to our own origin per WX_REFRESH_MS while visible; none when
@@ -981,6 +1025,7 @@ export async function start(root, win = window) {
       st.wxBroken = true;
       st.snap = null;
       st.wxFrame = null;
+      st.snowFrame = null;
       st.smokeK = 0;
       try { renderer.setWeather(null); } catch (e2) { /* nothing was drawn */ }
       st.wx = null;
@@ -994,13 +1039,21 @@ export async function start(root, win = window) {
     const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode, now: wallNow() });
     const was = st.wx;
     st.wx = wx;
+    // snow on the ground (data-world-snow="0" keeps the fixed line)
+    const sn = snowScene(snap, { enabled: wxOn && !st.wxBroken && root.dataset.worldSnow !== "0", mode: st.timeMode });
+    const snWas = st.snow;
+    st.snow = sn;
+    set("worldSnowCover", sn.state);
+    if (!snWas || snWas.tex !== sn.tex) renderer.setSnow(sn.tex ? { tex: sn.tex, geo: snowGeo(snap.snow, wideT.lon0, wideT.lat0) } : null);
+    st.snowFrame = sn.mode ? { mode: sn.mode, fit: sn.fit } : null;
+    // the snow line joins a shown readout; with the weather unavailable the
+    // readout stays hidden (no box over the peak labels) and the snow is drawn
     const sm = smokeScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode });
     const smWas = st.smokeK;
     st.smokeK = sm.k;
     set("worldSmoke", sm.state);
-    // the smoke line joins a shown readout; with the weather unavailable the
-    // readout stays hidden (no box over the peak labels) and the haze is drawn
-    const lines = sm.line && wx.lines.length ? [...wx.lines, sm.line] : wx.lines;
+    const extra = [sn.line, sm.line].filter(Boolean);
+    const lines = extra.length && wx.lines.length ? [...wx.lines, ...extra] : wx.lines;
     set("worldWx", wx.state);
     root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
     root.dataset.worldWxEcho = String(wx.active ? wx.echo : 0);
@@ -1032,7 +1085,7 @@ export async function start(root, win = window) {
       st.wxFrame = null;
     }
     // redraw only for a real change, and never for a hidden page
-    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || smWas !== sm.k)) kick();
+    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k) kick();
   }
   function wxFetch() {
     wxTimer = 0;
@@ -1053,8 +1106,10 @@ export async function start(root, win = window) {
         // a snapshot the client cannot use counts as a failed request: the
         // last good copy stays until it ages out
         if (!v) throw new Error("invalid weather snapshot");
-        const sv = validSmoke(snap.smoke, Date.parse(v.now), v.status === "fixture");
-        if (sv) v.smoke = sv;
+        const sv = validSnow(snap.snow, Date.parse(v.now), v.status === "fixture");
+        if (sv) v.snow = sv;
+        const smv = validSmoke(snap.smoke, Date.parse(v.now), v.status === "fixture");
+        if (smv) v.smoke = smv;
         st.snap = v;
         // age by our own monotonic clock as well as the server's
         st.snapAt = perf.now();
@@ -1105,6 +1160,7 @@ export async function start(root, win = window) {
   };
   st.afterProbe = () => {
     loadCore();
+    loadWater();
     if (!st.wxStarted) startWx();
     watchLongTasks();
   };

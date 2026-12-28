@@ -27,6 +27,7 @@ type provider interface {
 
 type liveProvider struct {
 	c     *upstream.Client
+	snow  *snowFetch
 	smoke bool // HMS smoke polygons (WEATHER_SMOKE); off in test providers
 }
 
@@ -81,6 +82,19 @@ func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
 			mu.Unlock()
 		}(prod)
 	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		var sn Inputs
+		sn.Stale = map[string]bool{}
+		p.gatherSnow(ctx, now, &sn)
+		mu.Lock()
+		in.Snodas, in.Snotel = sn.Snodas, sn.Snotel
+		for k, v := range sn.Stale {
+			in.Stale[k] = v
+		}
+		mu.Unlock()
+	}()
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -170,6 +184,7 @@ func newService(p provider, mode string) *Service {
 //
 //	WEATHER=live (default) | off | fixture:<one of fixtureStates>
 //	        | fixtures (e2e: ?state=<one of those> picks it per request)
+//	WEATHER_SNOW=off       no snow sources (SNODAS, SNOTEL) in live mode
 //	WEATHER_SMOKE=hms (default) | off   smoke aloft from NOAA HMS; any
 //	                       other value turns smoke off (a ground air-quality
 //	                       source such as AirNow would be a new value here)
@@ -224,6 +239,9 @@ func FromEnv(userAgent string) *Service {
 		c := upstream.NewClient(userAgent, dir)
 		log.WithFields(log.Fields{"mode": mode, "persistent": dir != ""}).Info("weather")
 		lp := liveProvider{c: c}
+		if os.Getenv("WEATHER_SNOW") != "off" {
+			lp.snow = &snowFetch{}
+		}
 		switch sm := os.Getenv("WEATHER_SMOKE"); sm {
 		case "", "hms":
 			lp.smoke = true

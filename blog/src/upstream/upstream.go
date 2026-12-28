@@ -48,6 +48,10 @@ type Source struct {
 	// It must be strict: anything unexpected is an error, and the previous
 	// good entry is kept.
 	Decode func(body []byte) ([]byte, error)
+	// Ranged, when set, replaces the single GET: it reads the parts it needs
+	// through the Ranger (HTTP range requests, see ranged.go) and returns the
+	// stored form. Decode is not used then.
+	Ranged func(r *Ranger) ([]byte, error)
 }
 
 // Entry is the last good response for one source key.
@@ -245,7 +249,13 @@ func (c *Client) GetVersion(ctx context.Context, src *Source, key, rawURL, versi
 		prev := st.entry
 		c.mu.Unlock()
 
-		e, err := c.fetch(ctx, src, rawURL, prev, version)
+		var e *Entry
+		var err error
+		if src.Ranged != nil {
+			e, err = c.fetchRanged(ctx, src, rawURL, prev, version, c.moreCalls(src, st))
+		} else {
+			e, err = c.fetch(ctx, src, rawURL, prev, version)
+		}
 
 		c.mu.Lock()
 		now = c.now()

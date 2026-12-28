@@ -11,6 +11,8 @@ hosts, through `src/upstream`; browsers call only our own `/api/weather`
 | NWS API, forecast grid | `https://api.weather.gov/gridpoints/PDT/35,41` (the grid the points API gives for Bend) | as above | Responses carry `s-maxage=3600`; the grid updates about hourly | At most hourly, 3 per hour ceiling, stale up to 6 h; always labelled forecast |
 | NOAA MRMS on the NOAA Open Data Dissemination program (AWS bucket `noaa-mrms-pds`) | `https://noaa-mrms-pds.s3.amazonaws.com/?list-type=2&prefix=CONUS/<product>/<day>/...` and the newest object it lists, for `ReflectivityAtLowestAltitude_00.50` and `PrecipFlag_00.00` | https://registry.opendata.aws/noaa-mrms-pds/: "NOAA data disseminated through NODD are open to the public and can be used as desired"; do not imply NOAA endorsement; modified data must not be presented as original NOAA data. Documentation https://www.nssl.noaa.gov/projects/mrms/ | Real-time, 2-minute update cycle; S3 returns ETag and Last-Modified; objects are immutable | Listing at most every 5 min; an object only when the listing shows a newer one, at most every 5 min; 14 per hour ceiling each; radar older than 30 min is not shown |
 
+| NOAA NWS NOHRSC SNODAS daily snow depth (product 1036), archive at NSIDC (data set G02158, doi:10.7265/N5TB14TC) | `https://noaadata.apps.nsidc.org/NOAA/G02158/masked/<yyyy>/<mm>_<Mon>/SNODAS_<yyyymmdd>.tar`, read with HTTP range requests: the tar headers, then only the depth member (about 4 MB of the 16 to 22 MB tar) | https://nsidc.org/data/g02158/versions/1 (read 2026-12-27): NOAA work, public domain in the United States; NSIDC asks for the citation above. The page notes the data set moved to a "Basic" level of service (a risk: posting could stop) | No login or key; no rate guidance published. One tar per day, posted about 14:00 UTC; the server sends `Accept-Ranges: bytes`, ETag and Last-Modified | Per day: one header walk, 6 range requests (`snow.Find`); a stored day is never asked for again; a missing day is tried again after 3 h at the earliest; 6 per hour ceiling, about 10 per day at most; served up to 72 h after it was fetched; a model day older than 80 h is not shown |
+| USDA NRCS SNOTEL, AWDB REST service | `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=<the 9 stations>&elements=SNWD&duration=HOURLY&beginDate=...&endDate=...` (one call for all nine stations, last 6 hours) | No terms page found for the API (2026-12-27); NRCS data are US government data, treated as public domain and credited to NRCS. Hourly values are provisional and subject to revision | No key; hourly values arrive about an hour late | At most hourly, 2 per hour ceiling, stale up to 6 h; a reading older than 6 h is not used |
 | NOAA NESDIS Hazard Mapping System (HMS) smoke polygons, KML | `https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/Smoke_Polygons/KML/<yyyy>/<mm>/hms_smoke<yyyymmdd>.kml` (the UTC day of now minus 3 hours) | https://www.ospo.noaa.gov/products/land/hms.html (read 2026-12-27 by the research for this round): NOAA product, public domain in the United States | No key; one file per UTC day, rewritten as analysts add satellite passes (several times a day); ETag and Last-Modified sent; a clean day is a valid file with no placemarks | At most every 30 min, 2 per hour ceiling, conditional; stale up to 12 h; only polygons near the box are kept; an analysis that ended more than 12 h ago does not count |
 
 Not used for smoke: EPA AirNow. Its data exchange guidelines need a form
@@ -57,15 +59,36 @@ cell; on 12-21 the Bend/Redmond zone had no echo at all while KBDN reported
 snow. Low-level precipitation east of the crest is often below the lowest
 beam, so "no echo" there means little.
 
-## Snow cover (evaluated, not built)
+## Snow on the ground
 
-The snow on the terrain is still drawn above a fixed elevation (2.25 km), as
-in round 3. Sources checked on 2026-12-27: NRCS SNOTEL (public domain, AWDB
-web service) gives snow depth at single stations, which cannot place a snow
-line across the range; NOAA NOHRSC SNODAS (1 km daily snow depth and water
-equivalent, distributed by NSIDC, citation requested) is the right source and
-would cost one call per day, but it needs a decoder for a large national
-daily archive. Left for a later round.
+Model output, not an observation: SNODAS is the NOHRSC snow model run on a
+1 km grid with station, satellite and airborne data assimilated. The scene
+uses its snow depth over the box (175 x 91 cells of 30 arc seconds, about
+0.66 km east-west by 0.93 km north-south), sent in the snapshot as one byte
+per cell (10 mm steps, 2.54 m and deeper in the top step, 255 where the
+model has no value). The browser turns depth into cover with our own
+terrain: within a model cell more snow higher up and less lower down, more on
+north faces, none on steep rock, patchy where it is thin (cover starts at
+about 25 mm), half hidden under the forest canopy. The readout says
+"snow: NOAA SNODAS model, <day>".
+
+When SNODAS is missing (not yet posted, an NSIDC outage, a bad file) the
+nine SNOTEL stations in the box give a fit of depth against elevation
+(least squares, at least 4 stations, depth must grow with height); the
+readout says "snow: 9 NRCS SNOTEL stations (provisional), fitted to
+elevation". The stations sit between 997 and 1731 m and mostly west of the
+crest, so the fit is coarse and puts too much snow on the dry east side.
+With both missing the fixed line at 2.25 km is drawn and the readout says
+nothing about snow. When both are present the snapshot carries a check: the
+median of SNODAS minus SNOTEL depth at the station cells.
+
+Credit lines (in the snapshot): "Snow depth: NOAA NWS NOHRSC SNODAS via
+NSIDC (doi:10.7265/N5TB14TC). Model output, not an observation." and "Snow
+depth: USDA NRCS SNOTEL stations, provisional data, fitted to elevation."
+
+Egress: one SNODAS walk per day (about 4 MB in 6 requests), one SNOTEL
+answer per hour (about 5 KB), only while visitors come. `WEATHER_SNOW=off`
+turns both off.
 
 ## Smoke aloft
 
