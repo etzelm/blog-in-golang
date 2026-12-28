@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { R_KM, MAX_AGE_MS, LAPSE, STATION_KM, STATION_DBZ, toKm, dbzOf, rateOf, densityOf, precipTexture, texGeo, curtains, ago, scene, dim } from "../../../blog/public/js/terrain/wx.js";
+import { R_KM, MAX_AGE_MS, LAPSE, STATION_KM, STATION_DBZ, toKm, dbzOf, rateOf, densityOf, precipTexture, texGeo, curtains, ago, scene, dim, cloudLight, throughCloud } from "../../../blog/public/js/terrain/wx.js";
+import { daylight } from "../../../blog/public/js/terrain/light.js";
+import { smokeLight } from "../../../blog/public/js/terrain/smoke.js";
+import { programs } from "../../../blog/public/js/terrain/shaders.js";
 
 const NOW = Date.parse("2026-12-21T20:03:00Z");
 const iso = (ms) => new Date(ms).toISOString();
@@ -399,5 +402,60 @@ describe("dim", () => {
     expect(d.sunK).toBe(0.5);
     expect(d.stars).toBe(0.5);
     expect(L).toEqual(copy);
+  });
+});
+
+describe("daylight under cloud", () => {
+  const day = (alt) => ({ ...L0, ...daylight(alt), lin: 1, dir: [Math.cos((alt * Math.PI) / 180), Math.sin((alt * Math.PI) / 180), 0] });
+  const L0 = { zenith: [0.3, 0.5, 0.9], horizon: [0.9, 0.7, 0.5], fog: [0.6, 0.6, 0.7], sunK: 1, stars: 0, glow: 0 };
+  const bright = (v) => 0.2126 * v[0] ** 2.2 + 0.7152 * v[1] ** 2.2 + 0.0722 * v[2] ** 2.2;
+  const under = (cover) => ({ active: true, cover });
+  // all the light on level ground, the sun at its height
+  const level = (l, up) => bright(l.sun) * up + bright(l.amb);
+
+  it("passes a quarter of the light at full cover and nearly all of it through scattered cloud", () => {
+    expect(throughCloud(0)).toBe(1);
+    expect(throughCloud(1)).toBe(0.25);
+    expect(throughCloud(0.5)).toBeGreaterThan(0.9);
+    for (const alt of [10, 23, 60]) {
+      const l = day(alt);
+      for (const k of [0.3, 0.8, 1]) {
+        // from above the exposure stays, so the measured share shows
+        expect(level(cloudLight(l, k, true), l.dir[1]) / level(l, l.dir[1])).toBeCloseTo(throughCloud(k), 2);
+      }
+    }
+  });
+  it("is nearly white under an overcast, not sky blue, and has no direct sun", () => {
+    const d = dim(day(23), under(1));
+    expect(Math.max(...d.sun)).toBe(0);
+    expect(d.amb[2] / d.amb[0]).toBeLessThan(1.05);
+    expect(day(23).amb[2] / day(23).amb[0]).toBeGreaterThan(1.5);
+    // brighter on the picture than a quarter, duller than a clear day
+    const clear = level(day(23), day(23).dir[1]);
+    expect(bright(d.amb) / clear).toBeGreaterThan(0.5);
+    expect(bright(d.amb) / clear).toBeLessThan(0.95);
+  });
+  it("keeps the open sun for places no cloud covers", () => {
+    const l = day(23);
+    dim(l, under(1), true).sunOpen.forEach((v, i) => expect(v).toBeCloseTo(l.sun[i], 9));
+    dim(l, under(1), true).ambOpen.forEach((v, i) => expect(v).toBeCloseTo(l.amb[i], 9));
+    expect(dim(l, under(0.6)).sunOpen[0]).toBeGreaterThan(l.sun[0]);
+  });
+  it("works without a light direction, and mixes with the plain dimming at dusk", () => {
+    const { dir, ...l } = day(23);
+    expect(dir).toHaveLength(3);
+    expect(cloudLight(l, 1, false).amb.every(Number.isFinite)).toBe(true);
+    const [night, noon, dusk] = [0, 1, 0.5].map((lin) => dim({ ...l, lin }, under(0.7)).amb[2]);
+    expect(dusk).toBeCloseTo((night + noon) / 2, 9);
+  });
+  it("lights the ground with the open sun only when its cloud shadows are drawn", () => {
+    const { fs } = programs.surface;
+    expect(fs).toContain("lam *= 1.0 - mix(0.85, 1.0, uCover) * shade * below;");
+    expect(fs).toContain("amb = mix(uAmbOpen, uAmb, below);");
+    expect(fs).toContain("uDeckKm > 0.0 && uEye.y > uDeckKm * uExag");
+  });
+  it("smoke reddens the open sun like the mean one", () => {
+    const d = smokeLight(dim(day(23), under(0.5)), 1);
+    expect(d.sunOpen[2] / d.sunOpen[0]).toBeCloseTo(d.sun[2] / d.sun[0], 9);
   });
 });

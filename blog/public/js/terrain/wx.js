@@ -264,9 +264,34 @@ export function scene(raw, opts) {
   return out;
 }
 
+// Daylight under cloud. The whole light on level ground falls with the cover k
+// to 1 - 0.75 k^3.4 of clear (F. Kasten and G. Czeplak, "Solar and terrestrial
+// radiation dependent on the amount and type of cloud", Solar Energy 24, 177,
+// 1980): the direct sun reaches the share of the ground the clouds leave open,
+// and the rest arrives scattered, nearly white instead of sky blue. The picture
+// is exposed for it as it is for low sun, but not all the way, so a grey day
+// stays a grey day. above: seen from over the clouds, exposed for their tops.
+// Gives the mean light (sun, amb) and the light where no cloud is in the way
+// (sunOpen, ambOpen), as screen values.
+const LUM = [0.2126, 0.7152, 0.0722];
+const lum = (v) => v[0] * LUM[0] + v[1] * LUM[1] + v[2] * LUM[2];
+export const CLOUD_WHITE = [0.97, 1, 1.05];
+export const throughCloud = (k) => 1 - 0.75 * Math.pow(k, 3.4);
+export function cloudLight(L, k, above) {
+  const up = Math.max(0, L.dir ? L.dir[1] : 0.5);
+  const S = L.sun.map((v) => Math.pow(v, 2.2));
+  const A = L.amb.map((v) => Math.pow(v, 2.2));
+  const n = throughCloud(k);
+  const e = above ? 1 : Math.pow(n, -0.75);
+  const scattered = Math.max(0, n * (lum(S) * up + lum(A)) - (1 - k) * (lum(S) * up + lum(A))) / lum(CLOUD_WHITE);
+  const screen = (v) => v.map((x) => Math.pow(x * e, 1 / 2.2));
+  return { sun: screen(S.map((v) => v * (1 - k))), amb: screen(A.map((v, i) => v * (1 - k) + scattered * CLOUD_WHITE[i])), sunOpen: screen(S), ambOpen: screen(A) };
+}
+
 // light under the measured cloud: less direct sun, more diffuse sky, fewer
-// stars; nothing changes when the weather is off or clear
-export function dim(L, wx) {
+// stars; nothing changes when the weather is off or clear. By day the ground's
+// light is cloudLight's, by night a plain dimming (L.lin, light.js)
+export function dim(L, wx, above = false) {
   if (!wx || !wx.active || !(wx.cover > 0)) return L;
   const k = Math.min(1, wx.cover);
   const s = 1 - 0.75 * k;
@@ -275,7 +300,12 @@ export function dim(L, wx) {
     const m = (v[0] + v[1] + v[2]) / 3;
     return [v[0] + (m - v[0]) * k * 0.7, v[1] + (m - v[1]) * k * 0.7, v[2] + (m - v[2]) * k * 0.7];
   };
-  return { ...L, sun: L.sun.map((v) => v * s), amb: L.amb.map((v) => v * a), zenith: grey(L.zenith), horizon: grey(L.horizon), fog: grey(L.fog), sunK: L.sunK * (1 - k), stars: L.stars * (1 - k), glow: L.glow * (1 - k) };
+  const day = L.lin || 0;
+  const night = { sun: L.sun.map((v) => v * s), amb: L.amb.map((v) => v * a), sunOpen: L.sun, ambOpen: L.amb };
+  const lit = day > 0 ? cloudLight(L, k, above) : night;
+  const ground = {};
+  for (const n of ["sun", "amb", "sunOpen", "ambOpen"]) ground[n] = night[n].map((v, i) => v + (lit[n][i] - v) * day);
+  return { ...L, ...ground, zenith: grey(L.zenith), horizon: grey(L.horizon), fog: grey(L.fog), sunK: L.sunK * (1 - k), stars: L.stars * (1 - k), glow: L.glow * (1 - k) };
 }
 
 const STATUSES = ["live", "partial", "unavailable", "fixture"];

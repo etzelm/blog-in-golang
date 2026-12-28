@@ -478,7 +478,7 @@ export async function start(root, win = window) {
     }
     // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
     if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
-    L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
+    L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W, W.baseKm != null && c.eye[1] > W.baseKm * c.exag), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
     // the moon at its true size and phase, dimmed by cloud and smoke like the sun

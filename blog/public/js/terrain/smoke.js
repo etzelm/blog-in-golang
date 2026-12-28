@@ -62,7 +62,8 @@ const toward = (v, k) => {
 // fewer stars; unchanged when k is 0
 export function smokeLight(L, k) {
   if (!(k > 0)) return L;
-  return { ...L, zenith: toward(L.zenith, k * 0.7), horizon: toward(L.horizon, k), fog: toward(L.fog, k), sun: L.sun.map((x, i) => x * (1 - 0.35 * k) * [1, 0.94, 0.82][i]), sunK: L.sunK * (1 - 0.5 * k), stars: L.stars * (1 - 0.8 * k) };
+  const sun = (v) => v.map((x, i) => x * (1 - 0.35 * k) * [1, 0.94, 0.82][i]);
+  return { ...L, ...(L.sunOpen && { sunOpen: sun(L.sunOpen) }), zenith: toward(L.zenith, k * 0.7), horizon: toward(L.horizon, k), fog: toward(L.fog, k), sun: sun(L.sun), sunK: L.sunK * (1 - 0.5 * k), stars: L.stars * (1 - 0.8 * k) };
 }
 
 // distance haze under smoke: it starts nearer and grows faster

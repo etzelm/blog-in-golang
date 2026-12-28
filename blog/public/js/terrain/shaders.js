@@ -192,13 +192,14 @@ export const SHINE = `
 uniform vec3 uSun;
 uniform vec3 uAmb;
 uniform float uLin;
-vec3 shine(float lam, float sky) {
+vec3 shineIn(float lam, float sky, vec3 amb) {
   // sun and sky add up as light, not as screen values; back on the screen
   // with the extra contrast a camera gives a picture (2.2 / 1.65 = 1.33)
-  vec3 s = uSun * lam + uAmb * sky;
-  if (uLin > 0.0) s = mix(s, pow(pow(uSun, vec3(2.2)) * lam + pow(uAmb, vec3(2.2)) * sky, vec3(1.0 / 1.65)) * 1.12, uLin);
+  vec3 s = uSun * lam + amb * sky;
+  if (uLin > 0.0) s = mix(s, pow(pow(uSun, vec3(2.2)) * lam + pow(amb, vec3(2.2)) * sky, vec3(1.0 / 1.65)) * 1.12, uLin);
   return s;
 }
+vec3 shine(float lam, float sky) { return shineIn(lam, sky, uAmb); }
 // a film-like shoulder: sunlit snow keeps its shape instead of clipping
 vec3 shoulder(vec3 col) {
   return min(col, 0.7) + 0.3 * (1.0 - exp(-max(col - 0.7, 0.0) / 0.36));
@@ -225,6 +226,7 @@ uniform vec3 uShadowW;
 uniform float uTime;
 uniform vec2 uWind;
 uniform float uCloud;
+uniform vec3 uAmbOpen;
 uniform float uValley;
 uniform float uCover;
 uniform float uDeckKm;
@@ -285,20 +287,26 @@ void main() {
   // drifting cloud shadows (procedural, not weather data)
   // with live weather (uCover >= 0) their share follows the measured cover
   // and ground above the reported cloud base stays in the sun
-  if (uCloud > 0.0) {
+  // with weather uSun is the sun where no cloud is in the way, uAmb the light
+  // under the clouds and uAmbOpen the light above their base
+  vec3 amb = uAmb;
+  if (uCloud > 0.0 || uCover >= 0.0) {
     vec2 q = xn * 0.12 - uWind * uTime;
     float cl = vnoise(q) * 0.65 + vnoise(q * 2.3 + 7.1) * 0.35;
     if (uCover < 0.0) {
       lam *= 1.0 - uCloud * 0.5 * smoothstep(0.5, 0.72, cl);
     } else {
       float t = mix(0.86, 0.12, uCover);
-      float below = uDeckKm > 0.0 ? 1.0 - smoothstep(uDeckKm - 0.08, uDeckKm + 0.08, h) : 1.0;
+      // peaks stand in the open above the base only when seen from up there;
+      // from under it they are in the cloud
+      float below = uDeckKm > 0.0 && uEye.y > uDeckKm * uExag ? 1.0 - smoothstep(uDeckKm - 0.08, uDeckKm + 0.08, h) : 1.0;
       float shade = uSatOn > 0.5 ? satAt(xn) : smoothstep(t - 0.07, t + 0.07, cl);
-      lam *= 1.0 - uCloud * 0.85 * shade * below;
+      lam *= 1.0 - mix(0.85, 1.0, uCover) * shade * below;
+      amb = mix(uAmbOpen, uAmb, below);
     }
   }
   float sky = (0.55 + 0.45 * n.y) * dAO;
-  vec3 col = alb * shine(lam, sky);
+  vec3 col = alb * shineIn(lam, sky, amb);
   // alpenglow: warm light on the high snow faces
   col += uGlowCol * uGlow * 0.55 * sn * lam * smoothstep(2.55, 2.9, h);
   col = shoulder(col);
@@ -478,7 +486,8 @@ void main() {
   // rain shafts read darker than the air around them, snow lighter
   float a = (0.25 + 0.75 * vD) * edge * ends * tex * mix(0.55, 0.5, snow);
   vec3 lit = uSun * 0.35 + uAmb * 1.1;
-  vec3 col = mix(lit * vec3(0.36, 0.4, 0.46), lit * 1.2 + 0.06, snow);
+  // falling snow is never brighter than the sky behind it
+  vec3 col = mix(lit * vec3(0.36, 0.4, 0.46), min(lit * 1.2 + 0.06, uFog * 0.98 + 0.01), snow);
   float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
   col = mix(col, uFog, clamp(fog, 0.0, 1.0));
   gl_FragColor = vec4(col, a * (1.0 - 0.6 * clamp(fog, 0.0, 1.0)));
