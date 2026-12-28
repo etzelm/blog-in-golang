@@ -344,7 +344,8 @@ describe("on a large screen", () => {
 describe("on a phone", () => {
   it("the hero card steps aside, and comes back with the present", async () => {
     const t = await boot(PHONE);
-    await t.past.open(t);
+    const o = await t.past.open(t);
+    expect(o.alone()).toBe(true);
     expect([ds(t).worldPast, ds(t).explore, t.st.mode]).toEqual(["alone", "1", "explore"]);
     btn(t).click();
     expect([ds(t).worldPast, ds(t).explore, t.st.mode]).toEqual(["", "0", "story"]);
