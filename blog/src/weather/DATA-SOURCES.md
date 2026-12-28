@@ -48,8 +48,8 @@ no cloud below 12,000 ft (its ceilometer limit), the snow level (NWS grid),
 the forecast weather words.
 
 Procedural (drawn inside the measured limits, not data): the texture of the
-cloud deck, rain streaks and snow flakes, the drift speed (the direction is
-the measured wind, the speed is a time-lapse, 8x), the lean of the curtains.
+cloud deck, rain streaks and snow flakes, the lean of the curtains. The clouds
+and the fog drift with the measured wind, at its real speed.
 
 Radar coverage: Bend's NWS radar is KRTX near Portland, across the Cascades.
 "No echo" east of the crest is not "no precipitation": where a station

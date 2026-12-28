@@ -179,14 +179,12 @@ describe("createRenderer", () => {
     const u = (fn, name) => called(gl, fn).filter((c) => c[1].name === name).map((c) => (c[2] instanceof Float32Array || Array.isArray(c[2]) ? Array.from(c[2]) : c[2]));
     // the sky shader no longer carries stars: no star matrix goes out without a catalogue
     expect(called(gl, "uniformMatrix3fv").filter((c) => c[1].name !== "uFogDir")).toHaveLength(0);
-    expect(u("uniform1f", "uTime")).toEqual([0]);
-    expect(u("uniform2fv", "uWind")).toEqual([[0, 0]]);
+    expect(u("uniform2fv", "uDrift")).toEqual([[0, 0]]);
     expect(u("uniform1f", "uCloud")).toEqual([0]);
     expect(u("uniform1f", "uValley")).toEqual([0]);
     gl.calls.length = 0;
-    r.draw(frame({ time: 12, wind: [0.03, 0.01] }), { ...L, cloud: 0.8, valley: 0.4 });
-    expect(u("uniform1f", "uTime")).toEqual([12]);
-    expect(u("uniform2fv", "uWind")).toEqual([[0.03, 0.01]]);
+    r.draw(frame({ time: 12, drift: [0.03, 0.01] }), { ...L, cloud: 0.8, valley: 0.4 });
+    expect(u("uniform2fv", "uDrift")).toEqual([[0.03, 0.01]]);
     expect(u("uniform1f", "uCloud")).toEqual([0.8]);
     expect(u("uniform1f", "uValley")).toEqual([0.4]);
   });
@@ -425,12 +423,12 @@ describe("weather, detail and fine mesh", () => {
     expect(u(gl, "uniform1f", "uTopKm")).toEqual([0]);
     expect(u(gl, "uniform2fv", "uSlant")).toEqual([[0, 0]]);
     // the surface and the deck both take it
-    expect(u(gl, "uniform2fv", "uWind")).toEqual([[0, 0], [0, 0]]);
+    expect(u(gl, "uniform2fv", "uDrift")).toEqual([[0, 0], [0, 0]]);
     expect(u(gl, "uniform1f", "uSnowKm").slice(-1)).toEqual([2.25]);
     gl.calls.length = 0;
-    r.draw(frame({ time: 5, wind: [0.2, 0.1], wx: W() }), L);
+    r.draw(frame({ time: 5, drift: [0.2, 0.1], wx: W() }), L);
     expect(u(gl, "uniform1f", "uTime").slice(-1)).toEqual([5]);
-    expect(u(gl, "uniform2fv", "uWind").slice(-1)).toEqual([[0.2, 0.1]]);
+    expect(u(gl, "uniform2fv", "uDrift").slice(-1)).toEqual([[0.2, 0.1]]);
   });
 
   it("draws a forecast-only deck (a lower bound) from below but not from above", () => {

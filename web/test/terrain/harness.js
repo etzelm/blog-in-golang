@@ -76,6 +76,8 @@ export function build(o = {}) {
   const clock = { t: o.now ?? 1000 };
   const requests = [];
   const delays = [];
+  // timers run at once, except those of o.hold ms: they wait here for the test
+  const timers = [];
   const handlers = {};
   const gl = o.gl === null ? null : mockGL({ onSync: () => { clock.t += o.syncCost ?? 0; }, ...o.glOpts });
   const gl1 = o.gl1 ?? false;
@@ -104,7 +106,7 @@ export function build(o = {}) {
     performance: { now: () => clock.t },
     requestAnimationFrame: (cb) => { raf.cb = cb; return ++raf.id; },
     cancelAnimationFrame: vi.fn(() => { raf.cb = null; }),
-    setTimeout: (f, ms) => { delays.push(ms); if (hook.onTimeout) { const h = hook.onTimeout; hook.onTimeout = null; h(); } f(); return 0; },
+    setTimeout: (f, ms) => { delays.push(ms); if (hook.onTimeout) { const h = hook.onTimeout; hook.onTimeout = null; h(); } if (o.hold === ms) return timers.push({ ms, fn: f }); f(); return 0; },
     localStorage: o.noStorage ? undefined : { getItem: (k) => (k in store ? store[k] : null) },
     addEventListener: (type, fn, opts) => { (handlers[type] ||= []).push({ fn, once: !!(opts && opts.once) }); },
     removeEventListener: (type, fn) => { handlers[type] = (handlers[type] || []).filter((h) => h.fn !== fn); },
@@ -144,7 +146,7 @@ export function build(o = {}) {
   const calls = (name) => (gl ? gl.calls.filter((c) => c[0] === name) : []);
   const ptr = (over = {}) => ({ pointerId: 1, clientX: 100, clientY: 100, timeStamp: 0, pointerType: "mouse", shiftKey: false, button: 0, target: root.querySelector("#gap"), ...over });
   return {
-    doc, root, win, gl, clock, requests, delays, handlers, fire, frame, run, scrollTo, calls, ptr, ros, raf, hook, at, rects,
+    doc, root, win, gl, clock, requests, delays, timers, handlers, fire, frame, run, scrollTo, calls, ptr, ros, raf, hook, at, rects,
     visible: (v) => { visibility = v; },
     settle: () => new Promise((r) => setTimeout(r, 0)),
     // the waypoint item for route index i (document order is reversed)

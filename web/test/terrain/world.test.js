@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { themeK, isSoftwareGL, freezeOf, frameMsOf, pausedPref, anchorsFrom, compose, frameDrop, start, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
 import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { project } from "../../../blog/public/js/terrain/mat.js";
+import { readFileSync } from "node:fs";
 import { bin } from "./data.js";
 import { build, BARE, PEAKS, MARKUP } from "./harness.js";
+import { paceMs, WIND } from "../../../blog/public/js/terrain/anim.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -559,7 +561,7 @@ describe("frames", () => {
     // visible again: a new frame is asked for and draws
     t.visible("visible");
     t.doc.dispatchEvent(new Event("visibilitychange"));
-    expect(t.frame()).toBe(true);
+    expect(t.run(2)).toBe(2);
     expect(t.st.draws).toBe(draws + 1);
   });
 
@@ -858,7 +860,7 @@ describe("interaction", () => {
       btns[0].click();
       expect(t.st.mode).toBe("explore");
       expect(t.st.base.name).toBe("climb-4");
-      t.run(1);
+      t.run(2);
       expect(t.root.dataset.worldShot).toBe("climb-4");
       // the nested item keeps its own index
       btns[1].click();
@@ -1063,7 +1065,7 @@ describe("animation", () => {
     step("Now", "now", "day");
   });
 
-  it("runs on a frame budget: full rate in use, a slow tick when idle or unfocused, nothing when hidden or paused", async () => {
+  it("runs on a frame budget: the pace of the wind in use, a slow tick when idle or unfocused, nothing when hidden or paused", async () => {
     const t = await boot({ html: ANIM });
     warm(t);
     t.run(600);
@@ -1072,14 +1074,15 @@ describe("animation", () => {
     t.delays.length = 0;
     t.run(3);
     expect(t.root.dataset.worldAnim).toBe("run");
-    expect(t.delays.some((d) => d > 0 && d <= 1000 / 30)).toBe(true);
-    expect(t.calls("uniform1f").filter((c) => c[1].name === "uTime").pop()[2]).toBeGreaterThan(0);
+    // the drawn drift alone, at about 9 m/s
+    expect(t.delays).toContain(paceMs(WIND));
+    expect(Math.hypot(...t.calls("uniform2fv").filter((c) => c[1].name === "uDrift").pop()[2])).toBeGreaterThan(0);
     // twenty seconds without input
     t.at.now += 21000;
     t.delays.length = 0;
     t.run(2);
     expect(t.root.dataset.worldAnim).toBe("slow");
-    expect(t.delays).toContain(3000 - 0);
+    expect(t.delays).toContain(4 * paceMs(WIND));
     t.fire("blur", { type: "blur" });
     t.run(1);
     expect(t.st.focused).toBe(false);
@@ -1110,6 +1113,122 @@ describe("animation", () => {
     expect(t.run(10)).toBe(10);
     t.run(200);
     expect(t.root.dataset.worldClock).toBe("day");
+  });
+
+  it("draws no more than about 60 frames a second while scrolling and 30 while easing, however fast the screen is", async () => {
+    const t = await boot({ html: ANIM });
+    warm(t);
+    t.run(1200, 8);
+    // a 125 Hz screen
+    let n = t.st.draws;
+    for (let i = 0; i < 125; i++) { t.fire("scroll"); t.run(1, 8); }
+    expect(t.st.draws - n).toBeGreaterThan(55);
+    expect(t.st.draws - n).toBeLessThan(65);
+    t.run(200, 8);
+    n = t.st.draws;
+    for (let i = 0; i < 125; i++) { t.fire("pointermove", t.ptr({ pointerId: 9, clientX: 1280 * (i % 2), clientY: 800 })); t.run(1, 8); }
+    expect(t.st.draws - n).toBeGreaterThan(25);
+    expect(t.st.draws - n).toBeLessThan(35);
+  });
+
+  it("leans toward the pointer as far in the same time at any frame rate", async () => {
+    const lean = async (dt) => {
+      const t = await boot();
+      warm(t);
+      t.run(200, 100);
+      t.fire("pointermove", t.ptr({ pointerId: 9, clientX: 1280, clientY: 800 }));
+      t.run(1, 25);
+      const from = 1 - t.st.px;
+      t.run(200 / dt, dt);
+      return (1 - t.st.px) / from;
+    };
+    expect(await lean(25)).toBeCloseTo(Math.exp(-1), 6);
+    expect(await lean(50)).toBeCloseTo(Math.exp(-1), 6);
+  });
+
+  it("uses fewer pixels while the view moves on a dense screen, and all of them once it rests", async () => {
+    const t = await boot({ dpr: 2, store: { "terrain-quality": "high" }, hold: 120 });
+    t.win.clearTimeout = vi.fn();
+    const canvas = q(t, "canvas"), B = { w: t.gl.drawingBufferWidth, h: t.gl.drawingBufferHeight }, views = () => t.calls("viewport").at(-1).slice(1);
+    warm(t);
+    // the slow sway of the start is drawn sharp
+    t.run(20);
+    expect(canvas.style.transform).toBe("");
+    t.run(200, 100);
+    expect(views()).toEqual([0, 0, B.w, B.h]);
+    t.delays.length = 0;
+    t.fire("pointermove", t.ptr({ pointerId: 9, clientX: 1280, clientY: 800 }));
+    t.run(3, 30);
+    // (the lower left part: site.css stretches it from that corner)
+    const [x, y, w, h] = views();
+    expect([x, y]).toEqual([0, 0]);
+    expect(readFileSync("../blog/public/css/site.css", "utf8")).toMatch(/\.world-canvas \{[^}]*transform-origin: 0 100%/);
+    // what is sized in pixels follows
+    const px = t.calls("uniform2f").filter((c) => c[1].name === "uMoonR").map((c) => c[3]);
+    expect(px.at(-1) / px[0]).toBeCloseTo(1 / 0.7, 1);
+    expect(w / B.w).toBeCloseTo(0.7, 2);
+    expect(h / B.h).toBeCloseTo(0.7, 2);
+    // the lower left part, stretched over the page
+    const s = canvas.style.transform.match(/[\d.]+/g).map(Number);
+    expect([s[0] * w, s.at(-1) * h]).toEqual([expect.closeTo(B.w, 1), expect.closeTo(B.h, 1)]);
+    t.run(200, 30);
+    // at rest again: the timer brings the sharp picture
+    t.timers.at(-1).fn();
+    t.run(1, 30);
+    expect(views()).toEqual([0, 0, B.w, B.h]);
+    expect(canvas.style.transform).toBe("");
+    // hidden in the middle of a move: back to all pixels
+    t.fire("pointermove", t.ptr({ pointerId: 9, clientX: 0, clientY: 0 }));
+    t.run(3, 30);
+    t.visible("hidden");
+    t.doc.dispatchEvent(new Event("visibilitychange"));
+    expect([t.st.fast, t.win.clearTimeout.mock.calls.length > 0]).toEqual([false, true]);
+    t.visible("visible");
+    t.doc.dispatchEvent(new Event("visibilitychange"));
+    t.run(1, 30);
+    expect(views()).toEqual([0, 0, B.w, B.h]);
+    // and nothing is left behind when the scene stops in a move
+    t.fire("pointermove", t.ptr({ pointerId: 9, clientX: 1280, clientY: 800 }));
+    t.run(3, 30);
+    t.win.clearTimeout.mockClear();
+    t.w.stop("pagehide");
+    expect(t.win.clearTimeout).toHaveBeenCalledWith(t.st.rest);
+  });
+
+  it("draws the emptied canvas again at once when the window changes size, even in the middle of a move", async () => {
+    const t = await boot({ html: ANIM });
+    warm(t);
+    t.run(600);
+    for (let i = 0; i < 10; i++) {
+      const n = t.st.draws;
+      t.win.innerWidth = 1200 + i;
+      t.fire("resize");
+      t.run(1, 8);
+      expect(t.st.draws).toBe(n + 1);
+    }
+  });
+
+  it("does not leap toward a pointer that comes back after a rest", async () => {
+    const t = await boot();
+    warm(t);
+    t.run(200, 100);
+    t.at.now += 5000;
+    t.fire("pointermove", t.ptr({ pointerId: 9, clientX: 1280, clientY: 800 }));
+    t.run(1, 30);
+    expect(t.st.px).toBeGreaterThan(0);
+    expect(t.st.px).toBeLessThan(0.1);
+  });
+
+  it("goes on until the shadows of a new scene time are baked", async () => {
+    const t = await boot({ html: ANIM });
+    warm(t);
+    t.run(600);
+    // the control pressed at different moments of the frame clock
+    for (let k = 0; k < 12; k++) {
+      q(t, "[data-world-time-mode]").click();
+      t.run(300, 17 + k);
+      expect(t.st.bakeDue).toBe(false);
+    }
   });
 
   it("starts paused when the visitor paused it before, and uses the window clock", async () => {

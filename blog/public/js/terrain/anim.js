@@ -3,18 +3,44 @@
 
 import { BEND, sunTimes } from "./astro.js";
 
-export const FPS = 30;
-export const FPS_PHONE = 20;
+// A picture in which only the sun, the moon and the stars move: they cross less
+// than a pixel in STILL_MS. Weather moves at its real speed, a few pixels a
+// second at most: one frame for every WX_STEP_KM the wind carries it, between
+// one and WX_FPS a second.
+export const STILL_MS = 5000;
+export const WX_STEP_KM = 0.005;
+export const WX_FPS = 6;
 export const IDLE_MS = 20000;
-export const SLOW_MS = 3000;
+export const SLOW_K = 4;
+export const SLOW_MS = 10000;
 
-// how the loop runs: "stop" (draw on demand only), "slow" (a frame every
-// SLOW_MS so the light can move) or "run" (capped frame rate)
+// how often a picture nobody is moving is drawn again (ms). wind is what carries
+// the clouds, the fog or the rain in it (km/s east, north), or null without any
+export function paceMs(wind) {
+  if (!wind) return STILL_MS;
+  return 1000 / Math.min(WX_FPS, Math.max(1, Math.hypot(wind[0], wind[1]) / WX_STEP_KM));
+}
+
+// how the loop runs: "stop" (draw on demand only), "slow" (nobody is looking:
+// a quarter of the pace) or "run" (a frame every s.pace ms)
 export function animPlan(s) {
   if (!s.enabled || s.paused || s.hidden || s.reducedMotion || s.saveData || s.weak) return { mode: "stop", every: 0 };
-  if (!s.focused || s.idleMs > IDLE_MS) return { mode: "slow", every: SLOW_MS };
-  return { mode: "run", every: 1000 / (s.fps || (s.coarse ? FPS_PHONE : FPS)) };
+  if (!s.focused || s.idleMs > IDLE_MS) return { mode: "slow", every: Math.min(SLOW_MS, SLOW_K * s.pace) };
+  return { mode: "run", every: s.pace };
 }
+
+// The view itself moves: while the visitor scrolls or drags, about 60 frames a
+// second whatever the screen's own rate, and half of that for the slow moves
+// (the sway of the start, the lean toward the pointer, light and trees easing
+// in). due() tells whether a screen refresh now (ms) is worth a frame.
+export const HAND_GAP_MS = 9.5;
+export const EASE_GAP_MS = 25;
+export const due = (now, last, hand) => !(now - last < (hand ? HAND_GAP_MS : EASE_GAP_MS));
+
+// pixels while the view moves: at most MOVE_DPR a CSS pixel; the first frame
+// at rest is drawn sharp again. Returns the share of the canvas's own pixels
+export const MOVE_DPR = 1.4;
+export const moveScale = (dpr) => Math.min(1, MOVE_DPR / dpr);
 
 // formatters are costly to build: one per zone and kind, kept
 const formats = new Map();
@@ -49,9 +75,9 @@ export function readout(ms, sky, zone = "America/Los_Angeles") {
   return `Bend ${time}, ${sun}${moon}`;
 }
 
-// slow drift for clouds and fog, km per second of animation (east, north);
-// an art choice, not a measured wind
-export const WIND = [0.035, 0.012];
+// drift for clouds and fog without a measured wind, km/s (east, north): a light
+// west wind, 20 mph aloft
+export const WIND = [0.0085, 0.003];
 
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));

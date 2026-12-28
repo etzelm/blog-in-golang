@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { R_KM, MAX_AGE_MS, LAPSE, STATION_KM, STATION_DBZ, toKm, dbzOf, rateOf, densityOf, precipTexture, texGeo, curtains, ago, scene, dim, cloudLight, throughCloud } from "../../../blog/public/js/terrain/wx.js";
+import { R_KM, MAX_AGE_MS, STATION_KM, STATION_DBZ, toKm, dbzOf, rateOf, densityOf, precipTexture, texGeo, curtains, ago, scene, dim, cloudLight, throughCloud } from "../../../blog/public/js/terrain/wx.js";
 import { daylight } from "../../../blog/public/js/terrain/light.js";
 import { smokeLight } from "../../../blog/public/js/terrain/smoke.js";
 import { programs } from "../../../blog/public/js/terrain/shaders.js";
@@ -295,8 +295,8 @@ describe("scene", () => {
     expect(scene(snap({ status: "partial" }), on).state).toBe("partial");
   });
 
-  it("wind blows toward from + 180 at the time-lapse speed", () => {
-    const v = (18 / 3600) * LAPSE;
+  it("wind blows toward from + 180 at its real speed", () => {
+    const v = 18 / 3600;
     const w = scene(snap({ wind: { fromDeg: 270, kmh: 18 } }), on).wind; // from the west: east
     expect(w[0]).toBeCloseTo(v, 9);
     expect(w[1]).toBeCloseTo(0, 9);
