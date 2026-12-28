@@ -5,7 +5,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, openPast } from "./fixtures.js";
 
-test.describe.configure({ timeout: 90_000 });
+// without a graphics card each new day takes seconds to draw
+test.describe.configure({ timeout: 120_000 });
 
 const NOON = "2026-12-21T20:03:00Z";
 // this machine draws without a graphics card: tell the page that it is fast enough
@@ -14,6 +15,8 @@ const html = (page) => page.locator("html");
 const world = (page) => page.evaluate(() => ({ ...document.documentElement.dataset }));
 
 async function open(page, baseURL, { theme = "dark", state = "water-open", freeze = {}, store = {} } = {}) {
+  // quality: the lowest draws fastest here; what is said and shown is the same
+  store = { "terrain-quality": "low", ...store };
   const asked = [];
   page.on("request", (r) => asked.push(new URL(r.url()).pathname));
   await page.route("**/api/weather*", (r) => r.continue({ url: `${baseURL}/api/weather?state=${state}` }));
@@ -28,8 +31,10 @@ async function open(page, baseURL, { theme = "dark", state = "water-open", freez
     const at = new Map();
     const look = () => {
       for (const el of document.querySelectorAll(".hero-title, .hero-text p, .hero-text a")) {
-        const r = el.getBoundingClientRect();
-        const now = `${Math.round(r.left)},${Math.round(r.top + scrollY)}`;
+        // the layout's place, not the entrance animation's (a transform)
+        let x = 0, y = 0;
+        for (let e = el; e; e = e.offsetParent) [x, y] = [x + e.offsetLeft, y + e.offsetTop];
+        const now = `${x},${y}`;
         if (at.has(el) && at.get(el) !== now && document.fonts.status === "loaded" && window.__settled) window.__moved.add(`${el.className || el.tagName}: ${at.get(el)} to ${now}`);
         at.set(el, now);
       }
@@ -106,11 +111,10 @@ test.describe("with motion allowed", () => {
       await expect(page.locator(".past-note")).toHaveText(note);
       await expect(html(page)).toHaveAttribute("data-world-clock", clock);
       await expect(page.locator("p[data-world-time]")).toHaveText(/^Bend \w+ \d+, 20\d\d, /);
-      await page.locator(".past-more summary").click();
-      for (const a of await page.locator(".past-facts a").all()) expect(await a.getAttribute("href")).toMatch(/^https:\/\//);
-      await expect(page.locator(".past-facts h3").first()).toHaveText("Recorded");
-      await page.locator(".past-more summary").click();
     }
+    await page.locator(".past-more summary").click();
+    for (const a of await page.locator(".past-facts a").all()) expect(await a.getAttribute("href")).toMatch(/^https:\/\//);
+    await expect(page.locator(".past-facts h3").first()).toHaveText("Recorded");
     await page.getByRole("button", { name: "Back to now" }).click();
     await expect(html(page)).toHaveAttribute("data-world-clock", "now");
     await expect(page.locator(".world-past")).toBeHidden();

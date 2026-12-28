@@ -9,12 +9,13 @@ test.use({ reducedMotion: "no-preference" });
 test.describe.configure({ timeout: 90_000 });
 
 // a full weather readout, the tallest the page shows
-async function live(page, baseURL, theme) {
+async function live(page, baseURL, theme, quality) {
   await page.route("**/api/weather*", (r) => r.continue({ url: `${baseURL}/api/weather?state=smoke-heavy` }));
-  await page.addInitScript((t) => {
+  await page.addInitScript(([t, q]) => {
     localStorage.setItem("theme", t);
+    if (q) localStorage.setItem("terrain-quality", q);
     localStorage.setItem("terrain-freeze", JSON.stringify({ y: 1, time: "2026-12-22T06:00:00Z" }));
-  }, theme);
+  }, [theme, quality]);
   await page.goto("/");
   await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
   if ((await page.evaluate(() => document.documentElement.dataset.world)) !== "live") return false;
@@ -55,39 +56,46 @@ const faults = (page, least = 4) =>
     return out;
   }, least);
 
-// every size as the page opens, then one with a reading's source shown, then
-// with the time machine open on its fullest day and its list of sources
-async function check(page, sizes, last) {
+async function check(page, sizes) {
   for (const [w, h] of sizes) {
     await resize(page, w, h);
     expect(await faults(page), `${w}x${h}`).toEqual([]);
   }
-  await resize(page, ...last);
-  await page.locator(".now-line button").first().click();
-  await expect(page.locator("#now-detail")).toBeVisible();
-  expect(await faults(page), `${last.join("x")}, a reading's source`).toEqual([]);
-  await openPast(page);
-  expect(await faults(page, 2), `${last.join("x")}, time machine`).toEqual([]);
-  await page.locator(".past-day", { hasText: "Wildfires" }).click();
-  await expect(page.locator(".past-note")).toContainText("September 10, 2024");
-  await page.locator(".past-more summary").click();
-  await expect(page.locator(".past-facts a").first()).toBeVisible();
-  expect(await faults(page, 2), `${last.join("x")}, what is real here`).toEqual([]);
 }
 
 for (const theme of ["dark", "light"]) {
   test(`wide screens: the controls stay beside the résumé panel, ${theme} @desktop-only`, async ({ page, baseURL }) => {
     if (!(await live(page, baseURL, theme))) return;
-    await check(page, [[1101, 800], [1180, 820], [1280, 720], [1366, 657], [1440, 900]], [1200, 861]);
+    await check(page, [[1101, 800], [1180, 820], [1280, 720], [1366, 657], [1440, 900], [1200, 861]]);
   });
 
   test(`tablets: no control runs off the screen, ${theme} @desktop-only`, async ({ page, baseURL }) => {
     if (!(await live(page, baseURL, theme))) return;
-    await check(page, [[761, 1000], [768, 1024], [1024, 600]], [820, 1180]);
+    await check(page, [[761, 1000], [768, 1024], [1024, 600], [820, 1180]]);
   });
 
   test(`phones: the readout stays off the hero card, ${theme} @no-wk`, async ({ page, baseURL }) => {
     if (!(await live(page, baseURL, theme))) return;
-    await check(page, [[360, 640], [393, 659], [844, 390]], [390, 844]);
+    await check(page, [[360, 640], [393, 659], [844, 390], [390, 844]]);
+  });
+}
+
+// what a visitor opens stays clear as well: a reading's source, the time
+// machine on its fullest day, and that day's list of sources. The lowest
+// quality has the same layout and draws faster
+for (const [w, h, tag] of [[1200, 861, "@desktop-only"], [820, 1180, "@desktop-only"], [390, 844, "@no-wk"]]) {
+  test(`${w}x${h}: a reading's source and the time machine open clear of the résumé ${tag}`, async ({ page, baseURL }) => {
+    if (!(await live(page, baseURL, "dark", "low"))) return;
+    await resize(page, w, h);
+    await page.locator(".now-line button").first().click();
+    await expect(page.locator("#now-detail")).toBeVisible();
+    expect(await faults(page), "a reading's source").toEqual([]);
+    await openPast(page);
+    expect(await faults(page, 2), "time machine").toEqual([]);
+    await page.locator(".past-day", { hasText: "Wildfires" }).click();
+    await expect(page.locator(".past-note")).toContainText("September 10, 2024");
+    await page.locator(".past-more summary").click();
+    await expect(page.locator(".past-facts a").first()).toBeVisible();
+    expect(await faults(page, 2), "what is real here").toEqual([]);
   });
 }

@@ -44,6 +44,8 @@ describe("the readings", () => {
     expect(river(OLD_MS.flow)).toBe("Deschutes 1,204 cfs");
     expect(river(OLD_MS.flow + MIN)).toBe("Deschutes 1,204 cfs at 11:13 AM");
     expect(river(60 * MIN, { stale: true })).toBe("Deschutes 1,204 cfs at 1:14 PM");
+    // the evening before is not this afternoon
+    expect(river(17 * 60 * MIN)).toBe("Deschutes 1,204 cfs at 9:14 PM on Dec 27");
     const snow = (ms, o) => texts({ snow: snodas({ time: iso(NOW - ms), ...o }) }, { line: 1400 })[0];
     expect(snow(OLD_MS.snow)).toBe("snow line 4,600 ft");
     expect(snow(OLD_MS.snow + MIN)).toBe("snow line 4,600 ft on Dec 26");
