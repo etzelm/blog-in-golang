@@ -27,6 +27,7 @@ import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detail
 import { scene as wxScene, dim as wxDim, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
+import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
 export const SNOW_KM = 2.25;
@@ -472,6 +473,12 @@ export async function start(root, win = window) {
     // the moon at its true size and phase, dimmed by cloud and smoke like the sun
     const cover = W ? W.cover : 0;
     if (st.anim) L = { ...L, ...moonLight(st.sky, cover, st.smokeK) };
+    // northern lights: its own additive term in the sky pass (aurora.js)
+    if (st.anim && st.aurora) {
+      L = { ...L, aurora: auroraLight(st.aurora, st.sky, cover, st.smokeK, st.tier) };
+      const a = auroraState(st.aurora, L.aurora, st.tier);
+      if (root.dataset.worldAurora !== a) set("worldAurora", a);
+    }
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
@@ -1141,6 +1148,7 @@ export async function start(root, win = window) {
       st.wxFrame = null;
       st.snowFrame = null;
       st.smokeK = 0;
+      st.aurora = null;
       try { renderer.setWeather(null); } catch (e2) { /* nothing was drawn */ }
       st.wx = null;
       try { showWx(); } catch (e3) { /* the scene stays clear */ }
@@ -1166,7 +1174,12 @@ export async function start(root, win = window) {
     const smWas = st.smokeK;
     st.smokeK = sm.k;
     set("worldSmoke", sm.state);
-    const extra = [sn.line, sm.line].filter(Boolean);
+    // northern lights, only with live weather: without it the cloud over them is
+    // unknown. The state is published with the next frame (draw)
+    const au = auroraScene(snap, { enabled: wx.active || wx.state === "moment", mode: st.timeMode });
+    const auWas = st.aurora;
+    st.aurora = au;
+    const extra = [sn.line, sm.line, au.line].filter(Boolean);
     const lines = extra.length && wx.lines.length ? [...wx.lines, ...extra] : wx.lines;
     set("worldWx", wx.state);
     root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
@@ -1201,6 +1214,7 @@ export async function start(root, win = window) {
     }
     // redraw only for a real change, and never for a hidden page
     if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k) kick();
+    else if (st.visible && (!auWas || auWas.state !== au.state || auWas.k !== au.k || auWas.green !== au.green)) kick();
   }
   function wxFetch() {
     wxTimer = 0;
@@ -1225,6 +1239,8 @@ export async function start(root, win = window) {
         if (sv) v.snow = sv;
         const smv = validSmoke(snap.smoke, Date.parse(v.now), v.status === "fixture");
         if (smv) v.smoke = smv;
+        const auv = validAurora(snap.aurora, Date.parse(v.now), snap.status === "fixture");
+        if (auv) v.aurora = auv;
         st.snap = v;
         // age by our own monotonic clock as well as the server's
         st.snapAt = perf.now();

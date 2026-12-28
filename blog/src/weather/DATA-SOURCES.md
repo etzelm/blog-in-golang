@@ -14,6 +14,8 @@ hosts, through `src/upstream`; browsers call only our own `/api/weather`
 | NOAA NWS NOHRSC SNODAS daily snow depth (product 1036), archive at NSIDC (data set G02158, doi:10.7265/N5TB14TC) | `https://noaadata.apps.nsidc.org/NOAA/G02158/masked/<yyyy>/<mm>_<Mon>/SNODAS_<yyyymmdd>.tar`, read with HTTP range requests: the tar headers, then only the depth member (about 4 MB of the 16 to 22 MB tar) | https://nsidc.org/data/g02158/versions/1 (read 2026-12-27): NOAA work, public domain in the United States; NSIDC asks for the citation above. The page notes the data set moved to a "Basic" level of service (a risk: posting could stop) | No login or key; no rate guidance published. One tar per day, posted about 14:00 UTC; the server sends `Accept-Ranges: bytes`, ETag and Last-Modified | Per day: one header walk, 6 range requests (`snow.Find`); a stored day is never asked for again; a missing day is tried again after 3 h at the earliest; 6 per hour ceiling, about 10 per day at most; served up to 72 h after it was fetched; a model day older than 80 h is not shown |
 | USDA NRCS SNOTEL, AWDB REST service | `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=<the 9 stations>&elements=SNWD&duration=HOURLY&beginDate=...&endDate=...` (one call for all nine stations, last 6 hours) | No terms page found for the API (2026-12-27); NRCS data are US government data, treated as public domain and credited to NRCS. Hourly values are provisional and subject to revision | No key; hourly values arrive about an hour late | At most hourly, 2 per hour ceiling, stale up to 6 h; a reading older than 6 h is not used |
 | NOAA NESDIS Hazard Mapping System (HMS) smoke polygons, KML | `https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/Smoke_Polygons/KML/<yyyy>/<mm>/hms_smoke<yyyymmdd>.kml` (the UTC day of now minus 3 hours) | https://www.ospo.noaa.gov/products/land/hms.html (read 2026-12-27 by the research for this round): NOAA product, public domain in the United States | No key; one file per UTC day, rewritten as analysts add satellite passes (several times a day); ETag and Last-Modified sent; a clean day is a valid file with no placemarks | At most every 30 min, 2 per hour ceiling, conditional; stale up to 12 h; only polygons near the box are kept; an analysis that ended more than 12 h ago does not count |
+| NOAA Space Weather Prediction Center, planetary K index (observed, estimated and 3 day forecast) | `https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json` (about 7 KB) | SWPC pages link https://www.weather.gov/disclaimer as their terms (read 2026-12-27): public domain, free for any lawful purpose; do not claim it as your own, imply endorsement, or present modified content as official | No key; no rate guidance published; `cache-control: max-age=60`, ETag and Last-Modified sent | At most every 15 min, 5 per hour ceiling, stale up to 3 h |
+| NOAA SWPC OVATION aurora 30 to 90 minute forecast | `https://services.swpc.noaa.gov/json/ovation_aurora_latest.json` (about 0.9 MB) | as above | as above | Only while Kp is 6.67 or more; at most every 15 min, 5 per hour ceiling, stale up to 1 h; a model run older than 90 min does not count |
 
 Not used for smoke: EPA AirNow. Its data exchange guidelines need a form
 signed by the site owner and sent to the AirNow data centre before use; that
@@ -112,6 +114,40 @@ smoke analysis (satellite, smoke aloft; not ground air quality)."
 
 Egress: at most 2 calls an hour while visitors come, usually a 304; the file
 is under 50 KB on a quiet day and a few MB on a busy fire day.
+## Northern lights
+
+Seen from Bend only in strong storms, so nearly always the scene draws
+nothing. `WEATHER_AURORA=off` turns the sources off. Two rules must both hold:
+
+1. Kp for the current three hour window is 6.67 (7-) or more. NOAA's space
+   weather scales give G3 (Kp 7) as "aurora has been seen as low as Illinois
+   and Oregon (typically 50 deg geomagnetic lat.)"
+   (https://www.swpc.noaa.gov/noaa-scales-explanation). Bend is at about 50.
+2. OVATION gives at least 10 percent somewhere from 44 to 53 N between 136 W
+   and 107 W. SWPC says the aurora "can be observed from as much as a 1000 km
+   away when the aurora is bright and if conditions are right"
+   (https://www.swpc.noaa.gov/products/aurora-30-minute-forecast); 1000 km
+   north of Bend is about 53 N. The 10 percent floor is ours (quiet nights
+   have 0 or 1 there).
+
+A look, not a measurement: the brightness (a quarter at 10 percent, full at
+60), the colours, the soft arc and its rays. From geometry: the height of the
+glow above the horizon (green light at 120 km, red at 250 km, over the
+southernmost latitude that reaches 10 percent, on a round earth, held between
+2 and 14 degrees so it stays low), and the arc centred on geomagnetic north (10.7 degrees east
+of true north from Bend, IGRF-14 pole). The glow is washed out by twilight
+(nothing with the sun above -8 degrees, full below -14), a high bright moon,
+cloud cover and smoke, and is off on the lowest quality tier and whenever
+there is no live weather (the cloud would be unknown).
+
+Credit line (in the snapshot): "Northern lights: NOAA Space Weather
+Prediction Center planetary K index and OVATION aurora forecast (public
+domain)."
+
+Fixtures: `kp-20240511.json` holds the Kp values of 2024-05-10/11 from GFZ
+Potsdam (https://kp.gfz.de, CC BY 4.0, read 2026-12-27) in SWPC's file shape.
+`ovation-storm.json` is constructed, not recorded (SWPC keeps no old OVATION
+grids), and `kp-quiet.json` is constructed too.
 
 ## Build-time data (no runtime calls)
 

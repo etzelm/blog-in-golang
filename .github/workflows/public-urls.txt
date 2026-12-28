@@ -26,6 +26,7 @@ https://mitchelletzel.com/public/js/site.js
 https://mitchelletzel.com/public/js/fx.js
 https://mitchelletzel.com/public/js/terrain/anim.js
 https://mitchelletzel.com/public/js/terrain/astro.js
+https://mitchelletzel.com/public/js/terrain/aurora.js
 https://mitchelletzel.com/public/js/terrain/caps.js
 https://mitchelletzel.com/public/js/terrain/detail.js
 https://mitchelletzel.com/public/js/terrain/extinction.js
@@ -34,7 +35,9 @@ https://mitchelletzel.com/public/js/terrain/gl.js
 https://mitchelletzel.com/public/js/terrain/interact.js
 https://mitchelletzel.com/public/js/terrain/labels.js
 https://mitchelletzel.com/public/js/terrain/labelsolve.js
+https://mitchelletzel.com/public/js/terrain/landcover.js
 https://mitchelletzel.com/public/js/terrain/light.js
+https://mitchelletzel.com/public/js/terrain/lights.js
 https://mitchelletzel.com/public/js/terrain/mat.js
 https://mitchelletzel.com/public/js/terrain/mesh.js
 https://mitchelletzel.com/public/js/terrain/milkyway.js
@@ -44,10 +47,11 @@ https://mitchelletzel.com/public/js/terrain/route.js
 https://mitchelletzel.com/public/js/terrain/shaders.js
 https://mitchelletzel.com/public/js/terrain/shots.js
 https://mitchelletzel.com/public/js/terrain/sky.js
+https://mitchelletzel.com/public/js/terrain/smoke.js
+https://mitchelletzel.com/public/js/terrain/snow.js
+https://mitchelletzel.com/public/js/terrain/stars.js
 https://mitchelletzel.com/public/js/terrain/tiers.js
 https://mitchelletzel.com/public/js/terrain/water.js
-https://mitchelletzel.com/public/js/terrain/lights.js
-https://mitchelletzel.com/public/js/terrain/landcover.js
 https://mitchelletzel.com/public/js/terrain/world.js
 https://mitchelletzel.com/public/js/terrain/wx.js
 https://mitchelletzel.com/public/terrain/NOTICE.md

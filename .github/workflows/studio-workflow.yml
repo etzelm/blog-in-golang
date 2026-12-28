@@ -85,7 +85,7 @@ jobs:
           # finding must fail the job. -fuzzminimizetime keeps the workers
           # fuzzing instead of shrinking their first finds. The other
           # targets and longer runs: blog/src/weather/FUZZING.md
-          for pt in ./src/weather:FuzzParseObs ./src/weather:FuzzParseGrid ./src/weather:FuzzDecodeS3List ./src/upstream:FuzzStoreLoad ./src/weather/grib2:FuzzDecodeSubset ./src/weather/snow:FuzzSnodasTar ./src/weather/snow:FuzzSnodasDepth ./src/weather/snow:FuzzParseSnotel ./src/weather/smoke:FuzzParseHMS; do
+          for pt in ./src/weather:FuzzParseObs ./src/weather:FuzzParseGrid ./src/weather:FuzzDecodeS3List ./src/upstream:FuzzStoreLoad ./src/weather/grib2:FuzzDecodeSubset ./src/weather/snow:FuzzSnodasTar ./src/weather/snow:FuzzSnodasDepth ./src/weather/snow:FuzzParseSnotel ./src/weather/smoke:FuzzParseHMS ./src/weather/aurora:FuzzParseKp ./src/weather/aurora:FuzzParseOvation; do
             go test -run '^$' -fuzz "^${pt##*:}\$" -fuzztime=5s -fuzzminimizetime=1s "${pt%%:*}"
           done
 

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +30,8 @@ type liveProvider struct {
 	c     *upstream.Client
 	snow  *snowFetch
 	smoke bool // HMS smoke polygons (WEATHER_SMOKE); off in test providers
+	// SWPC northern lights (WEATHER_AURORA); off in test providers
+	aurora bool
 }
 
 func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
@@ -103,6 +106,18 @@ func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
 		mu.Lock()
 		in.Smoke = sm.Smoke
 		for k, v := range sm.Stale {
+			in.Stale[k] = v
+		}
+		mu.Unlock()
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		au := Inputs{Stale: map[string]bool{}}
+		p.gatherAurora(ctx, now, &au)
+		mu.Lock()
+		in.Aurora = au.Aurora
+		for k, v := range au.Stale {
 			in.Stale[k] = v
 		}
 		mu.Unlock()
@@ -182,12 +197,14 @@ func newService(p provider, mode string) *Service {
 
 // FromEnv builds the service from the environment:
 //
-//	WEATHER=live (default) | off | fixture:<one of fixtureStates>
+//	WEATHER=live (default) | off | fixture:<one of fixtureStates or auroraStates>
 //	        | fixtures (e2e: ?state=<one of those> picks it per request)
 //	WEATHER_SNOW=off       no snow sources (SNODAS, SNOTEL) in live mode
 //	WEATHER_SMOKE=hms (default) | off   smoke aloft from NOAA HMS; any
 //	                       other value turns smoke off (a ground air-quality
 //	                       source such as AirNow would be a new value here)
+//	WEATHER_AURORA=swpc (default) | off   northern lights from NOAA SWPC;
+//	                       any other value turns them off
 //	WEATHER_CACHE_DIR      disk cache (default /config/upstream-cache when
 //	                       /config exists, else memory only)
 //
@@ -209,7 +226,7 @@ func FromEnv(userAgent string) *Service {
 	case mode == "fixtures":
 		s := newService(offProvider{}, mode)
 		s.states = map[string]*Service{}
-		for _, name := range fixtureStates {
+		for _, name := range slices.Concat(fixtureStates, auroraStates) {
 			p, err := fixtureProvider(name)
 			if err != nil {
 				log.WithField("error", err.Error()).Error("weather fixture")
@@ -249,6 +266,13 @@ func FromEnv(userAgent string) *Service {
 		default:
 			// "airnow" is reserved for a ground air-quality source; not built
 			log.WithField("WEATHER_SMOKE", sm).Warn("weather: unknown smoke source; smoke off")
+		}
+		switch au := os.Getenv("WEATHER_AURORA"); au {
+		case "", "swpc":
+			lp.aurora = true
+		case "off":
+		default:
+			log.WithField("WEATHER_AURORA", au).Warn("weather: unknown aurora source; northern lights off")
 		}
 		return newService(lp, mode)
 	default:

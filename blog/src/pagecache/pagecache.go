@@ -309,18 +309,22 @@ func (pc *Cache) Handler() gin.HandlerFunc {
 		pc.inflight[key] = cl
 		stale := e
 		pc.mu.Unlock()
-		defer func() {
+		// Runs once: as soon as there is an entry to serve, before it is written
+		// to this client, so a slow reader does not hold up the others.
+		release := sync.OnceFunc(func() {
 			pc.mu.Lock()
 			delete(pc.inflight, key)
 			pc.mu.Unlock()
 			close(cl.done)
-		}()
+		})
+		defer release()
 
 		resp := capture(c)
 		degraded := c.GetBool(degradedKey)
 		if !degraded && resp.storable() {
 			ne := pc.store(key, resp, now)
 			cl.entry = ne
+			release()
 			pc.observe(Miss)
 			pc.writeEntry(c, ne, Miss)
 			return
@@ -328,6 +332,7 @@ func (pc *Cache) Handler() gin.HandlerFunc {
 		outage := degraded || resp.status >= 500
 		if outage && stale != nil && now.Sub(stale.stored) < pc.opt.TTL+pc.opt.MaxStale {
 			cl.stale = stale
+			release()
 			pc.observe(Stale)
 			pc.writeEntry(c, stale, Stale)
 			return

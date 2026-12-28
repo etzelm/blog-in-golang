@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/etzelm/blog-in-golang/src/weather/smoke"
@@ -42,6 +43,11 @@ var fixtureFS embed.FS
 // and light), smoke-missing (no HMS file); they carry the recorded snow.
 // The weather and snow states carry no smoke data.
 var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing"}
+
+// auroraStates are the northern lights states (fixtureaurora.go). They are
+// kept apart because their moment is a night in May 2024, without snow or
+// smoke data.
+var auroraStates = []string{"aurora-storm", "aurora-cloudy", "aurora-quiet"}
 
 type fixture struct {
 	name string
@@ -103,7 +109,7 @@ func loadRecordedSnow() (*snow.Box, []snow.Reading, error) {
 }
 
 func fixtureProvider(name string) (provider, error) {
-	if !slices.Contains(fixtureStates, name) {
+	if !slices.Contains(fixtureStates, name) && !slices.Contains(auroraStates, name) {
 		return nil, errFixture
 	}
 	obs, g, err := loadRecorded()
@@ -114,7 +120,11 @@ func fixtureProvider(name string) (provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &fixture{name: name, obs: obs, grid: g, snodas: box, snotel: rs, at: obs["KBDN"].Time.Add(12 * time.Minute)}, nil
+	f := &fixture{name: name, obs: obs, grid: g, snodas: box, snotel: rs, at: obs["KBDN"].Time.Add(12 * time.Minute)}
+	if strings.HasPrefix(name, "aurora-") {
+		f.at = stormAt
+	}
+	return f, nil
 }
 
 // fixtureSnow sets the snow inputs of a state.
@@ -154,6 +164,9 @@ func f64(v float64) *float64 { return &v }
 
 func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	in := Inputs{Obs: map[string]*Obs{}, ObsStale: map[string]bool{}, Stale: map[string]bool{}}
+	if strings.HasPrefix(f.name, "aurora-") {
+		return f.gatherStorm()
+	}
 	f.fixtureSnow(&in)
 	in.Smoke = f.fixtureSmoke()
 	if f.name == "unavailable" {
