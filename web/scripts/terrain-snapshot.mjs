@@ -7,9 +7,10 @@
 //   cd web && node scripts/terrain-snapshot.mjs http://127.0.0.1:8140 ../blog/public/terrain/stills
 //
 // ONLY=hero,about limits the sections and THEMES=dark the themes. The dark stills
-// show the real night sky over Bend for the time in world-snap.js (skyMs).
+// show the real sky over Bend for the time in world-snap.js (skyMs).
 //
-// Needs Google Chrome (channel "chrome") and ffmpeg with libsvtav1.
+// Needs Google Chrome (channel "chrome"; SOFTWARE=1 uses Chromium without a
+// graphics card instead) and ffmpeg with libsvtav1.
 import { chromium } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -21,7 +22,9 @@ const [base = "http://127.0.0.1:8140", out = "../blog/public/terrain/stills"] = 
 const shots = { hero: "hero", featured: "featured", education: "education", about: "about", experience: "climb-8", skills: "skills", writing: "writing" };
 const sizes = { wide: { w: 1600, h: 900, crf: 36 }, narrow: { w: 720, h: 1280, crf: 38 } };
 fs.mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
+// SOFTWARE=1 draws without a graphics card, in Playwright's own Chromium
+const soft = process.env.SOFTWARE === "1";
+const browser = await chromium.launch(soft ? { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] } : { channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "world-snap-"));
 try {
   const only = process.env.ONLY ? process.env.ONLY.split(",") : null;
