@@ -275,7 +275,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // compiled when the asset arrives; rivers are replaced when a finer grid
   // lands under them
   function waterProgs() {
-    if (!water) water = { lake: check(gl, link(gl, "lake", waterSource("lake")), ["aPos"]), river: check(gl, link(gl, "river", waterSource("river")), ["aPos", "aOther", "aSide"]), lakes: null, rivers: null };
+    if (!water) water = { lake: check(gl, link(gl, "lake", waterSource("lake")), ["aPos", "aIce"]), river: check(gl, link(gl, "river", waterSource("river")), ["aPos", "aOther", "aSide", "aFlow"]), lakes: null, rivers: null };
     return water;
   }
   const meshOf = (m) => ({ vbo: buffer(gl, gl.ARRAY_BUFFER, m.verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.idx), count: m.count });
@@ -283,11 +283,20 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     if (!m) return;
     gl.deleteBuffer(m.vbo);
     gl.deleteBuffer(m.ibo);
+    if (m.look) gl.deleteBuffer(m.look);
   };
   function setWater(which, m) {
     const w = waterProgs();
     dropMesh(w[which]);
     w[which] = m && m.count ? meshOf(m) : null;
+  }
+  // live looks, two floats per vertex of the mesh last given to setWater
+  // (flow.js riverAttr, lakeState); null = plain water
+  function setWaterLook(which, data) {
+    const m = water && water[which];
+    if (!m) return;
+    if (m.look) gl.deleteBuffer(m.look);
+    m.look = data ? buffer(gl, gl.ARRAY_BUFFER, data) : null;
   }
 
   function drawWater(f, L) {
@@ -314,6 +323,14 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ibo);
       gl.enableVertexAttribArray(p.a.aPos);
+      // the look comes from its own buffer, or one constant: plain water
+      const look = p.a[kind === "lake" ? "aIce" : "aFlow"];
+      if (m.look) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.look);
+        gl.enableVertexAttribArray(look);
+        gl.vertexAttribPointer(look, 2, gl.FLOAT, false, 8, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
+      } else gl.vertexAttrib2f(look, kind === "lake" ? 0 : 1, 0);
       if (kind === "lake") {
         // flat water on hydro-flattened ground: pulled forward in depth so it
         // wins over the lake bed it lies on, never lifted over the shore
@@ -339,6 +356,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
         gl.disableVertexAttribArray(p.a.aOther);
         gl.disableVertexAttribArray(p.a.aSide);
       }
+      if (m.look) gl.disableVertexAttribArray(look);
       gl.disableVertexAttribArray(p.a.aPos);
     }
   }
@@ -848,5 +866,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setPlanets, setMilkyWay, setWater, setWeather, setSnow, setDetail, setFine, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWaterLook, setWeather, setSnow, setDetail, setFine, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

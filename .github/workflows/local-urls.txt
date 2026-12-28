@@ -30,6 +30,7 @@ http://$STUDIO_ADDR:85/public/js/terrain/aurora.js
 http://$STUDIO_ADDR:85/public/js/terrain/caps.js
 http://$STUDIO_ADDR:85/public/js/terrain/detail.js
 http://$STUDIO_ADDR:85/public/js/terrain/extinction.js
+http://$STUDIO_ADDR:85/public/js/terrain/flow.js
 http://$STUDIO_ADDR:85/public/js/terrain/format.js
 http://$STUDIO_ADDR:85/public/js/terrain/gl.js
 http://$STUDIO_ADDR:85/public/js/terrain/interact.js
