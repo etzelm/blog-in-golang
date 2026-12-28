@@ -96,7 +96,7 @@ void main() {
   float seen = dot(col, vec3(0.28, 0.80, 0.10));
   vec3 hue = col / max(max(col.r, max(col.g, col.b)), 1e-4);
   col = mix(vec3(0.80, 0.92, 0.96), 0.35 + 0.65 * hue, 0.10 + 0.55 * smoothstep(0.14, 0.60, seen)) * 0.40 * (1.0 - exp(-1.6 * uK * seen));
-  // and the veil takes some of what shines behind it (world.js drops the faint stars)
+  // the veil takes some of the sky behind it (world.js drops the faint stars)
   float veil = 1.0 - exp(-4.0 * max(col.r, col.g));
   col += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor = vec4(col, veil);
@@ -369,15 +369,12 @@ export function layer({ gl, link, check, setHaze }) {
       gl.uniform1f(p.u.uTime, (f.time || 0) + (f.moment || 0));
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      // the stars before it wrote their depth
-      gl.disable(gl.DEPTH_TEST);
       gl.depthMask(false);
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
       gl.enableVertexAttribArray(p.a.aPos);
       gl.vertexAttribPointer(p.a.aPos, 2, gl.FLOAT, false, 0, 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.disableVertexAttribArray(p.a.aPos);
-      gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     },

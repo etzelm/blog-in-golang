@@ -318,6 +318,11 @@ describe("on a large screen", () => {
     const [km, fog] = see(4, { ...view, sight: true });
     expect(km).toBeCloseTo(6.437, 3);
     expect([fog[0], Math.exp(-0.85 * fog[1] * km)]).toEqual([0, expect.closeTo(0.05, 3)]);
+    // a lookout is not left: the camera looks at a point close by, straight ahead
+    const { eye, look } = (o.travel(at, snap(4), 0, { ...view, stand: true }), t.st.view), aim = (o.travel(at, snap(4), 0, view), t.st.view.look);
+    const d = look.map((v, i) => v - eye[i]), e = aim.map((v, i) => v - eye[i]);
+    expect(Math.hypot(...d)).toBeCloseTo(0.2, 6);
+    expect(d.reduce((s, v, i) => s + v * e[i], 0) / 0.2 / Math.hypot(...e)).toBeCloseTo(1, 9);
     // ten miles is as far as the station counts, and other views keep their haze
     expect(see(10, { ...view, sight: true })[0]).toBe(Infinity);
     expect(see(4, view)[1][0]).toBeGreaterThan(0);
@@ -375,8 +380,8 @@ describe("on a phone", () => {
   it("stays in explore when it was opened from there, until the visitor leaves it", async () => {
     const t = await boot(PHONE);
     q(t, "button[data-explore]").click();
-    await t.past.open(t);
-    expect([ds(t).worldPast, t.st.mode]).toEqual(["open", "explore"]);
+    const o = await t.past.open(t);
+    expect([ds(t).worldPast, t.st.mode, o.alone()]).toEqual(["open", "explore", false]);
     btn(t).click();
     expect([ds(t).worldPast, t.st.mode]).toEqual(["", "explore"]);
     // leaving explore with the panel open takes one press, not two

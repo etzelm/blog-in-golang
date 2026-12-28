@@ -319,7 +319,7 @@ gives the same bytes every time.
 | Day | Hours (Bend) | In the repo already |
 | --- | --- | --- |
 | Northern lights, 2024-05-10 | 6 PM to 6 AM, opens 11:45 PM | Kp (`kp-20240511.json`) |
-| Wildfires, 2024-09-10 | 3 PM to 3 PM, opens 10:10 PM, after the pass of 10:02 PM, when the airport last saw 10 miles and the clouds hung above the view | FIRMS rows (`firms-*-20240910.csv`) |
+| Wildfires, 2024-09-10 | 3 PM to 3 PM, opens 10:10 PM, after the pass of 10:02 PM, when the airport reported 10 miles and clouds well above the view | FIRMS rows (`firms-*-20240910.csv`) |
 | Valley fog, 2026-12-20 | the whole day; opens 10:56 AM. Without the station archive it is that one moment, with no slider | three stations and five SNOTEL sites (`inversion-20261220.json`) |
 
 | Archive | What for | URL |
@@ -354,7 +354,7 @@ Rules:
 - The two nights are seen from real lookouts: the lights from the top of Pilot
   Butte in Bend, the fires from the top of Lava Butte south of town. On the fire
   day the view ends at the sight that Bend airport reported (5 percent of the
-  contrast is left there, as stations measure it), so by day and late at night the smoke hides the fires.
+  contrast is left there, as stations measure it), so for most of the day the fires are not seen.
   Ten miles is as far as the station counts: then the usual haze is drawn, or
   under mapped smoke 30 miles of sight, which is assumed.
 - Snow is one field a day: the SNODAS grid valid on the evening before, else

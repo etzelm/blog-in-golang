@@ -380,7 +380,7 @@ describe("the sentence under the slider", () => {
   it("speaks of the fires, the storm, the airport, or of nothing", () => {
     expect(say({ fires: {} }, {}, 1234)).toBe("Satellites had marked 1,234 hot spots by now. Seen from Lava Butte, south of Bend.");
     expect(say({ fires: {} }, {})).toBe("No satellite pass in this record yet. The fires were already burning. Seen from Lava Butte, south of Bend.");
-    expect(say({ fires: {} }, { bend: { visMi: 4 } }, 2)).toBe("Satellites had marked 2 hot spots by now. The air was so thick that Bend airport saw only 4 mi, so the fires are out of sight.");
+    expect(say({ fires: {} }, { bend: { visMi: 4 } }, 2)).toBe("Satellites had marked 2 hot spots by now. Bend airport saw 4 mi, and the view is drawn no farther than that.");
     // ten miles is as far as the station counts, and no report says nothing
     for (const visMi of [10, null]) expect(say({ fires: {} }, { bend: { visMi } }, 2)).toContain("Seen from Lava Butte");
     expect(say({}, { aurora: storm(9) })).toBe("Storm strength Kp 9.0 of 9. Drawn as faint as the eye saw it, from Pilot Butte.");

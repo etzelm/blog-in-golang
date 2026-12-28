@@ -1053,9 +1053,10 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.vertexAttribPointer(s.a.aPos, 2, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disableVertexAttribArray(s.a.aPos);
+    // before the stars, which write their depth
+    if (record) record.sky(f, L);
     if (milky && f.mwK > 0) drawMilkyWay(f);
     if (stars && f.starRot && f.starLim > -1.5) drawStars(f);
-    if (record) record.sky(f, L);
   }
 
   // f: frame from compose(); L: light from light.js

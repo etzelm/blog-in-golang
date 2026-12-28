@@ -15,10 +15,11 @@ export const EASE_MS = 900;
 // the lights drown in the twilight until the sun is this far down (aurora.js)
 const DARK_DEG = -8;
 // where to stand for a day that the view from Bend does not show: at and to are
-// [latitude, longitude, km above the sea]
+// [latitude, longitude, km above the sea]. stand: a lookout that a drag turns
+// about, and does not leave; sight: the air there is as thick as at the airport
 export const VIEWS = {
-  "2024-05-10": { at: [44.0605, -121.2835, 1.275], to: [44.24, -121.72, 12], fov: 52 },
-  "2024-09-10": { at: [43.918, -121.356, 1.545], to: [43.90, -121.68, 3.4], fov: 32, sight: true },
+  "2024-05-10": { at: [44.0605, -121.2835, 1.275], to: [44.24, -121.72, 12], fov: 52, stand: true },
+  "2024-09-10": { at: [43.918, -121.356, 1.545], to: [43.90, -121.68, 3.4], fov: 32, stand: true, sight: true },
   "2026-12-20": { at: [44.03, -121.02, 2.1], to: [44.07, -121.72, 10.5], fov: 28 },
 };
 
@@ -73,7 +74,7 @@ export function caption(day, x, o = {}) {
   if (day.fires) {
     const far = r.bend && sightKm(r.bend.visMi * 1.609344) < Infinity;
     const marks = x.fires ? `Satellites had marked ${x.fires.toLocaleString("en-US")} hot spots by now.` : "No satellite pass in this record yet. The fires were already burning.";
-    return `${marks} ${far ? `The air was so thick that Bend airport saw only ${r.bend.visMi} mi, so the fires are out of sight.` : "Seen from Lava Butte, south of Bend."}`;
+    return `${marks} ${far ? `Bend airport saw ${r.bend.visMi} mi, and the view is drawn no farther than that.` : "Seen from Lava Butte, south of Bend."}`;
   }
   if (r.aurora) {
     if (o.bright) return `Storm strength Kp ${r.aurora.kp.toFixed(1)} of 9, but the sky is still too bright to see the lights.`;

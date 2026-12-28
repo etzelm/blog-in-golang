@@ -100,6 +100,9 @@ export const themeK = (doc) => (doc.documentElement.dataset.theme === "light" ? 
 // how far to move a label centred on x so it stays margin px inside 0..w
 export const clampShift = (x, half, w, margin) => Math.max(0, margin + half - x) - Math.max(0, x + half - (w - margin));
 
+// how far off a lookout's camera looks (km), see turnTo
+const STAND_KM = 0.2;
+
 // how smoke leans: the wind's direction, all the way over from 6 m/s (km/s in)
 export const smokeWind = (w) => {
   const v = w ? Math.hypot(w[0], w[1]) : 0;
@@ -618,7 +621,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
       st.scale = scale;
       canvas.style.transform = scale < 1 ? `scale(${canvas.width / Math.round(canvas.width * scale)}, ${canvas.height / Math.round(canvas.height * scale)})` : "";
     }
-    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: st.view && cover >= 0.99 ? -9 : c.starLim - (L.auroraKm ? 1.5 * L.aurora[0] : 0), starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind), baseKm: W && W.baseKm != null && cover > 0 ? W.baseKm : 99 } : null }, L);
+    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: st.view && cover >= 0.99 ? -9 : c.starLim - (L.auroraKm ? 1.5 * L.aurora[0] : 0), starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind), baseKm: W && W.baseKm != null && cover > 0.5 ? W.baseKm : 99 } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -1166,7 +1169,11 @@ export async function start(root, win = window, load = (u) => import(u)) {
     const km = ([lat, lon, h]) => [...toKm(lon, lat, wideT.lon0, wideT.lat0), h];
     if (!view && !st.view) return;
     st.viewFrom = st.shown;
-    st.view = view && { name: "record", eye: km(view.at), look: km(view.to), fov: view.fov, dusk: 0, frame: 0, sight: !!view.sight, center: true, hfovPhone: 46, phoneLift: -0.15 };
+    // on a lookout the camera turns about the eye: it looks at a point close by
+    // in that direction, as a drag swings it around what it looks at
+    const eye = view && km(view.at), to = view && km(view.to);
+    const near = view && view.stand ? STAND_KM / Math.hypot(...to.map((v, i) => v - eye[i])) : 1;
+    st.view = view && { name: "record", eye, look: to.map((v, i) => eye[i] + (v - eye[i]) * near), fov: view.fov, dusk: 0, frame: 0, sight: !!view.sight, center: true, hfovPhone: 46, phoneLift: -0.15 };
     st.viewAt = perf.now();
     kick();
   }
