@@ -1183,6 +1183,14 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   }
 
+  // the mean colour (0 to 255) of a row of drawn pixels, y from the bottom
+  function rowColor(x, y, w) {
+    const row = new Uint8Array(4 * w), sum = [0, 0, 0];
+    gl.readPixels(x, y, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
+    row.forEach((v, i) => { if (i % 4 < 3) sum[i % 4] += v / w; });
+    return sum.map(Math.round);
+  }
+
   function dispose() {
     if (wide) dead.push(wide);
     if (core) dead.push(core);
@@ -1251,5 +1259,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, rowColor, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

@@ -8,6 +8,7 @@ const {
   initNavScroll, initSlideGroups, initCardTransitions, init, syncTerrainTheme, initTerrain,
 } = fx;
 
+const { dropRoom } = fx;
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const FINE = "(hover: hover) and (pointer: fine)";
 const media = (map) => (q) => ({ matches: !!map[q], media: q });
@@ -538,6 +539,43 @@ describe("initSlideGroups", () => {
   });
 });
 
+describe("dropRoom", () => {
+  const part = '<section id="experience"></section>';
+  const store = (items = {}) => ({ items, setItem: (k, v) => { items[k] = v; }, removeItem: (k) => { delete items[k]; } });
+  const see = (io, isIntersecting) => io.cb([{ isIntersecting: !isIntersecting }, { isIntersecting }]);
+
+  it("keeps the room while it is on or above the screen and drops it below", () => {
+    const doc = makeDoc(part), html = doc.documentElement, localStorage = store();
+    html.dataset.world = "static";
+    dropRoom(doc, makeWin({ IntersectionObserver: class extends FakeIO { disconnect() { this.off = true; } }, localStorage }));
+    const [io] = FakeIO.instances;
+    expect(io.observed).toEqual([doc.getElementById("experience")]);
+    expect(io.opts.rootMargin).toMatch(/^1000000px 0px/);
+    see(io, true);
+    expect([html.dataset.worldResting, io.off]).toEqual(["1", undefined]);
+    see(io, false);
+    expect([html.dataset.worldResting, io.off]).toEqual([undefined, true]);
+    expect(localStorage.items).toEqual({ "terrain-none": "1" });
+  });
+
+  it("leaves the room alone when the scene started again meanwhile", () => {
+    const doc = makeDoc(part), html = doc.documentElement;
+    dropRoom(doc, makeWin({ IntersectionObserver: class extends FakeIO { disconnect() {} } }));
+    see(FakeIO.instances[0], false);
+    expect(html.dataset.worldResting).toBe("1");
+  });
+
+  it("drops it at once without the section or the observer", () => {
+    const strict = class extends FakeIO { observe(el) { if (!el) throw new TypeError("not an Element"); } };
+    for (const [html, win] of [["", makeWin({ IntersectionObserver: strict })], [part, makeWin()]]) {
+      const doc = makeDoc(html);
+      doc.documentElement.dataset.worldResting = "1";
+      dropRoom(doc, win);
+      expect(doc.documentElement.dataset.worldResting).toBeUndefined();
+    }
+  });
+});
+
 describe("initCardTransitions", () => {
   const html =
     '<article class="post-card" id="p"><a id="l" href="/article/one"><span id="s">t</span></a><a id="o" href="/about">o</a></article>' +
@@ -726,12 +764,30 @@ describe("initTerrain", () => {
     const win = makeWin({ MutationObserver: FakeMO });
     const r = initTerrain(doc, win, () => new Promise(() => {}));
     expect(r.root).toBe(doc.querySelector("[data-terrain-src]"));
-    expect(FakeMO.last.observed).toEqual([[doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] }]]);
+    expect(FakeMO.last.observed).toEqual([[doc.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["data-theme", "data-world"] }]]);
     const src = doc.querySelector("source");
     expect(src.media).toBe("not all");
     doc.documentElement.dataset.theme = "light";
     FakeMO.last.cb();
     expect(src.media).toBe("m");
+  });
+
+  it.each([
+    ["the scene was expected and does not come", { world: "static", worldReason: "software-gl", worldResting: "1" }, null, "1"],
+    ["a live scene stops", { world: "static", worldReason: "slow-first-frame" }, "live", "1"],
+    ["the scene was never expected", { world: "static", worldReason: "reduced-motion" }, null, undefined],
+    ["the page is kept for the back button", { world: "static", worldReason: "resting" }, "live", undefined],
+    ["the page is left", { world: "static", worldReason: "pagehide" }, "live", undefined],
+    ["the scene comes up", { world: "live" }, null, undefined],
+  ])("room for the scene's parts when %s", (_, state, oldValue, room) => {
+    const doc = makeDoc(html + '<section id="experience"></section>'), note = vi.fn(), forget = vi.fn();
+    setReady(doc, "loading");
+    initTerrain(doc, makeWin({ MutationObserver: FakeMO, IntersectionObserver: FakeIO, localStorage: { setItem: note, removeItem: forget } }));
+    Object.assign(doc.documentElement.dataset, state);
+    FakeMO.last.cb([{ oldValue }]);
+    expect(doc.documentElement.dataset.worldResting).toBe(room);
+    expect(note).toHaveBeenCalledTimes(room ? 1 : 0);
+    expect(forget).toHaveBeenCalledTimes(state.world === "live" ? 1 : 0);
   });
 
   it("loads the module with requestIdleCallback once the page is complete", async () => {

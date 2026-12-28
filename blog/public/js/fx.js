@@ -221,6 +221,33 @@ export function initCardTransitions(doc, win) {
 }
 
 /* ---------- terrain: theme-matched static image, lazy live view ---------- */
+// The work history keeps room for the scene's parts until the scene is up
+// (theme-init.js and data-world-resting in site.css). When there is no scene
+// after all, or it stops, that room goes as soon as it is all below the screen,
+// where nothing the reader sees can move. This browser's next visit then starts
+// without it, until a scene does come up.
+export function dropRoom(doc, win) {
+  const html = doc.documentElement, part = doc.getElementById("experience");
+  remember(win, "1");
+  html.dataset.worldResting = "1";
+  const drop = () => { delete html.dataset.worldResting; };
+  try {
+    // the margin counts everything above the screen as seen
+    const io = new win.IntersectionObserver((seen) => {
+      if (seen[seen.length - 1].isIntersecting) return;
+      io.disconnect();
+      if (html.dataset.world === "static") drop();
+    }, { rootMargin: "1000000px 0px 0px 0px" });
+    io.observe(part);
+  } catch (e) {
+    // no section, no observer
+    drop();
+  }
+}
+const remember = (win, none) => {
+  try { none ? win.localStorage.setItem("terrain-none", none) : win.localStorage.removeItem("terrain-none"); } catch (e) { /* storage blocked */ }
+};
+
 // The static stills pick light or dark by prefers-color-scheme (works with
 // no JS); this follows a manual theme choice instead.
 export function syncTerrainTheme(doc) {
@@ -237,8 +264,14 @@ export function initTerrain(doc, win, load = (src) => import(src)) {
   const root = doc.querySelector("[data-terrain-src]");
   if (!root) return null;
   syncTerrainTheme(doc);
-  const mo = new win.MutationObserver(() => syncTerrainTheme(doc));
-  mo.observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const mo = new win.MutationObserver((marks) => {
+    syncTerrainTheme(doc);
+    const { world, worldReason, worldResting } = doc.documentElement.dataset;
+    if (world === "live") remember(win);
+    // the other two reasons mean that the page is being left
+    else if (world === "static" && worldReason !== "resting" && worldReason !== "pagehide" && (worldResting || marks.some((m) => m.oldValue === "live"))) dropRoom(doc, win);
+  });
+  mo.observe(doc.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["data-theme", "data-world"] });
   // any failure before the world is live (module load, a thrown init step, a
   // bad asset) leaves the static still on screen: say so on <html> as well,
   // which is what the CSS reads

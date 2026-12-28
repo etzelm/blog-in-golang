@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { bin } from "./data.js";
 import { build, BARE, PEAKS, MARKUP } from "./harness.js";
 import { paceMs, WIND } from "../../../blog/public/js/terrain/anim.js";
+const { readableInk } = await import("../../../blog/public/js/terrain/world.js");
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -1347,6 +1348,39 @@ describe("page life and layout helpers", () => {
   it("picks dark ink on a bright sky and light ink on a dark one", () => {
     expect(inkFor([0.27, 0.47, 0.78])).toBe("dark");
     expect(inkFor([0.005, 0.01, 0.028])).toBe("light");
+  });
+
+  // measured behind the name: a phone's sky at noon and just before sunset, a
+  // desktop's at noon, dawn and night
+  it.each([
+    ["dark", [103, 112, 125], "dark"], ["dark", [88, 92, 102], "light"], ["dark", [150, 170, 190], "dark"],
+    ["light", [105, 105, 118], "light"], ["light", [140, 140, 150], "dark"], ["light", [2, 4, 9], "light"],
+  ])("%s ink on %j reads as %s", (ink, sky, want) => {
+    expect(readableInk(ink, sky)).toBe(want);
+  });
+
+  it("tells the style sheet the sky's colour behind the name, and picks the ink that reads on it", async () => {
+    let sky = [88, 92, 102];
+    const t = build({ html: MARKUP.replace('<h1 class="hero-title">', '<h1 class="hero-title" id="hero-name">') });
+    const read = vi.fn((x, y, w, h, f, type, out) => out.forEach((_, i) => { out[i] = [...sky, 255][i % 4]; }));
+    t.gl.readPixels = read;
+    const name = t.doc.getElementById("hero-name"), place = (r) => { name.getBoundingClientRect = () => r; };
+    const rows = () => read.mock.calls.filter((c) => c[2] > 1).length;
+    place({ left: 40, width: 600, top: -200, bottom: -120 });
+    await start(t.root, t.win);
+    warm(t);
+    // out of sight there is nothing to read
+    expect([rows(), t.root.style.getPropertyValue("--name-sky")]).toEqual([0, ""]);
+    place({ left: 40, width: 600, top: 80, bottom: 160 });
+    t.fire("scroll");
+    t.frame(5000);
+    expect(t.root.style.getPropertyValue("--name-sky")).toBe("rgb(88,92,102)");
+    expect(t.doc.documentElement.dataset.worldInk).toBe("light");
+    // the same sky is not read again
+    const had = rows();
+    t.fire("scroll");
+    t.frame(5100);
+    expect(rows()).toBe(had);
   });
 
   it("lets go of the scene in the back/forward cache and starts a new one when shown again", async () => {
