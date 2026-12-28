@@ -11,10 +11,30 @@
   }
   d.setAttribute("data-theme", t);
   // the stills further down wait until the scene is live or not (site.css): a
-  // live scene covers them, and then they need not load. Eight seconds at most,
-  // and no longer than the first scroll: a reader there needs them
-  function show() { d.removeAttribute("data-world-wait"); }
+  // live scene covers them, and then they need not load. From the first scroll,
+  // or after eight seconds, the ones near the reader show meanwhile, and only
+  // those: all of them on top of the scene make the page too heavy. A gap that
+  // only flies past (a jump to a section) is not near
+  function near(list, io) {
+    list.forEach(function (e) {
+      clearTimeout(e.target.stay);
+      if (e.isIntersecting) e.target.stay = setTimeout(function () {
+        io.unobserve(e.target);
+        e.target.setAttribute("data-near", "");
+      }, 150);
+    });
+  }
+  function show() {
+    clearTimeout(late);
+    removeEventListener("scroll", show);
+    // the page may still be arriving
+    if (document.readyState === "loading") return document.addEventListener("readystatechange", show, { once: true });
+    try {
+      var io = new IntersectionObserver(near, { rootMargin: "50% 0px" });
+      document.querySelectorAll(".vista").forEach(function (v) { io.observe(v); });
+    } catch (e) { d.removeAttribute("data-world-wait"); }
+  }
   d.setAttribute("data-world-wait", "");
-  setTimeout(show, 8000);
-  addEventListener("scroll", show, { once: true, passive: true });
+  var late = setTimeout(show, 8000);
+  addEventListener("scroll", show, { passive: true });
 })();

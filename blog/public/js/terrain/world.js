@@ -1198,6 +1198,8 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     name = tier.detail >= 3 && !env.coarse && caps.maxTextureSize >= 2490 ? "t3" : "t2";
     st.detailTier = name === "t3" ? 3 : 2;
     // one set at a time: an older one must not land on top of this one
+    // (a reason of our own: the browser's error would keep the call stack, and
+    // with it the scene, in memory)
     if (detailAbort) detailAbort.abort("gone");
     detailAbort = new win.AbortController();
     const signal = detailAbort.signal;

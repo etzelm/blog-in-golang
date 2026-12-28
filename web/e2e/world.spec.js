@@ -177,8 +177,8 @@ test.describe("world path", () => {
       await expect(page.locator(".hero .still")).toBeHidden();
       await expect(page.locator(".vista .still").first()).toBeHidden();
       // the scene covers the stills further down: a wide screen gets the hero's only
-      // (a scene live after eight seconds, on a busy machine, comes after they were let go)
-      if (m.iw > 760 && await page.evaluate(() => document.documentElement.hasAttribute("data-world-wait"))) {
+      // (a scene live after eight seconds, on a busy machine, comes after the nearest one was let go)
+      if (m.iw > 760 && await page.evaluate(() => !document.querySelector(".vista[data-near]"))) {
         const stills = await page.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.includes("/terrain/stills/")));
         expect(stills.filter((n) => !n.includes("/hero-")), stills.join("\n")).toEqual([]);
       }
