@@ -820,6 +820,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uShadowW, L.shadowW);
     gl.uniform3fv(u.uSun, L.sun);
     gl.uniform3fv(u.uAmb, L.amb);
+    gl.uniform1f(u.uLin, L.lin || 0);
     gl.uniform3fv(u.uFog, L.fog);
     gl.uniform2fv(u.uFogK, f.fogK);
     gl.uniform3fv(u.uInk, L.ink);

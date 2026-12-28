@@ -27,6 +27,44 @@ export const PRESETS = {
   },
 };
 
+// Sunlight and skylight on the ground by the sun's altitude, from the same
+// atmosphere as the sky (sky.js): the direct beam after the air has taken its
+// share, and the whole sky summed over the hemisphere, as a camera set for
+// midday daylight would show them. One exposure serves both, so their balance
+// is physical: long blue shadows at low sun, crisp ones at noon. The exposure
+// follows the scene, but not all the way (light^0.15 is left over, light^0.4
+// with the sun under 4 degrees), so the evening does get darker. Values are
+// on the screen's scale (linear light ^ 1/2.2); the shader adds them as light
+// and gives the picture its contrast (shaders.js, uLin). light.test.js derives the
+// table again and compares. Rows: altitude, sun, sky.
+const DAYLIGHT = [
+  [-6, [0.000, 0.000, 0.000], [0.174, 0.224, 0.334]],
+  [-4, [0.000, 0.000, 0.000], [0.279, 0.349, 0.507]],
+  [-2, [0.000, 0.000, 0.000], [0.400, 0.458, 0.597]],
+  [0, [0.990, 0.457, 0.000], [0.441, 0.500, 0.610]],
+  [1, [1.311, 0.776, 0.000], [0.406, 0.470, 0.569]],
+  [2, [1.440, 0.983, 0.329], [0.382, 0.453, 0.550]],
+  [3, [1.495, 1.115, 0.536], [0.368, 0.446, 0.545]],
+  [4, [1.522, 1.205, 0.689], [0.359, 0.442, 0.546]],
+  [6, [1.473, 1.253, 0.858], [0.333, 0.417, 0.527]],
+  [8, [1.432, 1.269, 0.954], [0.318, 0.402, 0.518]],
+  [11, [1.383, 1.269, 1.032], [0.304, 0.387, 0.509]],
+  [15, [1.331, 1.252, 1.078], [0.292, 0.373, 0.498]],
+  [20, [1.278, 1.223, 1.096], [0.281, 0.359, 0.486]],
+  [30, [1.198, 1.166, 1.087], [0.265, 0.339, 0.466]],
+  [45, [1.118, 1.100, 1.051], [0.248, 0.319, 0.443]],
+  [70, [1.049, 1.038, 1.007], [0.234, 0.301, 0.422]],
+];
+export function daylight(alt) {
+  const last = DAYLIGHT.length - 1;
+  if (alt <= DAYLIGHT[0][0]) return { sun: [...DAYLIGHT[0][1]], amb: [...DAYLIGHT[0][2]] };
+  if (alt >= DAYLIGHT[last][0]) return { sun: [...DAYLIGHT[last][1]], amb: [...DAYLIGHT[last][2]] };
+  const i = DAYLIGHT.findIndex((r) => r[0] > alt);
+  const [a, b] = [DAYLIGHT[i - 1], DAYLIGHT[i]];
+  const t = (alt - a[0]) / (b[0] - a[0]);
+  return { sun: lerp3(a[1], b[1], t), amb: lerp3(a[2], b[2], t) };
+}
+
 const lerp = (a, b, t) => a + (b - a) * t;
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
@@ -64,8 +102,13 @@ export function resolveSky(sky, duskK = 0, glow = 0) {
   const dayK = sky.dayK;
   const golden = smooth(8, 1, sky.sun.alt) * smooth(-6, -1, sky.sun.alt);
   const dk = Math.max(golden, duskK * dayK);
-  let p = mixPreset(PRESETS.night, PRESETS.day, dayK);
-  if (dk > 0) p = mixPreset(p, PRESETS.dusk, dk);
+  // the last section turns the light toward its own low sun: go by that height
+  const day = dirFrom(sky.sun.az, Math.max(2, sky.sun.alt));
+  const duskDir = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
+  const turned = duskK > 0 ? (Math.asin(unit(lerp3(day, duskDir, duskK))[1]) * 180) / Math.PI : 0;
+  const light = daylight(duskK > 0 && dayK > 0 ? turned + (Math.min(2, sky.sun.alt) - 2) * (1 - duskK) : sky.sun.alt);
+  let p = mixPreset(PRESETS.night, { ...PRESETS.day, ...light }, dayK);
+  if (dk > 0) p = mixPreset(p, { ...PRESETS.dusk, ...light }, dk);
   const moonUp = sky.moon.alt > 0;
   const moonK = moonUp ? (0.3 + 0.7 * sky.moon.frac) * smooth(-2, 10, sky.moon.alt) : 0;
   const nightLight = 0.35 + 0.65 * moonK;
@@ -74,13 +117,11 @@ export function resolveSky(sky, duskK = 0, glow = 0) {
   p.sunK = p.sunK * lit;
   // the sky draws only the sun's part as a lobe; the moon is a disc (moon.js)
   const sunShare = lit > 0 ? dayK / lit : 0;
-  const day = dirFrom(sky.sun.az, Math.max(2, sky.sun.alt));
   const night = moonUp ? dirFrom(sky.moon.az, Math.max(8, sky.moon.alt)) : dirFrom(PRESETS.night.az, PRESETS.night.alt);
-  const duskDir = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
   let dir = unit(lerp3(night, day, dayK));
   if (duskK > 0) dir = unit(lerp3(dir, duskDir, duskK * dayK));
   const shadowW = [1 - dayK, dayK * (1 - duskK), dayK * duskK];
-  return { ...p, dir, glow, shadowW, bake: [night, day, duskDir], sunShare };
+  return { ...p, dir, glow, shadowW, bake: [night, day, duskDir], sunShare, lin: dayK };
 }
 
 // the theme toggle animates the light over `ms`

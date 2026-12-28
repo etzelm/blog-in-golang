@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveSky, resolve, PRESETS, dirFrom } from "../../../blog/public/js/terrain/light.js";
+import { resolveSky, resolve, PRESETS, daylight, dirFrom } from "../../../blog/public/js/terrain/light.js";
 import { animPlan, bendDay0, sceneMs, readout, effects, angle, WIND, TIME_MODES, FPS, FPS_PHONE, IDLE_MS, SLOW_MS } from "../../../blog/public/js/terrain/anim.js";
 import { skyState, sunTimes, BEND } from "../../../blog/public/js/terrain/astro.js";
 
@@ -12,7 +12,7 @@ describe("resolveSky", () => {
     const L = resolveSky(sky(30, 180, -10, 0, 0.5, 1));
     close3(L.dir, dirFrom(180, 30));
     expect(L.shadowW).toEqual([0, 1, 0]);
-    expect(L.sun).toEqual(PRESETS.day.sun);
+    expect(L.sun).toEqual(daylight(30).sun);
     expect(L.bake[1]).toEqual(dirFrom(180, 30));
     expect(L.bake[2]).toEqual(dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt));
     expect(L.zenith).toEqual(PRESETS.day.zenith);
