@@ -4,9 +4,9 @@
 // have changed. gl.js calls prepare() before it draws and over() after.
 
 import { header } from "./shaders.js";
-import { cloudSource, cloudLight, carried, between, NOISE_N, LIGHT_Z, FINE_N } from "./clouds.js";
+import { cloudSource, cloudLight, carried, between, NOISE_N, LIGHT_Z, FINE_N, DETAIL_N } from "./clouds.js";
 
-export const CLOUD_PROGRAMS = ["noise", "fine", "light", "shade", "depth", "march", "over"].map((n) => "cloud-" + n);
+export const CLOUD_PROGRAMS = ["noise", "fine", "detail", "light", "shade", "depth", "march", "over"].map((n) => "cloud-" + n);
 export const cloudProgram = (name, steps, near) => {
   const { vs, fs } = cloudSource(name.slice(6), steps, near);
   return { vs: header(true, "vs") + vs, fs: header(true, "fs").replace("out vec4 fragColor", "layout(location = 0) out vec4 fragColor") + fs };
@@ -16,11 +16,11 @@ export const PIXELS = { 2: { rest: 260000, move: 110000, step: 0.034 }, 3: { res
 export const PASSES = 8;
 export const SHADE_N = 512, SHADE_HALF = 62;
 // the light and the shadows are drawn again once the clouds have come this far (km)
-const LIGHT_MOVE = 0.35, SHADE_MOVE = 0.06, SUN_TURN = 0.0045;
+const LIGHT_MOVE = 0.35, MAP_MOVE = 0.03, SHADE_MOVE = 0.06, SUN_TURN = 0.0045;
 
 export function createClouds(gl, late, tri) {
   let progs = null, noise = null, volume = null, shade = null, data = null, pic = null;
-  let lit = null, shaded = null, marched = "", passes = 0;
+  let maps = null, lit = null, shaded = null, mapped = null, marched = "", passes = 0;
   // how far the wind has carried the invented detail (km)
   const blown = { upper: [0, 0], lower: [0, 0] };
   let blownAt = 0;
@@ -64,6 +64,19 @@ export function createClouds(gl, late, tri) {
     gl.activeTexture(gl.TEXTURE11);
     gl.bindTexture(gl.TEXTURE_3D, noise);
     gl.generateMipmap(gl.TEXTURE_3D);
+    maps = { fb: [] };
+    for (const l of LAYERS) {
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      [["", gl.RGB10_A2, gl.COLOR_ATTACHMENT0], ["K", gl.R8, gl.COLOR_ATTACHMENT1]].forEach(([k, fmt, at]) => {
+        maps[l + k] = tex(gl.TEXTURE_2D, gl.LINEAR);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, DETAIL_N, DETAIL_N);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, maps[l + k], 0);
+      });
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      maps.fb.push(f);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     shade = tex(gl.TEXTURE_2D, gl.LINEAR);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, SHADE_N, SHADE_N);
   }
@@ -81,7 +94,7 @@ export function createClouds(gl, late, tri) {
   // when the moment shown lies between the two
   function set(d, next = null) {
     if (data) free([data.upper, data.lower, volume, ...data.raws]);
-    data = volume = lit = shaded = null;
+    data = volume = lit = shaded = mapped = null;
     marched = "";
     if (!d) return;
     const to = next && next.n === d.n && next.time > d.time ? next : null;
@@ -95,13 +108,14 @@ export function createClouds(gl, late, tri) {
   }
 
   const unit = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
-  function field(p, f, now) {
+  // detailed: the maps with their detail, already where the wind has taken them
+  function field(p, f, now, detailed) {
     const d = data.now, u = p.u;
-    use(8, gl.TEXTURE_2D, data.upper, u.uU);
-    use(10, gl.TEXTURE_2D, data.lower, u.uL);
+    use(8, gl.TEXTURE_2D, detailed ? maps.upper : data.upper, u.uU);
+    use(10, gl.TEXTURE_2D, detailed ? maps.lower : data.lower, u.uL);
     if (u.uN) use(11, gl.TEXTURE_3D, noise, u.uN);
     gl.uniform4f(u.uMap, d.mid[0], d.mid[1], d.half / Math.sinh(d.warp), d.warp);
-    gl.uniform4f(u.uMove, ...now.up, ...now.low);
+    gl.uniform4f(u.uMove, ...(detailed ? [0, 0, 0, 0] : [...now.up, ...now.low]));
     gl.uniform4f(u.uBlow, ...now.blowUp, ...now.blowLow);
     gl.uniform4f(u.uFlow, ...unit(d.upper.wind), ...unit(d.lower.wind));
     gl.uniform4f(u.uKindU, d.upper.ice, d.upper.broken, d.upper.wave, 0);
@@ -116,7 +130,7 @@ export function createClouds(gl, late, tri) {
     const k = to ? Math.max(0, Math.min(1, (ms - d.time) / (to.time - d.time))) : 0;
     if (data.at >= 0 && Math.abs(k - data.at) < 0.004) return;
     data.at = k;
-    lit = shaded = null;
+    lit = shaded = mapped = null;
     const p = progs.fine;
     gl.useProgram(p.p);
     gl.viewport(0, 0, FINE_N, FINE_N);
@@ -180,7 +194,7 @@ export function createClouds(gl, late, tri) {
     // the pattern inside the layers goes on with the wind from scan to scan
     const step = Math.abs(C.ms - blownAt) < 3600000 ? (C.ms - blownAt) / 1e6 : 0;
     blownAt = C.ms;
-    for (const l of LAYERS) blown[l] = blown[l].map((v, i) => (v + d[l].wind[i] * step) % 1e4);
+    for (const l of LAYERS) blown[l] = C.blown ? C.blown[l] : blown[l].map((v, i) => (v + d[l].wind[i] * step) % 1e4);
     const still = [0, 0];
     const now = { up: data.to ? still : carried(d.upper, s), low: data.to ? still : carried(d.lower, s), blowUp: blown.upper, blowLow: blown.lower, light };
     const gone = (a) => !a || Math.max(Math.abs(a.up[0] - now.up[0]), Math.abs(a.up[1] - now.up[1]), Math.abs(a.low[0] - now.low[0]), Math.abs(a.low[1] - now.low[1]));
@@ -198,10 +212,24 @@ export function createClouds(gl, late, tri) {
       lit = now;
       marched = "";
     }
+    const blew = (a) => Math.max(...["blowUp", "blowLow"].flatMap((k) => a[k].map((v, i) => Math.abs(v - now[k][i]))));
+    if (!mapped || gone(mapped) > MAP_MOVE || blew(mapped) > MAP_MOVE) {
+      const p = progs.detail;
+      gl.useProgram(p.p);
+      field(p, f, now);
+      gl.viewport(0, 0, DETAIL_N, DETAIL_N);
+      LAYERS.forEach((l, i) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, maps.fb[i]);
+        gl.uniform1f(p.u.uWhich, i);
+        quad(p);
+      });
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      mapped = now;
+    }
     if (turned(shaded) || gone(shaded) > SHADE_MOVE) {
       const p = progs.shade;
       gl.useProgram(p.p);
-      field(p, f, now);
+      field(p, f, now, true);
       gl.uniform4f(p.u.uShade, 0, 0, 1.1, SHADE_HALF);
       gl.viewport(0, 0, SHADE_N, SHADE_N);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shade, 0);
@@ -238,8 +266,10 @@ export function createClouds(gl, late, tri) {
       gl.useProgram(p.p);
       hooks.sky(u, L.atm, f);
       hooks.haze(u, f, L);
-      field(p, f, now);
+      field(p, f, now, true);
       use(9, gl.TEXTURE_3D, volume, u.uV);
+      use(14, gl.TEXTURE_2D, maps.upperK, u.uUk);
+      use(15, gl.TEXTURE_2D, maps.lowerK, u.uLk);
       use(12, gl.TEXTURE_2D, pic.depth, u.uDepth);
       gl.uniformMatrix4fv(u.uInvVP, false, f.inv);
       gl.uniform3fv(u.uEye, f.eye);
@@ -304,9 +334,10 @@ export function createClouds(gl, late, tri) {
     set(null);
     drop();
     gl.deleteFramebuffer(fb);
-    for (const t of [noise, shade]) if (t) gl.deleteTexture(t);
+    free([noise, shade, ...(maps ? [maps.upper, maps.lower, maps.upperK, maps.lowerK] : [])]);
+    for (const f of maps ? maps.fb : []) gl.deleteFramebuffer(f);
     for (const k in progs || {}) gl.deleteProgram(progs[k].p);
-    progs = noise = shade = null;
+    progs = noise = shade = maps = null;
   }
   // are there passes left that would still make this picture better?
   const more = () => !!data && marched !== "" && passes < PASSES;

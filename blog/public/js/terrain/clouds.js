@@ -259,7 +259,7 @@ uniform vec4 uKindU;
 uniform vec4 uKindL;
 uniform vec3 uSunDir;
 uniform float uExag;
-const float KM = ${HEIGHT_KM.toFixed(5)};
+const float KM = ${HEIGHT_KM.toFixed(5)}, DEPTH = ${(255 / DEPTH_K).toFixed(4)};
 vec2 gridUv(vec2 p) {
   vec2 u = asinh((p - uMap.xy) / uMap.z) / uMap.w;
   return vec2(u.x, -u.y) * 0.5 + 0.5;
@@ -269,7 +269,7 @@ vec3 column(sampler2D s, vec2 p) {
   vec2 uv = gridUv(p);
   vec4 c = textureLod(s, uv, 0.0);
   vec2 e = min(uv, 1.0 - uv);
-  float tau = 0.1 * (exp2(c.b * ${(255 / DEPTH_K).toFixed(4)}) - 1.0) * smoothstep(0.0, 0.03, min(e.x, e.y));
+  float tau = 0.1 * (exp2(c.b * DEPTH) - 1.0) * smoothstep(0.0, 0.03, min(e.x, e.y));
   float b = c.g * KM, t = max(c.r * KM, b + 0.05);
   // a cloud thins out in height too where it ends
   float thin = mix(0.3, 1.0, sqrt(clamp(tau / 0.8, 0.0, 1.0)));
@@ -277,39 +277,8 @@ vec3 column(sampler2D s, vec2 p) {
   return vec3(m - (m - b) * thin, m + (t - m) * thin, tau);
 }
 vec4 nz(vec3 q, float cell, float ds) { return textureLod(uN, q / cell, max(0.0, log2(ds * ${NOISE_N.toFixed(1)} / cell))); }
-// finer than the satellite sees (2 km), a layer's thickness is uneven too: the
-// mean over a cell stays as measured
-float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
-  vec2 q = vec2(dot(p, flow), dot(p, vec2(-flow.y, flow.x)));
-  float a = nz(vec3(q, z), 19.0, ds).a - 0.41;
-  float b = nz(vec3(q, z + 5.0), 6.1, ds).a - 0.41;
-  // rolls and cells in water cloud, combed fibres in ice
-  float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.7 + (nz(vec3(q, z + 8.0), 1.3, ds).r - 0.56) * 0.7;
-  float ice = nz(vec3(q.x * 0.16, q.y, z), 11.0, ds * 0.5).b * 0.65 + nz(vec3(q.x * 0.2, q.y, z + 2.0), 4.3, ds * 0.5).b * 0.35 - 0.68;
-  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * 1.3, ice * 4.5, kind.x)) * mix(1.0, 0.75, kind.z), -1.8, 1.4) - 0.25);
-}
-// where a cloud ends is only known to a pixel of the satellite: the edge is
-// frayed inside that, along the wind for ice
-vec2 fray(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
-  vec2 q = vec2(dot(p, flow) * mix(1.0, 0.35, kind.x), dot(p, vec2(-flow.y, flow.x)));
-  vec4 a = nz(vec3(q, z), 9.0, ds), b = nz(vec3(q, z + 3.0), 3.1, ds);
-  // never so far over so short a way that the edge would fold over itself
-  vec2 o = vec2((a.a - 0.41) * 6.0 + (b.a - 0.41) * 2.4 + (b.r - 0.56) * 0.35, (a.g - 0.48) * 3.0 + (b.g - 0.48) * 0.8);
-  return (flow * o.x * 1.3 + vec2(-flow.y, flow.x) * o.y) * (1.0 - 0.6 * kind.z);
-}
-// the layer over p with its fine detail; w = how much thicker than measured
-vec4 colU(vec2 p, float ds) {
-  vec3 c = column(uU, p - uMove.xy + fray(p - uBlow.xy, uKindU, uFlow.xy, 4.0, ds));
-  float k = c.z > 0.01 ? uneven(p - uBlow.xy, uKindU, uFlow.xy, 2.0, ds) : 1.0;
-  return vec4(c.xy, c.z * k, k);
-}
-vec4 colL(vec2 p, float ds) {
-  vec3 c = column(uL, p - uMove.zw + fray(p - uBlow.zw, uKindL, uFlow.zw, 14.0, ds));
-  float k = c.z > 0.01 ? uneven(p - uBlow.zw, uKindL, uFlow.zw, 11.0, ds) : 1.0;
-  return vec4(c.xy, c.z * k, k);
-}
 // the share of a layer's mean density at height h (0 base .. 1 top)
-float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds) {
+float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds, bool all) {
   vec2 p = P.xy - blow;
   vec2 q = vec2(dot(p, flow), dot(p, vec2(-flow.y, flow.x)));
   // ice: fibres along the wind, trailing back as they fall
@@ -318,8 +287,8 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
   if (kind.x > 0.02) {
     float s = q.x + (1.0 - h) * 3.0;
     float a = nz(vec3(s * 0.28, q.y, P.z * 0.8), 21.0, ds * 0.6).b;
-    float b = nz(vec3(s * 0.22, q.y, P.z * 1.2) + 7.0, 6.5, ds * 0.6).b;
-    float swell = nz(vec3(p, P.z * 0.5), 46.0, ds).a;
+    float b = all ? nz(vec3(s * 0.22, q.y, P.z * 1.2) + 7.0, 6.5, ds * 0.6).b : 0.68;
+    float swell = all ? nz(vec3(p, P.z * 0.5), 46.0, ds).a : 0.41;
     float n = a * 0.5 + b * 0.2 + swell * 0.55;
     // thin cloud is all wisps, thick cloud nearly even
     float hard = mix(1.0, 0.35, smoothstep(0.7, 9.0, c.z)) * mix(1.0, 0.6, kind.z);
@@ -328,14 +297,14 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
   }
   if (kind.x < 0.98) {
     float n = nz(vec3(p, P.z * 1.3), mix(9.0, 6.0, kind.y), ds).r;
-    float d = nz(vec3(p, P.z * 1.2) + 3.0, 2.3, ds).g;
+    float d = all ? nz(vec3(p, P.z * 1.2) + 3.0, 2.3, ds).g : 0.48;
     // separate cells (kind.y) leave gaps; a sheet only has a billowed top
     float open = kind.y * 0.62;
     float s = (n - open) / (1.0 - open) + 0.55 * (1.0 - kind.y) - 0.75 * h * h * calm;
-    float e = nz(vec3(p, P.z * 1.1) + 9.0, 0.9, ds).g;
+    float e = all ? nz(vec3(p, P.z * 1.1) + 9.0, 0.9, ds).g : 0.48;
     s -= ((1.0 - d) * 0.34 + (1.0 - e) * 0.2 - 0.1) * calm * (0.35 + h);
     // the underside is ragged, not cut off
-    float rag = nz(vec3(p, P.z * 0.9) + 5.0, 3.7, ds).r;
+    float rag = all ? nz(vec3(p, P.z * 0.9) + 5.0, 3.7, ds).r : 0.56;
     wet = smoothstep(0.0, mix(0.22, 0.5, kind.y), s) * smoothstep(0.0, 0.06 + 0.3 * rag, h) * (0.55 + 0.75 * h) * (0.6 + 0.9 * n) / (1.0 - 0.75 * open);
   }
   return mix(wet, ice, kind.x);
@@ -345,19 +314,19 @@ float apart(vec3 c, float z) { return c.z < 0.02 ? 9.0 : max(max(c.x - 0.28 - z,
 // a slow wave in the underside, a few hundred metres at most
 float dip(vec2 p, vec3 c, float cell, float ds) { return (nz(vec3(p, 1.7), cell, ds).a - 0.5) * min(0.55, 0.45 * (c.y - c.x)); }
 // density of one layer (1/km) at P
-float densU(vec3 P, vec3 c, float ds, out float h) {
+float densU(vec3 P, vec3 c, float ds, bool all, out float h) {
   // fibres are for high thin ice, not for the deep cloud that reaches down
   vec4 kind = vec4(uKindU.x * smoothstep(3.0, 5.5, c.x), uKindU.yzw);
   float b = c.x + dip(P.xy - uBlow.xy, c, 19.0, ds);
   h = (P.z - b) / (c.y - b);
   if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
-  return c.z / (c.y - c.x) * shapeOf(P, h, c, kind, uFlow.xy, uBlow.xy, ds);
+  return c.z / (c.y - c.x) * shapeOf(P, h, c, kind, uFlow.xy, uBlow.xy, ds, all);
 }
-float densL(vec3 P, vec3 c, float ds, out float h) {
+float densL(vec3 P, vec3 c, float ds, bool all, out float h) {
   float b = c.x + dip(P.xy - uBlow.zw, c, 11.0, ds);
   h = (P.z - b) / (c.y - b);
   if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
-  return c.z / (c.y - c.x) * shapeOf(P, h, c, uKindL, uFlow.zw, uBlow.zw, ds);
+  return c.z / (c.y - c.x) * shapeOf(P, h, c, uKindL, uFlow.zw, uBlow.zw, ds, all);
 }
 float enc(float tau) { return clamp(log2(1.0 + tau * 10.0) / 11.0, 0.0, 1.0); }
 float dec(float v) { return (exp2(v * 11.0) - 1.0) * 0.1; }
@@ -421,6 +390,49 @@ void main() {
   if (uMix > 0.0) c = mix(c, smoothAt(uNext, p - uShift.zw), uMix);
   gl_FragColor = vec4(c, 1.0);
 }`;
+// the measured layers with their invented detail, as one map per layer that the
+// march and the shadows read: where the wind has carried it, drawn again only
+// when it has moved. The second picture says how much thicker than measured
+export const DETAIL_N = 1024;
+const DETAIL_FS = `
+varying vec2 vNdc;
+uniform float uWhich;
+layout(location = 1) out vec4 oThick;
+${FIELD}
+// finer than the satellite sees (2 km), a layer's thickness is uneven too: the
+// mean over a cell stays as measured
+float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
+  vec2 q = vec2(dot(p, flow), dot(p, vec2(-flow.y, flow.x)));
+  float a = nz(vec3(q, z), 19.0, ds).a - 0.41;
+  float b = nz(vec3(q, z + 5.0), 6.1, ds).a - 0.41;
+  // rolls and cells in water cloud, combed fibres in ice
+  float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.7 + (nz(vec3(q, z + 8.0), 1.3, ds).r - 0.56) * 0.7;
+  float ice = nz(vec3(q.x * 0.16, q.y, z), 11.0, ds * 0.5).b * 0.65 + nz(vec3(q.x * 0.2, q.y, z + 2.0), 4.3, ds * 0.5).b * 0.35 - 0.68;
+  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * 1.3, ice * 4.5, kind.x)) * mix(1.0, 0.75, kind.z), -1.8, 1.4) - 0.25);
+}
+// where a cloud ends is only known to a pixel of the satellite: the edge is
+// frayed inside that, along the wind for ice
+vec2 fray(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
+  vec2 q = vec2(dot(p, flow) * mix(1.0, 0.35, kind.x), dot(p, vec2(-flow.y, flow.x)));
+  vec4 a = nz(vec3(q, z), 9.0, ds), b = nz(vec3(q, z + 3.0), 3.1, ds);
+  // never so far over so short a way that the edge would fold over itself
+  vec2 o = vec2((a.a - 0.41) * 6.0 + (b.a - 0.41) * 2.4 + (b.r - 0.56) * 0.35, (a.g - 0.48) * 3.0 + (b.g - 0.48) * 0.8);
+  return (flow * o.x * 1.3 + vec2(-flow.y, flow.x) * o.y) * (1.0 - 0.6 * kind.z);
+}
+void main() {
+  vec2 p = sinh(vec2(vNdc.x, -vNdc.y) * uMap.w) * uMap.z + uMap.xy;
+  bool up = uWhich < 0.5;
+  vec4 kind = up ? uKindU : uKindL;
+  vec2 flow = up ? uFlow.xy : uFlow.zw, blow = up ? uBlow.xy : uBlow.zw, mv = up ? uMove.xy : uMove.zw;
+  vec2 stretch = cosh(vNdc * uMap.w) * uMap.z * uMap.w * 2.0 / ${DETAIL_N.toFixed(1)};
+  float ds = 0.5 * max(stretch.x, stretch.y);
+  vec2 at = p - mv + fray(p - blow, kind, flow, up ? 4.0 : 14.0, ds);
+  vec4 c = up ? textureLod(uU, gridUv(at), 0.0) : textureLod(uL, gridUv(at), 0.0);
+  float k = c.b > 0.004 ? uneven(p - blow, kind, flow, up ? 2.0 : 11.0, ds) : 1.0;
+  float tau = 0.1 * (exp2(c.b * DEPTH) - 1.0) * k;
+  gl_FragColor = vec4(c.rg, log2(1.0 + tau * 10.0) / DEPTH, 1.0);
+  oThick = vec4(k / 4.0, 0.0, 0.0, 1.0);
+}`;
 const LIGHT_FS = `
 varying vec2 vNdc;
 uniform float uZ;
@@ -449,7 +461,7 @@ float left(vec2 p, float z) {
     // the layer is where the ray meets it, not over the point: look twice
     vec2 at = p;
     for (int j = 0; j < 3; j++) {
-      here = k == 0 ? colU(at, 0.3).xyz : colL(at, 0.3).xyz;
+      here = k == 0 ? column(uU, at) : column(uL, at);
       at = p + uSunDir.xz * vec2(1.0, -1.0) / max(uSunDir.y, 0.03) * (max(mix(here.x, here.y, 0.4) - z, 0.0)) * uExag;
     }
     float n = 8.0;
@@ -459,7 +471,7 @@ float left(vec2 p, float z) {
       vec2 q = p + uSunDir.xz * vec2(1.0, -1.0) / max(uSunDir.y, 0.03) * (h - z) * uExag;
       vec3 P = vec3(q, h);
       float r;
-      float d = k == 0 ? densU(P, colU(q, 0.3).xyz, 0.25, r) : densL(P, colL(q, 0.3).xyz, 0.25, r);
+      float d = k == 0 ? densU(P, column(uU, q), 0.25, false, r) : densL(P, column(uL, q), 0.25, false, r);
       s += d * (here.y - here.x) / n / max(uSunDir.y, 0.12);
     }
   }
@@ -493,6 +505,8 @@ uniform float uExpo;
 uniform float uStep;
 uniform float uPass;
 uniform vec4 uMurk;
+uniform sampler2D uUk;
+uniform sampler2D uLk;
 uniform vec3 uZenith;
 uniform vec3 uHorizon;
 layout(location = 1) out vec4 oGround;
@@ -569,7 +583,7 @@ void main() {
       ground = vec4(L, T);
       if (!open) break;
     }
-    if (t >= end || T < 0.012) break;
+    if (t >= end || T < 0.025) break;
     vec3 w = uEye + dir * t;
     float d = length(w.xz - uEye.xz);
     vec3 P = vec3(w.x, -w.z, w.y / uExag + bend(d));
@@ -584,8 +598,7 @@ void main() {
     if (go > 0.0) { t += max(go + ds * jit * 0.5, 0.02); continue; }
     vec2 far2 = abs(P.xy - uMap.xy);
     if (max(far2.x, far2.y) > uMap.z * sinh(uMap.w) * 1.02) { if (hit > 9e4) break; t = 1e5; continue; }
-    vec4 ku = colU(P.xy, ds * 0.4), kl = colL(P.xy, ds * 0.4);
-    vec3 cu = ku.xyz, cl = kl.xyz;
+    vec3 cu = column(uU, P.xy), cl = column(uL, P.xy);
     // clear air here: on by how far the nearest cloud over or under can be
     float gap = min(apart(cu, P.z), apart(cl, P.z));
     if (gap > 0.0) {
@@ -598,7 +611,7 @@ void main() {
     w = uEye + dir * s;
     P = vec3(w.x, -w.z, w.y / uExag + bend(length(w.xz - uEye.xz)));
     float hu, hl;
-    float du = densU(P, cu, ds, hu), dl = densL(P, cl, ds, hl);
+    float du = densU(P, cu, ds, true, hu), dl = densL(P, cl, ds, true, hl);
     float dens = du + dl;
     last = dens;
     if (dens > 0.001) {
@@ -613,7 +626,7 @@ void main() {
         float q = (float(k) + 0.5) / float(NEAR);
         vec3 S = P + sd * reach * q * q * 1.6;
         float len = reach * 3.2 * q / float(NEAR);
-        ts += (low ? densL(S, cl, 0.12, r) : densU(S, cu, 0.2, r)) * len;
+        ts += (low ? densL(S, cl, 0.12, false, r) : densU(S, cu, 0.2, false, r)) * len;
       }
       vec3 V = P + sd * reach;
       vec3 cv = low ? cl : cu;
@@ -621,7 +634,7 @@ void main() {
       vec2 lv = textureLod(uV, vec3(gridUv(V.xy), ((low ? 0.5 : 8.5) + hv * 7.0) / ${LIGHT_Z.toFixed(1)}), 0.0).rg;
       // the light volume holds the measured layers; the detail over this point
       // thickens and thins them
-      float k = low ? kl.w : ku.w;
+      float k = 4.0 * (low ? textureLod(uLk, gridUv(P.xy), 0.0).r : textureLod(uUk, gridUv(P.xy), 0.0).r);
       ts += dec(lv.x) * k;
       float tu = dec(textureLod(uV, vec3(gridUv(P.xy), ((low ? 0.5 : 8.5) + clamp(h, 0.0, 1.0) * 7.0) / ${LIGHT_Z.toFixed(1)}), 0.0).g) * k;
       float under = low ? cl.z * h : cu.z * h + cl.z;
@@ -664,9 +677,10 @@ void main() {
   gl_FragColor = uOnly > 0.5 ? vec4(vec3(c.a), 1.0) : c;
 }`;
 
-export const cloudSource = (name, steps = 110, near = 3) => ({
+export const cloudSource = (name, steps = 110, near = 2) => ({
   noise: { vs: QUAD_VS, fs: NOISE_FS },
   fine: { vs: QUAD_VS, fs: FINE_FS },
+  detail: { vs: QUAD_VS, fs: DETAIL_FS },
   light: { vs: QUAD_VS, fs: LIGHT_FS },
   shade: { vs: QUAD_VS, fs: SHADE_FS },
   depth: { vs: DEPTH_VS, fs: "void main() { gl_FragColor = vec4(1.0); }" },
