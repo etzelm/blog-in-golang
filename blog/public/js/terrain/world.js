@@ -5,7 +5,7 @@
 import { decode, heightAt, parsePeaks } from "./format.js";
 import { buildMesh } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
-import { decide, readEnv, pixelRatio, slowFirstFrame, HARD_FRAME_MS } from "./caps.js";
+import { decide, readEnv, pixelRatio, HARD_FRAME_MS } from "./caps.js";
 import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
 import { resolve, resolveSky, themeBlend, firstLight, dirFrom, PRESETS } from "./light.js";
@@ -22,7 +22,7 @@ import { decodeLandCover, landTexture } from "./landcover.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
-import { TIERS, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
+import { TIERS, FLOOR, budgetMs, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
 import { satBox } from "./sat.js";
 import { scene as wxScene, dim as wxDim, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
@@ -40,6 +40,9 @@ export const SNOW_KM = 2.25;
 export const TAKEOVER_MS = 600;
 const WARM = 3;
 const PROBE_FRAMES = 10;
+// the longest wait for the later layers' programs before their data is loaded
+// all the same
+const BUILD_MS = 8000;
 // the canvas never draws more pixels than a 4K screen at 1x (fill rate on
 // big high-density screens)
 const MAX_PIXELS = 3840 * 2160;
@@ -180,9 +183,25 @@ export function compose(shot, size, o = {}) {
   return { eye, target, exag, mvp, inv: invert(mvp), fovY, eyeR };
 }
 
+// outside start(), so that the waiting page keeps nothing of the old scene
+function startOnShow(root, win) {
+  const html = root.ownerDocument.documentElement;
+  const over = () => { delete html.dataset.worldResting; };
+  // while the scene is away the page keeps its height (CSS), so the reader
+  // comes back to the same line
+  html.dataset.worldResting = "1";
+  win.addEventListener("pageshow", () => start(root, win).then((w) => { if (!w) over(); }, () => {
+    over();
+    for (const el of [root, html]) Object.assign(el.dataset, { world: "static", worldReason: "error" });
+  }), { once: true });
+}
+
 export async function start(root, win = window) {
   const doc = root.ownerDocument;
   const host = doc.querySelector(".world");
+  // every listener of this scene, so that stop() takes all of them back
+  const offs = [];
+  const on = (target, type, fn, o) => { target.addEventListener(type, fn, o); offs.push(() => target.removeEventListener(type, fn, o)); };
   const canvas = doc.createElement("canvas");
   canvas.className = "world-canvas";
   canvas.setAttribute("aria-hidden", "true");
@@ -267,6 +286,8 @@ export async function start(root, win = window) {
   // (title and dates from resume.json); route index 0 is the oldest entry
   const N = wpEls.length;
   const wpList = doc.querySelector(".world-wps");
+  // what this scene adds to the page, for release()
+  const drawn = [];
   const markerEls = wpEls.map((el, p) => {
     const i = N - 1 - p;
     const title = el.querySelector(".tl-title, h4");
@@ -281,6 +302,7 @@ export async function start(root, win = window) {
     a.querySelector(".wp-label").textContent = (title ? title.textContent.trim() : "") + (dates ? " · " + dates.textContent.trim() : "");
     li.appendChild(a);
     if (wpList) wpList.appendChild(li);
+    drawn.push(li);
     return li;
   });
   const strip = doc.querySelector("[data-route-profile]");
@@ -306,6 +328,7 @@ export async function start(root, win = window) {
         g.appendChild(tx);
       }
       strip.appendChild(g);
+      drawn.push(g);
     });
   }
   host.insertBefore(canvas, host.firstChild);
@@ -325,7 +348,7 @@ export async function start(root, win = window) {
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
     anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
-    cat: null, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
+    cat: null, built: false, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
     lampsReq: false, lampGrid: null, sources: null, ground: hAt, grounds: 0, lampTurn: 0, town: null };
   root.__world = st;
@@ -442,8 +465,8 @@ export async function start(root, win = window) {
     }
     // the stars load only for a dark enough sky, once the probe frames are done
     // (a pinned clock measures nothing, so it asks at once; the fetch lands after the first paint)
-    if (st.sky.sun.alt < 0 && (freeze || st.probe.length >= PROBE_FRAMES)) loadStars();
-    if (st.sky.sun.alt < -12 && (freeze || st.probe.length >= PROBE_FRAMES)) loadMilkyWay();
+    if (st.sky.sun.alt < 0 && (freeze || st.built)) loadStars();
+    if (st.sky.sun.alt < -12 && (freeze || st.built)) loadMilkyWay();
     const starsUp = st.cat && st.lim.lim > -1.5;
     if (starsUp) {
       c.starRot = starFrame(ms);
@@ -468,7 +491,7 @@ export async function start(root, win = window) {
       st.baked = L.bake;
       st.bakedAt = now;
     }
-    if (lampsOn(st.sky.sun.alt) > 0 && (freeze || st.probe.length >= PROBE_FRAMES)) loadLamps();
+    if (lampsOn(st.sky.sun.alt) > 0 && (freeze || st.built)) loadLamps();
     c.time = freeze ? 0 : sec;
     return { shot, c, L, climbing, sec, ms };
   }
@@ -667,7 +690,10 @@ export async function start(root, win = window) {
       renderer.sync();
       const ms = fakeFrameMs || perf.now() - a;
       st.probe.push(ms);
-      if (n === 0 && root.dataset.world !== "live") set("world", "live");
+      if (n === 0 && root.dataset.world !== "live") {
+        set("world", "live");
+        delete doc.documentElement.dataset.worldResting;
+      }
       // quality ladder: one more try at 1x pixels before the static path
       const slow = () => {
         if (st.dpr > 1 || st.tier > 1) {
@@ -700,7 +726,9 @@ export async function start(root, win = window) {
           }
           st.measured = true;
           setTier(r.tier, r.reason, true);
-        } else if (slowFirstFrame(med) && !freeze) {
+        // a tier this session measured before, or the visitor's choice, may use
+        // its own frame budget: the first visit accepted it on those terms
+        } else if (med > FLOOR * budgetMs(st.tier, env.coarse) && !freeze) {
           return slow();
         }
         if (st.afterProbe) {
@@ -778,6 +806,7 @@ export async function start(root, win = window) {
     st.raf = 0;
     st.lost = true;
     set("world", "static");
+    delete doc.documentElement.dataset.worldResting;
     try {
       clearForest();
       renderer.dispose();
@@ -786,17 +815,8 @@ export async function start(root, win = window) {
     canvas.remove();
     wxStop();
     if (detailAbort) detailAbort.abort();
-    win.removeEventListener("scroll", onScroll);
-    win.removeEventListener("pagehide", onHide);
-    win.removeEventListener("pageshow", onShow);
-    win.removeEventListener("online", onOnline);
     if (ltObs) ltObs.disconnect();
-    for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.removeEventListener(type, onInput);
-    win.removeEventListener("focus", onFocus);
-    win.removeEventListener("blur", onFocus);
-    win.removeEventListener("resize", onResize);
-    win.removeEventListener("pointermove", onPointer);
-    doc.removeEventListener("visibilitychange", onVis);
+    for (const off of offs.splice(0)) off();
     set("explore", "0");
     mo.disconnect();
     ro.disconnect();
@@ -804,7 +824,9 @@ export async function start(root, win = window) {
 
   const onScroll = () => { st.handAt = perf.now(); kick(); };
   const onResize = () => { resize(); loop(); };
-  const onPointer = (e) => { st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; st.lastInput = perf.now(); kick(); };
+  // WebKit repeats the last pointer position after a layout or a scroll: only a
+  // pointer that has moved is worth a frame
+  const onPointer = (e) => { if (e.clientX === st.cx && e.clientY === st.cy) return; st.cx = e.clientX; st.cy = e.clientY; st.tx = (e.clientX / st.w) * 2 - 1; st.ty = (e.clientY / st.h) * 2 - 1; st.lastInput = perf.now(); kick(); };
   // a hidden page drops the frame and the timer already asked for, so no
   // draw lands after it hides; kick() asks again once it is visible
   const park = () => {
@@ -835,34 +857,34 @@ export async function start(root, win = window) {
   // the hero card can change size without the page changing height; labels
   // and the hero framing follow it
   if (heroCard) ro.observe(heroCard);
-  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop("context-lost"); });
-  // back/forward cache: a cached page only pauses and carries on when shown
-  // again; a page that is really going away lets go of the GPU
+  on(canvas, "webglcontextlost", (e) => { e.preventDefault(); stop("context-lost"); });
+  // a page that goes away lets go of the graphics card. The browser may keep
+  // it for the back button, up to six copies of the home page: each would hold
+  // a whole scene. So a kept page drops its scene too, shows the still, and
+  // starts again when it is shown
   const onHide = (e) => {
-    if (e.persisted) {
-      st.visible = false;
-      park();
-      return schedule(0, false);
-    }
-    win.removeEventListener("pagehide", onHide);
-    stop("pagehide");
+    if (e.persisted) release();
+    else stop("pagehide");
   };
-  const onShow = (e) => {
-    if (!e.persisted || st.lost) return;
-    st.visible = true;
-    kick();
-  };
-  win.addEventListener("pagehide", onHide);
-  win.addEventListener("pageshow", onShow);
-  win.addEventListener("scroll", onScroll, { passive: true });
-  for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) win.addEventListener(type, onInput, { passive: true });
-  win.addEventListener("focus", onFocus);
-  win.addEventListener("blur", onFocus);
-  win.addEventListener("resize", onResize);
+  function release() {
+    if (st.mode === "explore") setMode("story");
+    stop("resting");
+    for (const el of drawn) el.remove();
+    const lose = gl.getExtension("WEBGL_lose_context");
+    if (lose) lose.loseContext();
+    root.__world = null;
+    startOnShow(root, win);
+  }
+  on(win, "pagehide", onHide);
+  on(win, "scroll", onScroll, { passive: true });
+  for (const type of ["scroll", "pointerdown", "keydown", "wheel"]) on(win, type, onInput, { passive: true });
+  on(win, "focus", onFocus);
+  on(win, "blur", onFocus);
+  on(win, "resize", onResize);
   // web fonts change label widths: measure again once they are in
   if (doc.fonts) doc.fonts.ready.then(() => { measureLabels(); kick(); });
-  if (fine && !freeze) win.addEventListener("pointermove", onPointer, { passive: true });
-  doc.addEventListener("visibilitychange", onVis);
+  if (fine && !freeze) on(win, "pointermove", onPointer, { passive: true });
+  on(doc, "visibilitychange", onVis);
 
   // interaction: drag in the open gaps (or anywhere in explore mode), keyboard,
   // explore mode with pan and zoom, peak and waypoint controls
@@ -951,21 +973,21 @@ export async function start(root, win = window) {
       kick();
     }
   };
-  win.addEventListener("pointerdown", onDown);
-  win.addEventListener("pointermove", onMove);
-  win.addEventListener("pointerup", onUp);
-  win.addEventListener("pointercancel", onUp);
-  win.addEventListener("dblclick", onDbl);
-  host.addEventListener("wheel", onWheel, { passive: false });
-  doc.addEventListener("keydown", onKey);
-  if (exploreBtn) exploreBtn.addEventListener("click", () => setMode(st.mode === "explore" ? "story" : "explore"));
-  if (resetBtn) resetBtn.addEventListener("click", () => { reset(st.orbit); kick(); });
+  on(win, "pointerdown", onDown);
+  on(win, "pointermove", onMove);
+  on(win, "pointerup", onUp);
+  on(win, "pointercancel", onUp);
+  on(win, "dblclick", onDbl);
+  on(host, "wheel", onWheel, { passive: false });
+  on(doc, "keydown", onKey);
+  if (exploreBtn) on(exploreBtn, "click", () => setMode(st.mode === "explore" ? "story" : "explore"));
+  if (resetBtn) on(resetBtn, "click", () => { reset(st.orbit); kick(); });
   doc.querySelectorAll("[data-map-wp]").forEach((b) => {
     const el = b.closest("[data-waypoint]");
     const i = wpEls.length - 1 - wpEls.indexOf(el);
-    b.addEventListener("click", () => setMode("explore", climb[i]));
+    on(b, "click", () => setMode("explore", climb[i]));
   });
-  doc.querySelectorAll(".peak-btn").forEach((b) => b.addEventListener("click", () => b.parentElement.classList.toggle("is-pinned")));
+  doc.querySelectorAll(".peak-btn").forEach((b) => on(b, "click", () => b.parentElement.classList.toggle("is-pinned")));
   // animation controls: pause (remembered) and the scene's time of day
   const pauseBtn = doc.querySelector("[data-world-pause]");
   const timeBtn = doc.querySelector("[data-world-time-mode]");
@@ -983,7 +1005,7 @@ export async function start(root, win = window) {
     if (pauseBtn) {
       pauseBtn.hidden = false;
       showPause();
-      pauseBtn.addEventListener("click", () => {
+      on(pauseBtn, "click", () => {
         st.paused = !st.paused;
         try { win.localStorage.setItem("terrain-anim", st.paused ? "paused" : "on"); } catch (e) { /* storage blocked */ }
         showPause();
@@ -993,7 +1015,7 @@ export async function start(root, win = window) {
     if (timeBtn) {
       timeBtn.hidden = false;
       showTime();
-      timeBtn.addEventListener("click", () => {
+      on(timeBtn, "click", () => {
         const now = perf.now();
         st.timeFrom = st.skyMs;
         st.timeAt = freeze ? -1e9 : now;
@@ -1108,7 +1130,7 @@ export async function start(root, win = window) {
     };
     qualityBtn.hidden = false;
     show(quality);
-    qualityBtn.addEventListener("click", () => {
+    on(qualityBtn, "click", () => {
       const cur = readChoice(win);
       const next = CHOICES[(CHOICES.indexOf(cur) + 1) % CHOICES.length];
       try { win.localStorage.setItem("terrain-quality", next); } catch (e) { /* storage blocked */ }
@@ -1505,18 +1527,30 @@ export async function start(root, win = window) {
     win.clearTimeout(wxTimer);
     wxFetch();
   };
-  win.addEventListener("online", onOnline);
+  on(win, "online", onOnline);
   applyWx();
   const startWx = () => {
     st.wxStarted = true;
     if (wxOn) wxFetch();
   };
+  // the later layers: first their programs, built in the background, then
+  // their data, so that no upload keeps the page waiting for the driver
   st.afterProbe = () => {
-    loadCore();
-    loadWater();
-    loadLand();
-    if (!st.wxStarted) startWx();
-    watchLongTasks();
+    const night = st.sky && st.sky.sun.alt < 0;
+    renderer.compile(["lake", "river", "deck", "rain", ...(st.tier > 1 ? ["inversion", "trees", "roads", "homes"] : []), ...(night ? ["lamps", "stars", ...(TIERS[st.tier].milkyWay ? ["milkyway"] : [])] : [])]);
+    const until = perf.now() + BUILD_MS;
+    const load = () => {
+      if (st.lost) return;
+      if (!renderer.compiled() && perf.now() < until) return void win.setTimeout(load, 16);
+      st.built = true;
+      loadCore();
+      loadWater();
+      loadLand();
+      if (!st.wxStarted) startWx();
+      watchLongTasks();
+      kick();
+    };
+    load();
   };
   // a busy main thread (a slow CPU) shows as long tasks: too much blocking in
   // a window moves the tier down, and below tier 1 the still takes over

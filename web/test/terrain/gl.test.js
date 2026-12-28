@@ -630,3 +630,33 @@ describe("rendererName", () => {
     expect(rendererName(mockGL())).toBe("");
   });
 });
+
+describe("the later layers' programs", () => {
+  it("are linked once each, used when their layer comes, and dropped with the renderer", () => {
+    const gl = mockGL();
+    const r = createRenderer(gl);
+    const n = () => gl.calls.filter((c) => c[0] === "linkProgram").length;
+    const had = n();
+    r.compile(["roads", "lamps"]);
+    r.compile(["roads"]);
+    expect(n()).toBe(had + 2);
+    for (let i = 0; i < 5; i++) r.compiled();
+    expect(r.compiled()).toBe(true);
+    r.setLamps(new Float32Array(5));
+    expect(n()).toBe(had + 2);
+    const dropped = () => gl.calls.filter((c) => c[0] === "deleteProgram").length;
+    const was = dropped();
+    r.dispose();
+    expect(dropped() - was).toBeGreaterThanOrEqual(2);
+    // one that does not link fails where its layer is set up, not before
+    const bad = mockGL(), q = createRenderer(bad);
+    const param = bad.getProgramParameter;
+    bad.getProgramParameter = (p, k) => (k === "LINK_STATUS" ? false : param(p, k));
+    q.compile(["roads", "lamps"]);
+    for (let i = 0; i < 5; i++) q.compiled();
+    expect(() => q.setRoads(new Float32Array(7))).toThrow("link:");
+    expect(() => q.dispose()).not.toThrow();
+    // without the extension there is nothing to wait for
+    expect(createRenderer(mockGL({ parallel: false })).compiled()).toBe(true);
+  });
+});

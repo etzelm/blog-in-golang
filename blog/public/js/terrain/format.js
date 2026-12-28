@@ -1,9 +1,9 @@
 // Decoder for the TRN1 height grid written by blog/dev/cmd/terrain.
 // Layout (little-endian): "TRN1", u16 version, u16 w, u16 h, u16 reserved,
 // f32 cellM, f32 minM, f32 stepM, f32 maxM, u32 pad, f64 lon0, f64 lat0,
-// f32 x0M, f32 y0M (56 bytes), then w*h int16 deltas: cell (0,0) absolute, column 0 against the
-// cell above, every other cell against its left neighbour. Rows run north
-// to south. Height = minM + q * stepM.
+// f32 x0M, f32 y0M (56 bytes), then the w*h low bytes and the w*h high bytes
+// of the folded residuals: each cell against left + above - above left. Rows
+// run north to south. Height = minM + q * stepM.
 
 export const HEADER_BYTES = 56;
 // the largest grid a reader accepts (the finest shipped grid is under 1M cells)
@@ -29,7 +29,7 @@ export function viewOf(buf) {
 export function decode(buf) {
   const v = viewOf(buf);
   if (buf.byteLength < HEADER_BYTES || v.getUint32(0, false) !== 0x54524e31) throw new FormatError("terrain: bad magic");
-  if (v.getUint16(4, true) !== 1) throw new FormatError("terrain: unsupported version");
+  if (v.getUint16(4, true) !== 2) throw new FormatError("terrain: unsupported version");
   const w = v.getUint16(6, true);
   const h = v.getUint16(8, true);
   if (w < 1 || h < 1 || w * h > MAX_CELLS) throw new FormatError("terrain: bad size");
@@ -51,17 +51,15 @@ export function decode(buf) {
   if (!(t.cell > 0 && t.cell <= 1e5 && t.stepM > 0 && t.stepM <= 1000 && inside(t.minM, -1e5, 1e5) && inside(t.maxM, -1e5, 1e5) && inside(t.lon0, -180, 180) && inside(t.lat0, -90, 90) && inside(t.x0, -1e8, 1e8) && inside(t.y0, -1e8, 1e8))) {
     throw new FormatError("terrain: bad header");
   }
-  const q = new Uint16Array(w * h);
-  let o = HEADER_BYTES;
-  for (let r = 0; r < h; r++) {
-    for (let c = 0; c < w; c++) {
-      const d = v.getInt16(o, true);
-      o += 2;
-      const i = r * w + c;
-      if (c > 0) q[i] = q[i - 1] + d;
-      else if (r > 0) q[i] = q[i - w] + d;
-      else q[i] = d;
-    }
+  const n = w * h;
+  const lo = new Uint8Array(buf, HEADER_BYTES, n);
+  const hi = new Uint8Array(buf, HEADER_BYTES + n, n);
+  // the Uint16Array wraps the sums as the writer did
+  const q = new Uint16Array(n);
+  for (let i = 0; i < n; i++) {
+    const z = lo[i] | (hi[i] << 8);
+    const west = i % w > 0;
+    q[i] = ((z >> 1) ^ -(z & 1)) + (west ? q[i - 1] : 0) + (i >= w ? q[i - w] - (west ? q[i - w - 1] : 0) : 0);
   }
   const heights = new Float32Array(w * h);
   for (let i = 0; i < q.length; i++) heights[i] = t.minM + q[i] * t.stepM;

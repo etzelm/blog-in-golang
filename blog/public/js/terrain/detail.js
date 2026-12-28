@@ -82,8 +82,8 @@ export function uploadPlan(name, caps) {
     format: "RGBA",
     type: "UNSIGNED_BYTE",
     // the image must reach the GPU as stored: no colour conversion, no
-    // premultiplication, no flip (row 0 is north)
-    decode: { colorSpaceConversion: "none", premultiplyAlpha: "none", imageOrientation: "none" },
+    // premultiplication (and no flip by default: row 0 is north)
+    decode: { colorSpaceConversion: "none", premultiplyAlpha: "none" },
     pixelStore: { UNPACK_COLORSPACE_CONVERSION_WEBGL: "NONE", UNPACK_PREMULTIPLY_ALPHA_WEBGL: false, UNPACK_FLIP_Y_WEBGL: false },
     generateMipmap: mips,
     minFilter: mips ? "LINEAR_MIPMAP_LINEAR" : "LINEAR",
