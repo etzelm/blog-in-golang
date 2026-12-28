@@ -98,6 +98,23 @@ describe("travel", () => {
     expect([t.st.trip.snap.aurora, t.st.trip.snap.bend.tempF, t.st.wxBroken]).toEqual([undefined, 50, undefined]);
   });
 
+  it("lays a recorded radar picture where that record has it, whatever the live one says", async () => {
+    const radar = (at, west) => ({ rows: 4, cols: 5, step: 0.01, west, north: 44.2, echo: 3, time: iso(at), dbz: btoa(String.fromCharCode(...new Array(20).fill(60))) });
+    const box = (t) => Array.from(sent(t, "uniform4fv", "uWxGeo").at(-1));
+    const rec = (west) => storm({ bend: { name: "Bend", station: "KBDN", time: iso(STORM_AT), tempF: 50 }, precipSource: "radar", radar: radar(STORM_AT, west) });
+    const at = async (snap, west) => {
+      const t = await boot({ snap });
+      const o = await t.past.open(t);
+      o.travel(STORM_AT, rec(west));
+      t.run(2, 300);
+      expect([ds(t).worldWx, t.st.wxBroken]).toEqual(["recorded", undefined]);
+      return t;
+    };
+    const none = box(await at(null, -121.5));
+    expect(box(await at(live({ precipSource: "radar", radar: radar(NOW, -121.9) }), -121.5))).toEqual(none);
+    expect(box(await at(live(), -121.4))[0]).toBeGreaterThan(none[0] + 5);
+  });
+
   it("shows a record without live weather too, and has it unavailable again afterwards", async () => {
     const t = await boot({ snap: null });
     expect(ds(t).worldWx).toBe("unavailable");

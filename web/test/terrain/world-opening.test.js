@@ -172,6 +172,8 @@ describe("no opening", () => {
 
   it("starts for a visitor whose browser says that nothing was pressed", async () => {
     expect(opening(await boot({ navigator: { ...nav, userActivation: { hasBeenActive: false } }, before: (t) => { t.win.location = { hash: "" }; } }))).toBe("wait");
+    // and one whose window says nothing about itself
+    expect(opening(await boot({ before: (t) => { t.win.navigator = undefined; } }))).toBe("wait");
   });
 
   it.each([
