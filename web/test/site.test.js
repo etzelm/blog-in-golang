@@ -141,6 +141,22 @@ describe("theme", () => {
     doc2.documentElement.setAttribute("data-theme", "light");
     expect(initTheme(doc2, win).getAttribute("aria-label")).toBe("Switch to dark theme");
   });
+
+  it("a kept page that is shown again takes the theme chosen since", () => {
+    const doc = makeDoc('<button data-theme-toggle></button>'), store = { theme: "light" };
+    const win = makeWin({ localStorage: { getItem: (k) => store[k], setItem: (k, v) => { store[k] = v; } } });
+    const btn = initTheme(doc, win);
+    const show = (persisted) => win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted }));
+    show(false);
+    expect(currentTheme(doc)).toBe("dark");
+    show(true);
+    expect(currentTheme(doc)).toBe("light");
+    expect(btn.getAttribute("aria-label")).toBe("Switch to dark theme");
+    for (const odd of ["weird", undefined, "light"]) { store.theme = odd; show(true); expect(currentTheme(doc)).toBe("light"); }
+    win.localStorage.getItem = () => { throw new Error("blocked"); };
+    show(true);
+    expect(currentTheme(doc)).toBe("light");
+  });
 });
 
 describe("circular theme reveal", () => {

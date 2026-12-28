@@ -186,19 +186,19 @@ export function compose(shot, size, o = {}) {
 }
 
 // outside start(), so that the waiting page keeps nothing of the old scene
-function startOnShow(root, win) {
+function startOnShow(root, win, timeMode) {
   const html = root.ownerDocument.documentElement;
   const over = () => { delete html.dataset.worldResting; };
   // while the scene is away the page keeps its height (CSS), so the reader
   // comes back to the same line
   html.dataset.worldResting = "1";
-  win.addEventListener("pageshow", () => start(root, win).then((w) => { if (!w) over(); }, () => {
+  win.addEventListener("pageshow", () => start(root, win, timeMode).then((w) => { if (!w) over(); }, () => {
     over();
     for (const el of [root, html]) Object.assign(el.dataset, { world: "static", worldReason: "error" });
   }), { once: true });
 }
 
-export async function start(root, win = window) {
+export async function start(root, win = window, timeMode = "now") {
   const doc = root.ownerDocument;
   const host = doc.querySelector(".world");
   // every listener of this scene, so that stop() takes all of them back
@@ -349,7 +349,7 @@ export async function start(root, win = window) {
   const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode, timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, built: false, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
@@ -880,7 +880,7 @@ export async function start(root, win = window) {
     const lose = gl.getExtension("WEBGL_lose_context");
     if (lose) lose.loseContext();
     root.__world = null;
-    startOnShow(root, win);
+    startOnShow(root, win, st.timeMode);
   }
   on(win, "pagehide", onHide);
   on(win, "scroll", onScroll, { passive: true });
@@ -1503,16 +1503,18 @@ export async function start(root, win = window) {
       })
       .catch(() => {
         // 5xx, bad JSON, timeout, offline: keep the last good copy (the scene
-        // drops it once it is older than wx.MAX_AGE_MS) and ask again later
+        // drops it once it is older than wx.MAX_AGE_MS) and ask again later.
+        // Called off because the page was hidden: no failure, wxVisible asks
+        const off = ac.signal.reason === "hidden";
         done();
-        if (st.lost) return;
+        if (st.lost || off) return;
         st.wxFailed = true;
         applyWx();
         wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
       });
   }
   function wxStop() {
-    if (wxAbort) wxAbort.abort();
+    if (wxAbort) wxAbort.abort("hidden");
     if (wxTimer) win.clearTimeout(wxTimer);
     wxAbort = null;
     wxTimer = 0;

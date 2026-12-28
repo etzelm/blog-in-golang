@@ -17,13 +17,15 @@ export function revealRadius(x, y, w, h) {
   return Math.hypot(Math.max(x, w - x), Math.max(y, h - y));
 }
 
+function applyTheme(doc, win, theme) {
+  doc.documentElement.setAttribute("data-theme", theme);
+  try { win.localStorage.setItem("theme", theme); } catch (e) { /* storage blocked */ }
+  const toggle = $("[data-theme-toggle]", doc);
+  if (toggle) toggle.setAttribute("aria-label", "Switch to " + (theme === "dark" ? "light" : "dark") + " theme");
+}
+
 export function setTheme(doc, win, theme, origin) {
-  const apply = () => {
-    doc.documentElement.setAttribute("data-theme", theme);
-    try { win.localStorage.setItem("theme", theme); } catch (e) { /* storage blocked */ }
-    const toggle = $("[data-theme-toggle]", doc);
-    if (toggle) toggle.setAttribute("aria-label", "Switch to " + (theme === "dark" ? "light" : "dark") + " theme");
-  };
+  const apply = () => applyTheme(doc, win, theme);
   if (!doc.startViewTransition || prefersReducedMotion(win)) return apply();
   const root = doc.documentElement;
   const circle = !!(origin && typeof root.animate === "function");
@@ -71,6 +73,12 @@ export function initTheme(doc, win) {
   const next = currentTheme(doc) === "dark" ? "light" : "dark";
   toggle.setAttribute("aria-label", "Switch to " + next + " theme");
   toggle.addEventListener("click", () => toggleTheme(doc, win, centerOf(toggle)));
+  // a page the browser kept for the back button missed a change made since
+  win.addEventListener("pageshow", (e) => {
+    let saved = null;
+    try { saved = e.persisted && win.localStorage.getItem("theme"); } catch (err) { /* storage blocked */ }
+    if ((saved === "light" || saved === "dark") && saved !== currentTheme(doc)) applyTheme(doc, win, saved);
+  });
   return toggle;
 }
 

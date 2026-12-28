@@ -1057,6 +1057,17 @@ describe("animation", () => {
     expect(t.frame()).toBe(false);
   });
 
+  it("keeps the chosen time of day when the back button shows the page again", async () => {
+    const t = await boot({ html: ANIM });
+    warm(t);
+    q(t, "button[data-world-time-mode]").click();
+    t.fire("pagehide", { persisted: true });
+    t.fire("pageshow", { persisted: true });
+    await vi.waitFor(() => expect(t.root.__world).toBeTruthy(), { timeout: 5000 });
+    expect(q(t, "button[data-world-time-mode]").textContent).toBe("Midday");
+    expect(t.root.__world.timeMode).toBe("day");
+  });
+
   it("reads the remembered pause choice", () => {
     expect(pausedPref({ localStorage: { getItem: (k) => (k === "terrain-anim" ? "paused" : null) } })).toBe(true);
     expect(pausedPref({ localStorage: { getItem: () => "on" } })).toBe(false);
