@@ -187,6 +187,7 @@ uniform float uExag;
 uniform vec3 uLight;
 uniform vec3 uSun;
 uniform vec3 uAmb;
+uniform float uLin;
 uniform vec3 uFog;
 uniform vec2 uFogK;
 uniform vec3 uInk;
@@ -277,9 +278,16 @@ void main() {
     }
   }
   float sky = (0.55 + 0.45 * n.y) * dAO;
-  vec3 col = alb * (uSun * lam + uAmb * sky);
+  // sun and sky add up as light, not as screen values; back on the screen
+  // with the extra contrast a camera gives a picture (2.2 / 1.65 = 1.33)
+  vec3 shine = uSun * lam + uAmb * sky;
+  if (uLin > 0.0) shine = mix(shine, pow(pow(uSun, vec3(2.2)) * lam + pow(uAmb, vec3(2.2)) * sky, vec3(1.0 / 1.65)) * 1.12, uLin);
+  vec3 col = alb * shine;
   // alpenglow: warm light on the high snow faces
   col += uGlowCol * uGlow * 0.55 * sn * lam * smoothstep(2.55, 2.9, h);
+  // a film-like shoulder: sunlit snow keeps its shape instead of clipping
+  vec3 over = max(col - 0.7, 0.0);
+  col = min(col, 0.7) + 0.3 * (1.0 - exp(-over / 0.36));
   // the drawn signature: thin contour strokes on the surface
   float v = h * 1000.0 / uContour;
   float d = fwidth(v);
@@ -288,6 +296,8 @@ void main() {
   float line = (1.0 - clamp(f, 0.0, 1.0)) * mix(0.55, 1.0, major) * (1.0 - smoothstep(0.25, 0.8, d));
   // strokes belong to the mountains: faded near the eye and on the plateau
   line *= smoothstep(3.0, 9.0, vDist) * mix(0.25, 1.0, smoothstep(1.45, 1.9, h)) * smoothstep(0.015, 0.06, slope);
+  // on daylit snow they would read as scratches
+  line *= 1.0 - 0.7 * uLin * clamp(sn, 0.0, 1.0);
   col = mix(col, uInk, line * uInkK);
   // valley fog: low in the basins, thinning with height, drifting slowly
   if (uValley > 0.0 && h < 1.4) {
