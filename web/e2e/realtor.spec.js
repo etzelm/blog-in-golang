@@ -34,4 +34,23 @@ test.describe("realtor demo", () => {
     await expect(page).toHaveURL(new RegExp(`/realtor/listing\\?MLS=${l.MLS}`));
     await expect(page.locator("body")).toContainText(l.Street1);
   });
+
+  for (const theme of ["light", "dark"]) {
+    test(`the menu icon can be seen in the ${theme} theme @mobile-only`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto("/realtor");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const shot = await page.locator(".navbar-toggler-icon").screenshot();
+      // contrast between the lightest and the darkest pixel of the icon as drawn
+      const contrast = await page.evaluate(async (bytes) => {
+        const img = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+        const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+        c.drawImage(img, 0, 0);
+        const px = c.getImageData(0, 0, img.width, img.height).data, lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), lum = [];
+        for (let i = 0; i < px.length; i += 4) lum.push(0.2126 * lin(px[i]) + 0.7152 * lin(px[i + 1]) + 0.0722 * lin(px[i + 2]));
+        return (Math.max(...lum) + 0.05) / (Math.min(...lum) + 0.05);
+      }, [...shot]);
+      expect(contrast).toBeGreaterThanOrEqual(3);
+    });
+  }
 });

@@ -172,8 +172,9 @@ export function initSlideGroups(doc, win) {
     }
     const links = $$("a", group);
     const current = () => links.find((a) => a.getAttribute("aria-current") === "page");
-    let placed = false;
+    let placed = false, at = null;
     const moveTo = (a) => {
+      at = a;
       if (!a) { group.classList.remove("has-indicator"); return; }
       // first placement jumps into position instead of growing from zero
       if (!placed) ind.style.transition = "none";
@@ -192,6 +193,13 @@ export function initSlideGroups(doc, win) {
     group.addEventListener("focusout", (e) => { if (!group.contains(e.relatedTarget)) moveTo(current()); });
     win.addEventListener("resize", rafThrottle(win, () => moveTo(current())), { passive: true });
     moveTo(current());
+    // The links can still change size after this first look: Safari's engine
+    // runs this script before the stylesheet is in, and the web font arrives
+    // later in every browser. Measure again then, without gliding there.
+    if (win.ResizeObserver) {
+      const ro = new win.ResizeObserver(() => { placed = false; moveTo(at); });
+      [group, ...links].forEach((el) => ro.observe(el));
+    }
     return { group, ind, moveTo, current };
   });
 }

@@ -793,15 +793,22 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .peak-btn::before { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; }
 .peak.is-pinned .peak-dot, .peak-btn:hover .peak-dot { background: var(--accent); }
 .wp a::before { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; }
-/* the world's controls: HUD readout, explore and reset */
-.world-ui { position: fixed; z-index: 30; right: max(var(--edge), (100vw - var(--container)) / 2); bottom: var(--space-4); display: none; align-items: center; gap: var(--space-2); pointer-events: auto; }
+/* the world's controls: readouts, HUD, explore and reset. Fixed on wide screens,
+   in the column the panels (46rem, below) leave free, so they never lie over
+   text; whatever does not fit one row wraps upwards */
+.world-ui { position: fixed; z-index: 30; right: max(var(--edge), (100vw - var(--container)) / 2); bottom: var(--space-4); width: calc(var(--container) - 46rem - var(--space-2)); display: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); pointer-events: none; }
+.world-ui .btn, .world-hud, .world-time, .world-wx { pointer-events: auto; }
+/* the buttons wrap as one group, so the HUD never takes some of them along */
+.world-buttons { max-width: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+/* weather over the scene clock, always on their own rows above the buttons */
+.world-ui > .world-readouts { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
 [data-world="live"] .world-ui { display: flex; }
-.world-hud { margin: 0 var(--space-2) 0 0; font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
-/* the scene clock sits above the control row, right aligned */
-.world-time { position: absolute; right: 0; bottom: calc(100% + var(--space-2)); margin: 0; font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
+.world-hud { margin: 0; font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
+/* the scene clock */
+.world-time { max-width: 100%; margin: 0; font: 400 0.6875rem/1.35 var(--font-mono); letter-spacing: 0.01em; text-align: right; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.33rem 0.55rem; }
 .world-time:empty { display: none; }
-/* live weather readout (measured values and their sources), above the time */
-.world-wx { position: absolute; right: 0; bottom: calc(100% + var(--space-2) + 2rem); margin: 0; max-width: min(34rem, calc(100vw - 2rem)); font: 400 0.6875rem/1.5 var(--font-mono); letter-spacing: 0.04em; text-align: right; white-space: pre-line; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.4rem 0.55rem; }
+/* live weather readout (measured values and their sources) */
+.world-wx { max-width: 100%; margin: 0; font: 400 0.6875rem/1.5 var(--font-mono); letter-spacing: 0.04em; text-align: right; white-space: pre-line; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.4rem 0.55rem; }
 .world-wx[hidden] { display: none; }
 .world-wx .wx-line { display: block; }
 .world-ui .btn { min-height: 2.75rem; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
@@ -812,7 +819,7 @@ html[data-explore="1"] .world { pointer-events: auto; cursor: grab; touch-action
 html[data-explore="1"] .world:active { cursor: grabbing; }
 body:has(.world) main { touch-action: pan-y pinch-zoom; pointer-events: none; }
 /* only real content takes the pointer; the open world between panels is reachable */
-body:has(.world) main > .section, body:has(.world) .hero-inner > *, body:has(.world) .terrain-readout, body:has(.world) main > .world-ui { pointer-events: auto; }
+body:has(.world) main > .section, body:has(.world) .hero-inner > *, body:has(.world) .terrain-readout { pointer-events: auto; }
 body:has(.world) .hero { pointer-events: none; }
 body:has(.world) { pointer-events: none; }
 body:has(.world) > :not(main) { pointer-events: auto; }
@@ -847,7 +854,8 @@ html[data-world-resting]:not([data-world="live"]) .route-strip { display: block;
 .featured-go { position: absolute; right: var(--space-4); top: var(--space-4); color: var(--text-2); font-size: var(--text-lg); line-height: 1; }
 .featured-link:hover .featured-go { color: var(--heading); }
 /* hero: the name in the sky above the skyline */
-.hero.has-world { min-height: calc(100svh - 3.5rem); padding-top: var(--space-8); padding-bottom: 36svh; }
+/* 9rem: on a short screen the controls and .terrain-readout both fit under the card */
+.hero.has-world { min-height: calc(100svh - 3.5rem); padding-top: var(--space-8); padding-bottom: max(36svh, 9rem); }
 .hero.has-world .hero-inner { gap: var(--space-5); }
 .hero.has-world .hero-summary { margin-top: var(--space-3); }
 .hero.has-world .cta-row { margin-top: var(--space-5); }
@@ -882,32 +890,39 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 .route-strip text { font: 400 10px var(--font-mono); fill: var(--muted); text-anchor: middle; }
 .route-caption { display: flex; justify-content: space-between; margin-top: var(--space-2); font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 @media (max-width: 760px) {
-  .hero.has-world { padding-bottom: 30svh; }
+  .hero.has-world { padding-bottom: max(30svh, 9rem); }
   .hero.has-world .hero-text { max-width: 54rem; margin-top: calc(-1 * var(--space-3));  padding: var(--space-4); }
   body:has(.world) .section { width: auto; margin-inline: var(--edge); margin-bottom: 0; padding: var(--space-7) var(--gutter); }
   .vista { height: 45svh; }
   .terrain-readout { left: var(--gutter); right: auto; gap: var(--space-2); }
   .route-caption { display: none; }
-  .world-ui { left: var(--edge); right: var(--edge); justify-content: flex-end; flex-wrap: wrap; }
   .world-hud, .world-time { display: none; }
   .world-quality, .world-wx .wx-src { display: none; }
-  .world-wx { bottom: calc(100% + var(--space-2)); }
 }
 
 /* phones, tablets and short landscape screens: the world controls belong to
    the first screen (over the hero's terrain, below the hero card; world.js
    sets --world-ui-top) and scroll away with it instead of covering panel
-   text; fixed again in explore */
-@media (max-width: 1100px), (max-height: 500px) {
-  .world-ui { position: absolute; top: var(--world-ui-top, calc(100svh - var(--space-4) - 2.75rem)); bottom: auto; }
+   text; fixed again in explore. Below 1200px (the container and its edges) the
+   column beside the panels is too narrow for the readouts */
+@media (max-width: 1199.98px), (max-height: 500px) {
+  .world-ui { position: absolute; left: var(--edge); right: var(--edge); width: auto; top: var(--world-ui-top, calc(100svh - var(--space-4) - 2.75rem)); bottom: auto; }
   html[data-explore="1"] .world-ui { position: fixed; top: auto; bottom: var(--space-4); }
   /* the readout keeps its measured line only, so it does not cover the peaks */
   .world-wx .wx-src { display: none; }
 }
+/* the page's last lines end where the fixed controls begin */
+@media (min-width: 1200px) and (min-height: 500.02px) {
+  [data-world="live"] .footer-bottom { padding-right: 26rem; }
+}
+/* laptops: the sources would push the readouts up into the hero card. They show
+   in explore, where the card steps aside */
+@media (min-width: 1200px) and (max-height: 860px) {
+  html:not([data-explore="1"]) .world-wx .wx-src { display: none; }
+}
 @media (max-height: 500px) {
   .world-hud, .world-time { display: none; }
   .world-quality, .world-wx .wx-src { display: none; }
-  .world-wx { bottom: calc(100% + var(--space-2)); }
 }
 /* the hero title stands on the live sky, which follows the real time of day
    in Bend, not the theme: dark ink on a bright sky, light ink on a dark one
