@@ -319,21 +319,27 @@ gives the same bytes every time.
 | --- | --- | --- |
 | Northern lights, 2024-05-10 | 6 PM to 6 AM, opens 11:45 PM | Kp (`kp-20240511.json`) |
 | Wildfires, 2024-09-10 | 3 PM to 3 PM, opens 3:20 AM, after the night pass of 3:13 AM, which has the most detections | FIRMS rows (`firms-*-20240910.csv`) |
-| Valley fog, 2026-12-20 | the one moment of 10:56 AM, with no slider, while only the reports of 10:55 and 10:56 are known, the whole day with the station archive; opens 10:56 AM | three stations and five SNOTEL sites (`inversion-20261220.json`) |
+| Valley fog, 2026-12-20 | the whole day; opens 10:56 AM. Without the station archive it is that one moment, with no slider | three stations and five SNOTEL sites (`inversion-20261220.json`) |
 
 | Archive | What for | URL |
 | --- | --- | --- |
 | Iowa Environmental Mesonet, ASOS and AWOS reports of BDN, RDM, 6K5 and S39 | temperature, wind, visibility, clouds, present weather | `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=<id>&data=...&tz=Etc%2FUTC&format=onlycomma&missing=M` (no key; its terms page has not been read yet) |
-| NOAA NCEI, GHCN hourly (GHCNh), the same airports, one file per station and year | the second source for the airport reports, when the Mesonet does not answer; saved, not read by the build yet | `https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/access/by-year/<year>/psv/GHCNh_<id>_<year>.psv` (no key; the id comes from the network's station list, by position) |
+| NOAA NCEI, GHCN hourly (GHCNh), the same airports, one file per station and year | the second source for the airport reports, read for an airport and day that has no Mesonet file. Where both are there they agree on temperature, wind and sight to the rounding. Files saved before the sky columns were kept say nothing of clouds | `https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/access/by-year/<year>/psv/GHCNh_<id>_<year>.psv` (no key; the id comes from the network's station list, by position) |
 | NOAA Aviation Weather Center | the airport reports of a day not long ago (2026-12-20); saved, not read by the build yet | `https://aviationweather.gov/api/data/metar?ids=...&format=json&hours=...&date=...` (no key) |
 | NOAA HMS smoke, NOAA SNODAS, USDA NRCS SNOTEL, OWRD | smoke, snow, mountain temperature, rivers | the URLs in the table at the top, with the day's dates |
 
 Rules:
 
 - A frame is `Build`'s snapshot of the records that stand at its time, and
-  stands until the next frame. A station report, a mountain temperature and a
-  gauge value count for an hour and then end, with nothing in their place. The
-  live limits are longer.
+  stands until the next frame. A mountain temperature and a gauge
+  value count for an hour, an airport report for two (as long as the live scene
+  lets it speak for the valley, and always with its own time beside it), and
+  then end, with nothing in their place.
+- From NOAA's files a value marked suspect or wrong is left out, and so is a
+  report without sight or weather, when the sensor was out. A fog report with
+  sight over a kilometre keeps the fog and loses the sight: the archive has
+  6.4 km (4 miles) for some reports of 1/4 mile, as at Bend on 2026-12-20 at
+  10:55 AM, where the report itself is on record.
 - Smoke counts during the hours of the satellite images it was drawn from and
   one hour more. At night there is none: unknown, not clean air.
 - A fire detection counts from its satellite pass on, for 24 hours. What burned

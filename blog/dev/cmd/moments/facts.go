@@ -35,6 +35,7 @@ type source struct{ name, url string }
 var (
 	none      = source{}
 	srcASOS   = source{"Iowa Environmental Mesonet", "https://mesonet.agron.iastate.edu/request/download.phtml"}
+	srcNCEI   = source{"NOAA NCEI hourly archive", "https://www.ncei.noaa.gov/products/global-historical-climatology-network-hourly"}
 	srcKp     = source{"GFZ Potsdam (CC BY 4.0)", "https://kp.gfz.de/en/"}
 	srcSWPC   = source{"NOAA SWPC", "https://www.spaceweather.gov/content/tips-viewing-aurora"}
 	srcHMS    = source{"NOAA HMS", "https://www.ospo.noaa.gov/products/land/hms.html"}
@@ -116,7 +117,7 @@ func inversionFact(m *moment) fact {
 	if v == nil {
 		return say("inversion", unknown, none, "Trapped cold air: not enough records here to tell.")
 	}
-	return say("inversion", computed, source{"NRCS SNOTEL and Iowa Environmental Mesonet", srcSnotel.url},
+	return say("inversion", computed, source{"NRCS SNOTEL and the airports' own reports", srcSnotel.url},
 		"Mountain stations read about %.0f degrees F warmer than the valley, and the top of the cold air is estimated from that.", v["strengthC"].(float64)*1.8)
 }
 
@@ -152,12 +153,21 @@ func (r *records) stationFacts() []fact {
 			out = append(out, say(what, unknown, none, "%s: no record here yet.", missing))
 			return
 		}
-		out = append(out, say(what, recorded, srcASOS, "At %s %s airport reported %s.", local(o.Time), st.Name, text(o)))
+		src, ok := r.origin[o]
+		if !ok {
+			src = srcASOS
+		}
+		out = append(out, say(what, recorded, src, "At %s %s airport reported %s.", local(o.Time), st.Name, text(o)))
 	}
 	one("temperature", "Air temperature", func(o *weather.Obs) bool { return o.TempC != nil }, func(o *weather.Obs) string {
 		return fmt.Sprintf("%.0f degrees F", *o.TempC*1.8+32)
 	})
 	one("sky", "Clouds", func(o *weather.Obs) bool { return o.CloudsRep }, skyText)
+	if st, o := r.report(func(o *weather.Obs) bool { return o.CloudsRep }); o != nil {
+		if slices.ContainsFunc(r.obs[st.ID], func(o *weather.Obs) bool { return !o.CloudsRep }) {
+			out = append(out, say("skyrest", unknown, none, "Clouds at other times of this day: no record here yet."))
+		}
+	}
 	one("visibility", "Visibility", func(o *weather.Obs) bool { return o.VisM != nil }, func(o *weather.Obs) string {
 		mi := *o.VisM / 1609.344
 		if mi >= 9.95 {

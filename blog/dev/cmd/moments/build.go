@@ -49,6 +49,7 @@ type records struct {
 	day       day
 	from, to  time.Time
 	obs       map[string][]*weather.Obs // by station, oldest first
+	origin    map[*weather.Obs]source   // of the reports that are not the Mesonet's
 	kp        []aurora.KpRow
 	fires     []fires.Detection
 	awdb      []byte          // SNOTEL depth and temperature, hourly
@@ -68,19 +69,33 @@ func read(f fs.FS, name string) ([]byte, error) {
 }
 
 func load(d day, rec, raw fs.FS) (*records, error) {
-	r := &records{day: d, from: d.From, to: d.To, obs: map[string][]*weather.Obs{}, flow: map[string][]byte{}}
+	r := &records{day: d, from: d.From, to: d.To, obs: map[string][]*weather.Obs{}, origin: map[*weather.Obs]source{}, flow: map[string][]byte{}}
 	archive := false
 	for _, id := range asosStations {
 		b, err := read(raw, path.Join(d.ID, asosFile(id)))
 		if err != nil {
 			return nil, err
 		}
+		parse := parseASOS
+		ncei := b == nil
+		if b == nil {
+			// NOAA's own files where the Mesonet's is not there
+			if b, err = read(raw, path.Join(d.ID, ghcnFile(id))); err != nil {
+				return nil, err
+			}
+			parse = parseGHCNh
+		}
 		if b == nil {
 			continue
 		}
-		os, err := parseASOS(b, id)
+		os, err := parse(b, id)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", id, err)
+		}
+		for _, o := range os {
+			if ncei {
+				r.origin[o] = srcNCEI
+			}
 		}
 		r.obs["K"+id], archive = os, archive || len(os) > 0
 	}
@@ -154,8 +169,9 @@ func load(d day, rec, raw fs.FS) (*records, error) {
 }
 
 // loadInversion adds the recorded moment the site already has: its stations
-// where the archive has no report of that minute, its SNOTEL temperatures
-// where there is no SNOTEL file.
+// where the Mesonet's file has no report of that minute (NOAA's rows are read
+// from the same report and hold less of it), its SNOTEL temperatures where
+// there is no SNOTEL file.
 func (r *records) loadInversion(rec fs.FS) error {
 	b, err := fs.ReadFile(rec, r.day.Inversion)
 	if err != nil {
@@ -170,6 +186,7 @@ func (r *records) loadInversion(rec fs.FS) error {
 	}
 	for id, o := range doc.Obs {
 		same := func(x *weather.Obs) bool { return x.Time.Equal(o.Time) }
+		r.obs[id] = slices.DeleteFunc(r.obs[id], func(x *weather.Obs) bool { return same(x) && r.origin[x] == srcNCEI })
 		if !slices.ContainsFunc(r.obs[id], same) {
 			r.obs[id] = append(r.obs[id], o)
 			slices.SortFunc(r.obs[id], func(a, b *weather.Obs) int { return a.Time.Compare(b.Time) })
@@ -271,7 +288,7 @@ func (r *records) times() ([]time.Time, error) {
 	}
 	for _, os := range r.obs {
 		for _, o := range os {
-			ts = append(ts, o.Time, o.Time.Add(hold))
+			ts = append(ts, o.Time, o.Time.Add(reportHold))
 		}
 	}
 	for _, p := range r.smoke {
@@ -300,7 +317,7 @@ func (r *records) inputs(t time.Time) (weather.Inputs, error) {
 	in := weather.Inputs{Obs: map[string]*weather.Obs{}, ObsStale: map[string]bool{}, Stale: map[string]bool{}}
 	for id, os := range r.obs {
 		for _, o := range os {
-			if holds(o.Time, t) {
+			if !o.Time.After(t) && t.Sub(o.Time) < reportHold {
 				in.Obs[id] = o
 			}
 		}

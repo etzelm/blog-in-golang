@@ -92,3 +92,7 @@ func holds(data, at time.Time) bool { return !data.After(at) && at.Sub(data) < h
 // hold is how long a record stands for the time after it. A frame that would
 // go past it is replaced by one without that record.
 const hold = time.Hour
+
+// reportHold is the same for an airport report, as long as the site lets one
+// speak for the valley today. Its own time is always said beside it.
+const reportHold = 2 * time.Hour

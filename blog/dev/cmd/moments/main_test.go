@@ -98,7 +98,7 @@ func checkIndex(t *testing.T, files []outFile) {
 
 var (
 	kinds = []string{recorded, modelled, computed, unknown}
-	whats = []string{"temperature", "sky", "visibility", "wind", "smoke", "aurora", "kp", "fires", "flames", "snow", "river", "inversion", "sunmoon"}
+	whats = []string{"temperature", "sky", "skyrest", "visibility", "wind", "smoke", "aurora", "kp", "fires", "flames", "snow", "river", "inversion", "sunmoon"}
 	reISO = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`)
 )
 
@@ -143,19 +143,32 @@ func checkDay(t *testing.T, m *moment, body []byte) {
 		if !end.After(now) || end.Sub(now) > time.Hour {
 			t.Errorf("%s: frame %s stands until %s", m.ID, now, end)
 		}
-		// no record stands past an hour, up to the next frame
-		var data []any
-		for _, k := range []string{"bend", "smoke", "inversion"} {
+		// no record stands past its hour, a report past its two, up to the next frame
+		var data, reports []any
+		for _, k := range []string{"bend", "inversion", "smoke"} {
 			if v, ok := f[k].(map[string]any); ok && v["time"] != nil {
-				data = append(data, v["time"])
+				if k == "smoke" {
+					data = append(data, v["time"])
+				} else {
+					reports = append(reports, v["time"])
+				}
 			}
 		}
 		ss, _ := f["stations"].([]any)
+		for _, s := range ss {
+			reports = append(reports, s.(map[string]any)["time"])
+		}
+		ss = nil
 		if v, ok := f["flow"].(map[string]any); ok {
 			ss = append(ss, v["gauges"].([]any)...)
 		}
 		for _, s := range ss {
 			data = append(data, s.(map[string]any)["time"])
+		}
+		for _, d := range reports {
+			if x := when(t, d); x.After(now) || end.Sub(x) > reportHold {
+				t.Errorf("%s: frame %s to %s uses a report of %s", m.ID, now, end, x)
+			}
 		}
 		for _, d := range data {
 			if x := when(t, d); x.After(now) || end.Sub(x) > hold {
@@ -404,8 +417,8 @@ func TestFetchThenBuild(t *testing.T) {
 	if at("2024-09-10", "2024-09-10T18:00:00Z")["smoke"] != nil || at("2024-09-10", "2024-09-10T14:00:00Z")["smoke"] != nil {
 		t.Error("smoke outside the hours of its images")
 	}
-	// the station's gap from 05:55 to 08:55 is empty from 06:55 on
-	if at("2024-09-10", "2024-09-10T06:00:00Z")["bend"] == nil || at("2024-09-10", "2024-09-10T06:55:00Z")["bend"] != nil {
+	// the station's gap from 05:55 to 08:55 is empty from 07:55 on
+	if at("2024-09-10", "2024-09-10T06:00:00Z")["bend"] == nil || at("2024-09-10", "2024-09-10T07:55:00Z")["bend"] != nil {
 		t.Error("the gap in the station's reports")
 	}
 

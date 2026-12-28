@@ -52,6 +52,45 @@ func TestParseASOS(t *testing.T) {
 	}
 }
 
+func TestParseGHCNh(t *testing.T) {
+	head := "STATION|DATE|temperature|temperature_Quality_Code|dew_point_temperature|wind_direction|wind_speed|wind_gust|wind_gust_Quality_Code|visibility|pres_wx_AU1|pres_wx_AU2|pres_wx_AU3|sky_cover_layer_1|sky_cover_layer_2|sky_cover_baseht_layer_1|sky_cover_baseht_layer_2|sky_cover_baseht_layer_1_Quality_Code"
+	row := "X|2026-12-20T18:55:00|1.0|1|1.0|999|2.57|30|3|0.402|FG:2|||FEW:02|OVC:08|61|122|"
+	at := func(old, new string) string { return strings.Replace(row, old, new, 1) }
+	os, err := parseGHCNh([]byte(head+"\n"+
+		at("18:55", "18:15")+"\n"+
+		strings.Replace(at("18:55", "18:35"), "0.402|FG:2", "|", 1)+"\n"+ // the sensor was out
+		at("0.402", "6.437")+"\n"+ // fog with sight for 4 miles
+		at("18:55", "19:15")+"\n"+
+		strings.Replace(at("18:55", "19:15"), "1.0|1|", "2.0|1|", 1)+"\n"+ // corrected
+		strings.Replace(at("18:55", "19:35"), "FEW:02|OVC:08", "|", 1)+"\n"), "BDN")
+	if err != nil || len(os) != 4 {
+		t.Fatalf("%d reports, %v", len(os), err)
+	}
+	o := os[0]
+	if o.Station != "KBDN" || !o.Time.Equal(time.Date(2026, 12, 20, 18, 15, 0, 0, time.UTC)) || *o.TempC != 1 || *o.WindKmh != 9.3 || o.WindDir != nil || o.GustKmh != nil || *o.VisM != 402 {
+		t.Errorf("%+v", o)
+	}
+	if !o.CloudsRep || len(o.Clouds) != 2 || o.Clouds[1].Amount != "OVC" || *o.Clouds[1].BaseM != 122 || len(o.Present) != 1 || o.Present[0].Weather != "fog" {
+		t.Errorf("%+v", o)
+	}
+	if os[1].VisM != nil || len(os[1].Present) != 1 {
+		t.Errorf("fog with sight for miles: %+v", os[1])
+	}
+	if *os[2].TempC != 2 || os[3].CloudsRep {
+		t.Errorf("%+v, %+v", os[2], os[3])
+	}
+	for _, bad := range []string{
+		"", strings.Replace(head, "|visibility", "|x", 1) + "\n" + row,
+		head + "\n" + row + "|1", head + "\n" + at("18:55", "25:55"), head + "\n" + at("|1.0|1|", "|100|1|"),
+		head + "\n" + at("0.402", "NaN"), head + "\n" + at("FG:2", "XYZ:1"), head + "\n" + row + "\n" + at("18:55", "18:35"),
+		head + strings.Repeat("\n"+row, ghcnhMax+1),
+	} {
+		if _, err := parseGHCNh([]byte(bad), "BDN"); err == nil {
+			t.Errorf("accepted %.300q", bad)
+		}
+	}
+}
+
 func TestPresent(t *testing.T) {
 	for code, want := range map[string]string{
 		"-RA": "light rain", "+SN": "heavy snow", "FZFG": " fog", "BR": " fog_mist", "-FZDZ": "light freezing_drizzle", "BLSN": " blowing_snow",

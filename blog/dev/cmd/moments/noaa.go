@@ -206,3 +206,119 @@ func getAWC(p puller, d day) ([]byte, error) {
 	}
 	return b, nil
 }
+
+// ghcnhMax: rows of one saved file.
+const ghcnhMax = 2000
+
+var reSky = regexp.MustCompile(`^(CLR|SKC|NSC|NCD|FEW|SCT|BKN|OVC|VV)`)
+
+// parseGHCNh reads the saved rows of one airport: degrees C, m/s, km and
+// metres. A value that NOAA's checks call suspect or wrong (2, 3, 6, 7) is left
+// out; a value that is no number rejects the whole file.
+func parseGHCNh(body []byte, id string) ([]*weather.Obs, error) {
+	lines := strings.Split(strings.TrimRight(string(body), "\n"), "\n")
+	head := strings.Split(lines[0], "|")
+	col := map[string]int{}
+	var bases []string
+	for i, h := range head {
+		h = strings.ToLower(h)
+		col[h] = i
+		if strings.HasPrefix(h, "sky_") && strings.Contains(h, "baseht") && !strings.HasSuffix(h, "_code") && !strings.HasSuffix(h, "_type") {
+			bases = append(bases, h)
+		}
+	}
+	for _, need := range []string{"date", "temperature", "dew_point_temperature", "wind_direction", "wind_speed", "wind_gust", "visibility"} {
+		if _, ok := col[need]; !ok {
+			return nil, fmt.Errorf("ghcnh: no column %s", need)
+		}
+	}
+	if len(lines) > ghcnhMax {
+		return nil, errors.New("ghcnh: too many rows")
+	}
+	var out []*weather.Obs
+	for n, l := range lines[1:] {
+		f := strings.Split(l, "|")
+		if len(f) != len(head) {
+			return nil, fmt.Errorf("ghcnh: row %d is cut off", n+1)
+		}
+		t, ok := ghcnTime(col, f)
+		if !ok {
+			return nil, fmt.Errorf("ghcnh: row %d: no time", n+1)
+		}
+		var err error
+		cell := func(name string) string {
+			if i, ok := col[name+"_quality_code"]; ok && strings.ContainsAny(f[i], "2367") {
+				return ""
+			}
+			if i, ok := col[name]; ok {
+				return strings.TrimSpace(f[i])
+			}
+			return ""
+		}
+		num := func(name string, lo, hi, k, round float64) *float64 {
+			s := cell(name)
+			if s == "" || err != nil {
+				return nil
+			}
+			v, e := strconv.ParseFloat(s, 64)
+			if e != nil || !(v >= lo && v <= hi) {
+				err = fmt.Errorf("ghcnh: row %d: %s %q", n+1, name, s)
+				return nil
+			}
+			v = math.Round(v*k*round) / round
+			return &v
+		}
+		o := &weather.Obs{Station: "K" + id, Time: t, Clouds: []weather.CloudLayer{}, Present: []weather.Present{}, Auto: true}
+		o.TempC = num("temperature", -60, 60, 1, 10)
+		o.DewC = num("dew_point_temperature", -80, 40, 1, 10)
+		o.WindKmh = num("wind_speed", 0, 100, 3.6, 10)
+		o.GustKmh = num("wind_gust", 0, 100, 3.6, 10)
+		o.VisM = num("visibility", 0, 161, 1000, 1)
+		// 999: from changing directions, or none that was reported
+		if cell("wind_direction") != "999" {
+			o.WindDir = num("wind_direction", 0, 360, 1, 1)
+		}
+		for _, b := range bases {
+			amt := reSky.FindString(cell(strings.Replace(b, "_baseht", "", 1)))
+			if amt == "" {
+				continue
+			}
+			if amt == "NSC" || amt == "NCD" {
+				amt = "CLR"
+			}
+			o.Clouds, o.CloudsRep = append(o.Clouds, weather.CloudLayer{Amount: amt, BaseM: num(b, 0, 20000, 1, 1)}), true
+		}
+		for _, k := range []string{"pres_wx_au1", "pres_wx_au2", "pres_wx_au3"} {
+			code, _, _ := strings.Cut(cell(k), ":")
+			if code == "" {
+				continue
+			}
+			ps, e := present(code)
+			if e != nil {
+				return nil, fmt.Errorf("ghcnh: row %d: %w", n+1, e)
+			}
+			o.Present = append(o.Present, ps...)
+		}
+		if err != nil {
+			return nil, err
+		}
+		// Fog means sight under a kilometre. The archive has 6.4 km for some
+		// reports that say 1/4 mile, so a fog report with more is not believed.
+		if o.VisM != nil && *o.VisM >= 1000 && slices.ContainsFunc(o.Present, func(p weather.Present) bool { return p.Raw == "FG" }) {
+			o.VisM = nil
+		}
+		// No sight and no weather: the sensor was out, and fog would seem gone.
+		// The report before stands instead.
+		if o.VisM == nil && len(o.Present) == 0 {
+			continue
+		}
+		if len(out) > 0 && !o.Time.After(out[len(out)-1].Time) {
+			if o.Time.Before(out[len(out)-1].Time) {
+				return nil, fmt.Errorf("ghcnh: row %d: out of order", n+1)
+			}
+			out = out[:len(out)-1] // a corrected report of the same minute
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}

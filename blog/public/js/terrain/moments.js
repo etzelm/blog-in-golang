@@ -107,7 +107,7 @@ export function factList(doc, facts) {
     }
     if (gaps.length) {
       ul.append(el(doc, "li", "", `${gaps.join(", ")}.`));
-      if (gaps.some((g) => /^clouds$/i.test(g))) ul.append(el(doc, "li", "", "Without a record of clouds the sky is drawn clear."));
+      if (gaps.some((g) => /^clouds/i.test(g))) ul.append(el(doc, "li", "", "Without a record of clouds the sky is drawn clear."));
       if (gaps.some((g) => /^snow/i.test(g))) ul.append(el(doc, "li", "", "Without a record of snow the snow line is only drawn, always at the same height."));
     }
     box.append(ul);
