@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
-import { vertices, triangles } from "../../../blog/public/js/terrain/mesh.js";
+import { meshOf } from "../../../blog/public/js/terrain/mesh.js";
 import { resolve } from "../../../blog/public/js/terrain/light.js";
 import { mockGL, called } from "./mockgl.js";
 import { trn } from "./data.js";
@@ -17,7 +17,7 @@ function setup() {
   const gl = mockGL();
   const r = createRenderer(gl);
   const t = grid();
-  r.setGrid("wide", t, vertices(t), triangles(t.w, t.h), 1.5);
+  r.setGrid("wide", t, meshOf(t), 1.5);
   gl.calls.length = 0;
   return { gl, r };
 }

@@ -1,5 +1,5 @@
-// Standing trees in front of the camera (trees.js). They are worked out on
-// the graphics card from grids the page already has, so nothing extra is
+// Standing trees in front of the camera (trees.js). They are worked out
+// from grids the page already has, so nothing extra is
 // asked for. Each test asserts the state the world publishes, never pixels.
 import { test, expect } from "./fixtures.js";
 
@@ -29,7 +29,7 @@ async function open(page, quality) {
   // arrives after its first frames
   await page.evaluate(async () => {
     const h = document.querySelector("[data-hero]");
-    for (let i = 0; i < 40 && !(Number(h.dataset.worldTreeCells) > 0); i++) {
+    for (let i = 0; i < 40 && !(Number(h.dataset.worldTreeCount) > 0); i++) {
       window.dispatchEvent(new Event("scroll"));
       await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 100)));
     }
@@ -42,11 +42,11 @@ const hero = (page) => page.locator(".hero[data-hero]");
 test("trees stand in a view over the forest at high quality, with no request of their own @no-wk", async ({ page }) => {
   const urls = await open(page, "high");
   if (!urls) return;
-  await expect(hero(page)).toHaveAttribute("data-world-tree-cells", /^[1-9]\d{3,4}$/);
+  await expect(hero(page)).toHaveAttribute("data-world-tree-count", /^[1-9]\d{3,5}$/);
   expect(urls.filter((u) => /tree/i.test(u) && !u.endsWith("/js/terrain/trees.js"))).toEqual([]);
 });
 
 test("the lowest quality has none @no-wk", async ({ page }) => {
   if (!(await open(page, "low"))) return;
-  expect(await hero(page).getAttribute("data-world-tree-cells")).toBeNull();
+  expect(await hero(page).getAttribute("data-world-tree-count")).toBeNull();
 });

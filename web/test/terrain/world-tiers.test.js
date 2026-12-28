@@ -133,10 +133,12 @@ describe("the frame monitor", () => {
     steps(t, 12);
     expect(tierOf(t)).toEqual(["3", "session"]);
     t.cost.syncCost = 100;
-    steps(t, 12);
+    // frame by frame until the tier changes
+    const until = () => { const was = tierOf(t)[0]; let n = 0; while (tierOf(t)[0] === was && n < 200) { t.fire("wheel", {}); t.run(1, 16); n++; } return n; };
+    until();
     expect(tierOf(t)).toEqual(["2", "adapt-down"]);
     expect(stored(t)).toEqual({ tier: 2, reason: "adapt-down" });
-    steps(t, 12);
+    until();
     expect(tierOf(t)[0]).toBe("1");
     expect(t.root.dataset.world).toBe("live");
     steps(t, 12);

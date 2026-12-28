@@ -180,11 +180,48 @@ describe("adapt", () => {
     expect(r.state.tier).toBe(3);
   });
 
-  it("forgets samples older than the window", () => {
+  it("forgets samples older than the window, but for the last few", () => {
     let r = { state: fresh() };
-    for (let i = 0; i < 4; i++) r = adapt(r.state, i * 1000, 5, B);
+    for (let i = 0; i < 20; i++) r = adapt(r.state, i * 100, 5, B);
     r = adapt(r.state, 20000, 5, B);
-    expect(r.state.samples).toEqual([{ t: 20000, late: false }]);
+    expect(r.state.samples).toHaveLength(MIN_SAMPLES);
+  });
+
+  // frames of the given cost, timed as the page times them: one in
+  // SAMPLE_EVERY, and every frame after a very slow one
+  const play = (costs, state = fresh()) => {
+    let r = { state, changed: false }, t = 0, changes = 0, n = 0;
+    for (const [i, ms] of costs.entries()) {
+      t += Math.max(ms, 1000 / 30);
+      const regular = (i + 1) % SAMPLE_EVERY === 0;
+      if (!regular && r.state.every !== 1) continue;
+      r = adapt(r.state, t, ms, B, regular);
+      if (r.changed) { changes++; n = n || i + 1; }
+    }
+    return { state: r.state, changes, first: n };
+  };
+  const frames = (n, ms) => new Array(n).fill(ms);
+
+  it("steps down after three very slow frames in a row", () => {
+    const r = play([...frames(20, 15), ...frames(12, 900)]);
+    expect(r.changes).toBeGreaterThan(0);
+    expect(r.first).toBeLessThanOrEqual(32);
+    expect(play(frames(12, 900)).first).toBe(12);
+  });
+
+  it("steps down a device at five frames a second, whose samples are far apart", () => {
+    const r = play(frames(100, 200));
+    expect(r.changes).toBe(1);
+    expect(r.first).toBe(SAMPLE_EVERY * MIN_SAMPLES);
+  });
+
+  it("leaves a healthy device alone after a stall or a second or two of late frames", () => {
+    for (let phase = 0; phase < 10; phase++) {
+      for (const burst of [[1450, 40, 40], [2000], frames(15, 40), frames(30, 40), [400, 400]]) {
+        const r = play([...frames(phase, 15), ...burst, ...frames(300, 15)]);
+        expect([phase, burst.length, r.changes]).toEqual([phase, burst.length, 0]);
+      }
+    }
   });
 
   it("does not mutate the previous state", () => {

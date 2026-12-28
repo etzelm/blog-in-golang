@@ -2,151 +2,358 @@
 // pine three kilometres away is about ten pixels tall, so there the ground
 // colour alone reads as a map. Where they stand follows the land cover: each
 // cell of a fixed ground grid holds a tree if its random number is under the
-// canopy share there (landcover.js). Which cells, sizes and shapes are a
-// drawing choice, not a survey: about 24 m conifers in closed forest down to
-// 7 m junipers in the open. Everything is worked out on the GPU from the
-// instance number; the only data are the grids already loaded. Pure, apart
-// from the GLSL text.
+// canopy share there (landcover.js), and the class sets the kind: ponderosa,
+// mixed conifer or juniper. Which cells, sizes and shapes are a drawing
+// choice, not a survey.
+//
+// The ground is cut into tiles. A tile is worked out once, on the CPU, a few
+// milliseconds a frame, and kept; a frame only picks the tiles in the picture
+// and how much of each to draw. The trees of a tile are in random order, so
+// drawing the first part of it thins the forest evenly with distance, where
+// the low angle lets fewer trees hide the ground. Pure, apart from the GLSL.
 
-import { header, grid, NOISE, SHINE } from "./shaders.js";
-import { GLSL as LAND } from "./landcover.js";
+import { header, grid, SHINE } from "./shaders.js";
+import { frustum, inView } from "./mesh.js";
+import { PONDEROSA, CONIFER, JUNIPER } from "./landcover.js";
 
-// bands of trees by quality tier: grid spacing (km), the most cells to draw
-// and how much wider than life the trees are, as the far band is sparser. The
-// lowest tier has none.
-export const BANDS = {
-  1: [],
-  2: [{ s: 0.026, max: 12000, wide: 1.15 }, { s: 0.05, max: 12000, wide: 1.6 }],
-  3: [{ s: 0.02, max: 36000, wide: 1 }, { s: 0.036, max: 36000, wide: 1.4 }],
+export const TILE_KM = 0.96;
+// cells along a tile's side, 15 m each
+export const SIDE = 64;
+export const STRIDE = 20;
+// by quality tier: how often the trees of a tile should cover the ground
+// behind them, the most to draw, and the milliseconds a frame may spend on
+// new tiles. The lowest tier has no trees.
+export const FOREST = {
+  1: null,
+  2: { cover: 1, max: 30000, ms: 2 },
+  3: { cover: 2.2, max: 80000, ms: 4 },
 };
-// a mean tree (km) and the smallest size on screen (pixels) worth drawing
+// a mean tree (km), the picture (sq km) one covers at 1:1, and the sizes on
+// screen (pixels) between which the far trees melt into the ground colour
 export const TREE_KM = 0.018;
-export const MIN_PX = 3;
+export const TREE_AREA = 7.5e-5;
+export const FADE_PX = [1.5, 3];
+// and never farther than this, whatever the screen
+export const REACH_KM = 36;
+// the size on screen (pixels) at which a mean tree's own shadow is gone
+export const CAST_PX = 9;
+// where a mean tree is under this many pixels tall, one stands for a clump of
+// up to FAR_WIDE + 1 times its width, so fewer are needed far away
+export const FAR_PX = 9;
+export const FAR_WIDE = 1.4;
+// and there they need not hide the ground as well: this share of the cover is left
+export const FAR_COVER = 0.45;
+export const wideAt = (px) => 1 + FAR_WIDE * Math.min(1, Math.max(0, 1 - (px - FADE_PX[0]) / (FAR_PX - FADE_PX[0])));
 // higher above the ground than this, the ground colour does the job
 export const MAX_ABOVE_KM = 2.2;
+// a tile first drawn grows its trees over this long
+export const GROW_MS = 700;
+// kept tiles; the ones longest out of the picture go first
+export const KEEP_TILES = 700;
 
-// the view ray through a point of the picture (-1..1 each way), render space
-export function viewRay(inv, eye, x, y) {
-  const p = [0, 1, 2, 3].map((k) => inv[k] * x + inv[4 + k] * y + inv[8 + k] + inv[12 + k]);
-  return [p[0] / p[3] - eye[0], p[1] / p[3] - eye[1], p[2] / p[3] - eye[2]];
+// the hash and noise of shaders.js NOISE, in JS
+const fract = (x) => x - Math.floor(x);
+export function vhash(x, y) {
+  let a = fract(x * 0.1031), b = fract(y * 0.1031), c = a;
+  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+  a += d;
+  b += d;
+  c += d;
+  return fract((a + b) * c);
+}
+export function vnoise(x, y) {
+  const i = Math.floor(x), j = Math.floor(y);
+  let u = x - i, v = y - j;
+  u *= u * (3 - 2 * u);
+  v *= v * (3 - 2 * v);
+  const a = vhash(i, j), b = vhash(i + 1, j), c = vhash(i, j + 1), d = vhash(i + 1, j + 1);
+  return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
 }
 
-// the grid cells that hold a stretch of the view from a to b km ahead: a
-// trapezoid with the eye at its apex; tan = its half width per km
-function box(eye, dir, tan, a, b, s) {
-  const xs = [], ns = [];
-  for (const d of [a, b]) for (const side of [-1, 1]) {
-    xs.push(eye[0] + d * (dir[0] - side * tan * dir[1]));
-    ns.push(-eye[2] + d * (dir[1] + side * tan * dir[0]));
+// classAt: the land cover class at x km east, n km north (decodeLandCover),
+// from the fine layer where it reaches
+export function classAt(land, x, n) {
+  for (const l of [land.layers[1], land.layers[0]]) {
+    const c = Math.round((x * 1000 - l.x0) / l.cell), r = Math.round((l.y0 - n * 1000) / l.cell);
+    if (c >= 0 && r >= 0 && c < l.w && r < l.h) return l.data[r * l.w + c];
   }
-  const i0 = Math.floor(Math.min(...xs) / s), j0 = Math.floor(Math.min(...ns) / s);
-  return { i0, j0, nx: Math.floor(Math.max(...xs) / s) - i0 + 1, ny: Math.floor(Math.max(...ns) / s) - j0 + 1 };
+  return 0;
 }
 
-// treeBands: where the bands lie for a camera ({ eye, inv, fovY, exag }, render
-// space: x east, y up times exag, z south). groundKm is the real height under
-// the eye. Each band is a stretch along the view (from, to km from the eye)
-// and the block of cells that holds it, as far as its number of cells goes.
-export function treeBands(cam, groundKm, tier, screenH) {
-  const { eye, inv, fovY, exag } = cam;
-  const above = eye[1] - groundKm * exag;
-  if (!(above > 0) || above > MAX_ABOVE_KM * exag) return [];
-  // the picture's lower corners: which way they look and where they meet the
-  // ground (taken as flat; hills only hide some of it)
-  const [l, r] = [-1, 1].map((x) => viewRay(inv, eye, x, -1));
-  const [fl, fr] = [l, r].map((v) => Math.hypot(v[0], v[2]));
-  if (!(fl > 1e-9 && fr > 1e-9) || !(l[1] < 0 && r[1] < 0)) return [];
-  const a = [l[0] / fl, -l[2] / fl], b = [r[0] / fr, -r[2] / fr];
-  const mid = [a[0] + b[0], a[1] + b[1]], m = Math.hypot(mid[0], mid[1]);
-  if (!(m > 0.2)) return [];
-  const dir = [mid[0] / m, mid[1] / m];
-  const cos = a[0] * dir[0] + a[1] * dir[1];
-  const tan = Math.sqrt(Math.max(0, 1 - cos * cos)) / cos + 0.02;
-  let from = Math.min((above * fl) / -l[1], (above * fr) / -r[1]) * cos * 0.95;
-  const px = (d) => (TREE_KM * exag * screenH) / (Math.hypot(d, above) * 2 * Math.tan(fovY / 2));
-  const out = [];
-  for (const { s, max, wide } of BANDS[tier]) {
-    if (px(from) < MIN_PX) break;
-    let lo = from, hi = from + 40;
-    for (let i = 0; i < 14; i++) {
-      const to = (lo + hi) / 2;
-      const q = box(eye, dir, tan, from, to, s);
-      if (q.nx * q.ny > max || px(to) < MIN_PX) hi = to;
-      else lo = to;
+// what grows: height (km), half width as a share of it, how much of a spire it
+// is (else a rounded crown), and its colour
+export const KINDS = {
+  [PONDEROSA]: { tall: 0.024, half: 0.2, spire: 0.62, rgb: [0.19, 0.222, 0.146] },
+  [CONIFER]: { tall: 0.021, half: 0.17, spire: 1, rgb: [0.15, 0.192, 0.145] },
+  [JUNIPER]: { tall: 0.0075, half: 0.42, spire: 0.08, rgb: [0.235, 0.25, 0.192] },
+};
+
+// plant: the trees of tile (ti, tj) as instance data, STRIDE bytes each: x km,
+// height km, z km (= -north) as floats, then eight bytes: rank, height, half
+// width, spire; red, green, blue, canopy share. Sorted by rank; only ranks
+// under `level` are worked out.
+export function plant(land, height, ti, tj, level) {
+  const s = TILE_KM / SIDE;
+  const found = [];
+  for (let j = 0; j < SIDE; j++) {
+    for (let i = 0; i < SIDE; i++) {
+      const cx = ti * SIDE + i, cy = tj * SIDE + j;
+      const rank = vhash(cx + 131.3, cy + 57.7);
+      if (rank < level) found.push([rank, cx, cy]);
     }
-    if (lo - from < 4 * s) break;
-    out.push({ s, wide, dir, from, to: lo, ...box(eye, dir, tan, from, lo, s) });
-    from = lo;
   }
-  return out;
+  found.sort((a, b) => a[0] - b[0]);
+  const buf = new ArrayBuffer(found.length * STRIDE);
+  const f = new Float32Array(buf), u8 = new Uint8Array(buf);
+  let k = 0, lo = Infinity, hi = -Infinity;
+  for (const [rank, cx, cy] of found) {
+    const r1 = vhash(cx, cy), r2 = vhash(cx + 17.31, cy + 17.31), r4 = vhash(cx + 73.9, cy + 73.9);
+    const x = (cx + 0.05 + 0.9 * r1) * s, n = (cy + 0.05 + 0.9 * r2) * s;
+    // the edge of a stand is ragged (landcover.js landEdge)
+    const ex = x + (vnoise(x * 11, n * 11) - 0.5) * 0.06, en = n + (vnoise(x * 11 + 37.2, n * 11 + 37.2) - 0.5) * 0.06;
+    const c = classAt(land, ex, en);
+    const kind = KINDS[c];
+    if (!kind) continue;
+    const canopy = land.palette[c * 4 + 3] / 255;
+    // stands have gaps and thickets; open woodland comes in clumps
+    const clump = vnoise(x * 5, n * 5) * 0.6 + vnoise(x * 17 + 3.1, n * 17 + 3.1) * 0.4;
+    const open = Math.min(1, Math.max(0, (clump - 0.38) / 0.34));
+    const share = canopy * (open * open * (3 - 2 * open) * 1.3 * (1 - canopy) + (0.6 + 0.6 * clump) * canopy);
+    if (vhash(cx + 41.7, cy + 41.7) > share) continue;
+    const h = height(x, n);
+    if (h === null) continue;
+    // stands of one age, a few hundred metres across, with young trees and old
+    // ones among them
+    const age = 0.62 + 0.76 * vnoise(x * 2.3 + 5.5, n * 2.3 + 9.1);
+    const tall = kind.tall * age * (r4 < 0.22 ? 0.3 + 1.6 * r4 : 0.62 + 0.62 * r4);
+    const tone = (0.76 + 0.48 * r2) * (0.8 + 0.4 * vnoise(x * 1.9 + 7.7, n * 1.9 + 7.7));
+    const warm = (r1 - 0.5) * 0.09;
+    const o = k * 5, b = k * STRIDE + 12;
+    f[o] = x;
+    f[o + 1] = h / 1000;
+    f[o + 2] = -n;
+    u8[b] = rank * 255;
+    u8[b + 1] = Math.min(255, tall * 5000);
+    u8[b + 2] = Math.min(255, kind.half * (0.75 + 0.5 * r1) * 400);
+    u8[b + 3] = 255 * Math.min(1, Math.max(0, kind.spire + (r4 - 0.5) * 0.3));
+    for (let q = 0; q < 3; q++) u8[b + 4 + q] = Math.min(255, 255 * kind.rgb[q] * tone * (1 + [warm, 0, -warm][q]) * 2);
+    u8[b + 7] = 255 * canopy;
+    lo = Math.min(lo, h);
+    hi = Math.max(hi, h);
+    k++;
+  }
+  return { n: k, data: u8.slice(0, k * STRIDE), lo: k ? lo / 1000 : 0, hi: k ? hi / 1000 : 0 };
+}
+
+// count: how many of a tile's trees (sorted by rank) lie under `keep`
+export function count(tile, keep) {
+  if (keep >= 1) return tile.n;
+  let a = 0, b = tile.n;
+  const r = keep * 255;
+  while (a < b) {
+    const m = (a + b) >> 1;
+    if (tile.data[m * STRIDE + 12] < r) a = m + 1;
+    else b = m;
+  }
+  return a;
+}
+
+// createForest keeps the tiles. land: decodeLandCover, height(x, n): metres or
+// null, clock(): milliseconds
+export function createForest(land, height, clock) {
+  const tiles = new Map();
+  let frame = 0;
+  let last = null;
+  const R = (TILE_KM * Math.SQRT2) / 2;
+  const horizon = new Float64Array(720);
+
+  // hidden: does nearer ground cover the whole tile? The highest ground seen so
+  // far is kept per half degree of azimuth; tiles come nearest first. lo, hi:
+  // the lowest and highest of the tile, from the eye
+  function hidden(s, lo, hi, ex, en) {
+    if (s.flat < 2 * TILE_KM) return false;
+    const az = (Math.atan2(s.x - ex, s.n - en) * 360) / Math.PI;
+    const bins = (w) => (Math.atan2(w, s.flat) * 360) / Math.PI;
+    const top = hi / (s.flat + (hi < 0 ? R : -R));
+    const at = (i) => ((i % 720) + 720) % 720;
+    let out = true;
+    for (let i = Math.floor(az - bins(R)); out && i <= Math.ceil(az + bins(R)); i++) out = horizon[at(i)] > top;
+    // what it hides itself: its lowest ground, where the middle of the
+    // step lies on it
+    for (let i = Math.ceil(az - bins(TILE_KM / 2) - 0.5); i <= az + bins(TILE_KM / 2) - 0.5; i++) horizon[at(i)] = Math.max(horizon[at(i)], lo / s.flat);
+    return out;
+  }
+
+  // the tiles in the picture for a camera ({ eye, mvp, fovY, exag }, render
+  // space) and how much of each to keep
+  function look({ eye, mvp, exag }, F, pxKm) {
+    const reach = Math.min(REACH_KM, (TREE_KM * exag * pxKm) / FADE_PX[0]);
+    const ex = eye[0], en = -eye[2];
+    const planes = frustum(mvp);
+    const seen = [];
+    const t = (v) => Math.floor(v / TILE_KM);
+    for (let tj = t(en - reach); tj <= t(en + reach); tj++) {
+      for (let ti = t(ex - reach); ti <= t(ex + reach); ti++) {
+        const x = (ti + 0.5) * TILE_KM, n = (tj + 0.5) * TILE_KM;
+        const flat = Math.hypot(x - ex, n - en);
+        if (flat - R > reach) continue;
+        const h = height(x, n);
+        if (h !== null && inView(planes, x, (h / 1000) * exag, -n, R + 0.15)) seen.push({ ti, tj, x, n, flat, h });
+      }
+    }
+    seen.sort((a, b) => a.flat - b.flat);
+    const list = [];
+    horizon.fill(-Infinity);
+    for (const s of seen) {
+      const y = (v) => ((v ?? s.h) / 1000) * exag;
+      const cross = (e) => [height(s.x + e, s.n), height(s.x - e, s.n), height(s.x, s.n + e), height(s.x, s.n - e)].map(y);
+      const hs = [...cross(TILE_KM / 2), y(s.h)];
+      if (hidden(s, Math.min(...hs) - eye[1], Math.max(...hs) + 0.06 * exag - eye[1], ex, en)) continue;
+      // how steeply the eye looks onto the ground here, slope included; the
+      // slope over two tiles, so neighbours do not differ by much
+      const g = cross(TILE_KM);
+      const gx = (g[0] - g[1]) / (2 * TILE_KM), gn = (g[2] - g[3]) / (2 * TILE_KM);
+      const up = eye[1] - hs[4];
+      const d = Math.max(Math.hypot(s.flat, up), 0.2);
+      const sin = Math.max(0.06, (up - gx * (ex - s.x) - gn * (en - s.n)) / d / Math.hypot(1, gx, gn));
+      const wide = wideAt((TREE_KM * exag * pxKm) / d);
+      const cover = F.cover * (1 - ((1 - FAR_COVER) * (wide - 1)) / FAR_WIDE);
+      const keep = Math.min(1, (cover * sin * (TILE_KM / SIDE) ** 2) / (TREE_AREA * exag * wide));
+      const key = s.ti + "," + s.tj, tile = tiles.get(key);
+      list.push({ ...s, key, near: Math.max(0, d - R), keep, share: tile ? tile.share : 0.4 });
+    }
+    return list;
+  }
+
+  // the tiles to draw, nearest first: { tile, count, keep, grow, near }. all:
+  // finish every tile now (a pinned page)
+  function pick(cam, groundKm, tier, screenH, now, all = false) {
+    const F = FOREST[tier];
+    const above = cam.eye[1] - groundKm * cam.exag;
+    if (!F || !(above > 0) || above > MAX_ABOVE_KM * cam.exag) return { list: [], pending: 0, total: 0 };
+    // the same view again, with nothing left to plant or grow
+    const key = [tier, screenH, groundKm, ...cam.mvp, ...cam.eye].join();
+    if (last && last.key === key) return last.got;
+    frame++;
+    const pxKm = screenH / (2 * Math.tan(cam.fovY / 2));
+    const seen = look(cam, F, pxKm);
+    // more than the tier may draw: thin all of it, so the forest has no edge
+    const want = seen.reduce((sum, v) => sum + v.keep * v.share, 0) * SIDE * SIDE;
+    if (want > F.max) for (const v of seen) v.keep *= F.max / want;
+    const start = clock();
+    const list = [];
+    let pending = 0, total = 0, planted = 0;
+    for (const s of seen) {
+      let tile = tiles.get(s.key);
+      if (!tile || tile.level < s.keep) {
+        if (all || clock() - start < F.ms) {
+          const level = s.keep > 0.5 ? 1 : s.keep > 0.2 ? 0.5 : 0.2;
+          const born = tile ? tile.born : all ? -Infinity : now;
+          const fresh = plant(land, height, s.ti, s.tj, level);
+          tile = { ...fresh, level, share: fresh.n / (SIDE * SIDE * level), born, old: tile && (tile.gpu || tile.old) };
+          tiles.set(s.key, tile);
+          planted++;
+        } else {
+          pending++;
+          if (!tile) continue;
+        }
+      }
+      tile.used = frame;
+      const grow = Math.min(1, (now - tile.born) / GROW_MS);
+      if (grow < 1) pending++;
+      const n = count(tile, s.keep);
+      if (!n) continue;
+      total += n;
+      list.push({ tile, count: n, keep: s.keep, grow, near: s.near });
+    }
+    // let go of the tiles longest out of the picture
+    const gone = [];
+    if (tiles.size > KEEP_TILES) {
+      const old = [...tiles].filter(([, v]) => v.used !== frame).sort((a, b) => a[1].used - b[1].used);
+      for (const [k, v] of old.slice(0, tiles.size - KEEP_TILES)) {
+        tiles.delete(k);
+        gone.push(v);
+      }
+    }
+    const got = { list, pending, gone, total, pxKm, tiles: tiles.size };
+    // a tile just planted changes how much of the others may be drawn
+    last = pending || planted ? null : { key, got: { ...got, gone: [] } };
+    return got;
+  }
+
+  // the ground changed (a finer grid landed): every tile is planted again when
+  // there is time, and drawn as it is until then
+  function reground() {
+    last = null;
+    for (const t of tiles.values()) t.level = 0;
+  }
+  // forget every tile; they are handed back for their buffers to be freed
+  function clear() {
+    last = null;
+    const gone = [...tiles.values()];
+    tiles.clear();
+    return gone;
+  }
+  return { pick, reground, clear };
 }
 
 const vs = `
 attribute vec2 aPos;
+attribute vec3 aAt;
+attribute vec4 aTree;
+attribute vec4 aCol;
 uniform mat4 uMVP;
 uniform float uExag;
 uniform vec3 uEye;
 uniform vec3 uLight;
 uniform vec3 uShadowW;
-uniform vec4 uBand;
-uniform float uWide;
-uniform float uLast;
-uniform vec3 uAlong;
-uniform vec2 uDir;
 uniform float uCast;
+uniform vec2 uKeep;
+uniform float uPxKm;
+uniform float uCastKm;
 ${grid("W")}
 ${grid("C")}
 uniform float uHasCore;
 uniform sampler2D uSW;
 uniform sampler2D uSC;
-${NOISE}
-${LAND}
 varying vec2 vUv;
 varying vec3 vCol;
 varying vec4 vTree;
 varying vec3 vRight;
-varying float vDist;
+varying vec2 vFar;
 float ground(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
 void main() {
-  int n = int(uBand.w);
-  vec2 cell = uBand.xy + vec2(float(gl_InstanceID % n), float(gl_InstanceID / n));
-  float s = uBand.z;
-  float r1 = vhash(cell), r2 = vhash(cell + 17.31), r3 = vhash(cell + 41.7), r4 = vhash(cell + 73.9);
-  vec2 xn = (cell + 0.1 + 0.8 * vec2(r1, r2)) * s;
-  vec4 land = landAt(landEdge(xn));
-  // stands have gaps and thickets; open woodland comes in clumps
-  float clump = vnoise(xn * 5.0) * 0.6 + vnoise(xn * 17.0 + 3.1) * 0.4;
-  float share = land.a * mix(smoothstep(0.38, 0.72, clump) * 1.3, 0.6 + 0.6 * clump, land.a);
-  float k = smoothstep(0.12, 0.6, land.a);
-  float tall = mix(0.007, 0.025, k) * (0.45 + 0.8 * sqrt(r4));
-  // bands hand over by size, so nothing pops
-  float along = dot(xn - vec2(uEye.x, -uEye.z), uDir);
-  float edge = (uAlong.y - uAlong.x) * 0.12;
-  tall *= smoothstep(uAlong.x - 1e-4, uAlong.x + edge * uAlong.z, along + edge * uAlong.z * 0.5) * (1.0 - smoothstep(uAlong.y - edge * (1.0 + 2.5 * uLast), uAlong.y, along));
+  vec2 xn = vec2(aAt.x, -aAt.z);
+  vec3 at = vec3(aAt.x, (aAt.y - 0.0012) * uExag, aAt.z);
+  // the last trees kept at this distance are still growing, so nothing pops
+  float tall = aTree.y * 0.051 * uKeep.y * (uKeep.x >= 1.0 ? 1.0 : 1.0 - smoothstep(uKeep.x * 0.8, uKeep.x, aTree.x));
+  float dist = distance(at, uEye);
+  float px = tall * uExag * uPxKm / dist;
   vUv = vec2(aPos.x * 2.0 - 1.0, aPos.y);
-  if (r3 > share || tall < 0.002) {
+  if (px < ${(FADE_PX[0] * 0.5).toFixed(2)}) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  float half_ = tall * mix(0.42, 0.21, k) * (0.8 + 0.4 * r1) * uWide;
-  vec3 at = vec3(xn.x, (ground(xn) - 0.0012) * uExag, -xn.y);
+  // never thinner than most of a pixel, but fainter by as much
+  float lod = clamp(1.0 - (${TREE_KM.toFixed(3)} * uExag * uPxKm / dist - ${FADE_PX[0].toFixed(2)}) / ${(FAR_PX - FADE_PX[0]).toFixed(2)}, 0.0, 1.0);
+  float half_ = tall * aTree.z * 0.6375 * (1.0 + ${FAR_WIDE.toFixed(2)} * lod);
+  float wide = max(half_, 0.45 * dist / uPxKm);
+  vFar = vec2(dist, smoothstep(${FADE_PX[0].toFixed(2)}, ${FADE_PX[1].toFixed(2)}, px) * half_ / wide);
   vec3 to = uEye - at;
   vRight = normalize(vec3(to.z, 0.0, -to.x));
   vec3 shs = uHasCore > 0.5 && inC(xn, 1.0) ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb;
-  float sunny = dot(shs, uShadowW);
-  vTree = vec4(k, r1, sunny, land.a);
-  // juniper is grey-green, pine and fir darker; no two trees or stands the same
-  vCol = mix(vec3(0.265, 0.28, 0.21), vec3(0.195, 0.24, 0.17), k) * (0.8 + 0.4 * r2) * (0.78 + 0.44 * vnoise(xn * 1.9 + 7.7));
-  vCol.r += 0.02 * r4 * (1.0 - k);
-  vec3 p = at + vRight * vUv.x * half_ + vec3(0.0, aPos.y * tall * uExag, 0.0);
+  vTree = vec4(aTree.w, fract(aTree.x * 91.7), dot(shs, uShadowW), aCol.a);
+  vCol = aCol.rgb * 0.5;
+  vec3 p = at + vRight * vUv.x * wide + vec3(0.0, aPos.y * tall * uExag, 0.0);
   if (uCast > 0.5) {
+    // the shadows fade out before the last tile that casts any
+    vFar.y *= 1.0 - smoothstep(0.7 * uCastKm, uCastKm, dist);
     vec3 sun = normalize(uLight);
     vec2 away = -normalize(sun.xz + 1e-5) * vec2(1.0, -1.0);
     float reach = tall * min(5.0, length(sun.xz) / max(sun.y, 0.05)) * aPos.y;
     vec2 q = xn + away * reach + vec2(-away.y, away.x) * vUv.x * half_;
     p = vec3(q.x, (ground(q) + 0.0006) * uExag, -q.y);
   }
-  vDist = distance(p, uEye);
   gl_Position = uMVP * vec4(p, 1.0);
 }`;
 
@@ -163,18 +370,24 @@ varying vec2 vUv;
 varying vec3 vCol;
 varying vec4 vTree;
 varying vec3 vRight;
-varying float vDist;
+varying vec2 vFar;
 void main() {
   float v = vUv.y;
   // a conifer is a ragged spire on a bare foot, a juniper a rounded crown
-  float tier = fract(v * 6.0 + vTree.y * 3.0);
+  float tier = fract(v * (5.0 + 3.0 * vTree.y) + vTree.y * 3.0);
   float spire = pow(1.0 - v, 0.85) * (0.72 + 0.28 * (1.0 - tier)) * smoothstep(0.03, 0.12, v) + 0.06 * step(v, 0.12);
   float crown = sqrt(max(0.0, 1.0 - pow(abs(v * 1.9 - 0.95), 2.4))) * (0.86 + 0.14 * tier);
-  float w = mix(crown, spire, vTree.x);
+  // boughs: each side is ragged in its own way
+  float side = step(0.0, vUv.x);
+  float bough = sin(v * (17.0 + 9.0 * vTree.y) + vTree.y * 40.0 + side * 2.1) * 0.5 + sin(v * 41.0 + vTree.y * 90.0 + side * 4.0) * 0.5;
+  // an old pine carries its crown high on a bare trunk
+  float pine = (1.0 - abs(vTree.x * 2.0 - 1.1)) * smoothstep(0.3, 0.8, vTree.y);
+  float foot = mix(1.0, smoothstep(0.2, 0.34, v), max(pine, 0.0));
+  float w = mix(crown, spire, vTree.x) * (0.86 + 0.16 * bough) * foot + 0.05 * step(v, 0.4) * vTree.x;
   float d = w - abs(vUv.x);
-  float a = clamp(d / max(fwidth(vUv.x), 1e-4) + 0.5, 0.0, 1.0);
+  float a = clamp(d / max(fwidth(vUv.x), 1e-4) + 0.5, 0.0, 1.0) * vFar.y;
   if (a < uCut) discard;
-  float fog = clamp(1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y), 0.0, 1.0);
+  float fog = clamp(1.0 - exp(-max(vFar.x - uFogK.x, 0.0) * uFogK.y), 0.0, 1.0);
   if (uCast > 0.5) {
     // in closed forest the class colour already holds the shade
     gl_FragColor = vec4(vec3(0.02, 0.03, 0.05), a * uCastK * vTree.z * (1.0 - 0.75 * vTree.w) * (1.0 - fog));

@@ -129,7 +129,8 @@ describe("water in the renderer", () => {
     const gl = mockGL();
     const r = createRenderer(gl);
     const t = { w: 2, h: 2, cell: 1000, x0: 0, y0: 1000, minM: 0, stepM: 1, maxM: 1, heights: new Float32Array(4) };
-    r.setGrid("wide", t, new Float32Array(24), new Uint32Array([0, 1, 2]), 1.25);
+    const part = { first: 0, lo: 0, hi: 1, x: 0, z: 0, hx: 1, hz: 1, lods: [0, 0, 0, 0].map(() => ({ off: 0, count: 3 })), err: [0, 0, 0, 0] };
+    r.setGrid("wide", t, { verts: new Float32Array(9), idx: new Uint16Array(3), list: [part] }, 1.25);
     return { gl, r };
   }
 

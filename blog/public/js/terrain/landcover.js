@@ -12,6 +12,9 @@ import { FormatError } from "./format.js";
 // water is known to send back about this share of red, green and blue, and
 // whatever the imagery shows above it is haze, the same over every class.
 export const WATER = 1;
+export const PONDEROSA = 6;
+export const CONIFER = 7;
+export const JUNIPER = 8;
 export const WATER_REFLECTANCE = [0.005, 0.012, 0.03];
 
 const toLinear = (b) => (b / 255 <= 0.04045 ? b / 255 / 12.92 : ((b / 255 + 0.055) / 1.055) ** 2.4);

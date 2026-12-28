@@ -6,7 +6,7 @@ import { decodeLandCover } from "../../../blog/public/js/terrain/landcover.js";
 import { start } from "../../../blog/public/js/terrain/world.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
-import { vertices, triangles } from "../../../blog/public/js/terrain/mesh.js";
+import { meshOf } from "../../../blog/public/js/terrain/mesh.js";
 import { resolve } from "../../../blog/public/js/terrain/light.js";
 import { build, MARKUP } from "./harness.js";
 import { mockGL, called } from "./mockgl.js";
@@ -72,7 +72,7 @@ describe("drawing the town", () => {
     const gl = mockGL();
     const r = createRenderer(gl);
     const t = decode(trn(3, 2, [100, 5, -2, 3, 1, 1], { x0: -100, y0: 200, cell: 100, minM: 1000, stepM: 0.5 }));
-    r.setGrid("wide", t, vertices(t), triangles(t.w, t.h), 1.25);
+    r.setGrid("wide", t, meshOf(t), 1.25);
     return { gl, r };
   };
   const drawn = (gl) => called(gl, "drawArrays").filter((c) => c[1] === "POINTS").map((c) => c[3]);

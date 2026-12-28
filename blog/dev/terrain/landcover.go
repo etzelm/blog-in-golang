@@ -157,7 +157,7 @@ func readSage(path string) (map[int32]bool, error) {
 		if len(r) < 2 {
 			continue
 		}
-		if v, err := strconv.Atoi(r[0]); err == nil && bytes.Contains(bytes.ToLower([]byte(r[1])), []byte("sagebrush")) {
+		if v, err := strconv.ParseInt(r[0], 10, 32); err == nil && bytes.Contains(bytes.ToLower([]byte(r[1])), []byte("sagebrush")) {
 			out[int32(v)] = true
 		}
 	}

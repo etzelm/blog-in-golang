@@ -47,7 +47,11 @@ export function tierFromProbe(ms, startTier, view) {
 // rolling monitor: every SAMPLE_EVERY-th animated frame is timed with a GPU
 // sync; over WINDOW_MS, a sample above LATE_K times the frame budget is late;
 // more than DOWN_SHARE late steps down at once; fewer than UP_SHARE for
-// UP_HOLD_MS allows one step up per session
+// UP_HOLD_MS allows one step up per session. The last MIN_SAMPLES
+// count however old they are, or a device at five frames a second would never
+// have enough. After a frame over SLOW_MS every frame is timed, and
+// SLOW_FRAMES of those in a row step down at once; these extra samples stay
+// out of the share, which one in SAMPLE_EVERY frames must decide alone
 export const SAMPLE_EVERY = 10;
 export const WINDOW_MS = 8000;
 export const LATE_K = 1;
@@ -55,18 +59,24 @@ export const DOWN_SHARE = 0.4;
 export const UP_SHARE = 0.05;
 export const UP_HOLD_MS = 20000;
 export const MIN_SAMPLES = 8;
+export const SLOW_MS = 300;
+export const SLOW_FRAMES = 3;
 
-// adapt: s = { tier, samples, upAt, raised, ceiling }; returns the new state
+// adapt: s = { tier, samples, upAt, raised, ceiling }; regular = false for a
+// frame timed only because the last one was very slow. Returns the new state
 // and whether the tier changed (to tier 0: use the stills)
-export function adapt(s, t, ms, budget) {
-  const samples = s.samples.filter((x) => t - x.t < WINDOW_MS);
-  samples.push({ t, late: ms > budget * LATE_K });
-  const next = { ...s, samples };
-  if (samples.length < MIN_SAMPLES) return { state: next, changed: false };
-  const late = samples.filter((x) => x.late).length / samples.length;
+export function adapt(s, t, ms, budget, regular = true) {
+  const slow = ms > SLOW_MS ? (s.slow || 0) + 1 : 0;
+  const next = { ...s, slow, every: slow ? 1 : SAMPLE_EVERY };
+  if (regular) next.samples = [...s.samples.filter((x, i) => t - x.t < WINDOW_MS || i > s.samples.length - MIN_SAMPLES), { t, late: ms > budget * LATE_K }];
+  const samples = next.samples;
+  const crawl = slow >= SLOW_FRAMES;
+  if (!crawl && (!regular || samples.length < MIN_SAMPLES)) return { state: next, changed: false };
+  const late = crawl ? 1 : samples.filter((x) => x.late).length / samples.length;
   if (late > DOWN_SHARE) {
-    if (s.tier > 1) return { state: { ...next, tier: s.tier - 1, samples: [], upAt: 0, raised: true, reason: "adapt-down" }, changed: true };
-    return { state: { ...next, tier: 0, samples: [], reason: "adapt-too-slow" }, changed: true };
+    const down = { ...next, samples: [], slow: 0, every: SAMPLE_EVERY };
+    if (s.tier > 1) return { state: { ...down, tier: s.tier - 1, upAt: 0, raised: true, reason: "adapt-down" }, changed: true };
+    return { state: { ...down, tier: 0, reason: "adapt-too-slow" }, changed: true };
   }
   if (late < UP_SHARE && !s.raised && s.tier < (s.ceiling || 3)) {
     if (!s.upAt) return { state: { ...next, upAt: t + UP_HOLD_MS }, changed: false };

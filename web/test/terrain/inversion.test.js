@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { start } from "../../../blog/public/js/terrain/world.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
-import { vertices, triangles } from "../../../blog/public/js/terrain/mesh.js";
+import { meshOf } from "../../../blog/public/js/terrain/mesh.js";
 import { resolve } from "../../../blog/public/js/terrain/light.js";
 import { validInversion, inversionScene, clearAbove, inversionSource, MAX_INVERSION_MS, extinction, FOG_USUAL } from "../../../blog/public/js/terrain/inversion.js";
 import { build, MARKUP } from "./harness.js";
@@ -148,7 +148,7 @@ describe("the layer on the GPU", () => {
     const gl = mockGL();
     const r = createRenderer(gl);
     const t = grid();
-    r.setGrid("wide", t, vertices(t), triangles(t.w, t.h), 1.25);
+    r.setGrid("wide", t, meshOf(t), 1.25);
     gl.calls.length = 0;
     r.setInversion(null);
     r.draw(frame({ inversion: { kind: "fog", sigma: 9, topKm: 1.2 } }), L);
