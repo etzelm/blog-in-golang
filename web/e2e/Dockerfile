@@ -6,7 +6,8 @@
 # the external hosts (images, Google sign-in) are stubbed by the tests.
 ARG PW_VERSION=1.66.1
 
-# Stage 1: the Go server plus the article fixture (no AWS needed).
+# Stage 1: the Go server, the article fixture (no AWS needed), and the browser
+# scripts without their comments, as blog/Dockerfile ships them.
 FROM golang:1.27.5-alpine3.24 AS go
 WORKDIR /src/blog
 COPY blog/go.mod blog/go.sum ./
@@ -15,7 +16,8 @@ COPY blog/ ./
 COPY daemon/articles /src/daemon/articles
 RUN CGO_ENABLED=0 go build -o /out/blog-in-golang . \
  && CGO_ENABLED=0 go build -o /out/fakeaws ./dev/cmd/fakeaws \
- && go run ./dev/cmd/fixture -articles ../daemon/articles -out /out/articles.json
+ && go run ./dev/cmd/fixture -articles ../daemon/articles -out /out/articles.json \
+ && go run ./dev/cmd/minjs public/js
 
 # Stage 2: the realtor React app (the placeholder Google client id is left as is).
 FROM node:26-alpine AS realtor
