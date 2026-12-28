@@ -30,6 +30,8 @@ type liveProvider struct {
 	c     *upstream.Client
 	snow  *snowFetch
 	smoke bool // HMS smoke polygons (WEATHER_SMOKE); off in test providers
+	flow  bool // river gauges (WEATHER_FLOW); off in test providers
+	ice   bool // season temperatures for lake ice (WEATHER_ICE); off in test providers
 	// SWPC northern lights (WEATHER_AURORA); off in test providers
 	aurora bool
 }
@@ -106,6 +108,18 @@ func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
 		mu.Lock()
 		in.Smoke = sm.Smoke
 		for k, v := range sm.Stale {
+			in.Stale[k] = v
+		}
+		mu.Unlock()
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		wa := Inputs{Stale: map[string]bool{}}
+		p.gatherWater(ctx, now, &wa)
+		mu.Lock()
+		in.Flow, in.Temps = wa.Flow, wa.Temps
+		for k, v := range wa.Stale {
 			in.Stale[k] = v
 		}
 		mu.Unlock()
@@ -203,6 +217,8 @@ func newService(p provider, mode string) *Service {
 //	WEATHER_SMOKE=hms (default) | off   smoke aloft from NOAA HMS; any
 //	                       other value turns smoke off (a ground air-quality
 //	                       source such as AirNow would be a new value here)
+//	WEATHER_FLOW=off       no river gauges (OWRD, USGS)
+//	WEATHER_ICE=off        no season temperatures, so no lake ice
 //	WEATHER_AURORA=swpc (default) | off   northern lights from NOAA SWPC;
 //	                       any other value turns them off
 //	WEATHER_CACHE_DIR      disk cache (default /config/upstream-cache when
@@ -259,6 +275,8 @@ func FromEnv(userAgent string) *Service {
 		if os.Getenv("WEATHER_SNOW") != "off" {
 			lp.snow = &snowFetch{}
 		}
+		lp.flow = os.Getenv("WEATHER_FLOW") != "off"
+		lp.ice = os.Getenv("WEATHER_ICE") != "off"
 		switch sm := os.Getenv("WEATHER_SMOKE"); sm {
 		case "", "hms":
 			lp.smoke = true

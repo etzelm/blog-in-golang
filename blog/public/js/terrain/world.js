@@ -27,6 +27,7 @@ import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detail
 import { scene as wxScene, dim as wxDim, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
+import { waterScene, riverAttr, lakeState, iceLine, snowAt, validFlow, validTemps } from "./flow.js";
 import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
 
@@ -1090,11 +1091,53 @@ export async function start(root, win = window) {
   // finest grid loaded and follow it when a finer one lands. No asset, or a
   // bad one: no water, the rest of the scene carries on.
   let water = null;
+  let riverSegs = null;
   const drapeRivers = (h) => {
     st.ground = h;
     drapeLamps();
-    if (water) renderer.setWater("rivers", riverMesh(water, h));
+    if (!water) return;
+    const m = riverMesh(water, h);
+    riverSegs = m.segs;
+    renderer.setWater("rivers", m);
+    // a new mesh is plain: give it the gauges' looks again
+    flowKey = "";
+    lookRivers();
   };
+  // live water (data-world-flow="0" and data-world-ice="0" keep it plain):
+  // the looks are uploaded only when their inputs change
+  // the first applyWx fills this before any water can be loaded
+  let live = { gauges: null, temps: null };
+  let flowKey = "";
+  let iceKey = "";
+  let lakes = null;
+  function lookRivers() {
+    if (!riverSegs) return false;
+    const key = live.gauges ? live.gauges.map((g) => `${g.id}:${g.cfs}:${g.pct}`).join() : "";
+    if (key === flowKey) return false;
+    flowKey = key;
+    renderer.setWaterLook("rivers", key ? riverAttr(water, riverSegs, live.gauges, wideT.lon0, wideT.lat0) : null);
+    return true;
+  }
+  function lookLakes(snow) {
+    if (!water) return false;
+    const t = live.temps;
+    const key = t ? `${t.from} ${t.c.join()} ${snow ? snow.time : ""}` : "";
+    if (key === iceKey) return false;
+    iceKey = key;
+    lakes = key ? lakeState(water, t, snowAt(snow), wideT.lon0, wideT.lat0) : null;
+    renderer.setWaterLook("lakes", lakes && lakes.attr);
+    return true;
+  }
+  // the looks and the readout lines for this snapshot
+  function showWater(snap) {
+    live = waterScene(snap, { flow: wxOn && !st.wxBroken && root.dataset.worldFlow !== "0", ice: wxOn && !st.wxBroken && root.dataset.worldIce !== "0", low: st.tier === 1, mode: st.timeMode });
+    const r = lookRivers();
+    const l = lookLakes(snap && snap.snow);
+    set("worldFlowState", live.flowState);
+    set("worldIceState", lakes ? (lakes.frozen ? "frozen" : "open") : live.iceState);
+    set("worldIceLakes", String(lakes ? lakes.frozen : 0));
+    return { changed: r || l, lines: [live.line, lakes ? iceLine(lakes, live.temps) : ""].filter(Boolean) };
+  }
   function loadWater() {
     if (!root.dataset.worldWater) return;
     get(root.dataset.worldWater).then((buf) => {
@@ -1105,6 +1148,7 @@ export async function start(root, win = window) {
       if (renderer.oom()) return stop("gpu-oom");
       set("worldLakes", String(water.lakes.length));
       set("worldRivers", String(water.rivers.length));
+      applyWx();
       kick();
     }).catch(() => {});
   }
@@ -1174,12 +1218,13 @@ export async function start(root, win = window) {
     const smWas = st.smokeK;
     st.smokeK = sm.k;
     set("worldSmoke", sm.state);
+    const wa = showWater(snap);
     // northern lights, only with live weather: without it the cloud over them is
     // unknown. The state is published with the next frame (draw)
     const au = auroraScene(snap, { enabled: wx.active || wx.state === "moment", mode: st.timeMode });
     const auWas = st.aurora;
     st.aurora = au;
-    const extra = [sn.line, sm.line, au.line].filter(Boolean);
+    const extra = [sn.line, sm.line, au.line, ...wa.lines].filter(Boolean);
     const lines = extra.length && wx.lines.length ? [...wx.lines, ...extra] : wx.lines;
     set("worldWx", wx.state);
     root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
@@ -1213,7 +1258,7 @@ export async function start(root, win = window) {
       st.wxFrame = null;
     }
     // redraw only for a real change, and never for a hidden page
-    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k) kick();
+    if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k || wa.changed) kick();
     else if (st.visible && (!auWas || auWas.state !== au.state || auWas.k !== au.k || auWas.green !== au.green)) kick();
   }
   function wxFetch() {
@@ -1239,6 +1284,10 @@ export async function start(root, win = window) {
         if (sv) v.snow = sv;
         const smv = validSmoke(snap.smoke, Date.parse(v.now), v.status === "fixture");
         if (smv) v.smoke = smv;
+        const fl = validFlow(snap.flow, Date.parse(v.now), v.status === "fixture");
+        if (fl) v.flow = fl;
+        const lt = validTemps(snap.lakeTemp, Date.parse(v.now), v.status === "fixture");
+        if (lt) v.lakeTemp = lt;
         const auv = validAurora(snap.aurora, Date.parse(v.now), snap.status === "fixture");
         if (auv) v.aurora = auv;
         st.snap = v;

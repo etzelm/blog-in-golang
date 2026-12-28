@@ -16,6 +16,9 @@ hosts, through `src/upstream`; browsers call only our own `/api/weather`
 | NOAA NESDIS Hazard Mapping System (HMS) smoke polygons, KML | `https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/Smoke_Polygons/KML/<yyyy>/<mm>/hms_smoke<yyyymmdd>.kml` (the UTC day of now minus 3 hours) | https://www.ospo.noaa.gov/products/land/hms.html (read 2026-12-27 by the research for this round): NOAA product, public domain in the United States | No key; one file per UTC day, rewritten as analysts add satellite passes (several times a day); ETag and Last-Modified sent; a clean day is a valid file with no placemarks | At most every 30 min, 2 per hour ceiling, conditional; stale up to 12 h; only polygons near the box are kept; an analysis that ended more than 12 h ago does not count |
 | NOAA Space Weather Prediction Center, planetary K index (observed, estimated and 3 day forecast) | `https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json` (about 7 KB) | SWPC pages link https://www.weather.gov/disclaimer as their terms (read 2026-12-27): public domain, free for any lawful purpose; do not claim it as your own, imply endorsement, or present modified content as official | No key; no rate guidance published; `cache-control: max-age=60`, ETag and Last-Modified sent | At most every 15 min, 5 per hour ceiling, stale up to 3 h |
 | NOAA SWPC OVATION aurora 30 to 90 minute forecast | `https://services.swpc.noaa.gov/json/ovation_aurora_latest.json` (about 0.9 MB) | as above | as above | Only while Kp is 6.67 or more; at most every 15 min, 5 per hour ceiling, stale up to 1 h; a model run older than 90 min does not count |
+| Oregon Water Resources Department (OWRD) near real time stream gauges, 8 stations on the rivers we draw | `https://apps.wrd.state.or.us/apps/sw/hydro_near_real_time/hydro_download.aspx?station_nbr=<id>&start_date=...&end_date=...&dataset=Instantaneous_Flow&format=tsv` (about 200 rows of 15 minute values) | No terms or licence page found (2026-12-28). https://www.oregon.gov/owrd/programs/streamslakessanddams/surfacewater/SurfaceWaterData/Pages/DataProcessing.aspx: same day values have "little or no data quality review", are provisional and may change; users are asked to say so, and the readout does | No key; no rate guidance published; gauges send about hourly | Per station: at most hourly, 2 per hour ceiling, stale up to 12 h; a value older than 12 h is not used |
+| USGS Water Data API, latest discharge (parameter 00060), 3 stations | `https://api.waterdata.usgs.gov/ogcapi/v1/collections/latest-continuous/items?...` (one call for all three) | No separate terms page found for the API (2026-12-28); USGS data are US government data, treated as public domain and credited to USGS. Latest values are provisional | Works without a key within an unpublished hourly limit | At most every 30 min, 2 per hour ceiling, stale up to 12 h |
+| USDA NRCS SNOTEL, AWDB REST service, daily mean air temperature | as the SNOTEL row, with `elements=TAVG&duration=DAILY` from 1 October to yesterday (one call for all nine stations) | as the SNOTEL row | as the SNOTEL row | At most every 6 h, 1 per hour ceiling, stale up to 96 h; a record that ends more than 5 days ago is not used |
 
 Not used for smoke: EPA AirNow. Its data exchange guidelines need a form
 signed by the site owner and sent to the AirNow data centre before use; that
@@ -148,6 +151,54 @@ Fixtures: `kp-20240511.json` holds the Kp values of 2024-05-10/11 from GFZ
 Potsdam (https://kp.gfz.de, CC BY 4.0, read 2026-12-27) in SWPC's file shape.
 `ovation-storm.json` is constructed, not recorded (SWPC keeps no old OVATION
 grids), and `kp-quiet.json` is constructed too.
+
+## River flow and lake ice
+
+Rivers: 11 gauges stand on river lines the scene draws. The Oregon Water
+Resources Department runs eight of them, so those come from the state; the
+other three are the U.S. Geological Survey's. Each value is placed in its own
+month's normal range: the 10th, 25th, 50th, 75th and 90th percentile of the
+daily mean flows of 1996 to 2025, built by `dev/cmd/flownorm` into
+`flow/norms.json` and never fetched at runtime. The class words are the ones
+USGS WaterWatch uses. A river line is drawn wider or narrower by
+(flow / median)^0.26, the at-a-station width exponent of Leopold and Maddock
+(USGS Professional Paper 252, 1953), kept between 0.6 and 1.6. It is also a
+little brighter or darker with the percentile; that part is a look, not a
+measurement. Each stretch takes the nearest gauge on a river of the same name.
+A river with no gauge keeps its plain look.
+
+Lake ice is an ESTIMATE; nobody reports ice on these lakes. The daily mean air
+temperature of the SNOTEL stations since 1 October is moved to 1500 m with the
+standard atmosphere's 6.5 K per km, the median is taken (at least 3 stations a
+day), and the browser moves it to each lake's own height. Ice grows by
+Stefan's equation, 2.0 cm per root freezing degree day (C), inside the 1.7 to
+2.4 that USACE EM 1110-2-1612 gives for an average lake with snow. Two numbers
+are our own assumptions: a lake first loses its summer heat over
+30 + 30 log10(hectares) degree days, a stand-in for the depths we do not have,
+and ice thaws 0.5 cm per degree day above freezing. A lake counts as frozen
+from 2 cm. Snow lies on the ice where the snow field has 25 mm or more. The
+model knows nothing about wind, springs, inflow or reservoir levels, so
+spring-fed water (Clear Lake on the McKenzie, for one) can show ice it would
+not have.
+
+On the recorded day (2026-12-26, after a warm start to winter) it gives 12
+frozen lakes of 117, all above 1690 m (Todd, Paulina and East Lake, the lakes
+at Three Creek); Sparks, Elk and the reservoirs are open.
+
+Readout: "river flow: Deschutes at Benham Falls 464 cfs, below normal (OWRD
+and USGS, provisional)" and "lake ice: 12 of 117 lakes frozen (estimated from
+air temperatures)". Credit lines (in the snapshot): "River flow: Oregon Water
+Resources Department and U.S. Geological Survey gauges, provisional data." and
+"Lake ice: a degree-day estimate from USDA NRCS SNOTEL daily air temperatures
+(provisional), not an observation of the ice."
+
+Any time but Now, the lowest quality tier, or missing data: plain rivers and
+open lakes. Egress, only while visitors come: at most 8 OWRD answers an hour,
+2 USGS answers an hour and 4 temperature answers a day. `WEATHER_FLOW=off` and
+`WEATHER_ICE=off` turn them off.
+
+Fixtures: `water-open` is as recorded on 2026-12-26; `water-frozen` is the
+same record with colder temperatures and higher flows, constructed.
 
 ## Build-time data (no runtime calls)
 

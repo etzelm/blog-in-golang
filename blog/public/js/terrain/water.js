@@ -89,7 +89,8 @@ export function lakeMesh(w) {
 // the rivers as quads, one per segment after following the terrain every
 // RIVER_STEP_KM: each corner carries its point, the segment's other end and
 // a side (-1 or 1); the vertex shader widens it in screen pixels. height(x,
-// n) gives metres or null (outside the grids: 0).
+// n) gives metres or null (outside the grids: 0). segs names each quad's
+// river and its midpoint (km), for flow.riverAttr.
 export function riverMesh(w, height, step = RIVER_STEP_KM) {
   const pts = [];
   for (const r of w.rivers) {
@@ -106,28 +107,32 @@ export function riverMesh(w, height, step = RIVER_STEP_KM) {
     }
     pts.push(line.map(([x, n]) => [x, (height(x, n) ?? 0) / 1000, -n]));
   }
-  const segs = pts.reduce((s, l) => s + l.length - 1, 0);
-  const verts = new Float32Array(segs * 4 * 7);
-  const idx = new Uint32Array(segs * 6);
+  const n = pts.reduce((s, l) => s + l.length - 1, 0);
+  const verts = new Float32Array(n * 4 * 7);
+  const idx = new Uint32Array(n * 6);
+  const segs = [];
   let s = 0;
-  for (const l of pts) {
+  for (const [r, l] of pts.entries()) {
     for (let i = 0; i + 1 < l.length; i++, s++) {
       const [a, b] = [l[i], l[i + 1]];
       // the far end's corners see the segment backwards, so their side flips
       verts.set([...a, ...b, -1, ...a, ...b, 1, ...b, ...a, 1, ...b, ...a, -1], s * 28);
       const q = s * 4;
       idx.set([q, q + 1, q + 2, q, q + 2, q + 3], s * 6);
+      segs.push({ r, x: (a[0] + b[0]) / 2, n: -(a[2] + b[2]) / 2 });
     }
   }
-  return { verts, idx, count: idx.length };
+  return { verts, idx, count: idx.length, segs };
 }
 
 // lakes: flat at their height times the vertical scale
 const lakeVS = `
 attribute vec3 aPos;
+attribute vec2 aIce;
 uniform mat4 uMVP;
 uniform float uExag;
 uniform vec3 uEye;
+varying vec2 vLook;
 varying vec3 vPos;
 varying float vDist;
 varying float vEdge;
@@ -136,6 +141,7 @@ void main() {
   vPos = p;
   vDist = distance(p, uEye);
   vEdge = 0.0;
+  vLook = aIce;
   gl_Position = uMVP * vec4(p, 1.0);
 }`;
 
@@ -145,11 +151,13 @@ const riverVS = `
 attribute vec3 aPos;
 attribute vec3 aOther;
 attribute float aSide;
+attribute vec2 aFlow;
 uniform mat4 uMVP;
 uniform float uExag;
 uniform vec3 uEye;
 uniform vec2 uView;
 uniform float uWidth;
+varying vec2 vLook;
 varying vec3 vPos;
 varying float vDist;
 varying float vEdge;
@@ -161,7 +169,8 @@ void main() {
   vec2 d = (b.xy / max(b.w, 1e-4) - a.xy / max(a.w, 1e-4)) * uView;
   float l = length(d);
   vec2 n = l > 1e-5 ? vec2(-d.y, d.x) / l : vec2(0.0);
-  a.xy += n * aSide * uWidth / uView * a.w;
+  a.xy += n * aSide * uWidth * aFlow.x / uView * a.w;
+  vLook = vec2(aFlow.y, 0.0);
   vPos = p;
   vDist = distance(p, uEye);
   vEdge = aSide;
@@ -169,7 +178,8 @@ void main() {
 }`;
 
 // both: the sky reflected (Fresnel), a body colour lit like the ground, the
-// sun's or moon's glint on slow ripples, the terrain's distance fog
+// sun's or moon's glint on slow ripples, live flow and ice (flow.js; with no
+// data vLook is zero), the terrain's distance fog
 const waterFS = `
 uniform vec3 uEye;
 uniform vec3 uZenith;
@@ -183,6 +193,7 @@ uniform vec3 uFog;
 uniform vec2 uFogK;
 uniform float uTime;
 uniform float uRiver;
+varying vec2 vLook;
 varying vec3 vPos;
 varying float vDist;
 varying float vEdge;
@@ -203,6 +214,15 @@ void main() {
   vec3 col = mix(body, sky * 0.92, fres);
   float s = max(dot(r, normalize(uLight)), 0.0);
   col += uSunCol * (pow(s, 500.0) * 2.5 + pow(s, 60.0) * 0.12) * uSunK;
+  // a river: brighter above its normal flow, duller below (flow.flowLook)
+  if (uRiver > 0.5) col *= 1.0 + vLook.x;
+  // a lake: ice (vLook.x, how much) lit like flat ground, white where snow
+  // lies on it (vLook.y); bare ice keeps a little of the sky
+  else if (vLook.x > 0.0) {
+    vec3 lit = uAmb * 1.3 + uSun * max(normalize(uLight).y, 0.0);
+    vec3 ice = mix(vec3(0.36, 0.47, 0.54), vec3(0.84, 0.87, 0.91), vLook.y) * lit;
+    col = mix(col, mix(ice, sky * 0.92, fres * 0.4 * (1.0 - vLook.y)), vLook.x);
+  }
   float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
   col = mix(col, uFog, clamp(fog, 0.0, 1.0));
   float a = mix(1.0, 0.9 * (1.0 - smoothstep(0.35, 1.0, abs(vEdge))), uRiver);

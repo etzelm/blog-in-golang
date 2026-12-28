@@ -29,7 +29,7 @@ import (
 // that day; it is after the recorded moment, so its polygons are dropped as
 // future and only show that a real file parses to "none").
 //
-//go:embed fixtures/*.json fixtures/*.bin fixtures/*.kml
+//go:embed fixtures/*.json fixtures/*.bin fixtures/*.kml fixtures/*.tsv
 var fixtureFS embed.FS
 
 // fixtureStates are the recorded states. The snow-* states are clear
@@ -42,7 +42,7 @@ var fixtureFS embed.FS
 // polygon over the whole box), smoke-heavy (heavy over Bend inside medium
 // and light), smoke-missing (no HMS file); they carry the recorded snow.
 // The weather and snow states carry no smoke data.
-var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing"}
+var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "water-open", "water-frozen"}
 
 // auroraStates are the northern lights states (fixtureaurora.go). They are
 // kept apart because their moment is a night in May 2024, without snow or
@@ -169,6 +169,7 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	}
 	f.fixtureSnow(&in)
 	in.Smoke = f.fixtureSmoke()
+	f.fixtureWater(&in)
 	if f.name == "unavailable" {
 		return in
 	}
@@ -190,7 +191,7 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	flags := &RadarGrid{Product: productPF, Time: radar.Time, Rows: BoxRows, Cols: BoxCols, North: BoxNorth, West: BoxWest, Step: BoxStep, Cells: make([]byte, BoxRows*BoxCols)}
 	bend := in.Obs["KBDN"]
 	switch f.name {
-	case "clear", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing":
+	case "clear", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "water-open", "water-frozen":
 		bend.Text = "Clear"
 		bend.Clouds = []CloudLayer{{Amount: "CLR"}}
 		bend.CloudsRep = true
