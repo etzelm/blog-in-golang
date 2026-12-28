@@ -461,7 +461,9 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    const deck = W.deckKm > 0 && W.cover > 0;
+    // a forecast-only base (floor) is a lower bound: the real cloud may be
+    // far higher, so that sheet is never drawn from above the eye
+    const deck = W.deckKm > 0 && W.cover > 0 && !(W.floor && f.eye[1] > W.deckKm * f.exag);
     const rain = wx.count > 0 && W.rain !== false;
     const above = deck && f.eye[1] > W.deckKm * f.exag;
     if (deck && !above) drawDeck(f, L, W);
