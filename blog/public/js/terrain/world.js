@@ -832,7 +832,7 @@ export async function start(root, win = window, timeMode = "now") {
     set("worldReason", reason);
     canvas.remove();
     wxStop();
-    if (detailAbort) detailAbort.abort();
+    if (detailAbort) detailAbort.abort("gone");
     if (ltObs) ltObs.disconnect();
     for (const off of offs.splice(0)) off();
     set("explore", "0");
@@ -1138,7 +1138,7 @@ export async function start(root, win = window, timeMode = "now") {
     }
     if (!TIERS[t].detail) {
       // what is still on its way is not wanted any more
-      if (detailAbort) detailAbort.abort();
+      if (detailAbort) detailAbort.abort("gone");
       renderer.setDetail(null);
       st.detailTier = 0;
       set("worldDetail", "none");
@@ -1206,7 +1206,9 @@ export async function start(root, win = window, timeMode = "now") {
     name = tier.detail >= 3 && !env.coarse && caps.maxTextureSize >= 2490 ? "t3" : "t2";
     st.detailTier = name === "t3" ? 3 : 2;
     // one set at a time: an older one must not land on top of this one
-    if (detailAbort) detailAbort.abort();
+    // (a reason of our own: the browser's error would keep the call stack, and
+    // with it the scene, in memory)
+    if (detailAbort) detailAbort.abort("gone");
     detailAbort = new win.AbortController();
     const signal = detailAbort.signal;
     const plan = uploadPlan(name, { gl2: true, maxAnisotropy: 4 });
