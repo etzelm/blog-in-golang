@@ -12,6 +12,7 @@ import { decodeStars, starFrame, skyLimits } from "/public/js/terrain/stars.js";
 import { planetsAt, planetData } from "/public/js/terrain/planets.js";
 import { compose, SNOW_KM } from "/public/js/terrain/world.js";
 import { decodeWater, lakeMesh, riverMesh } from "/public/js/terrain/water.js";
+import { decodeLandCover, landTexture } from "/public/js/terrain/landcover.js";
 
 const q = new URLSearchParams(location.search);
 const w = Number(q.get("w")), h = Number(q.get("h")), dpr = Number(q.get("dpr") || 1);
@@ -39,6 +40,8 @@ r.setRoute(ribbon(p3, 0.022));
 const water = decodeWater(await (await fetch("/public/terrain/water.bin")).arrayBuffer());
 r.setWater("lakes", lakeMesh(water));
 r.setWater("rivers", riverMesh(water, hAt));
+// ground colours from land cover, the same asset and code as the live page
+r.setLand(landTexture(decodeLandCover(await (await fetch("/public/terrain/landcover.bin")).arrayBuffer()), true));
 const shots = sectionShots(peaks);
 const shot = shotName.startsWith("climb-") ? climbShot(wps[Number(shotName.slice(6))], Number(shotName.slice(6))) : shots[shotName];
 const c = compose(shot, { w, h }, {});

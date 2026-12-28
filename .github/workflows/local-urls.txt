@@ -44,6 +44,7 @@ http://$STUDIO_ADDR:85/public/js/terrain/shots.js
 http://$STUDIO_ADDR:85/public/js/terrain/sky.js
 http://$STUDIO_ADDR:85/public/js/terrain/tiers.js
 http://$STUDIO_ADDR:85/public/js/terrain/water.js
+http://$STUDIO_ADDR:85/public/js/terrain/landcover.js
 http://$STUDIO_ADDR:85/public/js/terrain/world.js
 http://$STUDIO_ADDR:85/public/js/terrain/wx.js
 http://$STUDIO_ADDR:85/public/terrain/NOTICE.md
@@ -92,6 +93,7 @@ http://$STUDIO_ADDR:85/public/terrain/terrain-small.bin
 http://$STUDIO_ADDR:85/public/terrain/terrain-wide-small.bin
 http://$STUDIO_ADDR:85/public/terrain/terrain-wide.bin
 http://$STUDIO_ADDR:85/public/terrain/water.bin
+http://$STUDIO_ADDR:85/public/terrain/landcover.bin
 http://$STUDIO_ADDR:85/public/site.webmanifest
 http://$STUDIO_ADDR:85/public/images/logo.svg
 http://$STUDIO_ADDR:85/public/images/awesome.png

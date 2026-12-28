@@ -6,6 +6,8 @@ Stars attribution line: Stars: Yale Bright Star Catalogue, 5th revised ed. (Hoff
 
 Planets attribution line: Planets: JPL Solar System Dynamics, Keplerian elements for approximate positions (Standish and Williams).
 
+Land cover attribution line: Land cover: USGS Annual NLCD 2024 (MRLC) and LANDFIRE 2024; colours from USGS The National Map orthoimagery. Public domain.
+
 Water attribution line: Lakes and rivers: USGS National Hydrography Dataset (NHD). Public domain.
 
 ## Sources
@@ -269,6 +271,55 @@ Modifications and build (`go run ./dev/cmd/water -src <dir> -out public/terrain/
   After the planets and the water were merged, experience-narrow-dark,
   experience-wide-dark and writing-wide-dark were rendered once more (2026-12-27) so they
   show both.
+
+## Ground colour (landcover.bin)
+
+| Data | Name and URL | Fetched | Bytes, SHA-256 |
+| --- | --- | --- | --- |
+| Land cover classes | USGS Annual NLCD, land cover 2024 (Collection 1.1), MRLC coverage service: https://www.mrlc.gov/geoserver/ows?service=WCS&version=2.0.1&request=GetCoverage, coverage `mrlc_display__Annual_NLCD_LndCov_2024_CU_C1V1-wmstest` | 2026-12-27 | 14059716, 90841ef3517c7830329122c35c74e0094f997e7dc8d75adc018605c5f287fd7d |
+| Vegetation types | LANDFIRE 2024 Existing Vegetation Type (USDA Forest Service and USGS), same service, coverage `landfire_wcs__LF2024_EVT_CONUS` | 2026-12-27 | 41575004, 8beb52b87ffa1d710e89cddb3914974ec0cccdf787f7312707610cbc89def9f2 |
+| Vegetation type names | https://landfire.gov/sites/default/files/CSV/2024/LF2024_EVT.csv | 2026-12-27 | 304624, c4d79eff91595488f8197eedf7560bb8b6b3745fc6785ae8f1d350949f934777 |
+| Orthoimagery (colours only) | USGS The National Map, USGSImageryOnly map service (mostly USDA NAIP): https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export, 2048 x 1059 JPEG | 2026-12-27 | 461184, f811585bb67e8fc65870be402b036ab6784224b0c507a2798d0f7cde896d683f |
+
+Query: all four cover 122.40 to 120.95 W, 43.70 to 44.45 N. The two coverages were asked with
+`subsettingCrs` and `outputCrs` EPSG:4326 and `format=image/geotiff`; the full URLs are in
+blog/dev/terrain/landcover_fetch.go (LandCoverSources). One pull with
+`go run ./dev/cmd/landcover -fetch <dir>` (User-Agent names this repository); the LANDFIRE
+coverage answered a connection reset once and was asked once more. Before that pull, a few
+small probe requests (service capabilities, one small test cut, the legend and the image) were
+made to find the right services.
+
+Licence: works of the United States Government (USGS, USDA) are in the public domain in the
+United States. No key, login or form. Not endorsed by USGS, USDA, MRLC or LANDFIRE.
+The MRLC coverage name of the 2024 layer ends in `-wmstest`; the answer holds the raw NLCD
+class codes. If MRLC removes it, the committed asset keeps working.
+
+Modifications and build (`go run ./dev/cmd/landcover -src <dir> -out public/terrain/landcover.bin`):
+
+* One class for every vertex cell of terrain-wide.bin (250 m) and terrain-core.bin (75 m): the
+  class most source pixels in the cell have. 14 classes: water, urban, lava, rock, ice,
+  ponderosa, mixed conifer, juniper, sagebrush, shrub, grass, crops and pasture, wetland, dry
+  grass. They are our grouping, not NLCD's or LANDFIRE's.
+* NLCD gives the main class. LANDFIRE splits forest into ponderosa (type 7053), juniper (7017)
+  and other conifers, marks sagebrush and dry grass, and marks lava (type 9160, active volcanic
+  rock and cinder; also NLCD barren below 2100 m that LANDFIRE calls alpine bedrock and scree,
+  which in this box is young basalt such as Belknap Crater). NLCD developed open space (roads
+  in forest) does not count as urban.
+* Each class colour is the median red, green and blue of the orthoimage pixels of that class.
+  The imagery was taken through air, which adds blue-green light to every pixel, so the browser
+  takes that out by dark-object subtraction (Chavez 1988, Remote Sensing of Environment 24):
+  the water class is set to the reflectance of clear, nutrient-poor lake water (0.5, 1.2 and 3 percent in red,
+  green and blue; our choice) and the same light is taken from every class. Mixed conifer goes
+  from (58, 81, 73) to (46, 62, 38), sagebrush from (138, 131, 121) to (135, 123, 108). Each class also has a canopy share (mixed conifer 1, ponderosa 0.7, juniper 0.35,
+  wetland 0.3, shrub 0.1, others 0) that the snow code uses; that is a drawing choice.
+* The browser also moves the class edges by up to 45 m of noise, so a stand does not end in a
+  row of squares, and varies the tone within a class by up to a fifth. Both are drawing choices.
+  Trees hide more of the snow the lower the eye is over the ground (gap fraction to the power
+  1 / sin of the angle, capped at 6).
+* Format LCV1 (blog/dev/terrain/landcover.go EncodeLandCover): 306082 bytes
+  (39744 gzipped), SHA-256 2535912218eda28321f5ca2573192080c1b2b01ea61dde7633cb7e680530ff85.
+* The stills in stills/ were not rendered again with this change; they still show the old
+  height-band colours until they are.
 
 ## Snow on the ground (live data, and two recorded test files)
 
