@@ -1,5 +1,6 @@
 import { GLSL as DETAIL } from "./detail.js";
 import { HALO } from "./moon.js";
+import { ATMOS } from "./sky.js";
 
 // GLSL for the world. Written once in ESSL 1.00 style; header() turns it into
 // ESSL 3.00 for WebGL2. Heights live in RGBA8 textures (R = high byte, G = low
@@ -366,6 +367,35 @@ void main() { vNdc = aPos; gl_Position = vec4(aPos, 0.9999, 1.0); }`;
 // the moon's halo profile (moon.js HALO) in GLSL, t in degrees from the centre
 const haloGLSL = HALO.map(([w, g]) => `${w.toFixed(2)} * exp(-(t / ${g.toFixed(2)}) * (t / ${g.toFixed(2)}))`).join(" + ");
 
+// the atmosphere (sky.js): in-scatter from the baked table, phase functions per
+// pixel, the same exposure and sRGB curve as sky.js display(). Below the
+// horizon the horizon row repeats.
+const atmosGLSL = `
+uniform sampler2D uAtm;
+uniform vec2 uAtmSize;
+uniform float uAtmW;
+uniform float uAtmE;
+uniform float uMieK;
+uniform vec3 uAtmSun;
+uniform mat3 uTintZ;
+uniform mat3 uTintH;
+uniform vec3 uDisc;
+uniform vec2 uDiscR;
+vec3 atmosphere(vec3 dir) {
+  vec2 h = dir.xz / max(length(dir.xz), 1e-5);
+  vec2 s = uAtmSun.xz / max(length(uAtmSun.xz), 1e-5);
+  float az = acos(clamp(dot(h, s), -1.0, 1.0)) / 3.14159265;
+  float el = sqrt(asin(clamp(dir.y, 0.0, 1.0)) / 1.57079633);
+  vec2 uv = vec2((az * (uAtmSize.x - 1.0) + 0.5) / uAtmSize.x, (el * (uAtmSize.y - 1.0) + 0.5) / (2.0 * uAtmSize.y));
+  float mu = dot(dir, uAtmSun);
+  float pr = 0.0596831 * (1.0 + mu * mu);
+  float g = ${ATMOS.g.toFixed(2)};
+  float pm = 0.119366 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
+  vec3 L = texture2D(uAtm, uv).rgb * pr + texture2D(uAtm, uv + vec2(0.0, 0.5)).rgb * mix(0.0795775, pm, uMieK);
+  vec3 c = 1.0 - exp(-uAtmE * max(L, 0.0));
+  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}`;
+
 const skyFS = `
 uniform mat4 uInvVP;
 uniform vec3 uZenith;
@@ -381,6 +411,7 @@ uniform vec3 uMoonCol;
 uniform float uMoonHalo;
 uniform vec2 uMoonR;
 varying vec2 vNdc;
+${atmosGLSL}
 // the moon (moon.js): a disc of radius uMoonR.x radians, antialiased over one
 // pixel (uMoonR.y radians), lit where its sphere faces the sun, so the lit
 // fraction and the bright limb follow the real geometry; a trace of earthshine
@@ -404,6 +435,15 @@ void main() {
   vec3 col = mix(uHorizon, uZenith, pow(smoothstep(-0.02, 0.6, up), 0.6));
   float s = max(dot(dir, normalize(uLight)), 0.0);
   col += uSunCol * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.25) * uSunK;
+  // by day and in twilight the model replaces the gradient and the sun's lobe:
+  // its aureole comes from the aerosol, and the sun is a disc of its true size
+  if (uAtmW > 0.0) {
+    float t = pow(smoothstep(-0.02, 0.6, up), 0.6);
+    vec3 sky = atmosphere(dir);
+    sky = mix(uTintH * sky, uTintZ * sky, t);
+    float cov = clamp((uDiscR.x - length(dir - uAtmSun)) / uDiscR.y + 0.5, 0.0, 1.0);
+    col = mix(col, sky + uDisc * cov * uSunK, uAtmW);
+  }
   // first-light band along the eastern horizon
   col += uGlowCol * uGlow * exp(-abs(up) * 14.0) * smoothstep(0.0, 1.0, dir.x * 0.5 + 0.5);
   col += moon(dir);

@@ -3,6 +3,7 @@
 
 import { source, starsSource } from "./shaders.js";
 import { discRad, pixelRad } from "./moon.js";
+import { IDENTITY } from "./sky.js";
 import { waterSource } from "./water.js";
 import { PRESETS, dirFrom } from "./light.js";
 
@@ -134,6 +135,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let detail = null;
   let fine = null;
   let snow = null;
+  let atm = null;
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
 
@@ -508,6 +510,38 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1i(u.uSC, 3);
   }
 
+  // the atmosphere's uniforms (sky.js): its table goes up once per bake, on a
+  // unit the other passes leave alone
+  function drawAtmosphere(u, A, f) {
+    gl.uniform1f(u.uAtmW, A ? A.w : 0);
+    if (!A) return;
+    gl.activeTexture(gl.TEXTURE7);
+    if (!atm) {
+      atm = { tex: gl.createTexture(), table: null };
+      gl.bindTexture(gl.TEXTURE_2D, atm.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, atm.tex);
+    if (atm.table !== A.table) {
+      atm.table = A.table;
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB16F, A.table.w, A.table.h * 2, 0, gl.RGB, gl.FLOAT, A.table.data);
+    }
+    gl.uniform1i(u.uAtm, 7);
+    gl.uniform2f(u.uAtmSize, A.table.w, A.table.h);
+    gl.uniform1f(u.uAtmE, A.exposure);
+    gl.uniform1f(u.uMieK, A.mieK);
+    gl.uniform3fv(u.uAtmSun, A.sunDir);
+    gl.uniformMatrix3fv(u.uTintZ, false, A.tintZ || IDENTITY);
+    gl.uniformMatrix3fv(u.uTintH, false, A.tintH || IDENTITY);
+    gl.uniform3fv(u.uDisc, A.disc);
+    // the sun is about as wide as the moon, 0.53 degrees
+    gl.uniform2f(u.uDiscR, discRad(f.fovY || 1, gl.drawingBufferHeight), pixelRad(f.fovY || 1, gl.drawingBufferHeight));
+  }
+
   // f: frame from compose(); L: light from light.js
   function draw(f, L) {
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -533,6 +567,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(s.u.uMoonCol, M.moonCol);
     gl.uniform1f(s.u.uMoonHalo, M.moonHalo);
     gl.uniform2f(s.u.uMoonR, discRad(fy, gl.drawingBufferHeight), pixelRad(fy, gl.drawingBufferHeight));
+    drawAtmosphere(s.u, L.atm, f);
     gl.bindBuffer(gl.ARRAY_BUFFER, sky);
     gl.enableVertexAttribArray(s.a.aPos);
     gl.vertexAttribPointer(s.a.aPos, 2, gl.FLOAT, false, 0, 0);
@@ -654,6 +689,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       stars = null;
     }
     gl.deleteBuffer(sky);
+    if (atm) gl.deleteTexture(atm.tex);
+    atm = null;
     gl.deleteBuffer(quad);
     gl.deleteBuffer(corners);
     for (const k in progs) gl.deleteProgram(progs[k].p);

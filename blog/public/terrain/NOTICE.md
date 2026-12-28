@@ -177,6 +177,22 @@ How it is used (blog/public/js/terrain/planets.js):
 * The Table 1 elements are valid until 2050. After that the errors grow slowly; Table 2 of
   the same page would be needed.
 
+## The sky by day and in twilight (computed, no data file)
+
+| Data | Name and URL | Read | Licence |
+| --- | --- | --- | --- |
+| Method | T. Nishita et al., "Display of the Earth taking into account atmospheric scattering", SIGGRAPH 1993; E. Bruneton and F. Neyret, "Precomputed Atmospheric Scattering", EGSR 2008; S. Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique", EGSR 2020 (light scattered more than once) | n/a | published methods, credited; our own code |
+| Coefficients | Rayleigh optical depth: B. Bodhaine et al., "On Rayleigh optical depth calculations", J. Atmos. Oceanic Technol. 16, 1854 (1999), eq. 30. Ozone and solar spectrum values as tabulated in E. Bruneton's reference implementation (https://github.com/ebruneton/precomputed_atmospheric_scattering, atmosphere/demo/demo.cc, 2017), which cites ASTM G-173 for sunlight and the Bremen ozone cross-sections (Serdyuchenko et al. 2014) | 2026-12-28 | physical constants, credited (the code there is BSD 3-clause and is not used) |
+| Colour | C. Wyman, P.-P. Sloan and P. Shirley, "Simple Analytic Approximations to the CIE XYZ Color Matching Functions", JCGT 2(2), 2013 | n/a | formulas, credited |
+
+How it is used (blog/public/js/terrain/sky.js): the browser integrates sunlight scattered by
+air and aerosol and absorbed by ozone at seven wavelengths, and turns the result into screen
+colour. It draws the sky, the glow around the sun and the distance haze while the sun is above
+12 degrees below the horizon. The aerosol amount (optical depth 0.02 at 550 nm) stands for a
+clear day and is not measured. The overall brightness is a look: it follows the page's palette
+by day and a hand-set curve in twilight, and is held back a little behind light text. Clouds
+and smoke tint the result as before.
+
 ## The Moon (computed, no data file)
 
 | Data | Name and URL | Read | Licence |

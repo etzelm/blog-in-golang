@@ -41,6 +41,7 @@ http://$STUDIO_ADDR:85/public/js/terrain/planets.js
 http://$STUDIO_ADDR:85/public/js/terrain/route.js
 http://$STUDIO_ADDR:85/public/js/terrain/shaders.js
 http://$STUDIO_ADDR:85/public/js/terrain/shots.js
+http://$STUDIO_ADDR:85/public/js/terrain/sky.js
 http://$STUDIO_ADDR:85/public/js/terrain/tiers.js
 http://$STUDIO_ADDR:85/public/js/terrain/water.js
 http://$STUDIO_ADDR:85/public/js/terrain/world.js

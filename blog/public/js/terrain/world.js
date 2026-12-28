@@ -8,8 +8,9 @@ import { perspective, lookAt, multiply, invert, project } from "./mat.js";
 import { decide, readEnv, pixelRatio, slowFirstFrame, HARD_FRAME_MS } from "./caps.js";
 import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
-import { resolve, resolveSky, themeBlend, firstLight } from "./light.js";
+import { resolve, resolveSky, themeBlend, firstLight, dirFrom, PRESETS } from "./light.js";
 import { skyState } from "./astro.js";
+import { createAtmosphere, prepareSky, tinted } from "./sky.js";
 import { moonLight } from "./moon.js";
 import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
@@ -208,6 +209,8 @@ export async function start(root, win = window) {
     return [v, tri];
   };
   const [wv, wt] = await build(wideT);
+  // the sky's lookup tables, in short steps
+  for (const _ of prepareSky()) await pause();
   while (!prep.ready()) await pause(16);
   const renderer = createRenderer(gl, prep.finish());
   renderer.setGrid("wide", wideT, wv, wt, EXAG);
@@ -292,6 +295,8 @@ export async function start(root, win = window) {
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true, planetsUp: "" };
   root.__world = st;
+  const atmosphere = createAtmosphere();
+  const DUSK_DIR = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
 
   function measure() {
     st.domKey = "";
@@ -417,7 +422,8 @@ export async function start(root, win = window) {
       st.planetsUp = starsUp ? planetsUp(planets, starFrame(ms), st.lim.lim).join(" ") : "";
     }
     const glow = freeze ? 0 : firstLight(sec) * (1 - st.sky.dayK);
-    const L = { ...resolveSky(st.sky, shot.dusk, glow), ...effects(st.sky) };
+    // the sky's colours from the atmosphere model; the lowest tier bakes a small table
+    const L = { ...atmosphere(resolveSky(st.sky, shot.dusk, glow), st.sky.sun, shot.dusk * st.sky.dayK, DUSK_DIR, st.tier < 2, freeze && !freeze.animate ? undefined : now), ...effects(st.sky) };
     if (!st.baked || (now - st.bakedAt > BAKE_MS && L.bake.some((d, i) => angle(d, st.baked[i]) > Math.max(BAKE_DEG, TIERS[st.tier].rebakeDeg)))) {
       renderer.setLights(L.bake);
       st.baked = L.bake;
@@ -438,14 +444,13 @@ export async function start(root, win = window) {
     let fogK = small ? [8, 0.022] : [12, 0.014];
     if (W) {
       // measured: cloud cover dims the sun, fog and visibility thicken the air
-      L = { ...wxDim(L, W), valley: W.fog };
       if (W.visKm != null && W.visKm < 12) fogK = [fogK[0] * Math.max(0.2, W.visKm / 12), fogK[1] * Math.min(6, 12 / Math.max(0.5, W.visKm))];
     }
     // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
-    if (st.smokeK > 0) {
-      L = smokeLight(L, st.smokeK);
-      fogK = smokeFog(fogK, st.smokeK);
-    }
+    if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
+    L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W), valley: W.fog } : x, st.smokeK));
+    const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
+    if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
     // the moon at its true size and phase, dimmed by cloud and smoke like the sun
     if (st.anim) L = { ...L, ...moonLight(st.sky, W ? W.cover : 0, st.smokeK) };
     renderer.draw({ mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null, snow: st.snowFrame }, L);
@@ -627,7 +632,7 @@ export async function start(root, win = window) {
     }
     // keep animating while something moves; otherwise wait for an event, or
     // for the animation budget's next frame
-    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging;
+    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || atmosphere.busy();
     loop(moving && !freeze);
     schedule(perf.now() - a, n >= PROBE_FRAMES);
   }
