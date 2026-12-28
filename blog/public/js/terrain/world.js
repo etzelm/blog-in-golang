@@ -30,6 +30,7 @@ import { snowScene, snowGeo, validSnow } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
+import { treeBands } from "./trees.js";
 import { waterScene, riverAttr, lakeState, iceLine, snowAt, validFlow, validTemps } from "./flow.js";
 import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
@@ -492,7 +493,7 @@ export async function start(root, win = window) {
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
-    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
+    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c), fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -966,6 +967,15 @@ export async function start(root, win = window) {
     if (renderer.oom()) return stop("gpu-oom");
     set("worldLamps", String(pts.length / 5));
     kick();
+  }
+  // standing trees near the camera (trees.js; data-world-trees="0" turns them off)
+  function treesFor(c) {
+    if (st.tier < 2 || root.dataset.worldTrees === "0") return null;
+    const bands = treeBands(c, hAt(c.eyeR[0], c.eyeR[1]) / 1000, st.tier, canvas.height);
+    // how many places the bands look at, for tests and support
+    const cells = String(bands.reduce((sum, b) => sum + b.nx * b.ny, 0));
+    if (root.dataset.worldTreeCells !== cells) set("worldTreeCells", cells);
+    return bands;
   }
   // the frame's share: how bright the lamps are, and the glow around the eye
   // (worked out again when it has moved half a kilometre)
