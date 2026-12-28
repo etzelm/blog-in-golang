@@ -25,7 +25,8 @@ import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { TIERS, FLOOR, budgetMs, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
 import { satBox } from "./sat.js";
-import { scene as wxScene, dim as wxDim, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
+import { createFeed } from "./cloudfeed.js";
+import { ago, scene as wxScene, dim as wxDim, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow, CREST_LON as SHADOW_LON } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
@@ -512,6 +513,8 @@ export async function start(root, win = window, timeMode = "now") {
     return { shot, c, L, climbing, sec, ms };
   }
 
+  const solidNow = () => !!st.feed && st.tier > 1 && st.timeMode === "now" && st.feed.state() === "live";
+
   function draw(now) {
     st.draws++;
     // layout reads first, before this frame writes anything
@@ -533,11 +536,14 @@ export async function start(root, win = window, timeMode = "now") {
     }
     // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
     if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
-    L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W, W.baseKm != null && c.eye[1] > W.baseKm * c.exag), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
+    // clouds as volumes: they shade the ground and grey the light themselves
+    const vol = solidNow() && !inv ? st.feed.frame(L, ms, c.eyeR, st.tier, st.moving) : null;
+    if (vol) L = vol.L;
+    L = tinted(L, (x) => smokeLight(vol ? { ...x, valley: W ? W.fog : 0 } : W ? { ...wxDim(x, W, W.baseKm != null && c.eye[1] > W.baseKm * c.exag), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
     // the moon at its true size and phase, dimmed by cloud and smoke like the sun
-    const cover = W ? W.cover : 0;
+    const cover = vol ? 1 - vol.beam : W ? W.cover : 0;
     if (st.anim) L = { ...L, ...moonLight(st.sky, cover, st.smokeK) };
     // northern lights: its own additive term in the sky pass (aurora.js)
     if (st.anim && st.aurora) {
@@ -561,7 +567,7 @@ export async function start(root, win = window, timeMode = "now") {
       st.scale = scale;
       canvas.style.transform = scale < 1 ? `scale(${canvas.width / Math.round(canvas.width * scale)}, ${canvas.height / Math.round(canvas.height * scale)})` : "";
     }
-    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
+    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, clouds: vol && vol.clouds, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -820,6 +826,7 @@ export async function start(root, win = window, timeMode = "now") {
     if (st.rest) win.clearTimeout(st.rest);
     for (const w of waits) win.clearTimeout(w.id);
     if (gone) gone.abort();
+    if (st.feed) st.feed.stop();
     st.timer = 0;
     st.raf = 0;
     st.lost = true;
@@ -1131,6 +1138,7 @@ export async function start(root, win = window, timeMode = "now") {
     showLand();
     // a lower tier drops the extra geometry and the big maps at once
     if (t < 2) clearForest();
+    if (st.feed && t < 2) st.feed.stop();
     if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
       renderer.setFine(null);
       renderer.setRoute(ribbon(p3, ROUTE_W));
@@ -1368,6 +1376,8 @@ export async function start(root, win = window, timeMode = "now") {
   st.wx = null;
   // applyWx never throws out: a snapshot the scene cannot use (or weather
   // programs that do not compile) turns weather off for this page view
+  // the cloud grid: only where volumes are drawn, only for now
+  if (wxOn && root.dataset.worldVolumes !== "0") st.feed = createFeed({ win, renderer, later, url: root.dataset.worldCloudsSrc || "/api/clouds", onChange: () => { if (!st.lost) { set("worldCloudVolumes", st.feed.state()); applyWx(); kick(); } } });
   function applyWx() {
     try {
       showWx();
@@ -1393,7 +1403,7 @@ export async function start(root, win = window, timeMode = "now") {
   function showWx() {
     // no copy yet and the request failed: unavailable (not "loading" forever)
     const snap = st.snap || (st.wxFailed ? WX_UNAVAILABLE : null);
-    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode, now: wallNow() });
+    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode, now: wallNow(), solid: solidNow() ? st.feed.line(wallNow(), ago) : "" });
     const was = st.wx;
     st.wx = wx;
     // snow on the ground (data-world-snow="0" keeps the fixed line)
@@ -1512,6 +1522,7 @@ export async function start(root, win = window, timeMode = "now") {
         st.snapAt = perf.now();
         st.wxFailed = false;
         applyWx();
+        if (st.feed && st.tier > 1) st.feed.ask();
         wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
       })
       .catch(() => {

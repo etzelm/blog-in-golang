@@ -12,7 +12,6 @@ import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { houseSource, roadSource, HOUSE_VERTS, HOUSE_FAR, HOUSE_STRIDE, ROAD_FLOATS } from "./town.js";
 import { PRESETS, dirFrom } from "./light.js";
 import { chunksFor } from "./mesh.js";
-import { createClouds, cloudProgram, CLOUD_PROGRAMS } from "./cloudgl.js";
 
 export function probe(canvas) {
   // the browser picks the graphics chip: a laptop with two is not made to wake
@@ -105,7 +104,6 @@ const LATE = {
   lamps: [() => ({ vs: header(true, "vs") + LAMP_VS, fs: header(true, "fs") + LAMP_FS }), ["aPos", "aLamp"]],
   stars: [() => starsSource(true), ["aDir", "aMag", "aBv"]],
   milkyway: [() => milkyWaySource(true), ["aPos"]],
-  ...Object.fromEntries(CLOUD_PROGRAMS.map((n) => [n, [() => cloudProgram(n), ["aPos"]]])),
 };
 
 // prepare compiles every program; ready() is true once the driver is done
@@ -208,7 +206,14 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // the part of the canvas this frame draws into (draw)
   let vw = 1, vh = 1;
   // clouds as volumes (cloudgl.js) and what they need of the scene
-  const volumes = createClouds(gl, (n) => late(n), sky);
+  let volumes = null;
+  function addVolumes(mod) {
+    if (volumes) return;
+    for (const n of mod.CLOUD_PROGRAMS) LATE[n] = [() => mod.cloudProgram(n), ["aPos"]];
+    volumes = mod.createClouds(gl, late, sky);
+    compile(mod.CLOUD_PROGRAMS);
+  }
+  const setVolumes = (d, next) => { if (volumes) volumes.set(d, next); };
   const hooks = { sky: drawAtmosphere, haze: setHaze, ground: drawWide };
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
@@ -1073,7 +1078,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     vw = Math.round(gl.drawingBufferWidth * (f.scale || 1));
     vh = Math.round(gl.drawingBufferHeight * (f.scale || 1));
     fNow = f;
-    const solid = !!wide && volumes.prepare(f, L, f.clouds, hooks);
+    const solid = !!volumes && !!wide && volumes.prepare(f, L, f.clouds, hooks);
     gl.viewport(0, 0, vw, vh);
     gl.clearColor(L.horizon[0], L.horizon[1], L.horizon[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1233,7 +1238,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       stars = null;
     }
     setMilkyWay(null);
-    volumes.dispose();
+    if (volumes) volumes.dispose();
+    volumes = null;
     gl.deleteBuffer(sky);
     if (atm) gl.deleteTexture(atm.tex);
     atm = null;
@@ -1276,5 +1282,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, setVolumes: volumes.set, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, addVolumes, setVolumes, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

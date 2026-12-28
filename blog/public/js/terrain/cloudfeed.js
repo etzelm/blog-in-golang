@@ -1,0 +1,123 @@
+// Gets the cloud grid (/api/clouds) for the devices that draw clouds as volumes
+// and keeps the one shown: the code and the shaders come with the first grid and
+// are built in the background, a new scan fades in over the one before it, and
+// anything missing or old leaves the flat sheet of cloud (sat.js) as it was.
+
+export const FADE_MS = 20000;
+export const FEED_TIMEOUT_MS = 10000;
+const POLL_MS = 60, BUILD_MS = 20000;
+
+export function createFeed({ win, renderer, later, onChange, url, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
+  const s = { state: "off", cur: null, next: null, since: 0, busy: null, lib: null };
+  const drop = () => {
+    if (s.cur) renderer.setVolumes(null);
+    s.cur = s.next = null;
+  };
+  const say = (state) => {
+    s.state = state;
+    onChange();
+  };
+
+  // the shaders link in the background; a driver that takes too long, or a
+  // program that does not link, leaves the sheet
+  const built = () => new Promise((done, fail) => {
+    const until = win.performance.now() + BUILD_MS;
+    const look = () => {
+      if (renderer.compiled()) done();
+      else if (win.performance.now() > until) fail(new Error("clouds: shaders"));
+      else later(look, POLL_MS);
+    };
+    look();
+  });
+
+  async function code() {
+    const [gl, lib] = await load();
+    renderer.addVolumes(gl);
+    await built();
+    s.lib = lib;
+  }
+
+  async function ask() {
+    if (s.busy || s.state === "broken") return;
+    const ac = (s.busy = new win.AbortController());
+    const to = win.setTimeout(() => ac.abort(), FEED_TIMEOUT_MS);
+    let body = null;
+    try {
+      const r = await win.fetch(url, { priority: "low", signal: ac.signal, credentials: "omit" });
+      if (r.status === 200) body = await r.arrayBuffer();
+      // the server has none (switched off, a source is down)
+      else if (r.status === 204 && s.cur) {
+        drop();
+        say("none");
+      }
+    } catch (e) { /* offline, slow, called off: the last grid stays until it is old */ }
+    win.clearTimeout(to);
+    if (body) {
+      try {
+        if (!s.lib) await code();
+        if (!ac.signal.aborted) show(s.lib.decodeClouds(body));
+      } catch (e) {
+        // this device cannot draw them: not tried again on this page
+        drop();
+        say("broken");
+      }
+    }
+    if (s.busy === ac) s.busy = null;
+  }
+
+  function show(d) {
+    // a body the page cannot read: the last good grid stays until it is old
+    if (!d || (s.cur && d.time <= (s.next || s.cur).time)) return;
+    if (s.next) s.cur = s.next;
+    const first = !s.cur;
+    if (first) s.cur = d;
+    else s.next = d;
+    s.since = win.performance.now();
+    renderer.setVolumes(s.cur, first ? null : d);
+    say("live");
+  }
+
+  // for one picture: L the clear sky's light, eye in km (east, north, up)
+  function frame(L, ms, eye, tier, moving) {
+    const newest = s.next || s.cur;
+    if (!newest) return null;
+    if (ms - newest.time > s.lib.MAX_CLOUD_MS || ms < newest.time - s.lib.MAX_CLOUD_MS) {
+      drop();
+      s.state = "old";
+      return null;
+    }
+    let mix = 0;
+    if (s.next) {
+      mix = Math.min(1, (win.performance.now() - s.since) / FADE_MS);
+      if (mix === 1) {
+        s.cur = s.next;
+        s.next = null;
+        mix = 0;
+        renderer.setVolumes(s.cur);
+      }
+    }
+    const [x, n, z] = eye;
+    const a = s.lib.overLand(s.cur, z), b = s.next ? s.lib.overLand(s.next, z) : a;
+    const under = { down: a.down + (b.down - a.down) * mix, beam: a.beam + (b.beam - a.beam) * mix };
+    return { L: s.lib.under(L, under), beam: under.beam, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? CLEAR_KM : 0 } };
+  }
+
+  // the readout's words: what is measured, and what is not
+  function line(ms, ago) {
+    const d = s.next || s.cur;
+    if (!d) return "";
+    const base = d.lower.any && d.lower.from && d.lower.from !== "forecast" ? `, base from ${d.lower.from}` : "";
+    return `clouds: top and thickness measured by GOES-18 ${ago(ms - d.time)}${base}, detail finer than 2 km filled in`;
+  }
+
+  function stop() {
+    if (s.busy) s.busy.abort();
+    s.busy = null;
+    drop();
+    s.state = "off";
+  }
+  return { ask, frame, line, stop, state: () => s.state };
+}
+
+// from inside a cloud there is nothing to see: the air this close is kept clear
+export const CLEAR_KM = 5;

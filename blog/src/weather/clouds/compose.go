@@ -290,12 +290,22 @@ func Compose(in Input) *Field {
 	}
 	westBase, westOk := in.Upwind.MoistBase(900, 90)
 	var ices, covers, tops, lowTops, inner []float64
+	cols, seen, rests := make([]column, N*N), make([]bool, N*N), make([]float64, N*N)
+	for i := range cols {
+		lat, lon := LatLon(MidX+Axis(i%N), MidN-Axis(i/N))
+		cols[i], seen[i] = in.see(lat, lon)
+		if seen[i] && !(cols[i].top < lowTopM && cols[i].ice < 0.5) {
+			rests[i] = cols[i].tau - cols[i].upTau
+		}
+	}
+	// what is left under the cold layer is a small difference of two large
+	// numbers: only its mean over some pixels says anything
+	even(rests, 3)
 	for row := range N {
 		for col := range N {
 			x, n := MidX+Axis(col), MidN-Axis(row)
-			lat, lon := LatLon(x, n)
 			i := row*N + col
-			c, ok := in.see(lat, lon)
+			c, ok := cols[i], seen[i]
 			// what the airports know here: the nearest reports weigh most
 			sw, scover, sbase := 0.0, 0.0, 0.0
 			for _, l := range lows {
@@ -332,9 +342,13 @@ func Compose(in Input) *Field {
 						*dn = Cell{float32(c.top), float32(math.Max(base, floor)), float32(c.tau * k)}
 					}
 				} else {
-					rest = c.tau - c.upTau
+					rest = rests[i]
 					base := c.top - Thickness(c.upTau, topK)
 					base = math.Max(base, floor)
+					if reach > 0 {
+						// a deep cloud over an airport ends at the base it reports
+						base += (math.Max(base, sbase) - base) * reach
+					}
 					if base > c.top-120 {
 						base = c.top - 120
 					}
@@ -344,10 +358,7 @@ func Compose(in Input) *Field {
 			}
 			// a lower layer: light stopped below the cold one, or an airport's word
 			if dn.Tau == 0 {
-				tau := 0.0
-				if rest > 2.5 {
-					tau = rest
-				}
+				tau := rest * ramp(1, 4, rest)
 				if reach > 0 {
 					tau += (math.Max(tau, 9*scover) - tau) * reach
 				}
@@ -359,18 +370,13 @@ func Compose(in Input) *Field {
 						base, has = sbase, true
 					}
 				}
-				if tau > 0.3 && has && floor < base {
+				// a base inside the cold layer is that layer's own
+				if tau > 0.3 && has && floor < base && (up.Tau == 0 || base < float64(up.BaseM)-250) {
 					top := base + Thickness(tau, in.Air.At(base+700).K)
-					switch {
-					case up.Tau > 0 && c.opaque && float64(up.BaseM) < top+300:
-						// one deep cloud, down to the lower base
-						up.BaseM = float32(math.Min(float64(up.BaseM), base))
-					case up.Tau > 0 && top > float64(up.BaseM)-150:
-						top = math.Max(base+150, float64(up.BaseM)-150)
-						*dn = Cell{float32(top), float32(base), float32(tau)}
-					default:
-						*dn = Cell{float32(top), float32(base), float32(tau)}
+					if up.Tau > 0 && top > float64(up.BaseM)-100 {
+						top = math.Max(base+150, float64(up.BaseM)-100)
 					}
+					*dn = Cell{float32(top), float32(base), float32(tau)}
 				} else if tau > 0.3 && up.Tau > 0 {
 					up.Tau += float32(rest)
 				}
@@ -417,6 +423,28 @@ func Compose(in Input) *Field {
 	}
 	f.Lower.Ice = ramp(262, 245, in.Air.At(hl).K)
 	return f
+}
+
+// even spreads each cell over its neighbours, n times.
+func even(v []float64, n int) {
+	for range n {
+		old := slices.Clone(v)
+		for i := range v {
+			sum, w := 0.0, 0.0
+			for dr := -1; dr <= 1; dr++ {
+				for dc := -1; dc <= 1; dc++ {
+					r, q := i/N+dr, i%N+dc
+					if r < 0 || r >= N || q < 0 || q >= N {
+						continue
+					}
+					k := float64((2 - dr*dr) * (2 - dc*dc))
+					sum += k * old[r*N+q]
+					w += k
+				}
+			}
+			v[i] = sum / w
+		}
+	}
 }
 
 // settle evens out the jumps between neighbouring cells that come from the
