@@ -10,6 +10,8 @@ Land cover attribution line: Land cover: USGS Annual NLCD 2024 (MRLC) and LANDFI
 
 Water attribution line: Lakes and rivers: USGS National Hydrography Dataset (NHD). Public domain.
 
+Night lights attribution line: Night lights: VIIRS Day/Night Band monthly composites by the Earth Observation Group (Payne Institute, Colorado School of Mines) from NOAA NCEI data, via World Bank Light Every Night. CC BY 4.0.
+
 ## Sources
 
 | Data | Name and URL | Last-Modified | SHA-256 |
@@ -205,8 +207,8 @@ and smoke tint the result as before.
 How it is drawn (blog/public/js/terrain/moon.js, shaders.js skyFS):
 
 * A disc of the mean angular diameter, 0.518 degrees (the real size runs from about 0.49 to
-  0.56). At the hero view (26 degree field of view) that is 17.6 device pixels wide at
-  1440x900 and 35.2 at twice the pixel density; on a 390x844 phone (73 degrees) 5.1 CSS
+  0.56). At the hero view (24 degree field of view) that is 19.1 device pixels wide at
+  1440x900 and 38.3 at twice the pixel density; on a 390x844 phone (73 degrees) 5.1 CSS
   pixels, 15.4 device pixels at three times. It is never drawn under 2.5 device pixels and
   is antialiased over one pixel. No surface detail and no image.
 * The phase comes from the geometry: a point on the disc is lit where the Moon's sphere
@@ -271,6 +273,60 @@ Modifications and build (`go run ./dev/cmd/water -src <dir> -out public/terrain/
   After the planets and the water were merged, experience-narrow-dark,
   experience-wide-dark and writing-wide-dark were rendered once more (2026-12-27) so they
   show both.
+
+## Town lights and sky glow (lights.bin)
+
+| Data | Name and URL | Fetched | SHA-256 of the saved cut |
+| --- | --- | --- | --- |
+| Night radiance, October 2022 | https://globalnightlight.s3.amazonaws.com/composites/npp_202210_ops/DNB_npp_20221001-20221031_global_ecm-slexcl_v10_ops.avg_rade9.tif | 2026-12-27 | 19e8fc42e13ec0258688b00336a4477fffb3a88d31cdf4104e941ff3b4e94925 |
+| Night radiance, October 2023 | https://globalnightlight.s3.amazonaws.com/composites/npp_202310_ops/DNB_npp_20231001-20231031_global_ecm-slexcl_v10_ops.avg_rade9.tif | 2026-12-27 | ec047cf4b959556092f7094de02499fcd2ec6e03875bbc16212c8022d2119df7 |
+| Night radiance, October 2024 | https://globalnightlight.s3.amazonaws.com/composites/npp_202410_ops/DNB_npp_20241001-20241031_global_ecmcfg_v10_ops.avg_rade9.tif | 2026-12-27 | d9f2bbc0868bb777c45f59bb86ddd14d599d71c6fce4a0e469737abe64847ccc |
+
+Each file is a global GeoTIFF of about 4 GB. Only the header, the tags and the tiles over
+43.55 to 44.75 N, 122.20 to 120.65 W were read, with HTTP range requests (373 x 289 cells of
+15 arc-seconds). No login or key.
+
+Licence and terms (read 2026-12-27):
+
+* The producer of the composites, the Earth Observation Group, says its VIIRS Nighttime
+  Lights data are available under Creative Commons Attribution 4.0
+  (https://eogdata.mines.edu/products/vnl/). Credit: Earth Observation Group, Payne Institute
+  for Public Policy.
+* The open-data registry entry of the bucket
+  (https://github.com/awslabs/open-data-registry, datasets/wb-light-every-night.yaml) gives
+  the licence as "World Bank Open Database License (ODbL)" but links it to
+  https://creativecommons.org/licenses/by/4.0/. The label and the link disagree; we follow
+  the link, which matches the producer. The bucket's own STAC catalogue says "MIT".
+* The underlying observations are NOAA's (NCEI).
+
+Modifications and build (`go run ./dev/cmd/lights -fetch <dir>`, then
+`go run ./dev/cmd/lights -src <dir> -out public/terrain/lights.bin`):
+
+* Per pixel median of the three months. Radiance of 0.6 nW/cm2/sr or less is stored as dark
+  (8146 cells are lit).
+* One byte per cell on a log scale (format LGT1, blog/dev/terrain/lights.go EncodeLights):
+  107845 bytes, 8031 gzipped, SHA-256
+  dcc25687030deebd634ba71377f92e9b0c2c3f88c368e03108a6c6e982216c99.
+* Radiance is turned into people by one factor (13.26 per nW/cm2/sr of a cell): the light
+  within 9 km of Bend stands for its 2020 Census population, 99,178.
+* Derived data, not endorsed by the Earth Observation Group, NOAA or the World Bank.
+
+How it is drawn (blog/public/js/terrain/lights.js):
+
+* Ground lights: small warm points, at most 8, 20 or 40 per cell by quality tier, only in
+  cells of 1.5 nW/cm2/sr or more. Their places inside a cell are random (a fixed hash): the
+  satellite does not resolve single lamps. They come on as the sun sets (0 to 6 degrees below
+  the horizon) and go off at dawn. They do not light the ground around them.
+* Sky glow (tiers 2 and 3): Walker's law (M. F. Walker, PASP 89, 405, 1977): 45 degrees up
+  toward a town of P people d km away the sky is brighter than natural by 0.01 P d^-2.5.
+  Lit cells are gathered into blocks about 4 by 6 km. The law was measured outside towns and
+  has no limit inside one, so d is held level under about 6 km. That gives the middle of Bend
+  about 19.3 mag/arcsec2, the sky of a small city; our choice, not a measurement of Bend.
+  The spread over azimuth and height and the colour are our own simple shapes, not part of
+  the law and not measured. Stars there are lost by the change in naked-eye limiting
+  magnitude (B. E. Schaefer, PASP 102, 212, 1990) from a natural 21.9 mag/arcsec2.
+* Not modelled: cloud or snow reflecting the glow back, smoke and haze scattering it, and
+  mountains shading it (the terrain only covers the sky behind it).
 
 ## Ground colour (landcover.bin)
 

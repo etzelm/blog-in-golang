@@ -16,6 +16,7 @@ import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
+import { decodeLamps, lampPoints, glowSources, glowProfile, lampsOn, glowOn } from "./lights.js";
 import { decodeLandCover, landTexture } from "./landcover.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
@@ -305,7 +306,9 @@ export async function start(root, win = window) {
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
     anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode: "now", timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
-    cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true, planetsUp: "" };
+    cat: null, starsReq: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
+    // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
+    lampsReq: false, lampGrid: null, sources: null, ground: null, town: null };
   root.__world = st;
   const atmosphere = createAtmosphere();
   const DUSK_DIR = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
@@ -441,6 +444,7 @@ export async function start(root, win = window) {
       st.baked = L.bake;
       st.bakedAt = now;
     }
+    if (lampsOn(st.sky.sun.alt) > 0 && (freeze || st.probe.length >= PROBE_FRAMES)) loadLamps();
     c.time = freeze ? 0 : sec;
     return { shot, c, L, climbing, sec, ms };
   }
@@ -465,7 +469,7 @@ export async function start(root, win = window) {
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
     // the moon at its true size and phase, dimmed by cloud and smoke like the sun
     if (st.anim) L = { ...L, ...moonLight(st.sky, W ? W.cover : 0, st.smokeK) };
-    renderer.draw({ mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null, snow: st.snowFrame }, L);
+    renderer.draw({ mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null, snow: st.snowFrame }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -901,6 +905,47 @@ export async function start(root, win = window) {
       });
     }
   }
+  // town lights (VIIRS radiance, built once; data-world-lights on the hero),
+  // asked for once, and only when the real sky has the lamps on. Ground
+  // lights on every live tier, the sky glow from tier 2. No asset, or a bad
+  // one: no lights, the rest of the scene carries on.
+  function loadLamps() {
+    if (st.lampsReq || !root.dataset.worldLights) return;
+    st.lampsReq = true;
+    get(root.dataset.worldLights).then((buf) => {
+      if (st.lost) return;
+      st.lampGrid = decodeLamps(buf);
+      st.sources = glowSources(st.lampGrid, wideT.lon0, wideT.lat0);
+      drapeLamps();
+    }).catch(() => {});
+  }
+  // the points lie on the finest grid loaded; a tier change thins or fills them
+  function drapeLamps() {
+    if (!st.lampGrid) return;
+    const pts = lampPoints(st.lampGrid, st.ground || hAt, wideT.lon0, wideT.lat0, TIERS[st.tier].lampCap);
+    renderer.setLamps(pts);
+    if (renderer.oom()) return stop("gpu-oom");
+    set("worldLamps", String(pts.length / 5));
+    kick();
+  }
+  // the frame's share: how bright the lamps are, and the glow around the eye
+  // (worked out again when it has moved half a kilometre)
+  function townFrame(c) {
+    if (!st.lampGrid) return { lamps: 0, town: null };
+    const lamps = lampsOn(st.sky.sun.alt);
+    const k = TIERS[st.tier].skyGlow ? glowOn(st.sky.sun.alt, st.sky.moon) : 0;
+    let town = null;
+    if (k > 0) {
+      const x = c.eye[0];
+      const n = -c.eye[2];
+      if (!st.town || Math.hypot(x - st.town.x, n - st.town.n) > 0.5) st.town = { x, n, az: glowProfile(st.sources, x, n) };
+      town = { k, az: st.town.az };
+    }
+    const seen = town ? (k * Math.max(...town.az)).toFixed(2) : "0.00";
+    if (root.dataset.worldSkyGlow !== seen) set("worldSkyGlow", seen);
+    return { lamps, town };
+  }
+
   // tier changes: pixels, frame cap and weather budget follow at once; grids
   // loaded for a higher tier stay (reloading would cost more than it saves)
   function setTier(t, reason, keep) {
@@ -912,6 +957,7 @@ export async function start(root, win = window) {
     if (keep && !forced) writeSession(win, { tier: t, reason });
     resize();
     applyWx();
+    drapeLamps();
     showLand();
     // a lower tier drops the extra geometry and the big maps at once
     if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
@@ -1014,7 +1060,11 @@ export async function start(root, win = window) {
   // finest grid loaded and follow it when a finer one lands. No asset, or a
   // bad one: no water, the rest of the scene carries on.
   let water = null;
-  const drapeRivers = (h) => { if (water) renderer.setWater("rivers", riverMesh(water, h)); };
+  const drapeRivers = (h) => {
+    st.ground = h;
+    drapeLamps();
+    if (water) renderer.setWater("rivers", riverMesh(water, h));
+  };
   function loadWater() {
     if (!root.dataset.worldWater) return;
     get(root.dataset.worldWater).then((buf) => {

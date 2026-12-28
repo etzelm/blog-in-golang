@@ -31,7 +31,10 @@ export function mockGL(o = {}) {
     createProgram: () => ({ kind: "program", shaders: [], names: [] }),
     attachShader: (p, s) => {
       p.shaders.push(s);
-      for (const m of s.src.matchAll(/uniform\s+\w+\s+(\w+)\s*;/g)) if (!p.names.includes(m[1])) p.names.push(m[1]);
+      for (const m of s.src.matchAll(/uniform\s+\w+\s+(\w+)\s*(\[\d+\])?\s*;/g)) {
+        const n = m[2] ? m[1] + "[0]" : m[1];
+        if (!p.names.includes(n)) p.names.push(n);
+      }
     },
     readPixels: (...a) => { log("readPixels", a); o.onSync && o.onSync(); },
   };

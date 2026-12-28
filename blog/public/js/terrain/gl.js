@@ -1,10 +1,11 @@
 // Thin WebGL2 shell for the world: height textures, meshes, sky, route.
 // All maths lives in the pure modules; this file only talks to the GPU.
 
-import { source, starsSource } from "./shaders.js";
+import { header, source, starsSource } from "./shaders.js";
 import { discRad, pixelRad } from "./moon.js";
 import { IDENTITY } from "./sky.js";
 import { waterSource } from "./water.js";
+import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { PRESETS, dirFrom } from "./light.js";
 
 export function probe(canvas) {
@@ -63,7 +64,7 @@ function check(gl, l, attribs = ["aPos", "aK", "aCorner", "aInst"]) {
   const n = gl.getProgramParameter(l.p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) {
     const info = gl.getActiveUniform(l.p, i);
-    u[info.name] = gl.getUniformLocation(l.p, info.name);
+    u[info.name.replace("[0]", "")] = gl.getUniformLocation(l.p, info.name);
   }
   const a = {};
   for (const n of attribs) a[n] = gl.getAttribLocation(l.p, n);
@@ -128,6 +129,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let route = null;
   let stars = null;
   let water = null;
+  let lamps = null;
   const dead = [];
   let lights = LIGHTS;
   let exagNow = 1;
@@ -295,9 +297,54 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
   }
 
+  // town lights (lights.js lampPoints): the program is compiled when they
+  // first arrive; null or an empty list removes the points
+  function setLamps(data) {
+    if (lamps && lamps.vbo) gl.deleteBuffer(lamps.vbo);
+    if (lamps) lamps.vbo = null;
+    if (!data || !data.length) return;
+    if (!lamps) lamps = { prog: check(gl, link(gl, "lamps", { vs: header(true, "vs") + LAMP_VS, fs: header(true, "fs") + LAMP_FS }), ["aPos", "aLamp"]), vbo: null, n: 0 };
+    lamps.vbo = buffer(gl, gl.ARRAY_BUFFER, data);
+    lamps.n = data.length / 5;
+  }
+
+  // added light, hidden by the terrain in front, writing no depth
+  function drawLamps(f) {
+    if (!lamps || !lamps.vbo || !(f.lamps > 0)) return;
+    const { p, u, a } = lamps.prog;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
+    gl.uniform1f(u.uExag, f.exag);
+    gl.uniform3fv(u.uEye, f.eye);
+    gl.uniform1f(u.uK, f.lamps);
+    gl.uniform1f(u.uScale, Math.min(2, Math.max(1, gl.drawingBufferHeight / 900)));
+    gl.uniform2fv(u.uFogK, f.fogK);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.depthMask(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lamps.vbo);
+    gl.enableVertexAttribArray(a.aPos);
+    gl.vertexAttribPointer(a.aPos, 3, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(a.aLamp);
+    gl.vertexAttribPointer(a.aLamp, 2, gl.FLOAT, false, 20, 12);
+    gl.drawArrays(gl.POINTS, 0, lamps.n);
+    gl.disableVertexAttribArray(a.aPos);
+    gl.disableVertexAttribArray(a.aLamp);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  // the sky glow over towns for a program that holds TOWN_GLSL
+  function setTownGlow(u, f) {
+    const t = f.town;
+    gl.uniform1f(u.uTownK, t ? t.k : 0);
+    if (t) gl.uniform1fv(u.uTownAz, t.az);
+  }
+
   function drawStars(f) {
     const p = stars.prog;
     gl.useProgram(p.p);
+    setTownGlow(p.u, f);
     gl.uniformMatrix4fv(p.u.uMVP, false, f.mvp);
     gl.uniform3fv(p.u.uEye, f.eye);
     gl.uniformMatrix3fv(p.u.uStarRot, false, f.starRot);
@@ -568,6 +615,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     const s = progs.sky;
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(s.p);
+    setTownGlow(s.u, f);
     gl.uniformMatrix4fv(s.u.uInvVP, false, f.inv);
     gl.uniform3fv(s.u.uZenith, L.zenith);
     gl.uniform3fv(s.u.uHorizon, L.horizon);
@@ -675,6 +723,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
     gl.disableVertexAttribArray(p.a.aPos);
     if (water) drawWater(f, L);
+    drawLamps(f);
 
     if (route && f.route > 0) {
       const r = progs.route;
@@ -707,6 +756,11 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     free();
     if (route) gl.deleteBuffer(route.vbo);
     route = null;
+    if (lamps) {
+      setLamps(null);
+      gl.deleteProgram(lamps.prog.p);
+      lamps = null;
+    }
     if (water) {
       dropMesh(water.lakes);
       dropMesh(water.rivers);
@@ -745,5 +799,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setLand, setDetail, setFine, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setPlanets, setLamps, setWater, setWeather, setSnow, setDetail, setFine, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

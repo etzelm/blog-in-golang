@@ -1,6 +1,7 @@
 import { GLSL as DETAIL } from "./detail.js";
 import { GLSL as LAND } from "./landcover.js";
 import { HALO } from "./moon.js";
+import { TOWN_GLSL } from "./lights.js";
 import { ATMOS } from "./sky.js";
 
 // GLSL for the world. Written once in ESSL 1.00 style; header() turns it into
@@ -429,6 +430,7 @@ uniform vec3 uMoonCol;
 uniform float uMoonHalo;
 uniform vec2 uMoonR;
 varying vec2 vNdc;
+${TOWN_GLSL}
 ${atmosGLSL}
 // the moon (moon.js): a disc of radius uMoonR.x radians, antialiased over one
 // pixel (uMoonR.y radians), lit where its sphere faces the sun, so the lit
@@ -464,8 +466,12 @@ void main() {
   }
   // first-light band along the eastern horizon
   col += uGlowCol * uGlow * exp(-abs(up) * 14.0) * smoothstep(0.0, 1.0, dir.x * 0.5 + 0.5);
+  // the glow over towns (lights.js), added on top of the sky's own colour
+  col += townGlow(dir);
   // over a bright sky the moon turns it white, not brighter than white
   col += moon(dir) * (1.0 - clamp(col, 0.0, 1.0));
+  // half a step of noise either way, so the dark sky shows no bands
+  col += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -501,12 +507,15 @@ uniform float uDim;
 uniform float uScale;
 varying vec3 vCol;
 varying float vA;
+${TOWN_GLSL}
 void main() {
   vec3 w = uStarRot * aDir;
   gl_Position = uMVP * vec4(uEye + w * 150.0, 1.0);
   // brightness relative to a magnitude 2 star; the limit fades the faintest out
   float flux = pow(10.0, -0.4 * (aMag - 2.0));
-  float fade = (1.0 - smoothstep(uLim - 1.0, uLim, aMag)) * smoothstep(0.0, 0.07, w.y);
+  // a sky lit by towns hides the faintest stars there
+  float lim = uLim - townLoss(w);
+  float fade = (1.0 - smoothstep(lim - 1.0, lim, aMag)) * smoothstep(0.0, 0.07, w.y);
   vA = fade * uDim * clamp(0.35 + 0.65 * pow(flux, 0.35), 0.0, 1.0);
   float over = max(0.0, ${glf(SPRITE.bright)} - aMag);
   gl_PointSize = uScale * (${glf(SPRITE.base)} + ${glf(SPRITE.slope)} * clamp(3.0 - aMag, 0.0, ${glf(3 - SPRITE.bright)}) + ${glf(SPRITE.extra)} * (1.0 - exp(-${glf(SPRITE.slope)} * over / ${glf(SPRITE.extra)})));
