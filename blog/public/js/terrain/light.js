@@ -43,7 +43,8 @@ export function resolve(dayK, duskK = 0, glow = 0) {
   if (duskK > 0) p = mixPreset(p, PRESETS.dusk, duskK * dayK);
   // weights of the baked night, day and dusk shadows
   const shadowW = [1 - dayK, dayK * (1 - duskK), dayK * duskK];
-  return { ...p, dir: dirFrom(p.az, p.alt), glow, shadowW };
+  // sunShare: the part of sunK the sky may draw as the sun's lobe (no moon here)
+  return { ...p, dir: dirFrom(p.az, p.alt), glow, shadowW, sunShare: dayK };
 }
 
 // resolveSky: the light for the real sky (astro.js skyState) instead of the
@@ -69,14 +70,17 @@ export function resolveSky(sky, duskK = 0, glow = 0) {
   const moonK = moonUp ? (0.3 + 0.7 * sky.moon.frac) * smooth(-2, 10, sky.moon.alt) : 0;
   const nightLight = 0.35 + 0.65 * moonK;
   p.sun = p.sun.map((c) => c * (dayK + (1 - dayK) * nightLight));
-  p.sunK = p.sunK * (dayK + (1 - dayK) * moonK);
+  const lit = dayK + (1 - dayK) * moonK;
+  p.sunK = p.sunK * lit;
+  // the sky draws only the sun's part as a lobe; the moon is a disc (moon.js)
+  const sunShare = lit > 0 ? dayK / lit : 0;
   const day = dirFrom(sky.sun.az, Math.max(2, sky.sun.alt));
   const night = moonUp ? dirFrom(sky.moon.az, Math.max(8, sky.moon.alt)) : dirFrom(PRESETS.night.az, PRESETS.night.alt);
   const duskDir = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
   let dir = unit(lerp3(night, day, dayK));
   if (duskK > 0) dir = unit(lerp3(dir, duskDir, duskK * dayK));
   const shadowW = [1 - dayK, dayK * (1 - duskK), dayK * duskK];
-  return { ...p, dir, glow, shadowW, bake: [night, day, duskDir] };
+  return { ...p, dir, glow, shadowW, bake: [night, day, duskDir], sunShare };
 }
 
 // the theme toggle animates the light over `ms`

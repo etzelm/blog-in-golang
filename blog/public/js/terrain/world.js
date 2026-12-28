@@ -10,6 +10,7 @@ import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
 import { resolve, resolveSky, themeBlend, firstLight } from "./light.js";
 import { skyState } from "./astro.js";
+import { moonLight } from "./moon.js";
 import { animPlan, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
@@ -445,7 +446,9 @@ export async function start(root, win = window) {
       L = smokeLight(L, st.smokeK);
       fogK = smokeFog(fogK, st.smokeK);
     }
-    renderer.draw({ mvp: c.mvp, inv: c.inv, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null, snow: st.snowFrame }, L);
+    // the moon at its true size and phase, dimmed by cloud and smoke like the sun
+    if (st.anim) L = { ...L, ...moonLight(st.sky, W ? W.cover : 0, st.smokeK) };
+    renderer.draw({ mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: W ? st.wxFrame : null, snow: st.snowFrame }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);

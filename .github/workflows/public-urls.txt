@@ -36,6 +36,7 @@ https://mitchelletzel.com/public/js/terrain/labelsolve.js
 https://mitchelletzel.com/public/js/terrain/light.js
 https://mitchelletzel.com/public/js/terrain/mat.js
 https://mitchelletzel.com/public/js/terrain/mesh.js
+https://mitchelletzel.com/public/js/terrain/moon.js
 https://mitchelletzel.com/public/js/terrain/planets.js
 https://mitchelletzel.com/public/js/terrain/route.js
 https://mitchelletzel.com/public/js/terrain/shaders.js

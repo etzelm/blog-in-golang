@@ -2,6 +2,7 @@
 // All maths lives in the pure modules; this file only talks to the GPU.
 
 import { source, starsSource } from "./shaders.js";
+import { discRad, pixelRad } from "./moon.js";
 import { waterSource } from "./water.js";
 import { PRESETS, dirFrom } from "./light.js";
 
@@ -67,6 +68,9 @@ function check(gl, l, attribs = ["aPos", "aK", "aCorner", "aInst"]) {
   for (const n of attribs) a[n] = gl.getAttribLocation(l.p, n);
   return { p: l.p, u, a };
 }
+
+// no moon (a theme sky without a real time): the disc and halo add nothing
+const NO_MOON = { moonDir: [0, 1, 0], moonSun: [0, 1, 0], moonCol: [0, 0, 0], moonHalo: 0 };
 
 export const PROGRAMS = ["surface", "sky", "route", "bake"];
 // compiled only once live weather arrives, so the scene without weather
@@ -518,9 +522,17 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(s.u.uHorizon, L.horizon);
     gl.uniform3fv(s.u.uLight, L.dir);
     gl.uniform3fv(s.u.uSunCol, L.sunDisc);
-    gl.uniform1f(s.u.uSunK, L.sunK);
+    // the sun's lobe only: the moon is its own true-size disc (moon.js)
+    gl.uniform1f(s.u.uSunK, L.sunK * (L.sunShare ?? 1));
     gl.uniform3fv(s.u.uGlowCol, L.glowCol);
     gl.uniform1f(s.u.uGlow, L.glow);
+    const M = L.moonCol ? L : NO_MOON;
+    const fy = f.fovY || 1;
+    gl.uniform3fv(s.u.uMoon, M.moonDir);
+    gl.uniform3fv(s.u.uMoonSun, M.moonSun);
+    gl.uniform3fv(s.u.uMoonCol, M.moonCol);
+    gl.uniform1f(s.u.uMoonHalo, M.moonHalo);
+    gl.uniform2f(s.u.uMoonR, discRad(fy, gl.drawingBufferHeight), pixelRad(fy, gl.drawingBufferHeight));
     gl.bindBuffer(gl.ARRAY_BUFFER, sky);
     gl.enableVertexAttribArray(s.a.aPos);
     gl.vertexAttribPointer(s.a.aPos, 2, gl.FLOAT, false, 0, 0);
