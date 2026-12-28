@@ -293,6 +293,10 @@ uniform vec3 uAmbOpen;
 uniform float uValley;
 uniform float uCover;
 uniform float uDeckKm;
+uniform float uShadeOn;
+uniform sampler2D uShadeMap;
+uniform vec4 uShadeAt;
+uniform vec3 uShadeSun;
 varying vec3 vPos;
 varying float vDist;
 ${NOISE}
@@ -300,6 +304,14 @@ ${WX}
 ${SAT}
 ${DETAIL}
 ${LAND}
+// the sunlight the volumes of cloud leave (clouds.js): points on one ray of
+// the sun share a texel, at two heights
+float sunLeft(vec2 xn, float h) {
+  vec2 per = uShadeSun.xz * vec2(1.0, -1.0) / max(uShadeSun.y, 0.03) * uExag;
+  vec2 lo = (xn - per * (h - uShadeAt.z) - uShadeAt.xy) / uShadeAt.w;
+  vec2 hi = (xn - per * (h - uShadeAt.z - 1.6) - uShadeAt.xy) / uShadeAt.w;
+  return mix(texture2D(uShadeMap, lo * 0.5 + 0.5).r, texture2D(uShadeMap, hi * 0.5 + 0.5).g, clamp((h - uShadeAt.z) / 1.6, 0.0, 1.0));
+}
 uniform vec3 uEye;
 float gCanopy = -1.0;
 float gLook = 1.0;
@@ -362,7 +374,8 @@ void main() {
   // with weather uSun is the sun where no cloud is in the way, uAmb the light
   // under the clouds and uAmbOpen the light above their base
   vec3 amb = uAmb;
-  if (uCloud > 0.0 || uCover >= 0.0) {
+  if (uShadeOn > 0.5) lam *= sunLeft(xn, h);
+  else if (uCloud > 0.0 || uCover >= 0.0) {
     vec2 q = (xn - uDrift) * 0.12;
     float cl = vnoise(q) * 0.65 + vnoise(q * 2.3 + 7.1) * 0.35;
     if (uCover < 0.0) {
@@ -578,7 +591,7 @@ const haloGLSL = HALO.map(([w, g]) => `${w.toFixed(2)} * exp(-(t / ${g.toFixed(2
 // the atmosphere (sky.js): in-scatter from the baked table, phase functions per
 // pixel, the same exposure and sRGB curve as sky.js display(). Below the
 // horizon the horizon row repeats.
-const atmosGLSL = `
+export const atmosGLSL = `
 uniform sampler2D uAtm;
 uniform vec2 uAtmSize;
 uniform float uAtmW;
@@ -590,7 +603,7 @@ uniform mat3 uTintH;
 uniform vec3 uDisc;
 uniform vec2 uDiscR;
 uniform float uLow;
-vec3 atmosphere(vec3 dir) {
+vec3 skyLight(vec3 dir) {
   vec2 h = dir.xz / max(length(dir.xz), 1e-5);
   vec2 s = uAtmSun.xz / max(length(uAtmSun.xz), 1e-5);
   float az = acos(clamp(dot(h, s), -1.0, 1.0)) / 3.14159265;
@@ -600,7 +613,10 @@ vec3 atmosphere(vec3 dir) {
   float pr = 0.0596831 * (1.0 + mu * mu);
   float g = ${ATMOS.g.toFixed(2)};
   float pm = 0.119366 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
-  vec3 L = texture2D(uAtm, uv).rgb * pr + texture2D(uAtm, uv + vec2(0.0, 0.5)).rgb * mix(0.0795775, pm, uMieK);
+  return texture2D(uAtm, uv).rgb * pr + texture2D(uAtm, uv + vec2(0.0, 0.5)).rgb * mix(0.0795775, pm, uMieK);
+}
+vec3 atmosphere(vec3 dir) {
+  vec3 L = skyLight(dir);
   // the eye adapts to the bright rim of the sky by itself (sky.js rimGain)
   float gain = 1.0 + uLow * exp(-degrees(asin(clamp(dir.y, 0.0, 1.0))) / ${RIM_DEG.toFixed(1)});
   vec3 c = 1.0 - exp(-uAtmE * gain * max(L, 0.0));

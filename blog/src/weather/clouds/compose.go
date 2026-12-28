@@ -326,7 +326,11 @@ func Compose(in Input) *Field {
 					if reach > 0.1 {
 						base += (math.Min(sbase, c.top-150) - base) * reach
 					}
-					*dn = Cell{float32(c.top), float32(math.Max(base, floor)), float32(c.tau * k)}
+					// a warm thin cloud top is easily taken for a low one: where an airport
+					// sees no cloud up to above that top there is none
+					if floor < c.top-150 {
+						*dn = Cell{float32(c.top), float32(math.Max(base, floor)), float32(c.tau * k)}
+					}
 				} else {
 					rest = c.tau - c.upTau
 					base := c.top - Thickness(c.upTau, topK)
@@ -387,6 +391,8 @@ func Compose(in Input) *Field {
 			}
 		}
 	}
+	f.Upper.settle()
+	f.Lower.settle()
 	f.Cover = mean(inner, 0)
 	f.Upper.Ice = mean(ices, 1)
 	air := in.Upwind
@@ -402,6 +408,48 @@ func Compose(in Input) *Field {
 	}
 	f.Lower.Ice = ramp(262, 245, in.Air.At(hl).K)
 	return f
+}
+
+// settle evens out the jumps between neighbouring cells that come from the
+// retrieval and not from the cloud: the depth a little, the heights among
+// neighbours at about the same height, the base (mostly worked out, not
+// measured) more than the top.
+func (l *Layer) settle() {
+	for _, pass := range []struct {
+		within float64
+		base   bool
+	}{{1200, false}, {4000, true}, {4000, true}} {
+		old := slices.Clone(l.Cells)
+		for i, c := range old {
+			if c.Tau <= 0 {
+				continue
+			}
+			var top, base, tau, w float64
+			for dr := -1; dr <= 1; dr++ {
+				for dc := -1; dc <= 1; dc++ {
+					r, q := i/N+dr, i%N+dc
+					if r < 0 || r >= N || q < 0 || q >= N {
+						continue
+					}
+					o := old[r*N+q]
+					if o.Tau <= 0 || math.Abs(float64(o.TopM-c.TopM)) > pass.within {
+						continue
+					}
+					k := float64((2 - dr*dr) * (2 - dc*dc))
+					top += k * float64(o.TopM)
+					base += k * float64(o.BaseM)
+					tau += k * math.Log1p(float64(o.Tau))
+					w += k
+				}
+			}
+			n := &l.Cells[i]
+			if !pass.base {
+				n.TopM = float32(top / w)
+				n.Tau = float32(math.Expm1(tau / w))
+			}
+			n.BaseM = float32(math.Min(base/w, float64(n.TopM)-100))
+		}
+	}
 }
 
 func mean(v []float64, none float64) float64 {

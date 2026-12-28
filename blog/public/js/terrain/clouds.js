@@ -1,0 +1,634 @@
+// Volumes of cloud from our /api/clouds grid (blog/src/weather/clouds: GOES-18
+// cloud products, airport reports, NOAA's forecast). Two layers, each with a
+// measured top, base and optical depth per cell. The shader marches rays
+// through them (after A. Schneider, "The Real-Time Volumetric Cloudscapes of
+// Horizon: Zero Dawn", SIGGRAPH 2015, and "Nubis", 2017 and 2023) in the light
+// of the scene's own sky model. The noise only moves density about inside a
+// measured layer: it never adds cloud where the grid has none. Pure, apart from
+// the GLSL text.
+
+import { HAZE, atmosGLSL } from "./shaders.js";
+import { ATMOS, OBSERVER_KM, columns, transmit, toRgb, skyRadiance, RIM_DEG } from "./sky.js";
+
+export const HEIGHT_KM = 0.125 * 255, DEPTH_K = 5;
+export const MAX_CLOUD_MS = 40 * 60000;
+const SKEW_MS = 5 * 60000;
+// how far a scan is carried on by the wind before it is only a guess
+export const CARRY_S = 1200;
+
+const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
+const pair = (v, m) => Array.isArray(v) && v.length === 2 && fin(v[0], -m, m) && fin(v[1], -m, m);
+
+function layer(raw) {
+  if (!raw || !fin(raw.ice, 0, 1) || !fin(raw.broken, 0, 1) || !fin(raw.wave, 0, 1) || !pair(raw.wind, 150)) return null;
+  return { ice: raw.ice, broken: raw.broken, wave: raw.wave, wind: raw.wind, any: raw.any === true, from: typeof raw.from === "string" ? raw.from.slice(0, 20) : "" };
+}
+
+// a plane back from its differences (encode.go expect)
+function undo2(d, n) {
+  const p = new Uint8Array(d.length);
+  for (let i = 0; i < p.length; i++) {
+    const l = i % n ? p[i - 1] : 0, a = i >= n ? p[i - n] : 0, c = i % n && i >= n ? p[i - n - 1] : 0;
+    p[i] = d[i] + (c >= Math.max(l, a) ? Math.min(l, a) : c <= Math.min(l, a) ? Math.max(l, a) : l + a - c);
+  }
+  return p;
+}
+
+// decodeClouds checks the body and turns it into two RGBA textures: top, base,
+// depth code; or null for anything it cannot use
+export function decodeClouds(buf) {
+  let head;
+  const n0 = buf && buf.byteLength;
+  if (!(n0 > 8)) return null;
+  const v = new DataView(buf);
+  const len = v.getUint32(4, true);
+  if (v.getUint32(0, false) !== 0x434c4431 || !(len > 1 && len < 4096 && 8 + len < n0)) return null;
+  try {
+    head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, len)));
+  } catch (e) {
+    return null;
+  }
+  const { n, half, warp, mid } = head;
+  const upper = layer(head.upper), lower = layer(head.lower);
+  const time = Date.parse(head.time);
+  if (head.v !== 1 || !(n >= 8 && n <= 512 && n % 1 === 0) || !fin(half, 10, 1000) || !fin(warp, 0.1, 6) || !pair(mid, 500) || !fin(head.cover, 0, 1) || !(time > 0) || !upper || !lower) return null;
+  const cells = n * n;
+  if (n % 2 || n0 !== 8 + len + cells * 4.5) return null;
+  const span = { upper: [99, 0], lower: [99, 0] };
+  const tex = {};
+  let from = 8 + len;
+  const plane = (m) => {
+    const p = undo2(new Uint8Array(buf, from, m * m), m);
+    from += m * m;
+    return p;
+  };
+  for (const name of ["upper", "lower"]) {
+    const px = new Uint8Array(cells * 4);
+    const top = plane(n), base = plane(n / 2), depth = plane(n);
+    const s = span[name];
+    for (let i = 0; i < cells; i++) {
+      const b = base[(Math.floor(i / n) >> 1) * (n / 2) + ((i % n) >> 1)];
+      px.set([top[i], b, depth[i], 255], i * 4);
+      if (!depth[i]) continue;
+      s[0] = Math.min(s[0], (b / 255) * HEIGHT_KM);
+      s[1] = Math.max(s[1], (top[i] / 255) * HEIGHT_KM);
+    }
+    tex[name] = px;
+  }
+  return { n, half, warp, mid, time, ...overLand(tex, n, half, warp, mid), cover: head.cover, night: head.night === true, wave: head.wave, upper: { ...upper, span: span.upper, px: tex.upper }, lower: { ...lower, span: span.lower, px: tex.lower } };
+}
+
+// what the clouds over the terrain leave of the light: down = of all of it,
+// beam = of the sun's own beam
+const LAND_KM = 55;
+function overLand(tex, n, half, warp, mid) {
+  let down = 0, beam = 0, k = 0;
+  const at = (i) => (half * Math.sinh((((i + 0.5) / n) * 2 - 1) * warp)) / Math.sinh(warp);
+  for (let r = 0; r < n; r++) {
+    if (Math.abs(mid[1] - at(r)) > LAND_KM) continue;
+    for (let c = 0; c < n; c++) {
+      if (Math.abs(mid[0] + at(c)) > LAND_KM) continue;
+      const i = (r * n + c) * 4 + 2;
+      const tau = tauOf(tex.upper[i]) + tauOf(tex.lower[i]);
+      // cells lie closer together in the middle: count each by its size
+      const size = Math.cosh((((r + 0.5) / n) * 2 - 1) * warp) * Math.cosh((((c + 0.5) / n) * 2 - 1) * warp);
+      down += size / (1 + 0.105 * tau);
+      beam += size * Math.exp(-0.35 * tau);
+      k += size;
+    }
+  }
+  return k ? { down: down / k, beam: beam / k } : { down: 1, beam: 1 };
+}
+export const tauOf = (code) => 0.1 * (Math.pow(2, code / DEPTH_K) - 1);
+
+// where a layer has got to (km east, north) t seconds after the scan. A standing
+// wave stays where it is while the wind blows through it
+export function carried(l, s) {
+  const t = Math.max(0, Math.min(CARRY_S, s)) / 1000;
+  const k = 1 - 0.85 * l.wave * (l.ice > 0.5 ? 0.6 : 1);
+  return [l.wind[0] * t * k, l.wind[1] * t * k];
+}
+
+const DIRS = [[4, 0.12], [14, 0.2], [30, 0.27], [50, 0.24], [74, 0.17]];
+const toLin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+// light on the screen back to the sky model's units, for one exposure
+const undo = (v, e) => -Math.log(1 - Math.min(0.98, toLin(Math.max(0, v)))) / e;
+
+export const SUN_ROWS = 8, SUN_KM = 2;
+let kept = null;
+// cloudLight: sunlight at eight heights (it is still day up there after sunset
+// below), the mean light of the clear sky and of the ground, in the units of
+// the sky's table. L is the clear sky's light (light.js, sky.js); cover the
+// share under cloud
+export function cloudLight(L, down, beam = 1) {
+  const A = L.atm;
+  const e = A ? A.exposure : 1;
+  const w = A ? A.w : 0;
+  const day = A && A.sunDir[1] > -0.09;
+  const dir = day ? A.sunDir : L.dir;
+  const alt = day ? A.table.sunAlt : -90;
+  if (!kept || kept.alt !== alt) {
+    const sun = [];
+    for (let i = 0; i < SUN_ROWS; i++) {
+      const r = ATMOS.ground + Math.max(0.3, i * SUN_KM);
+      const mu = Math.sin((alt * Math.PI) / 180);
+      const over = mu > -Math.sqrt(1 - (ATMOS.ground / r) ** 2);
+      sun.push(over ? toRgb(transmit(columns(r, mu))).map((v) => Math.max(0, v)) : [0, 0, 0]);
+    }
+    const sky = [0, 0, 0];
+    if (day) {
+      for (const [el, k] of DIRS) for (const az of [20, 70, 120, 170]) skyRadiance(el, az, alt, 12).forEach((v, i) => (sky[i] += (v * k) / 4));
+    }
+    kept = { alt, sun, sky };
+  }
+  const night = (v, k) => v.map((c) => undo(c * k, e) * (1 - w));
+  const moon = night(L.sun, 0.55), dim = night(L.amb, 0.8);
+  const sun = new Float32Array(SUN_ROWS * 3);
+  kept.sun.forEach((s, i) => s.forEach((v, k) => (sun[i * 3 + k] = day ? v * Math.max(w, 0.2) : moon[k] * 6)));
+  const sky = kept.sky.map((v, k) => v * w + dim[k]);
+  // the ground sends back about a quarter (snow and dry grass) of what gets down
+  const up = Math.max(0, dir[1]);
+  const ground = sky.map((v, k) => 0.25 * down * (v + (sun[3 + k] * up) / Math.PI));
+  // the air under the clouds: their own grey, and what still gets through
+  const murk = sky.map((v, k) => (v + (sun[3 + k] * up) / Math.PI) * down * (1 - beam) * 0.8);
+  return { sun, sky, ground, murk: [...murk, beam], dir, exposure: e };
+}
+
+// under(L, d): the clear sky's light changed for the ground below the clouds d.
+// The eye settles on the clouds it looks at, the ground stays as dark as it is
+// under them; the beam is given as in the open, because the shadow map takes the
+// clouds' part of it
+const GREY = 0.62;
+export function openUp(L, d) {
+  if (!L.atm) return Math.pow(d.down, -0.4);
+  const C = cloudLight(L, d.down);
+  const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  const face = (lum(C.sky) + (lum([C.sun[3], C.sun[4], C.sun[5]]) * Math.max(0, C.dir[1])) / Math.PI) * d.down * C.exposure;
+  return Math.pow(Math.max(0.3, Math.min(2.5, GREY / Math.max(1e-6, face))), 1 - d.beam);
+}
+export function under(L, d) {
+  const e = openUp(L, d);
+  const up = Math.max(0, L.dir[1]);
+  const S = L.sun.map((v) => Math.pow(v, 2.2)), A = L.amb.map((v) => Math.pow(v, 2.2));
+  const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  const grey = lum(S) * up + lum(A);
+  // diffuse light: the blue sky's share where it is open, white from the cloud
+  const white = Math.max(0, d.down * grey - d.beam * grey) / lum(WHITE);
+  const screen = (v) => v.map((x) => Math.pow(x * e, 1 / 2.2));
+  const opened = (v, k) => v.map((c) => fromLin(1 - Math.pow(1 - Math.min(0.98, toLin(Math.max(0, c))), e * k)));
+  const air = opened(L.fog, d.down);
+  const m = lum(air);
+  const out = { ...L, sunOpen: screen(S), sun: screen(S), amb: screen(A.map((v, i) => v * d.beam + white * WHITE[i])), zenith: opened(L.zenith, 1), horizon: opened(L.horizon, 1), fog: air.map((v) => m + (v - m) * (0.3 + 0.7 * d.beam)), fogDir: L.fogDir && L.fogDir.map((v) => v * d.beam) };
+  if (L.atm) out.atm = { ...L.atm, exposure: L.atm.exposure * e };
+  return out;
+}
+const WHITE = [0.97, 1, 1.05];
+const fromLin = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+
+// tileable noise, drawn slice by slice into a 3D texture on the card: R billows
+// (Perlin noise pushed out by Worley cells), G finer cells, B fibres, A slow swell
+export const NOISE_N = 64;
+export const NOISE_FS = `
+uniform float uZ;
+varying vec2 vNdc;
+vec3 h3(vec3 p, float n) {
+  p = mod(p, n);
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973) + 0.013);
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx);
+}
+float worley(vec3 p, float n) {
+  p *= n;
+  vec3 i = floor(p), f = fract(p);
+  float d = 1.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+    vec3 o = vec3(float(x), float(y), float(z));
+    vec3 r = o + h3(i + o, n) - f;
+    d = min(d, dot(r, r));
+  }
+  return 1.0 - sqrt(d);
+}
+float perlin(vec3 p, float n) {
+  p *= n;
+  vec3 i = floor(p), f = fract(p);
+  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float v[8];
+  for (int k = 0; k < 8; k++) {
+    vec3 o = vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+    v[k] = dot(h3(i + o, n) * 2.0 - 1.0, f - o);
+  }
+  return mix(mix(mix(v[0], v[1], u.x), mix(v[2], v[3], u.x), u.y), mix(mix(v[4], v[5], u.x), mix(v[6], v[7], u.x), u.y), u.z);
+}
+float pf(vec3 p, float n) {
+  return perlin(p, n) * 0.55 + perlin(p, n * 2.0) * 0.28 + perlin(p, n * 4.0) * 0.14 + perlin(p, n * 8.0) * 0.07;
+}
+void main() {
+  vec3 p = vec3(vNdc * 0.5 + 0.5, uZ);
+  float per = pf(p, 4.0) + 0.5;
+  float wf = worley(p, 5.0) * 0.6 + worley(p, 10.0) * 0.28 + worley(p, 20.0) * 0.12;
+  float bil = clamp((per - (wf - 1.0)) / (2.0 - wf), 0.0, 1.0);
+  bil = clamp((bil - 0.42) / 0.42, 0.0, 1.0);
+  float fine = worley(p, 8.0) * 0.55 + worley(p, 16.0) * 0.3 + worley(p, 31.0) * 0.15;
+  // fibres: ridges of a noise bent by another
+  vec3 b = p + 0.06 * vec3(pf(p + 0.3, 2.0), pf(p + 0.6, 2.0), 0.0);
+  float fib = 1.0 - abs(perlin(b, 5.0) + 0.42 * perlin(b, 11.0) + 0.14 * perlin(b, 23.0)) * 1.7;
+  gl_FragColor = vec4(bil, fine, clamp(fib, 0.0, 1.0), clamp(pf(p, 2.0) * 1.1 + 0.5, 0.0, 1.0));
+}`;
+
+// the layers as density, shared by every pass. P = (x east km, n north km,
+// height km above sea level); ds = how much of it one sample stands for (km)
+export const FIELD = `
+precision highp sampler3D;
+uniform sampler2D uU;
+uniform sampler2D uL;
+uniform sampler3D uN;
+uniform vec4 uMap;
+uniform vec4 uMove;
+uniform vec4 uBlow;
+uniform vec4 uFlow;
+uniform vec4 uKindU;
+uniform vec4 uKindL;
+uniform vec3 uSunDir;
+uniform float uExag;
+const float KM = ${HEIGHT_KM.toFixed(5)};
+vec2 gridUv(vec2 p) {
+  vec2 u = asinh((p - uMap.xy) / uMap.z) / uMap.w;
+  return vec2(u.x, -u.y) * 0.5 + 0.5;
+}
+// base, top (km) and optical depth of a layer over a point
+vec3 column(sampler2D s, vec2 p) {
+  vec2 uv = gridUv(p);
+  vec4 c = textureLod(s, uv, 0.0);
+  vec2 e = min(uv, 1.0 - uv);
+  float tau = 0.1 * (exp2(c.b * ${(255 / DEPTH_K).toFixed(4)}) - 1.0) * smoothstep(0.0, 0.03, min(e.x, e.y));
+  float b = c.g * KM, t = max(c.r * KM, b + 0.05);
+  // a cloud thins out in height too where it ends
+  float thin = mix(0.3, 1.0, sqrt(clamp(tau / 0.8, 0.0, 1.0)));
+  float m = mix(b, t, 0.5);
+  return vec3(m - (m - b) * thin, m + (t - m) * thin, tau);
+}
+vec4 nz(vec3 q, float cell, float ds) { return textureLod(uN, q / cell, max(0.0, log2(ds * ${NOISE_N.toFixed(1)} / cell))); }
+// finer than the satellite sees (2 km), a layer's thickness is uneven too: the
+// mean over a cell stays as measured
+float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
+  vec2 q = vec2(dot(p, flow) * mix(1.0, 0.45, kind.x), dot(p, vec2(-flow.y, flow.x)));
+  float a = nz(vec3(q, z), 19.0, ds).a - 0.5;
+  float b = nz(vec3(q, z + 5.0), 6.1, ds).a - 0.5;
+  float c = nz(vec3(q, z + 9.0), 2.3, ds).a - 0.5;
+  return exp((a * 5.6 + b * 6.2 + c * 3.2) * mix(1.0, 0.7, kind.z) - 0.27);
+}
+vec3 colU(vec2 p, float ds) {
+  vec3 c = column(uU, p - uMove.xy);
+  c.z *= uneven(p - uBlow.xy, uKindU, uFlow.xy, 2.0, ds);
+  return c;
+}
+vec3 colL(vec2 p, float ds) {
+  vec3 c = column(uL, p - uMove.zw);
+  c.z *= uneven(p - uBlow.zw, uKindL, uFlow.zw, 11.0, ds);
+  return c;
+}
+// the share of a layer's mean density at height h (0 base .. 1 top)
+float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds) {
+  vec2 p = P.xy - blow;
+  vec2 q = vec2(dot(p, flow), dot(p, vec2(-flow.y, flow.x)));
+  // ice: fibres along the wind, trailing back as they fall
+  float ice = 0.0, wet = 0.0;
+  float calm = 1.0 - 0.75 * kind.z;
+  if (kind.x > 0.02) {
+    float s = q.x + (1.0 - h) * 3.0;
+    float a = nz(vec3(s * 0.28, q.y, P.z * 0.8), 21.0, ds * 0.6).b;
+    float b = nz(vec3(s * 0.22, q.y, P.z * 1.2) + 7.0, 6.5, ds * 0.6).b;
+    float swell = nz(vec3(p, P.z * 0.5), 46.0, ds).a;
+    float n = a * 0.5 + b * 0.2 + swell * 0.55;
+    // thin cloud is all wisps, thick cloud nearly even
+    float hard = mix(1.0, 0.35, smoothstep(0.7, 9.0, c.z)) * mix(1.0, 0.6, kind.z);
+    float f = mix(1.0, smoothstep(0.3, 1.02, n) * 2.0, hard);
+    ice = f * smoothstep(0.0, 0.3, h) * smoothstep(1.0, 0.75, h) * 1.35;
+  }
+  if (kind.x < 0.98) {
+    float n = nz(vec3(p, P.z * 1.3), mix(9.0, 6.0, kind.y), ds).r;
+    float d = nz(vec3(p, P.z * 1.2) + 3.0, 2.3, ds).g;
+    // separate cells (kind.y) leave gaps; a sheet only has a billowed top
+    float open = kind.y * 0.62;
+    float s = (n - open) / (1.0 - open) + 0.55 * (1.0 - kind.y) - 0.75 * h * h * calm;
+    s -= (1.0 - d) * 0.28 * calm * (0.35 + h);
+    // the underside is ragged, not cut off
+    float rag = nz(vec3(p, P.z * 0.9) + 5.0, 3.7, ds).r;
+    wet = smoothstep(0.0, 0.22, s) * smoothstep(0.0, 0.06 + 0.3 * rag, h) * (0.55 + 0.75 * h) * (0.6 + 0.9 * n) / (1.0 - 0.75 * open);
+  }
+  return mix(wet, ice, kind.x);
+}
+// how far z is over or under a layer (km); far where it has no cloud
+float apart(vec3 c, float z) { return c.z < 0.02 ? 9.0 : max(max(c.x - 0.28 - z, z - c.y), 0.0); }
+// a slow wave in the underside, a few hundred metres at most
+float dip(vec2 p, vec3 c, float cell, float ds) { return (nz(vec3(p, 1.7), cell, ds).a - 0.5) * min(0.55, 0.45 * (c.y - c.x)); }
+// density of one layer (1/km) at P
+float densU(vec3 P, vec3 c, float ds, out float h) {
+  // fibres are for high thin ice, not for the deep cloud that reaches down
+  vec4 kind = vec4(uKindU.x * smoothstep(3.0, 5.5, c.x), uKindU.yzw);
+  float b = c.x + dip(P.xy - uBlow.xy, c, 19.0, ds);
+  h = (P.z - b) / (c.y - b);
+  if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
+  return c.z / (c.y - c.x) * shapeOf(P, h, c, kind, uFlow.xy, uBlow.xy, ds);
+}
+float densL(vec3 P, vec3 c, float ds, out float h) {
+  float b = c.x + dip(P.xy - uBlow.zw, c, 11.0, ds);
+  h = (P.z - b) / (c.y - b);
+  if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
+  return c.z / (c.y - c.x) * shapeOf(P, h, c, uKindL, uFlow.zw, uBlow.zw, ds);
+}
+float enc(float tau) { return clamp(log2(1.0 + tau * 10.0) / 11.0, 0.0, 1.0); }
+float dec(float v) { return (exp2(v * 11.0) - 1.0) * 0.1; }
+// optical depth on the way to the sun from P: the measured layers without their
+// invented detail; a = the way straight up
+float toSun(vec3 P, out float above) {
+  float s = 0.0;
+  above = 0.0;
+  for (int k = 0; k < 2; k++) {
+    // where the way to the sun crosses the layer, by its height over P
+    for (int i = 0; i < 6; i++) {
+      vec3 here = k == 0 ? colU(P.xy, 1.4) : colL(P.xy, 1.4);
+      float lo = max(P.z, here.x), hi = here.y;
+      if (i == 0) above += here.z * clamp((hi - lo) / (here.y - here.x), 0.0, 1.0);
+      float z = max(P.z, mix(here.x, here.y, (float(i) + 0.5) / 6.0));
+      vec2 at = P.xy + uSunDir.xz * vec2(1.0, -1.0) / max(uSunDir.y, 0.03) * (z - P.z) * uExag;
+      vec3 c = k == 0 ? colU(at, 1.4) : colL(at, 1.4);
+      float seg = max(0.0, min(here.y, c.y) - max(P.z, here.x)) / 6.0;
+      if (z > c.x && z < c.y) s += c.z / (c.y - c.x) * seg / max(uSunDir.y, 0.03);
+    }
+  }
+  return s;
+}`;
+
+const QUAD_VS = `
+attribute vec2 aPos;
+uniform float uFar;
+varying vec2 vNdc;
+void main() { vNdc = aPos; gl_Position = vec4(aPos, uFar, 1.0); }`;
+
+// the light volume: 16 slices over the grid, 8 through each layer
+export const LIGHT_Z = 16;
+// the measured grid (2 km at best) drawn finer once, through a smooth curve, so
+// that no cell edges show from close by
+export const FINE_N = 384;
+const FINE_FS = `
+varying vec2 vNdc;
+uniform sampler2D uPic;
+uniform float uCells;
+void main() {
+  vec2 p = (vNdc * 0.5 + 0.5) * uCells - 0.5;
+  vec2 i = floor(p), f = p - i;
+  vec2 a = 1.0 - f;
+  vec4 wx = vec4(a.x * a.x * a.x, f.x * f.x * (3.0 * f.x - 6.0) + 4.0, a.x * a.x * (3.0 * a.x - 6.0) + 4.0, f.x * f.x * f.x) / 6.0;
+  vec4 wy = vec4(a.y * a.y * a.y, f.y * f.y * (3.0 * f.y - 6.0) + 4.0, a.y * a.y * (3.0 * a.y - 6.0) + 4.0, f.y * f.y * f.y) / 6.0;
+  vec4 s = vec4(0.0);
+  for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+    ivec2 q = clamp(ivec2(i) + ivec2(x - 1, y - 1), ivec2(0), ivec2(int(uCells) - 1));
+    s += wx[x] * wy[y] * texelFetch(uPic, q, 0);
+  }
+  gl_FragColor = vec4(s.rgb, 1.0);
+}`;
+const LIGHT_FS = `
+varying vec2 vNdc;
+uniform float uZ;
+${FIELD}
+void main() {
+  vec2 d = vec2(vNdc.x, -vNdc.y);
+  vec2 p = sinh(d * uMap.w) * uMap.z + uMap.xy;
+  float up = step(7.5, uZ);
+  vec3 c = up > 0.5 ? colU(p, 1.4) : colL(p, 1.4);
+  float a;
+  float s = toSun(vec3(p, mix(c.x, c.y, (uZ - up * 8.0) / 7.0)), a);
+  gl_FragColor = vec4(enc(s), enc(a), 0.0, 1.0);
+}`;
+
+// shadows on the ground: what is left of the sunlight at the height uShade.z
+// (R) and 1.6 km over it (G), along the sun's rays, over the terrain box
+export const SHADE_KM = 1.6;
+const SHADE_FS = `
+varying vec2 vNdc;
+uniform vec4 uShade;
+${FIELD}
+float left(vec2 p, float z) {
+  float s = 0.0;
+  for (int k = 0; k < 2; k++) {
+    vec3 here = vec3(0.0);
+    // the layer is where the ray meets it, not over the point: look twice
+    vec2 at = p;
+    for (int j = 0; j < 3; j++) {
+      here = k == 0 ? colU(at, 0.3) : colL(at, 0.3);
+      at = p + uSunDir.xz * vec2(1.0, -1.0) / max(uSunDir.y, 0.03) * (max(mix(here.x, here.y, 0.4) - z, 0.0)) * uExag;
+    }
+    float n = 8.0;
+    for (float i = 0.5; i < n; i++) {
+      float h = mix(here.x, here.y, i / n);
+      if (h < z) continue;
+      vec2 q = p + uSunDir.xz * vec2(1.0, -1.0) / max(uSunDir.y, 0.03) * (h - z) * uExag;
+      vec3 P = vec3(q, h);
+      float r;
+      float d = k == 0 ? densU(P, colU(q, 0.3), 0.25, r) : densL(P, colL(q, 0.3), 0.25, r);
+      s += d * (here.y - here.x) / n / max(uSunDir.y, 0.12);
+    }
+  }
+  // light scattered a little still comes from about where the sun is
+  return exp(-0.35 * s);
+}
+void main() {
+  vec2 p = uShade.xy + vNdc * uShade.w;
+  gl_FragColor = vec4(left(p, uShade.z), left(p, uShade.z + ${SHADE_KM.toFixed(1)}), 0.0, 1.0);
+}`;
+
+const DEPTH_VS = `
+attribute vec3 aPos;
+uniform mat4 uMVP;
+uniform float uExag;
+void main() { gl_Position = uMVP * vec4(aPos.x, aPos.y * uExag, aPos.z, 1.0); }`;
+
+const MARCH_FS = `
+precision highp sampler3D;
+varying vec2 vNdc;
+uniform mat4 uInvVP;
+uniform vec3 uEye;
+uniform sampler2D uDepth;
+uniform vec2 uTexel;
+uniform sampler3D uV;
+uniform vec4 uSpan;
+uniform vec3 uSunE[${SUN_ROWS}];
+uniform vec3 uSkyE;
+uniform vec3 uGroundE;
+uniform float uExpo;
+uniform float uStep;
+uniform float uPass;
+uniform vec4 uMurk;
+uniform vec3 uZenith;
+uniform vec3 uHorizon;
+layout(location = 1) out vec4 oGround;
+${FIELD}
+${HAZE}
+${atmosGLSL}
+// the sky's own brighter rim (shaders.js atmosphere) holds for what stands in it
+float gGain = 1.0;
+vec3 curve(vec3 L) {
+  vec3 c = 1.0 - exp(-uExpo * gGain * max(L, 0.0));
+  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+// the clear sky behind, in the same units
+vec3 skyLin(vec3 dir) {
+  float t = pow(smoothstep(-0.02, 0.6, dir.y), 0.6);
+  vec3 g = mix(uHorizon, uZenith, t);
+  vec3 lin = mix(g / 12.92, pow((g + 0.055) / 1.055, vec3(2.4)), step(0.04045, g));
+  vec3 n = -log(1.0 - min(lin, 0.98)) / uExpo;
+  return uAtmW > 0.0 ? mix(n, skyLight(vec3(dir.x, max(dir.y, 0.0), dir.z)), uAtmW) : n;
+}
+vec3 sunAt(float z) {
+  float k = clamp(z / ${SUN_KM.toFixed(1)}, 0.0, ${(SUN_ROWS - 1.001).toFixed(3)});
+  int i = int(k);
+  return mix(uSunE[i], uSunE[i + 1], k - float(i));
+}
+float hg(float mu, float g) { return 0.0795775 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5); }
+// what the air leaves of light from distance d (km) at height z
+vec3 airLeft(float d, float z) {
+  float a = uEye.y / uExag;
+  float dz = z - a;
+  float thin = abs(dz) < 0.05 ? exp(-a / 8.0) : 8.0 * (exp(-a / 8.0) - exp(-z / 8.0)) / dz;
+  float low = abs(dz) < 0.05 ? exp(-max(a - 1.1, 0.0) / 1.5) : 1.5 * (exp(-max(a - 1.1, 0.0) / 1.5) - exp(-max(z - 1.1, 0.0) / 1.5)) / dz;
+  return exp(-d * (vec3(0.0058, 0.0135, 0.0290) * thin + uFogK.y * 0.7 * clamp(low, 0.0, 1.0)));
+}
+float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+// the land far out drops below the flat map's horizon with the round earth
+float bend(float d) { float f = max(d - 60.0, 0.0); return f * f / 14650.0; }
+float distOf(vec2 uv, float z) {
+  vec4 w = uInvVP * vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+  return distance(w.xyz / w.w, uEye);
+}
+void main() {
+  vec4 a = uInvVP * vec4(vNdc, -1.0, 1.0);
+  vec4 b = uInvVP * vec4(vNdc, 1.0, 1.0);
+  vec3 dir = normalize(b.xyz / b.w - a.xyz / a.w);
+  vec2 uv = vNdc * 0.5 + 0.5;
+  // the ground in front: this texel and its neighbours, so that both pictures
+  // reach past the ridge line and the full-size depth can cut them there
+  float hit = 1e5;
+  bool open = false;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = uv + vec2(float(x), float(y)) * 1.5 * uTexel;
+    float z = textureLod(uDepth, o, 0.0).r;
+    if (z >= 1.0) open = true;
+    else if ((x == 0 && y == 0) || hit > 9e4) hit = distOf(o, z);
+  }
+  float end = 1e4;
+  if (dir.y < -1e-4) end = max(uEye.y - 1.1 * uExag, 0.0) / -dir.y;
+  if (!open) end = hit;
+  gGain = uAtmW > 0.0 ? 1.0 + uLow * exp(-degrees(asin(clamp(dir.y, 0.0, 1.0))) / ${RIM_DEG.toFixed(1)}) : 1.0;
+  float mu = dot(dir, uSunDir);
+  float one = 0.72 * hg(mu, 0.82) + 0.28 * hg(mu, -0.12);
+  float two = hg(mu, 0.35);
+  float t = 0.05, T = 1.0, far = 0.0, seen = 0.0;
+  vec3 L = vec3(0.0);
+  vec4 ground = vec4(0.0, 0.0, 0.0, 0.0);
+  bool saved = false;
+  float jit = fract(ign(gl_FragCoord.xy) + uPass);
+  float slope = dir.y / uExag;
+  for (int i = 0; i < STEPS; i++) {
+    if (!saved && t >= hit) {
+      saved = true;
+      ground = vec4(L, T);
+      if (!open) break;
+    }
+    if (t >= end || T < 0.012) break;
+    vec3 w = uEye + dir * t;
+    float d = length(w.xz - uEye.xz);
+    vec3 P = vec3(w.x, -w.z, w.y / uExag + bend(d));
+    float ds = clamp(uStep * t, 0.045, 5.0);
+    // over, under and between the layers: straight to the next one
+    float up = slope + 2.0 * max(d - 60.0, 0.0) / 14650.0;
+    float go = P.z < uSpan.x ? (up > 0.0 ? (uSpan.x - P.z) / up : -1.0)
+      : P.z > uSpan.w ? (up < 0.0 ? (uSpan.w - P.z) / up : -1.0)
+      : P.z > uSpan.y && P.z < uSpan.z ? (up > 0.0 ? (uSpan.z - P.z) / up : up < 0.0 ? (uSpan.y - P.z) / up : 9.0) : 0.0;
+    if (go < 0.0) { t = 1e5; if (hit > 9e4) break; continue; }
+    if (go > 0.0) { t += max(go + ds * jit * 0.5, 0.02); continue; }
+    vec2 far2 = abs(P.xy - uMap.xy);
+    if (max(far2.x, far2.y) > uMap.z * sinh(uMap.w) * 1.02) { if (hit > 9e4) break; t = 1e5; continue; }
+    vec3 cu = colU(P.xy, ds), cl = colL(P.xy, ds);
+    // clear air here: on by how far the nearest cloud over or under can be
+    float gap = min(apart(cu, P.z), apart(cl, P.z));
+    if (gap > 0.0) {
+      float hop = max(ds, 0.7 * min(gap / (abs(up) + 0.35), 1.2 + 0.12 * length(far2)));
+      t += hop > ds * 1.5 ? hop * (0.85 + 0.15 * jit) : ds;
+      continue;
+    }
+    float s = t + ds * jit;
+    w = uEye + dir * s;
+    P = vec3(w.x, -w.z, w.y / uExag + bend(length(w.xz - uEye.xz)));
+    float hu, hl;
+    float du = densU(P, cu, ds, hu), dl = densL(P, cl, ds, hl);
+    float dens = du + dl;
+    if (dens > 0.001) {
+      bool low = dl > du;
+      float h = low ? hl : hu;
+      // the last few hundred metres toward the sun with all the detail, the
+      // rest from the light volume
+      vec3 sd = vec3(uSunDir.x, -uSunDir.z, uSunDir.y / uExag);
+      float ts = 0.0, r;
+      float reach = low ? 0.45 : 0.9;
+      for (int k = 0; k < NEAR; k++) {
+        float q = (float(k) + 0.5) / float(NEAR);
+        vec3 S = P + sd * reach * q * q * 1.6;
+        float len = reach * 3.2 * q / float(NEAR);
+        ts += (low ? densL(S, cl, 0.12, r) : densU(S, cu, 0.2, r)) * len;
+      }
+      vec3 V = P + sd * reach;
+      vec3 cv = low ? cl : cu;
+      float hv = clamp((V.z - cv.x) / (cv.y - cv.x), 0.0, 1.0);
+      vec2 lv = textureLod(uV, vec3(gridUv(V.xy), ((low ? 0.5 : 8.5) + hv * 7.0) / ${LIGHT_Z.toFixed(1)}), 0.0).rg;
+      ts += dec(lv.x);
+      float tu = dec(textureLod(uV, vec3(gridUv(P.xy), ((low ? 0.5 : 8.5) + clamp(h, 0.0, 1.0) * 7.0) / ${LIGHT_Z.toFixed(1)}), 0.0).g);
+      float under = low ? cl.z * h : cu.z * h + cl.z;
+      // light scattered many times: from the lit side it falls off with depth
+      // like diffusion through a slab (g = 0.86), not like the direct beam
+      float me = clamp((tu + 0.02) / (ts + 0.02), max(uSunDir.y, 0.02), 1.0);
+      vec3 E = sunAt(P.z);
+      vec3 S = E * (one * exp(-ts) + 0.45 * two * exp(-0.3 * ts) + 0.2387 * me / (1.0 + 0.105 * ts * me));
+      S += uSkyE * 0.75 / (1.0 + 0.105 * tu) + uGroundE * 0.75 / (1.0 + 0.105 * under);
+      float keep = exp(-dens * ds);
+      vec3 al = airLeft(s, P.z);
+      // the air on the way there lies in the clouds' shade as well
+      L += T * (1.0 - keep) * (S * al + (skyLin(dir) * uMurk.a + uMurk.rgb) * (1.0 - al));
+      T *= keep;
+    }
+    t += ds;
+  }
+  if (!saved) ground = vec4(L, T);
+  // the picture already holds the sky's screen colour: what is added makes the
+  // sum come out as if both had been light
+  vec3 back = skyLin(dir);
+  gl_FragColor = vec4(max(curve(back * T + L) - curve(back) * T, 0.0), 1.0 - T);
+  float ga = 1.0 - ground.a;
+  oGround = vec4(ga > 0.001 ? curve(ground.rgb / ga) * ga : vec3(0.0), ga);
+}`;
+
+// back to full size with a small tent filter
+const OVER_FS = `
+varying vec2 vNdc;
+uniform sampler2D uPic;
+uniform vec2 uTexel;
+uniform float uOnly;
+void main() {
+  vec2 uv = vNdc * 0.5 + 0.5;
+  vec4 c = texture2D(uPic, uv) * 0.25;
+  for (int i = 0; i < 4; i++) {
+    vec2 o = vec2(i < 2 ? -0.75 : 0.75, i == 0 || i == 2 ? -0.75 : 0.75);
+    c += texture2D(uPic, uv + o * uTexel) * 0.1875;
+  }
+  gl_FragColor = uOnly > 0.5 ? vec4(vec3(c.a), 1.0) : c;
+}`;
+
+export const cloudSource = (name, steps = 110, near = 3) => ({
+  noise: { vs: QUAD_VS, fs: NOISE_FS },
+  fine: { vs: QUAD_VS, fs: FINE_FS },
+  light: { vs: QUAD_VS, fs: LIGHT_FS },
+  shade: { vs: QUAD_VS, fs: SHADE_FS },
+  depth: { vs: DEPTH_VS, fs: "void main() { gl_FragColor = vec4(1.0); }" },
+  march: { vs: QUAD_VS, fs: `#define STEPS ${steps}\n#define NEAR ${near}\n${MARCH_FS}` },
+  over: { vs: QUAD_VS, fs: OVER_FS },
+})[name];

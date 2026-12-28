@@ -12,6 +12,7 @@ import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { houseSource, roadSource, HOUSE_VERTS, HOUSE_FAR, HOUSE_STRIDE, ROAD_FLOATS } from "./town.js";
 import { PRESETS, dirFrom } from "./light.js";
 import { chunksFor } from "./mesh.js";
+import { createClouds, cloudProgram, CLOUD_PROGRAMS } from "./cloudgl.js";
 
 export function probe(canvas) {
   // the browser picks the graphics chip: a laptop with two is not made to wake
@@ -104,6 +105,7 @@ const LATE = {
   lamps: [() => ({ vs: header(true, "vs") + LAMP_VS, fs: header(true, "fs") + LAMP_FS }), ["aPos", "aLamp"]],
   stars: [() => starsSource(true), ["aDir", "aMag", "aBv"]],
   milkyway: [() => milkyWaySource(true), ["aPos"]],
+  ...Object.fromEntries(CLOUD_PROGRAMS.map((n) => [n, [() => cloudProgram(n), ["aPos"]]])),
 };
 
 // prepare compiles every program; ready() is true once the driver is done
@@ -205,6 +207,9 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let atm = null;
   // the part of the canvas this frame draws into (draw)
   let vw = 1, vh = 1;
+  // clouds as volumes (cloudgl.js) and what they need of the scene
+  const volumes = createClouds(gl, (n) => late(n), sky);
+  const hooks = { sky: drawAtmosphere, haze: setHaze, ground: drawWide };
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
 
@@ -872,6 +877,19 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     land = { tex, size: [d.w, d.h], wide: d.wide, core: d.core };
   }
 
+  // the wide height mesh alone, for the depth picture of the clouds
+  let fNow = null;
+  function drawWide(p, h) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, wide.vbo);
+    gl.enableVertexAttribArray(p.a.aPos);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wide.ibo);
+    for (const c of chunksFor(wide.list, fNow, h)) {
+      gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 12, c.first * 12);
+      gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_SHORT, c.off);
+    }
+    gl.disableVertexAttribArray(p.a.aPos);
+  }
+
   function drawDeck(f, L, W) {
     const d = wx.progs.deck;
     gl.useProgram(d.p);
@@ -928,7 +946,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
 
   // translucent weather after the opaque scene: no depth writes; the sheet
   // and the curtains are ordered by which side of the sheet the eye is on
-  function drawWeather(f, L) {
+  function drawWeather(f, L, solid) {
     const W = f.wx;
     if (!W || !wx || (wx.off && !sat)) return;
     gl.enable(gl.BLEND);
@@ -936,7 +954,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.depthMask(false);
     // a forecast-only base (floor) is a lower bound: the real cloud may be
     // far higher, so that sheet is never drawn from above the eye
-    const deck = (sat || !wx.off) && W.deckKm > 0 && W.cover > 0 && !(W.floor && f.eye[1] > W.deckKm * f.exag);
+    const deck = !solid && (sat || !wx.off) && W.deckKm > 0 && W.cover > 0 && !(W.floor && f.eye[1] > W.deckKm * f.exag);
     const rain = !wx.off && wx.count > 0 && W.rain !== false;
     const above = deck && f.eye[1] > W.deckKm * f.exag;
     if (deck && !above) drawDeck(f, L, W);
@@ -1054,6 +1072,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   function draw(f, L) {
     vw = Math.round(gl.drawingBufferWidth * (f.scale || 1));
     vh = Math.round(gl.drawingBufferHeight * (f.scale || 1));
+    fNow = f;
+    const solid = !!wide && volumes.prepare(f, L, f.clouds, hooks);
     gl.viewport(0, 0, vw, vh);
     gl.clearColor(L.horizon[0], L.horizon[1], L.horizon[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1091,12 +1111,15 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uCover, W ? W.cover : -1);
     // with cloud shadows on the ground the sun is given as in the open; without
     // them it is the mean under the cloud
-    gl.uniform3fv(u.uSun, (W && L.sunOpen) || L.sun);
+    gl.uniform3fv(u.uSun, ((W || solid) && L.sunOpen) || L.sun);
     gl.uniform3fv(u.uAmbOpen, (W && L.ambOpen) || L.amb);
     // satellite cloud shadows only above the lowest tier
     bindClouds(u, W && sat && sat.detail);
     if (sat) gl.uniform4fv(u.uSatBox, sat.box);
     gl.uniform1f(u.uDeckKm, W && W.deckKm ? W.deckKm : 0);
+    gl.uniform1f(u.uShadeOn, solid ? 1 : 0);
+    if (solid) volumes.bindShade(u, 13);
+    else gl.uniform1i(u.uShadeMap, 13);
     gl.uniform1f(u.uWxOn, radarOn ? 1 : 0);
     if (radarOn) {
       gl.activeTexture(gl.TEXTURE4);
@@ -1175,7 +1198,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.disableVertexAttribArray(r.a.aPos);
       gl.disableVertexAttribArray(r.a.aK);
     }
-    drawWeather(f, L);
+    if (solid) volumes.over(f.clouds.only);
+    drawWeather(f, L, solid);
   }
 
   const px = new Uint8Array(4);
@@ -1209,6 +1233,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       stars = null;
     }
     setMilkyWay(null);
+    volumes.dispose();
     gl.deleteBuffer(sky);
     if (atm) gl.deleteTexture(atm.tex);
     atm = null;
@@ -1251,5 +1276,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, setVolumes: volumes.set, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

@@ -9,14 +9,16 @@ import (
 )
 
 // The wire form: "CLD1", u32 length of a JSON head, the head, then six planes
-// of N x N bytes, north row first: top, base and optical depth of the upper
-// layer, the same of the lower one. Heights in steps of HeightStep metres,
-// depth as round(DepthK log2(1 + tau / 0.1)), 0 = no cloud. Each plane is
-// stored as differences (left, then above) so that it packs well.
+// of bytes, north row first: top, base and optical depth of the upper layer, the
+// same of the lower one. The bases are N/2 x N/2 (each the mean of four), the
+// others N x N. Heights in steps of HeightStep metres, depth as
+// round(DepthK log2(1 + tau / 0.1)), 0 = no cloud. Each byte is stored as the
+// difference from what its neighbours lead one to expect (expect), so that a
+// plane packs well.
 const (
 	Magic      = "CLD1"
-	HeightStep = 62.5
-	DepthK     = 12.0
+	HeightStep = 125.0
+	DepthK     = 5.0
 )
 
 // Head describes a grid to the browser.
@@ -123,17 +125,39 @@ func fill(p, has []byte) {
 	}
 }
 
-func delta(p []byte) []byte {
+// expect guesses a value from the ones left, above and above left: the
+// predictor of lossless JPEG (LOCO-I).
+func expect(left, above, corner int) int {
+	switch {
+	case corner >= max(left, above):
+		return min(left, above)
+	case corner <= min(left, above):
+		return max(left, above)
+	}
+	return left + above - corner
+}
+
+func delta(p []byte, n int) []byte {
 	out := make([]byte, len(p))
-	for i := range p {
-		switch {
-		case i%N > 0:
-			out[i] = p[i] - p[i-1]
-		case i >= N:
-			out[i] = p[i] - p[i-N]
-		default:
-			out[i] = p[i]
+	at := func(r, c int) int {
+		if r < 0 || c < 0 {
+			return 0
 		}
+		return int(p[r*n+c])
+	}
+	for i := range p {
+		r, c := i/n, i%n
+		out[i] = p[i] - byte(expect(at(r, c-1), at(r-1, c), at(r-1, c-1)))
+	}
+	return out
+}
+
+// half is a plane at half the size
+func half(p []byte) []byte {
+	out := make([]byte, len(p)/4)
+	for i := range out {
+		j := i/(N/2)*2*N + i%(N/2)*2
+		out[i] = byte((int(p[j]) + int(p[j+1]) + int(p[j+N]) + int(p[j+N+1]) + 2) / 4)
 	}
 	return out
 }
@@ -152,9 +176,10 @@ func (f *Field) Encode(air time.Time) ([]byte, error) {
 	binary.LittleEndian.PutUint32(out[4:], uint32(len(h)))
 	out = append(out, h...)
 	for _, l := range []*Layer{&f.Upper, &f.Lower} {
-		for _, p := range planes(l) {
-			out = append(out, delta(p)...)
-		}
+		p := planes(l)
+		out = append(out, delta(p[0], N)...)
+		out = append(out, delta(half(p[1]), N/2)...)
+		out = append(out, delta(p[2], N)...)
 	}
 	return out, nil
 }
