@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { open, at, caption, factList, midnight, EASE_MS, VIEWS } from "../../../blog/public/js/terrain/moments.js";
+import { precipTexture, validSnapshot } from "../../../blog/public/js/terrain/wx.js";
 
 const utc = (s) => Date.parse(s + "Z");
 const MIN = 60000, HOUR = 60 * MIN;
@@ -337,6 +338,31 @@ describe("the snapshot of a moment", () => {
     expect([f(420).fires, f(732).fires, f(733).fires, f(1860).fires, f(1861).fires]).toEqual([1, 1, 3, 3, 2]);
     expect(f(733).raw.fires.d[0]).toEqual([43.9, -121.7, 0.4, 0.4, 313, 375, 12]);
     expect(f(420).key).not.toBe(f(733).key);
+  });
+
+  it("gives reported clouds and rain a place to be drawn, and says that nothing was measured there", () => {
+    const day = (f, o) => ({ id: "2024-09-10", from: "2024-09-10T00:00:00Z", frames: [{ v: 1, now: "2024-09-10T00:00:00Z", ...f }], ...o });
+    const deck = (baseM, cover = 1) => ({ clouds: { source: "KBDN", amount: "OVC", cover, baseM } });
+    const radar = (d) => at(d, utc("2024-09-10T01:00:00")).raw.radar;
+    const rain = [{ lat: 44.09, lon: -121.2, station: "KBDN", intensity: "light", kind: "rain" }];
+    const box = radar(day(deck(1600)));
+    expect(validSnapshot({ ...at(day(deck(1600)), utc("2024-09-10T01:00:00")).raw, status: "fixture" }, utc("2024-09-10T01:00:00")).radar).toMatchObject({ rows: 75, cols: 145, echo: 0 });
+    expect(precipTexture({ radar: box }).px.every((v, i) => (i % 4 === 3 ? v === 255 : v === 0))).toBe(true);
+    expect(precipTexture({ radar: radar(day({ localPrecip: rain })), localPrecip: rain }).px.some((v, i) => i % 4 === 0 && v > 0)).toBe(true);
+    expect([radar(day({})), radar(day(deck(1600, 0)))]).toEqual([undefined, undefined]);
+    // a deck between the eye and the fires is left out, one above the eye is not
+    expect(radar(day(deck(1600), { fires: { rows: [] } }))).toBeUndefined();
+    expect(radar(day(deck(3000), { fires: { rows: [] } }))).toBeTruthy();
+    expect(radar(day(deck(1600), { id: "other", fires: { rows: [] } }))).toBeTruthy();
+  });
+
+  it("says when clouds are left out of a day of fires", async () => {
+    const low = { ...FIRES, id: "2024-09-10", frames: [{ v: 1, now: FIRES.from, clouds: { cover: 1, baseM: 1600 } }] };
+    for (const [d, n] of [[low, 1], [FIRES, 0]]) {
+      await ready({ answers: { [FIRES_URL]: async () => d } });
+      await pick("2024-09-10");
+      expect([...p.panel.querySelectorAll(".past-facts li")].filter((l) => /left out, because they would hide the fires\.$/.test(l.textContent))).toHaveLength(n);
+    }
   });
 
   it("carries the day's snow, and does not change the day it was read from", () => {

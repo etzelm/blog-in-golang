@@ -39,6 +39,13 @@ export function midnight(ms, zone = "America/Los_Angeles") {
   return t;
 }
 
+// the map box of the live radar with no measurement in it (code 255), so that
+// the rain and the clouds a station reported have a place: a recorded day has
+// no radar picture
+const NO_RADAR = { rows: 75, cols: 145, step: 0.01, north: 44.45, west: -122.4, echo: 0, dbz: "/".repeat(14500) };
+// clouds under the view of a fire day would hide the fires
+const hides = (day, f) => !!day.fires && !!f.clouds && f.clouds.cover > 0 && f.clouds.baseM < ((VIEWS[day.id] || { at: [0, 0, 0] }).at[2]) * 1000;
+
 // the snapshot of a recorded day at a moment: the last frame up to then, the
 // fires a satellite had marked in the 24 hours before, the day's snow. key says
 // when it differs from another moment's
@@ -48,6 +55,7 @@ export function at(day, ms) {
   while (i + 1 < day.frames.length && Date.parse(day.frames[i + 1].now) <= ms) f = day.frames[++i];
   const raw = { v: 1, ...f, now: new Date(ms).toISOString() };
   if (day.snow) raw.snow = day.snow;
+  if (raw.localPrecip || (raw.clouds && raw.clouds.cover > 0 && !hides(day, raw))) raw.radar = { ...NO_RADAR, time: raw.now };
   let n = 0;
   if (day.fires) {
     const m = (ms - Date.parse(day.from)) / 60000;
@@ -119,6 +127,8 @@ const TODAY = [
   { kind: "computed", text: "The sun, the moon and the stars are worked out for each minute.", source: "", url: "" },
   { kind: "unknown", text: "Weather is measured only for now, so another hour of today shows a clear sky.", source: "", url: "" },
 ];
+
+const LEFT_OUT = { kind: "computed", text: "The view stands above the low clouds that the airport reported. They are left out, because they would hide the fires.", source: "", url: "" };
 
 // open(o) fills o.panel and returns { close }. o: { panel, button, index
 // (address of the list of days), get (address -> JSON), now(), travel(ms,
@@ -198,7 +208,7 @@ export function open(o) {
     range.hidden = range.max - range.min < STEP;
     const ms = d.today ? o.now() : Date.parse(d.at);
     range.value = String(ms);
-    facts(d.today ? TODAY : d.data.facts);
+    facts(d.today ? TODAY : d.data.frames.some((f) => hides(d.data, f)) ? [...d.data.facts, LEFT_OUT] : d.data.facts);
     if (d.today && !panel.dataset.moved) {
       // opening the panel changes nothing in the picture
       when.textContent = fmt("time", ms);
