@@ -9,6 +9,7 @@ import { inversionSource } from "./inversion.js";
 import { treeSource } from "./trees.js";
 import { milkyWaySource } from "./milkyway.js";
 import { LAMP_VS, LAMP_FS } from "./lights.js";
+import { townSource, FLOATS as TOWN_FLOATS } from "./town.js";
 import { PRESETS, dirFrom } from "./light.js";
 
 export function probe(canvas) {
@@ -146,6 +147,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let fires = null;
   let mist = null;
   let trees = null;
+  let town = null;
   let land = null;
   let atm = null;
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
@@ -516,6 +518,48 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.drawArrays(gl.POINTS, 0, lamps.n);
     gl.disableVertexAttribArray(a.aPos);
     gl.disableVertexAttribArray(a.aLamp);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  // the towns' houses (town.js townPoints): the program is compiled when they
+  // arrive; null drops them
+  function setTown(data) {
+    if (town && town.vbo) gl.deleteBuffer(town.vbo);
+    if (town) town.vbo = null;
+    if (!data || !data.length) return;
+    if (!town) town = { prog: check(gl, link(gl, "town", townSource()), ["aPos", "aKind"]), vbo: null, n: 0 };
+    town.vbo = buffer(gl, gl.ARRAY_BUFFER, data);
+    town.n = data.length / TOWN_FLOATS;
+  }
+
+  function drawTown(f, L) {
+    const { p, u, a } = town.prog;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
+    gl.uniform1f(u.uExag, f.exag);
+    gl.uniform3fv(u.uEye, f.eye);
+    gl.uniform1f(u.uHalfH, gl.drawingBufferHeight / 2);
+    gl.uniform3fv(u.uLight, L.dir);
+    gl.uniform3fv(u.uShadowW, L.shadowW);
+    gl.uniform3fv(u.uSun, L.sun);
+    gl.uniform3fv(u.uAmb, L.amb);
+    gl.uniform1f(u.uLin, L.lin || 0);
+    gl.uniform3fv(u.uFog, L.fog);
+    gl.uniform2fv(u.uFogK, f.fogK);
+    gl.uniform1f(u.uRoofSnow, f.roofSnow || 0);
+    bindGrids(town.prog);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, town.vbo);
+    gl.enableVertexAttribArray(a.aPos);
+    gl.vertexAttribPointer(a.aPos, 3, gl.FLOAT, false, 4 * TOWN_FLOATS, 0);
+    gl.enableVertexAttribArray(a.aKind);
+    gl.vertexAttribPointer(a.aKind, 2, gl.FLOAT, false, 4 * TOWN_FLOATS, 12);
+    gl.drawArrays(gl.POINTS, 0, town.n);
+    gl.disableVertexAttribArray(a.aPos);
+    gl.disableVertexAttribArray(a.aKind);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }
@@ -976,6 +1020,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
     gl.disableVertexAttribArray(p.a.aPos);
     if (water) drawWater(f, L);
+    if (town && town.vbo && f.houses) drawTown(f, L);
     if (land && f.trees && f.trees.length) drawTrees(f, L);
     // over the ground and the water, under the route line
     if (mist && f.inversion) drawInversion(f, L);
@@ -1044,6 +1089,9 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     setFires(null);
     if (mist) gl.deleteProgram(mist.prog.p);
     mist = null;
+    setTown(null);
+    if (town) gl.deleteProgram(town.prog.p);
+    town = null;
     if (trees) gl.deleteProgram(trees.p);
     trees = null;
     setLand(null);
@@ -1062,5 +1110,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setTown, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

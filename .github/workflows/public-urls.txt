@@ -55,6 +55,7 @@ https://mitchelletzel.com/public/js/terrain/smoke.js
 https://mitchelletzel.com/public/js/terrain/snow.js
 https://mitchelletzel.com/public/js/terrain/stars.js
 https://mitchelletzel.com/public/js/terrain/tiers.js
+https://mitchelletzel.com/public/js/terrain/town.js
 https://mitchelletzel.com/public/js/terrain/trees.js
 https://mitchelletzel.com/public/js/terrain/water.js
 https://mitchelletzel.com/public/js/terrain/world.js
