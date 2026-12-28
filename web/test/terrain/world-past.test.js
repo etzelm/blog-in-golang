@@ -219,6 +219,19 @@ describe("the place to stand", () => {
     expect(t.st.view).toBeNull();
   });
 
+  it("starts straight ahead, however far the last place was turned", async () => {
+    const t = await boot();
+    const o = await t.past.open(t);
+    o.travel(STORM_AT, storm(), 900, VIEWS["2024-05-10"]);
+    const still = { ...t.st.orbit };
+    Object.assign(t.st.orbit, { yaw: 0.6, panX: 5 });
+    t.run(1, 30);
+    // turned, but never carried off
+    expect([t.st.orbit.yaw, t.st.orbit.panX]).toEqual([0.6, 0]);
+    o.travel(STORM_AT, storm(), 900, V);
+    expect(t.st.orbit.yaw).toBe(still.yaw);
+  });
+
   it("is taken from any section, which is back in place with the present", async () => {
     const t = await boot();
     t.scrollTo(1600);

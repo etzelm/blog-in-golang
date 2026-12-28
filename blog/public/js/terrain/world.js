@@ -507,6 +507,8 @@ export async function start(root, win = window, load = (u) => import(u)) {
     st.orbitMoving = step(st.orbit, dt, st.mode, st.mode === "story" && now < st.homeUntil);
     st.day = themeBlend(st.dayFrom, st.dayTo, now - st.themeAt);
     const o = st.orbit;
+    // a lookout is turned about, not left (turnTo)
+    if (st.view && st.view.stand) o.panX = o.panN = 0;
     const opts = { px: st.mode === "story" ? st.px : 0, py: st.mode === "story" ? st.py : 0, time: freeze || st.mode === "explore" ? 0 : Math.min(sec, SWAY_S), yaw: o.yaw, pitch: o.pitch, zoom: o.zoom, panX: o.panX, panN: o.panN, free: st.mode === "explore", ground: hAt };
     let c = compose(shot, { w: st.w, h: st.h }, opts);
     // hero: keep the summits (and their labels) below the panel and on screen
@@ -1168,12 +1170,14 @@ export async function start(root, win = window, load = (u) => import(u)) {
   function turnTo(view) {
     const km = ([lat, lon, h]) => [...toKm(lon, lat, wideT.lon0, wideT.lat0), h];
     if (!view && !st.view) return;
+    // another place starts straight ahead, not where the last one was turned to
+    reset(st.orbit);
     st.viewFrom = st.shown;
     // on a lookout the camera turns about the eye: it looks at a point close by
     // in that direction, as a drag swings it around what it looks at
     const eye = view && km(view.at), to = view && km(view.to);
     const near = view && view.stand ? STAND_KM / Math.hypot(...to.map((v, i) => v - eye[i])) : 1;
-    st.view = view && { name: "record", eye, look: to.map((v, i) => eye[i] + (v - eye[i]) * near), fov: view.fov, dusk: 0, frame: 0, sight: !!view.sight, center: true, hfovPhone: 46, phoneLift: -0.15 };
+    st.view = view && { name: "record", eye, look: to.map((v, i) => eye[i] + (v - eye[i]) * near), fov: view.fov, dusk: 0, frame: 0, sight: !!view.sight, stand: !!view.stand, center: true, hfovPhone: 46, phoneLift: -0.15 };
     st.viewAt = perf.now();
     kick();
   }
