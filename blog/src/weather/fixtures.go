@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/etzelm/blog-in-golang/src/weather/fires"
+	"github.com/etzelm/blog-in-golang/src/weather/goes"
 	"github.com/etzelm/blog-in-golang/src/weather/smoke"
 	"github.com/etzelm/blog-in-golang/src/weather/snow"
 )
@@ -30,8 +31,7 @@ import (
 // that day; it is after the recorded moment, so its polygons are dropped as
 // future and only show that a real file parses to "none").
 //
-//go:embed fixtures/*.json fixtures/*.bin fixtures/*.kml fixtures/*.csv
-//go:embed fixtures/*.json fixtures/*.bin fixtures/*.kml fixtures/*.tsv
+//go:embed fixtures/*.json fixtures/*.bin fixtures/*.kml fixtures/*.tsv fixtures/*.csv fixtures/*.png
 var fixtureFS embed.FS
 
 // fixtureStates are the recorded states. The snow-* states are clear
@@ -43,13 +43,18 @@ var fixtureFS embed.FS
 // case each: smoke-none (the recorded HMS file), smoke-light (a light
 // polygon over the whole box), smoke-heavy (heavy over Bend inside medium
 // and light), smoke-missing (no HMS file); they carry the recorded snow.
-// The weather and snow states carry no smoke data.
+// The weather and snow states carry no smoke data. The goes-* states carry a
+// satellite image as well: goes-high (the recorded GIBS image of
+// 2026-12-28 04:40Z, high cloud over stations reporting clear), goes-patchy
+// (made up: cloud over the west half only, stations clear), goes-deck (made
+// up: a station overcast that the image also shows) and goes-blind (the same
+// overcast with an image that shows nothing, so it is not used).
 // Fires: fires is clear weather on bare ground with the NASA FIRMS archive
 // detections over the box for the 24 hours to 2024-09-10 22:00 UTC (a real
 // Central Oregon fire day; the snapshot carries that moment as fires.asOf);
 // fires-none is the NOAA-20 24 hour file of 2026-12-27, which has nothing
 // over the box. No other state carries fire data.
-var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "inversion", "inversion-haze", "water-open", "water-frozen", "fires", "fires-none"}
+var fixtureStates = []string{"clear", "rain", "overcast", "unavailable", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "inversion", "inversion-haze", "water-open", "water-frozen", "fires", "fires-none", "goes-high", "goes-patchy", "goes-deck", "goes-blind"}
 
 // auroraStates are the northern lights states (fixtureaurora.go). They are
 // kept apart because their moment is a night in May 2024, without snow or
@@ -197,6 +202,7 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	}
 	f.fixtureSnow(&in)
 	in.Smoke = f.fixtureSmoke()
+	in.Sat = f.fixtureSatellite()
 	in.Fires, in.FiresAsOf = f.fixtureFires()
 	f.fixtureWater(&in)
 	if f.name == "unavailable" {
@@ -220,7 +226,7 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 	flags := &RadarGrid{Product: productPF, Time: radar.Time, Rows: BoxRows, Cols: BoxCols, North: BoxNorth, West: BoxWest, Step: BoxStep, Cells: make([]byte, BoxRows*BoxCols)}
 	bend := in.Obs["KBDN"]
 	switch f.name {
-	case "clear", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "water-open", "water-frozen", "fires", "fires-none":
+	case "clear", "snow-deep", "snow-thin", "snow-none", "snow-snotel", "snow-missing", "smoke-none", "smoke-light", "smoke-heavy", "smoke-missing", "water-open", "water-frozen", "fires", "fires-none", "goes-high", "goes-patchy":
 		bend.Text = "Clear"
 		bend.Clouds = []CloudLayer{{Amount: "CLR"}}
 		bend.CloudsRep = true
@@ -250,13 +256,19 @@ func (f *fixture) gather(_ context.Context, _ time.Time) Inputs {
 				}
 			}
 		}
-	case "overcast":
+	case "overcast", "goes-deck", "goes-blind":
 		// A deck at 1,500 m above Bend (2,555 m above sea level): below the
 		// Sisters (about 3,060 to 3,160 m) and Broken Top (2,790 m).
 		bend.Text = "Overcast"
 		bend.Clouds = []CloudLayer{{Amount: "OVC", BaseM: f64(1500)}}
 		bend.Present = nil
 		setLayer(&g, "skyCover", 100)
+	}
+	if f.name == "goes-high" || f.name == "goes-patchy" {
+		// every station reports clear, not only Bend
+		for _, o := range in.Obs {
+			o.Clouds, o.CloudsRep = []CloudLayer{{Amount: "CLR"}}, true
+		}
 	}
 	if f.inv != nil {
 		f.invert(in.Obs)
@@ -307,6 +319,41 @@ func (f *fixture) fixtureSmoke() *[]smoke.Polygon {
 		return nil
 	}
 	return &ps
+}
+
+// fixtureSatellite is the image of a goes-* state, taken 25 minutes before
+// the recorded moment; nil for every other state.
+func (f *fixture) fixtureSatellite() *SatFrame {
+	made := func(cold func(x, y int) bool) []byte {
+		bt := make([]byte, goes.Cells)
+		for i := range bt {
+			bt[i] = goes.Offset + 5 // about the ground: clear
+			if cold(i%goes.Cols, i/goes.Cols) {
+				bt[i] = goes.Offset - 30
+			}
+		}
+		return bt
+	}
+	var bt []byte
+	switch f.name {
+	case "goes-high":
+		b, err := fixtureFS.ReadFile("fixtures/goes-band13-20261228.png")
+		if err != nil {
+			return nil
+		}
+		if bt, err = goes.DecodeImage(b); err != nil {
+			return nil
+		}
+	case "goes-patchy":
+		bt = made(func(x, y int) bool { return x+(y%9) < goes.Cols/2 })
+	case "goes-deck":
+		bt = made(func(x, y int) bool { return (x/9+y/7)%3 != 0 })
+	case "goes-blind":
+		bt = made(func(int, int) bool { return false })
+	default:
+		return nil
+	}
+	return &SatFrame{Time: f.at.Add(-25 * time.Minute), BT: bt}
 }
 
 // fixtureFires is the fire input of a state: nil, or recorded detections and

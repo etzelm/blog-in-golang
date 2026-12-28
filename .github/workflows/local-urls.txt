@@ -47,6 +47,7 @@ http://$STUDIO_ADDR:85/public/js/terrain/milkyway.js
 http://$STUDIO_ADDR:85/public/js/terrain/moon.js
 http://$STUDIO_ADDR:85/public/js/terrain/planets.js
 http://$STUDIO_ADDR:85/public/js/terrain/route.js
+http://$STUDIO_ADDR:85/public/js/terrain/sat.js
 http://$STUDIO_ADDR:85/public/js/terrain/shaders.js
 http://$STUDIO_ADDR:85/public/js/terrain/shots.js
 http://$STUDIO_ADDR:85/public/js/terrain/sky.js

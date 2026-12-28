@@ -91,6 +91,18 @@ vec4 wxAt(vec2 xn) {
   return texture2D(uWx, uv);
 }`;
 
+// cloud placement from the satellite (sat.js): R = cover, north row first;
+// box = (west, south, east, north) km
+const SAT = `
+uniform sampler2D uSat;
+uniform vec4 uSatBox;
+uniform float uSatOn;
+float satAt(vec2 xn) {
+  vec2 uv = (xn - uSatBox.xy) / (uSatBox.zw - uSatBox.xy);
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
+  return texture2D(uSat, vec2(uv.x, 1.0 - uv.y)).r;
+}`;
+
 // snow on the ground (snow.js): mode 0 the fixed line at uSnowKm, 1 the
 // SNODAS depth grid (texture R = depth / 10 mm, G = has data; geo as WX),
 // 2 the SNOTEL fit (depth = (h - zero km) * mm per km). Depth becomes cover
@@ -199,6 +211,7 @@ varying vec3 vPos;
 varying float vDist;
 ${NOISE}
 ${WX}
+${SAT}
 ${DETAIL}
 ${LAND}
 uniform vec3 uEye;
@@ -259,7 +272,8 @@ void main() {
     } else {
       float t = mix(0.86, 0.12, uCover);
       float below = uDeckKm > 0.0 ? 1.0 - smoothstep(uDeckKm - 0.08, uDeckKm + 0.08, h) : 1.0;
-      lam *= 1.0 - uCloud * 0.85 * smoothstep(t - 0.07, t + 0.07, cl) * below;
+      float shade = uSatOn > 0.5 ? satAt(xn) : smoothstep(t - 0.07, t + 0.07, cl);
+      lam *= 1.0 - uCloud * 0.85 * shade * below;
     }
   }
   float sky = (0.55 + 0.45 * n.y) * dAO;
@@ -327,25 +341,54 @@ uniform vec3 uAmb;
 uniform vec3 uFog;
 uniform vec2 uFogK;
 uniform float uBelow;
+uniform sampler2D uSat;
+uniform float uSatOn;
+uniform float uSatDetail;
+uniform vec3 uLight;
 varying vec2 vXn;
 varying vec2 vEdge;
 varying float vDist;
 ${NOISE}
+// billows on the cloud tops, 0..1 (a look: the satellite gives their place,
+// not their shape)
+float puff(vec2 p) {
+  float a = 1.0 - abs(2.0 * vnoise(p * 0.45) - 1.0);
+  float b = 1.0 - abs(2.0 * vnoise(p * 1.15 + 9.7) - 1.0);
+  return a * 0.55 + b * 0.3 + vnoise(p * 3.1 + 4.2) * 0.15;
+}
 void main() {
   vec2 q = vXn * 0.12 - uWind * uTime;
-  float cl = vnoise(q) * 0.5 + vnoise(q * 2.3 + 7.1) * 0.3 + vnoise(q * 5.1 + 3.3) * 0.2;
+  float cl = 0.5;
+  if (uSatOn < 0.5 || uSatDetail > 0.5) cl = vnoise(q) * 0.5 + vnoise(q * 2.3 + 7.1) * 0.3 + vnoise(q * 5.1 + 3.3) * 0.2;
   float t = mix(0.86, 0.12, uCover);
   float a = smoothstep(t - 0.1, t + 0.1, cl);
+  // where the satellite shows cloud; the noise only breaks up its pixels
+  if (uSatOn > 0.5) {
+    float s = texture2D(uSat, vec2(vEdge.x, 1.0 - vEdge.y)).r;
+    a = smoothstep(0.05, 0.95, s + (cl - 0.5) * 0.8 * min(s * 4.0, 1.0));
+  }
   // soft edges: the box is the radar's, the clouds do not end there
   vec2 e = min(vEdge, 1.0 - vEdge);
   a *= smoothstep(0.0, 0.12, min(e.x, e.y));
   // seen from below: grey base, darker where thick; from above: lit tops
   vec3 lit = uSun * 0.55 + uAmb * 1.3;
   vec3 col = uBelow > 0.5 ? lit * mix(0.95, 0.62, cl) : lit * mix(0.9, 1.1, cl);
+  // from above it stays see-through where only a base is known; where the
+  // satellite sees the cloud it is solid, with tops lit from the sun's side
+  float solid = uBelow > 0.5 ? 0.82 : 0.45;
+  if (uBelow < 0.5 && uSatOn > 0.5 && uSatDetail > 0.5) {
+    vec2 p = vXn - uWind * uTime * 8.0;
+    // finer than the screen can show: flatten instead of shimmering
+    float fade = 1.0 - smoothstep(0.25, 1.2, max(length(dFdx(p)), length(dFdy(p))));
+    float h = puff(p);
+    float side = (h - puff(p + normalize(uLight.xz * vec2(1.0, -1.0) + 1e-4) * 0.35)) * fade;
+    float lam = clamp(max(uLight.y, 0.0) * 0.75 + 0.2 + side * 1.6, 0.0, 1.0);
+    col = uSun * 0.8 * lam + uAmb * mix(0.85, 1.15, mix(0.5, h, fade));
+    solid = 0.95;
+  }
   float fog = 1.0 - exp(-max(vDist - uFogK.x, 0.0) * uFogK.y);
   col = mix(col, uFog, clamp(fog, 0.0, 1.0));
-  // from above it stays see-through: the base is measured, the top is not
-  gl_FragColor = vec4(col, a * (uBelow > 0.5 ? 0.82 : 0.45));
+  gl_FragColor = vec4(col, a * solid);
 }`;
 
 // precipitation curtains: one camera-facing vertical quad per radar block

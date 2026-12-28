@@ -30,6 +30,7 @@ type liveProvider struct {
 	c     *upstream.Client
 	snow  *snowFetch
 	smoke bool // HMS smoke polygons (WEATHER_SMOKE); off in test providers
+	goes  bool // GOES-18 cloud imagery (WEATHER_GOES); off in test providers
 	fires bool // FIRMS fire detections (WEATHER_FIRES); off in test providers
 	// SNOTEL air temperatures for inversions (WEATHER_INVERSION); off in
 	// test providers
@@ -112,6 +113,18 @@ func (p liveProvider) gather(ctx context.Context, now time.Time) Inputs {
 		mu.Lock()
 		in.Smoke = sm.Smoke
 		for k, v := range sm.Stale {
+			in.Stale[k] = v
+		}
+		mu.Unlock()
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		sat := Inputs{Stale: map[string]bool{}}
+		p.gatherSatellite(ctx, now, &sat)
+		mu.Lock()
+		in.Sat = sat.Sat
+		for k, v := range sat.Stale {
 			in.Stale[k] = v
 		}
 		mu.Unlock()
@@ -235,6 +248,8 @@ func newService(p provider, mode string) *Service {
 //	WEATHER_SMOKE=hms (default) | off   smoke aloft from NOAA HMS; any
 //	                       other value turns smoke off (a ground air-quality
 //	                       source such as AirNow would be a new value here)
+//	WEATHER_GOES=gibs (default) | off   where the clouds are, from GOES-18
+//	                       imagery via NASA GIBS; any other value turns it off
 //	WEATHER_FIRES=off      no satellite fire detections (NASA FIRMS)
 //	WEATHER_FLOW=off       no river gauges (OWRD, USGS)
 //	WEATHER_ICE=off        no season temperatures, so no lake ice
@@ -304,6 +319,13 @@ func FromEnv(userAgent string) *Service {
 		default:
 			// "airnow" is reserved for a ground air-quality source; not built
 			log.WithField("WEATHER_SMOKE", sm).Warn("weather: unknown smoke source; smoke off")
+		}
+		switch g := os.Getenv("WEATHER_GOES"); g {
+		case "", "gibs":
+			lp.goes = true
+		case "off":
+		default:
+			log.WithField("WEATHER_GOES", g).Warn("weather: unknown satellite source; satellite off")
 		}
 		switch au := os.Getenv("WEATHER_AURORA"); au {
 		case "", "swpc":

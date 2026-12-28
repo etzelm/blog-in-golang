@@ -306,6 +306,11 @@ test reaches the network.
 | 4 | L4W-54 one FIRMS file missing, slow, malformed or oversized | `blog_upstream_errors_total{source="firms"}`; result `invalid` | the other satellites show, marked stale; all four down: no fires, nothing said | strict parser, 32 MB cap, 20 s timeout, backoff, breaker; the stored file for up to 12 h | next try after the interval | `TestFiresFaults`, `TestFiresOversized`; fuzz `FuzzParseFIRMS` |
 | 4 | L4W-55 old detections shown as burning now | age in the readout | only the last 24 h, with the age of the newest | 24 h window on server and browser; recorded data keeps its own date | next refresh | `TestFiresFrom`, unit `fires.test.js` "drops detections that pass 24 hours" |
 | 4 | L4W-56 FIRMS called too often or without visitors | `blog_upstream_calls_total{source="firms"}` | n/a | demand-driven; `MinInterval` 30 min and 2 per hour per file; `WEATHER_FIRES=off` | n/a | `TestFiresLiveBoundedCalls`, `TestWeatherFiresSwitch` |
+| 4 | L4W-57 GIBS slow, hanging or down | 15 s timeout; backoff, breaker | the last image up to 75 min (marked stale), then the station or forecast sheet | as L4W-01 | first good answer | `TestSatelliteLiveFetch` |
+| 4 | L4W-58 GIBS answers junk, an error document or an empty image | strict parsers; result `invalid` | the old entry stays; otherwise no satellite | size, format and no-data checks | next good image | `TestSatelliteBadAnswers`, `TestDecodeImage`, `FuzzGOESImage` |
+| 4 | L4W-59 GOES images stop or fall behind | image age | station or forecast sheet after 75 min | age check on server and browser | images resume | `TestSatelliteNotShown`, unit `sat.test.js` |
+| 4 | L4W-60 low cloud invisible in infrared read as clear sky | station layer not seen in the pixels around it | station sheet, readout says why | blind check; low cloud away from stations is still missed (accepted) | cloud lifts | `TestSatelliteBlindToLowCloud` |
+| 4 | L4W-61 GIBS changes its colormap | colours off the ramp become no data; image refused | station or forecast sheet | under 90 % known pixels is refused; a reordered ramp of the same colours would not be caught | update the ramp | `TestTemperatureKnownColours` |
 ## Layer 5: Host and deploy
 
 | Layer | Failure | Detection | Visitor impact | Mitigation | Recovery | Proof |

@@ -133,6 +133,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let stars = null;
   let milky = null;
   let water = null;
+  let sat = null;
   let lamps = null;
   const dead = [];
   let lights = LIGHTS;
@@ -527,11 +528,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       wx = wx && { progs: wx.progs, off: true };
       return;
     }
-    if (!wx || !wx.progs) {
-      const out = {};
-      for (const n of WX_PROGRAMS) out[n] = check(gl, link(gl, n));
-      wx = { progs: out };
-    }
+    weatherProgs();
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -545,6 +542,42 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     c.forEach((k, i) => inst.set([k.x, k.n, k.d, k.kind], i * 4));
     const g = d.geo;
     wx = { progs: wx.progs, tex, size: [d.tex.w, d.tex.h], geo: g, box: [g[0], g[1] - d.tex.h * g[3], g[0] + d.tex.w * g[2], g[1]], inst: c.length ? buffer(gl, gl.ARRAY_BUFFER, inst) : null, count: c.length, cell: Math.max(g[2], g[3]) * (d.block || 1) };
+  }
+
+  function weatherProgs() {
+    if (!wx || !wx.progs) {
+      const out = {};
+      for (const n of WX_PROGRAMS) out[n] = check(gl, link(gl, n));
+      wx = { progs: out, off: true };
+    }
+  }
+
+  // where the clouds are: the satellite cover texture (sat.satTexture) and
+  // its box in grid km (sat.satBox); null removes it
+  function setClouds(d) {
+    if (sat) gl.deleteTexture(sat.tex);
+    sat = null;
+    if (!d) return;
+    weatherProgs();
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.tex.w, d.tex.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d.tex.px);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    sat = { tex, box: d.box, detail: d.detail };
+  }
+
+  // the satellite's uniforms; its texture sits on unit 10
+  function bindClouds(u, on) {
+    gl.uniform1f(u.uSatOn, on ? 1 : 0);
+    // the sampler always points at its own unit
+    gl.uniform1i(u.uSat, 10);
+    if (!sat) return;
+    gl.activeTexture(gl.TEXTURE10);
+    gl.bindTexture(gl.TEXTURE_2D, sat.tex);
   }
 
   // snow on the ground: the SNODAS depth texture (snow.snowTexture) and
@@ -605,12 +638,15 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniformMatrix4fv(d.u.uMVP, false, f.mvp);
     gl.uniform1f(d.u.uExag, f.exag);
     gl.uniform1f(d.u.uDeckKm, W.deckKm);
-    gl.uniform4fv(d.u.uBox, wx.box);
+    gl.uniform4fv(d.u.uBox, sat ? sat.box : wx.box);
+    bindClouds(d.u, sat);
+    gl.uniform1f(d.u.uSatDetail, sat && sat.detail ? 1 : 0);
     gl.uniform3fv(d.u.uEye, f.eye);
     gl.uniform1f(d.u.uCover, W.cover);
     gl.uniform1f(d.u.uTime, f.time || 0);
     gl.uniform2fv(d.u.uWind, f.wind || ZERO2);
     gl.uniform3fv(d.u.uSun, L.sun);
+    gl.uniform3fv(d.u.uLight, L.dir);
     gl.uniform3fv(d.u.uAmb, L.amb);
     gl.uniform3fv(d.u.uFog, L.fog);
     gl.uniform2fv(d.u.uFogK, f.fogK);
@@ -655,14 +691,14 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // and the curtains are ordered by which side of the sheet the eye is on
   function drawWeather(f, L) {
     const W = f.wx;
-    if (!W || !wx || wx.off) return;
+    if (!W || !wx || (wx.off && !sat)) return;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     // a forecast-only base (floor) is a lower bound: the real cloud may be
     // far higher, so that sheet is never drawn from above the eye
-    const deck = W.deckKm > 0 && W.cover > 0 && !(W.floor && f.eye[1] > W.deckKm * f.exag);
-    const rain = wx.count > 0 && W.rain !== false;
+    const deck = (sat || !wx.off) && W.deckKm > 0 && W.cover > 0 && !(W.floor && f.eye[1] > W.deckKm * f.exag);
+    const rain = !wx.off && wx.count > 0 && W.rain !== false;
     const above = deck && f.eye[1] > W.deckKm * f.exag;
     if (deck && !above) drawDeck(f, L, W);
     if (rain) drawRain(f, L, W);
@@ -796,11 +832,15 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform2fv(u.uWind, f.wind || ZERO2);
     gl.uniform1f(u.uCloud, L.cloud || 0);
     gl.uniform1f(u.uValley, L.valley || 0);
-    const W = f.wx && wx && !wx.off ? f.wx : null;
+    const radarOn = f.wx && wx && !wx.off;
+    const W = f.wx && wx && (!wx.off || sat) ? f.wx : null;
     gl.uniform1f(u.uCover, W ? W.cover : -1);
+    // satellite cloud shadows only above the lowest tier
+    bindClouds(u, W && sat && sat.detail);
+    if (sat) gl.uniform4fv(u.uSatBox, sat.box);
     gl.uniform1f(u.uDeckKm, W && W.deckKm ? W.deckKm : 0);
-    gl.uniform1f(u.uWxOn, W ? 1 : 0);
-    if (W) {
+    gl.uniform1f(u.uWxOn, radarOn ? 1 : 0);
+    if (radarOn) {
       gl.activeTexture(gl.TEXTURE4);
       gl.bindTexture(gl.TEXTURE_2D, wx.tex);
       gl.uniform1i(u.uWx, 4);
@@ -925,6 +965,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     setDetail(null);
     setFine(null);
     setSnow(null);
+    setClouds(null);
     setFires(null);
     if (mist) gl.deleteProgram(mist.prog.p);
     mist = null;
@@ -944,5 +985,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setFires, setDetail, setFine, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }
