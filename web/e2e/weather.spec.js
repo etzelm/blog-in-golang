@@ -116,7 +116,7 @@ test.describe("live weather", () => {
     await expect(hero(page)).toHaveAttribute("data-world-wx", "moment");
     await expect(hero(page)).toHaveAttribute("data-world-wx-precip", "none");
     await expect(readout(page)).toBeHidden();
-    await expect(page.locator(".past-note")).toHaveText("Today's sky at this hour, without weather.");
+    await expect(page.locator(".past-note")).toHaveText("Today's sky at this hour, worked out, without weather.");
     expectNoExternalWeather(urls, baseURL);
   });
 });

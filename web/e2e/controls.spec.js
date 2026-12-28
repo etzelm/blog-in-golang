@@ -104,7 +104,7 @@ for (const [w, h, tag] of [[1200, 861, "@desktop-only"], [820, 1180, "@desktop-o
     await openPast(page);
     expect(await faults(page, 2), "time machine").toEqual([]);
     await page.locator(".past-day", { hasText: "Wildfires" }).click();
-    await expect(page.locator(".past-note")).toContainText("September 10, 2024");
+    await expect(page.locator(".past-note")).toContainText("September 9, 2024");
     await page.locator(".past-more summary").click();
     await expect(page.locator(".past-facts a").first()).toBeVisible();
     expect(await faults(page, 2), "what is real here").toEqual([]);
