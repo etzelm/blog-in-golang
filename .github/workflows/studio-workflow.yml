@@ -536,7 +536,11 @@ jobs:
             exit 0
           fi
           echo "INVALIDATING CLOUDFRONT CACHE (/*)"
-          aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID1" --paths "/*"
+          INV_ID=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID1" --paths "/*" --query 'Invalidation.Id' --output text)
+          echo "invalidation $INV_ID"
+          # The smoke checks below must see the new build, not cached pages.
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION_ID1" --id "$INV_ID" \
+            || echo "::warning::CloudFront invalidation $INV_ID not confirmed complete; the checks below may see cached pages"
       - name: Test (develop -> local-urls.txt via STUDIO_ADDR)
         if: github.ref == 'refs/heads/develop' && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'skipped')
         shell: bash
