@@ -30,8 +30,8 @@ import { snowScene, snowGeo, validSnow, CREST_LON as SHADOW_LON } from "./snow.j
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
-import { createForest } from "./trees.js";
-import { townPoints, FLOATS as TOWN_FLOATS } from "./town.js";
+import { createForest, TILE_KM } from "./trees.js";
+import { decodeRoads, cut, roadData, createTown, ROAD_FLOATS } from "./town.js";
 import { waterScene, riverAttr, lakeState, iceLine, snowAt, validFlow, validTemps } from "./flow.js";
 import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
@@ -58,7 +58,9 @@ export const WX_REFRESH_MS = 5 * 60000;
 // a weather request that has not answered by then is abandoned (the last good
 // copy stays until it ages out); terrain assets get longer
 export const WX_TIMEOUT_MS = 10000;
-export const ASSET_TIMEOUT_MS = 30000;
+export // long work on the main thread gives the page room after this long
+const STEP_MS = 5;
+const ASSET_TIMEOUT_MS = 30000;
 const WX_UNAVAILABLE = { v: 1, status: "unavailable", now: "" };
 // the camera's slow sway runs through the intro, then holds, so animated
 // frames that only move the light leave the page layout alone
@@ -219,12 +221,19 @@ export async function start(root, win = window) {
   const wideT = decode(wideBuf);
   await pause();
   // a row of ground chunks at a time, with room for the page in between
-  const build = async (t) => {
-    const it = buildMesh(t);
+  // steps runs a generator, with a pause whenever ms are used up: on a slow page
+  // every pause can cost a whole frame
+  const steps = async (it, ms = STEP_MS) => {
+    let from = perf.now();
     let s = it.next();
-    for (; !s.done; s = it.next()) await pause();
+    for (; !s.done; s = it.next()) {
+      if (perf.now() - from < ms) continue;
+      await pause();
+      from = perf.now();
+    }
     return s.value;
   };
+  const build = (t) => steps(buildMesh(t), 0);
   const wideMesh = await build(wideT);
   // the sky's lookup tables, in short steps
   for (const _ of prepareSky()) await pause();
@@ -312,7 +321,7 @@ export async function start(root, win = window) {
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
-    lampsReq: false, lampGrid: null, sources: null, ground: hAt, town: null };
+    lampsReq: false, lampGrid: null, sources: null, ground: hAt, grounds: 0, town: null };
   root.__world = st;
   const atmosphere = createAtmosphere();
   const DUSK_DIR = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
@@ -490,7 +499,7 @@ export async function start(root, win = window) {
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
-    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), houses: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
+    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -977,6 +986,8 @@ export async function start(root, win = window) {
     st.planting = T.pending > 0;
     const n = String(T.total);
     if (root.dataset.worldTreeCount !== n) set("worldTreeCount", n);
+    const h = String(T.homes);
+    if (root.dataset.worldHouses !== h) set("worldHouses", h);
     return T;
   }
   // let go of every tree (the lowest tier, or the scene has stopped)
@@ -1120,10 +1131,12 @@ export async function start(root, win = window) {
   let riverSegs = null;
   const newGround = (h) => {
     st.ground = h;
+    st.grounds++;
     drapeLamps();
     // the trees move onto the new ground one tile at a time
     if (st.forest) st.forest.reground();
     drapeRivers();
+    drapeRoads();
   };
   const drapeRivers = () => {
     if (!water) return;
@@ -1191,16 +1204,44 @@ export async function start(root, win = window) {
     if (!st.land || st.landCore === wantCore) return;
     st.landCore = wantCore;
     renderer.setLand(landTexture(st.land, wantCore));
-    if (wantCore && !st.forest && root.dataset.worldTrees !== "0") st.forest = createForest(st.land, (x, n) => st.ground(x, n), () => perf.now());
-    // houses stand on the built-up ground above the lowest tier
-    if (wantCore && !st.houses && root.dataset.worldTown !== "0") {
-      const pts = townPoints(st.land.layers[0], hAt);
-      st.houses = pts.length / TOWN_FLOATS;
-      renderer.setTown(pts);
-      set("worldHouses", String(st.houses));
+    if (wantCore && !st.forest) {
+      st.forest = createForest(st.land, (x, n) => st.ground(x, n), () => perf.now(), root.dataset.worldTrees !== "0");
+    }
+    if (wantCore) {
+      loadTown();
+      drapeRoads();
     }
     if (renderer.oom()) return stop("gpu-oom");
     set("worldLand", wantCore ? "full" : "low");
+    kick();
+  }
+  // the streets and the houses along them (town.js; roads.bin, on the hero in
+  // data-world-roads), asked for once and only above the lowest tier. No
+  // asset, or a bad one: no town. data-world-town="0" turns it off
+  function loadTown() {
+    if (st.roadsReq || !root.dataset.worldRoads || root.dataset.worldTown === "0") return;
+    st.roadsReq = true;
+    get(root.dataset.worldRoads).then(async (buf) => {
+      const roads = await steps(cut(decodeRoads(buf)));
+      const town = await steps(createTown(roads, st.land, TILE_KM));
+      if (st.lost) return;
+      st.roads = roads;
+      st.forest.setTown(town);
+      return drapeRoads();
+    }).catch(() => {});
+  }
+  // the streets lie on the finest grid loaded; worked out in steps, and again
+  // when the ground changed meanwhile
+  const drapeRoads = () => layRoads().catch(() => {});
+  async function layRoads() {
+    const on = st.grounds;
+    if (!st.roads || st.roadsOn === on || st.tier < 2) return;
+    st.roadsOn = on;
+    const data = await steps(roadData(st.roads, st.ground));
+    if (st.lost || st.roadsOn !== on) return;
+    renderer.setRoads(data);
+    if (renderer.oom()) return stop("gpu-oom");
+    set("worldStreets", String(data.length / ROAD_FLOATS));
     kick();
   }
   function loadLand() {

@@ -423,10 +423,32 @@ Modifications and build (`go run ./dev/cmd/landcover -src <dir> -out public/terr
   1 / sin of the angle, capped at 6).
 * Format LCV1 (blog/dev/terrain/landcover.go EncodeLandCover): 306082 bytes
   (39744 gzipped), SHA-256 2535912218eda28321f5ca2573192080c1b2b01ea61dde7633cb7e680530ff85.
-* The towns' houses (blog/public/js/terrain/town.js) stand only where this file says the ground
-  is urban. Which spots, how many (up to 22 sprites to a 250 m cell, yard trees included), the
-  streets they line, their sizes and their colours are drawing choices, not a survey and not
-  anyone's real house.
+
+## Streets and houses (roads.bin)
+
+| Data | Name and URL | Fetched | SHA-256 |
+| --- | --- | --- | --- |
+| Roads | USGS National Transportation Dataset for Oregon (published 2026-02-12), https://prd-tnm.s3.amazonaws.com/StagedProducts/Tran/Shape/TRAN_Oregon_State_Shape.zip, layers `Trans_RoadSegment_0` and `_1`; the roads come from the Census Bureau's TIGER/Line files | 2026-12-28 | 81bc66a9e90e30635b822dfcd489e5365494d3a288398270e78a4e0723fc3c21 |
+
+Licence: USGS-authored data are in the public domain in the United States; the dataset's own
+metadata lists no limits on access or use and asks for this credit: U.S. Geological Survey.
+Not endorsed by the USGS or the Census Bureau. No key, login or form.
+
+Modifications and build (`go run ./dev/cmd/roads -src <zip> -out public/terrain/roads.bin`):
+
+* Highways (feature classes S1100 and S1200) over the whole map; local streets, ramps and
+  service drives (S1400, S1630, S1640) only where they are as dense as in a neighbourhood:
+  5 km of street or more to a square km, over 750 m squares. Tracks, trails, private roads and
+  parking lots are left out.
+* Projected to the grids' local plane, cut to the wide grid, pieces of one name joined, and
+  simplified to 2.5 m. 6524 lines, 33629 points: 652 km of highway, 1758 km of street.
+* Stored as RDS1 (blog/dev/terrain/roads.go EncodeRoads) in 2 m steps: 89484 bytes (71347
+  gzipped), SHA-256 3e3be4842059a7a81af0fb04f2a6393bc6959aa7d2da02f8b769860a3af01847. Street
+  names are not in the file.
+* Road widths (15 m for a highway, 9.5 m for a street) and colours are rounded typical values.
+* The houses along the streets (blog/public/js/terrain/town.js) are a drawing choice, not a
+  survey and not anyone's real house: where on its street one stands, its size, shape and
+  colour come from a fixed hash. So are the trees in the yards.
 
 ## Snow on the ground (live data, and two recorded test files)
 

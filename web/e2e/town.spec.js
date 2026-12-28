@@ -1,5 +1,4 @@
-// The towns by day (town.js): houses where the land cover is built up. They are
-// worked out from files the page already has, so nothing extra is asked for.
+// The towns by day (town.js): real streets (roads.bin) and houses along them.
 // Each test asserts the state the world publishes, never pixels.
 import { test, expect } from "./fixtures.js";
 
@@ -22,7 +21,7 @@ async function open(page, quality) {
   // first frames
   await page.evaluate(async () => {
     const h = document.querySelector("[data-hero]");
-    for (let i = 0; i < 40 && !h.dataset.worldLand; i++) {
+    for (let i = 0; i < 40 && !(h.dataset.worldLand && (h.dataset.worldLand === "low" || Number(h.dataset.worldHouses) > 0)); i++) {
       window.dispatchEvent(new Event("scroll"));
       await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 100)));
     }
@@ -32,15 +31,17 @@ async function open(page, quality) {
 
 const hero = (page) => page.locator(".hero[data-hero]");
 
-test("houses stand in Bend at high quality, with no request of their own @no-wk", async ({ page }) => {
+test("Bend has its streets and houses at high quality, from one small file @no-wk", async ({ page }) => {
   const urls = await open(page, "high");
   if (!urls) return;
-  await expect(hero(page)).toHaveAttribute("data-world-houses", /^[4-7]\d{4}$/);
-  expect(urls.filter((u) => /town/i.test(u) && !u.endsWith("/js/terrain/town.js"))).toEqual([]);
+  await expect(hero(page)).toHaveAttribute("data-world-streets", /^\d{5}$/);
+  expect(Number(await hero(page).getAttribute("data-world-houses"))).toBeGreaterThan(1000);
+  expect(urls.filter((u) => u.endsWith("/roads.bin"))).toHaveLength(1);
 });
 
 test("the lowest quality has no houses @no-wk", async ({ page }) => {
   if (!(await open(page, "low"))) return;
   await expect(hero(page)).toHaveAttribute("data-world-land", "low");
   expect(await hero(page).getAttribute("data-world-houses")).toBeNull();
+  expect(await hero(page).getAttribute("data-world-streets")).toBeNull();
 });

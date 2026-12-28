@@ -7,8 +7,8 @@ import { ROUTE_PTS, catmull, drape, ribbon, waypoints } from "/public/js/terrain
 import { resolveSky, dirFrom, PRESETS } from "/public/js/terrain/light.js";
 import { createAtmosphere } from "/public/js/terrain/sky.js";
 import { uploadPlan, glParams, rect } from "/public/js/terrain/detail.js";
-import { townPoints } from "/public/js/terrain/town.js";
-import { createForest } from "/public/js/terrain/trees.js";
+import { decodeRoads, cut, roadData, createTown } from "/public/js/terrain/town.js";
+import { createForest, TILE_KM } from "/public/js/terrain/trees.js";
 import { probe, createRenderer } from "/public/js/terrain/gl.js";
 import { skyState } from "/public/js/terrain/astro.js";
 import { moonLight } from "/public/js/terrain/moon.js";
@@ -56,8 +56,12 @@ r.setWater("rivers", riverMesh(water, hAt));
 // ground colours from land cover, the same asset and code as the live page
 const land = decodeLandCover(await (await fetch("/public/terrain/landcover.bin")).arrayBuffer());
 r.setLand(landTexture(land, true));
-r.setTown(townPoints(land.layers[0], hAt));
 const forest = createForest(land, hAt, () => performance.now());
+// the streets and the houses along them
+const all = (it) => { let s = it.next(); while (!s.done) s = it.next(); return s.value; };
+const roads = all(cut(decodeRoads(await (await fetch("/public/terrain/roads.bin")).arrayBuffer())));
+r.setRoads(all(roadData(roads, hAt)));
+forest.setTown(all(createTown(roads, land, TILE_KM)));
 const shots = sectionShots(peaks);
 const shot = shotName.startsWith("climb-") ? climbShot(wps[Number(shotName.slice(6))], Number(shotName.slice(6))) : shots[shotName];
 const c = compose(shot, { w, h }, {});
@@ -69,7 +73,7 @@ r.setLights(L.bake);
 // the second pick knows how many trees each tile holds
 const pick = () => forest.pick(c, hAt(c.eyeR[0], c.eyeR[1]) / 1000, 3, canvas.height, 0, true);
 pick();
-const frame = { mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, fogK: w < 760 ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, houses: true, trees: pick(), routeProgress: shot.waypoint !== undefined ? wps[shot.waypoint].k : 0 };
+const frame = { mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, fogK: w < 760 ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, roads: true, trees: pick(), routeProgress: shot.waypoint !== undefined ? wps[shot.waypoint].k : 0 };
 if (theme !== "light") {
   // the real sky of that moment, the same catalogue, planets and maths as the live page
   r.setStars(decodeStars(await (await fetch("/public/terrain/stars.bin")).arrayBuffer()));
@@ -89,4 +93,4 @@ if (theme !== "light") {
 r.draw(frame, L);
 // for timing a pass from outside: the renderer and what it was given
 window.__bench = { r, frame, L };
-window.__snap = { info: { trees: frame.trees.total, tiles: frame.trees.list.length, reachKm: frame.trees.list.length ? Math.round(frame.trees.list.at(-1).near) : 0 }, png: canvas.toDataURL("image/png"), webp: canvas.toDataURL("image/webp", 0.85), gl2: ctx.gl2 };
+window.__snap = { info: { trees: frame.trees.total, homes: frame.trees.homes, tiles: frame.trees.list.length, reachKm: frame.trees.list.length ? Math.round(frame.trees.list.at(-1).near) : 0 }, png: canvas.toDataURL("image/png"), webp: canvas.toDataURL("image/webp", 0.85), gl2: ctx.gl2 };

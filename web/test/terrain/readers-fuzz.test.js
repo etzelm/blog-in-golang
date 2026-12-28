@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decode, FormatError, HEADER_BYTES, MAX_CELLS, parsePeaks, REQUIRED_PEAKS } from "../../../blog/public/js/terrain/format.js";
 import { decodeStars } from "../../../blog/public/js/terrain/stars.js";
+import { decodeRoads, cut } from "../../../blog/public/js/terrain/town.js";
 import { sectionShots } from "../../../blog/public/js/terrain/shots.js";
 import { bin, peaksDoc, trn } from "./data.js";
 
@@ -250,6 +251,41 @@ describe("decodeStars (stars.bin)", () => {
       }
     }
     expect(ok).toBeGreaterThan(100);
+  });
+});
+
+describe("decodeRoads (roads.bin)", () => {
+  // what is accepted is finite and can be cut without filling the memory
+  const wellFormed = (roads) => {
+    let pieces = 0;
+    for (const r of roads) if (![0, 1].includes(r.cls) || r.xy.length < 4 || !r.xy.every((v) => Math.abs(v) <= 100)) throw new Error("bad road");
+    const it = cut(roads);
+    let s = it.next();
+    while (!s.done) s = it.next();
+    pieces = s.value.length / 5;
+    expect(pieces).toBeLessThan(300_000);
+  };
+  it("decodes the committed file", () => wellFormed(run(() => decodeRoads(bin("roads.bin"))).out));
+
+  it("throws FormatError for what is not a buffer, and for every short cut", () => {
+    for (const x of [undefined, null, 0, "RDS1", {}, [], new Uint8Array(40)]) expect(run(() => decodeRoads(x)).err.message).toBe("not a buffer");
+    const full = bin("roads.bin");
+    for (let n = 0; n < 60; n++) expect(run(() => decodeRoads(full.slice(0, n))).err).toBeInstanceOf(FormatError);
+  });
+
+  it("survives 150 seeded byte flips", () => {
+    const rng = mulberry32(0x20ad5);
+    const full = bin("roads.bin");
+    let bad = 0;
+    for (let i = 0; i < 150; i++) {
+      const b = full.slice(0);
+      const u = new Uint8Array(b);
+      for (let k = 1 + Math.floor(rng() * 4); k > 0; k--) u[Math.floor(rng() * u.length)] = Math.floor(rng() * 256);
+      const { out } = run(() => decodeRoads(b));
+      if (out) wellFormed(out);
+      else bad++;
+    }
+    expect(bad).toBeGreaterThan(5);
   });
 });
 

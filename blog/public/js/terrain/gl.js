@@ -9,7 +9,7 @@ import { inversionSource } from "./inversion.js";
 import { treeSource, TREE_KM, CAST_PX, STRIDE as TREE_STRIDE } from "./trees.js";
 import { milkyWaySource } from "./milkyway.js";
 import { LAMP_VS, LAMP_FS } from "./lights.js";
-import { townSource, FLOATS as TOWN_FLOATS } from "./town.js";
+import { houseSource, roadSource, HOUSE_VERTS, HOUSE_FAR, HOUSE_STRIDE, ROAD_FLOATS } from "./town.js";
 import { PRESETS, dirFrom } from "./light.js";
 import { chunksFor } from "./mesh.js";
 
@@ -153,7 +153,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let fires = null;
   let mist = null;
   let trees = null;
-  let town = null;
+  let homes = null;
+  let roads = null;
   let land = null;
   let atm = null;
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
@@ -400,6 +401,10 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     for (const t of tiles) {
       for (const b of [t.gpu, t.old]) if (b) gl.deleteBuffer(b);
       t.gpu = t.old = null;
+      if (t.homes && t.homes.gpu) {
+        gl.deleteBuffer(t.homes.gpu);
+        t.homes.gpu = null;
+      }
     }
   }
 
@@ -447,8 +452,10 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
     for (const { tile, count, keep, grow, near } of T.list) {
       if (cast && near > castKm) continue;
+      if (!count) continue;
       if (!tile.gpu) {
-        dropTiles([tile]);
+        if (tile.old) gl.deleteBuffer(tile.old);
+        tile.old = null;
         tile.gpu = buffer(gl, gl.ARRAY_BUFFER, tile.data);
       } else gl.bindBuffer(gl.ARRAY_BUFFER, tile.gpu);
       gl.vertexAttribPointer(a.aAt, 3, gl.FLOAT, false, TREE_STRIDE, 0);
@@ -548,24 +555,13 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.disable(gl.BLEND);
   }
 
-  // the towns' houses (town.js townPoints): the program is compiled when they
-  // arrive; null drops them
-  function setTown(data) {
-    if (town && town.vbo) gl.deleteBuffer(town.vbo);
-    if (town) town.vbo = null;
-    if (!data || !data.length) return;
-    if (!town) town = { prog: check(gl, link(gl, "town", townSource()), ["aPos", "aKind"]), vbo: null, n: 0 };
-    town.vbo = buffer(gl, gl.ARRAY_BUFFER, data);
-    town.n = data.length / TOWN_FLOATS;
-  }
-
-  function drawTown(f, L) {
-    const { p, u, a } = town.prog;
+  // light, haze and camera for what stands or lies on the ground
+  function bindScene(prog, f, L) {
+    const { p, u } = prog;
     gl.useProgram(p);
     gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
     gl.uniform1f(u.uExag, f.exag);
     gl.uniform3fv(u.uEye, f.eye);
-    gl.uniform1f(u.uHalfH, gl.drawingBufferHeight / 2);
     gl.uniform3fv(u.uLight, L.dir);
     gl.uniform3fv(u.uShadowW, L.shadowW);
     gl.uniform3fv(u.uSun, L.sun);
@@ -573,21 +569,68 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uLin, L.lin || 0);
     gl.uniform3fv(u.uFog, L.fog);
     gl.uniform2fv(u.uFogK, f.fogK);
-    gl.uniform1f(u.uRoofSnow, f.roofSnow || 0);
-    bindGrids(town.prog);
+    bindGrids(prog);
+  }
+  // one buffer entry per instance for these attributes: [name, size, type, offset]
+  function instanced(a, list, stride, draw) {
+    for (const [k, size, type, off] of list) {
+      gl.enableVertexAttribArray(a[k]);
+      gl.vertexAttribPointer(a[k], size, type, type !== gl.FLOAT, stride, off);
+      gl.vertexAttribDivisor(a[k], 1);
+    }
+    draw();
+    for (const [k] of list) {
+      gl.vertexAttribDivisor(a[k], 0);
+      gl.disableVertexAttribArray(a[k]);
+    }
+  }
+
+  // the streets (town.js roadData): the program is compiled when they arrive;
+  // null drops them
+  function setRoads(data) {
+    if (roads && roads.vbo) gl.deleteBuffer(roads.vbo);
+    if (roads) roads.vbo = null;
+    if (!data || !data.length) return;
+    if (!roads) roads = { prog: check(gl, link(gl, "roads", roadSource()), ["aCorner", "aFrom", "aTo", "aHalf"]), vbo: null, n: 0 };
+    roads.vbo = buffer(gl, gl.ARRAY_BUFFER, data);
+    roads.n = data.length / ROAD_FLOATS;
+  }
+  function drawRoads(f, L) {
+    const { u, a } = roads.prog;
+    bindScene(roads.prog, f, L);
+    gl.uniform2f(u.uView, gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    gl.bindBuffer(gl.ARRAY_BUFFER, town.vbo);
-    gl.enableVertexAttribArray(a.aPos);
-    gl.vertexAttribPointer(a.aPos, 3, gl.FLOAT, false, 4 * TOWN_FLOATS, 0);
-    gl.enableVertexAttribArray(a.aKind);
-    gl.vertexAttribPointer(a.aKind, 2, gl.FLOAT, false, 4 * TOWN_FLOATS, 12);
-    gl.drawArrays(gl.POINTS, 0, town.n);
-    gl.disableVertexAttribArray(a.aPos);
-    gl.disableVertexAttribArray(a.aKind);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(a.aCorner);
+    gl.vertexAttribPointer(a.aCorner, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, roads.vbo);
+    instanced(a, [["aFrom", 3, gl.FLOAT, 0], ["aTo", 3, gl.FLOAT, 12], ["aHalf", 1, gl.FLOAT, 24]], 4 * ROAD_FLOATS, () => gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, roads.n));
+    gl.disableVertexAttribArray(a.aCorner);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+  }
+
+  // the houses of the tiles in the picture (town.js createTown, trees.js pick)
+  function drawHomes(f, L) {
+    if (!homes) homes = { prog: check(gl, link(gl, "homes", houseSource()), ["aPart", "aAt", "aSize", "aKind"]), vbo: buffer(gl, gl.ARRAY_BUFFER, HOUSE_VERTS) };
+    const { u, a } = homes.prog;
+    bindScene(homes.prog, f, L);
+    gl.uniform1f(u.uRoofSnow, f.roofSnow || 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, homes.vbo);
+    gl.enableVertexAttribArray(a.aPart);
+    gl.vertexAttribPointer(a.aPart, 4, gl.FLOAT, false, 0, 0);
+    for (const t of f.trees.list) {
+      if (!t.homes) continue;
+      const h = t.tile.homes;
+      if (!h.gpu) h.gpu = buffer(gl, gl.ARRAY_BUFFER, h.data);
+      else gl.bindBuffer(gl.ARRAY_BUFFER, h.gpu);
+      gl.uniform2f(u.uKeep, t.homesKeep, t.grow);
+      const verts = t.whole ? HOUSE_VERTS.length / 4 : HOUSE_FAR;
+      instanced(a, [["aAt", 3, gl.FLOAT, 0], ["aSize", 4, gl.UNSIGNED_BYTE, 12], ["aKind", 4, gl.UNSIGNED_BYTE, 16]], HOUSE_STRIDE, () => gl.drawArraysInstanced(gl.TRIANGLES, 0, verts, t.homes));
+    }
+    gl.disableVertexAttribArray(a.aPart);
   }
 
   // the sky glow over towns for a program that holds TOWN_GLSL
@@ -1058,7 +1101,9 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     // the trees' shadows on the ground: only as strong as the direct sun
     const cast = Math.min(1, L.sunK) * 0.5;
     if (T && cast > 0.05) drawTrees(f, L, cast);
-    if (town && town.vbo && f.houses) drawTown(f, L);
+    // houses after the streets they stand on, so these never show through
+    if (roads && roads.vbo && f.roads) drawRoads(f, L);
+    if (T && T.homes) drawHomes(f, L);
     // over the ground and the water, under the route line
     if (mist && f.inversion) drawInversion(f, L);
     drawLamps(f);
@@ -1126,9 +1171,14 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     setFires(null);
     if (mist) gl.deleteProgram(mist.prog.p);
     mist = null;
-    setTown(null);
-    if (town) gl.deleteProgram(town.prog.p);
-    town = null;
+    setRoads(null);
+    if (roads) gl.deleteProgram(roads.prog.p);
+    roads = null;
+    if (homes) {
+      gl.deleteBuffer(homes.vbo);
+      gl.deleteProgram(homes.prog.p);
+    }
+    homes = null;
     if (trees) gl.deleteProgram(trees.p);
     trees = null;
     setLand(null);
@@ -1147,5 +1197,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { dropTiles, setTown, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

@@ -109,6 +109,7 @@ https://mitchelletzel.com/public/terrain/terrain-wide.bin
 https://mitchelletzel.com/public/terrain/water.bin
 https://mitchelletzel.com/public/terrain/lights.bin
 https://mitchelletzel.com/public/terrain/landcover.bin
+https://mitchelletzel.com/public/terrain/roads.bin
 https://mitchelletzel.com/public/site.webmanifest
 https://mitchelletzel.com/public/images/logo.svg
 https://mitchelletzel.com/public/images/awesome.png
