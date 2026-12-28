@@ -2,6 +2,15 @@
 import { vi } from "vitest";
 import { bin, peaksDoc } from "./data.js";
 import { mockGL } from "./mockgl.js";
+import { start as startScene } from "../../../blog/public/js/terrain/world.js";
+
+window.__SITE_NO_AUTO_INIT__ = true;
+const { startOnShow, longTasks } = await import("../../../blog/public/js/fx.js");
+// as fx.js runs it: a page kept for the back button starts a new scene
+export const start = (root, win, mode) => startScene(root, win, mode, {
+  rest: (m) => startOnShow(root, win, () => start(root, win, m)),
+  longTasks: (seen) => longTasks(win, seen),
+});
 
 export const PEAKS = peaksDoc().peaks;
 

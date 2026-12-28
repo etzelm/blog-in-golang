@@ -207,6 +207,19 @@ test.describe("@faults terrain assets", () => {
     await readable(page);
   });
 
+  test("a scene that never comes, opened at a section on a wide screen: the still near the reader shows, the far ones don't load", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await pin(page);
+    await page.route(/\/public\/terrain\/terrain-wide(-small)?\.bin/, () => {});
+    await page.goto("/#experience");
+    const gap = page.locator(".vista:has(+ #experience)");
+    await expect(gap.locator(".still")).toBeVisible();
+    await expect.poll(() => gap.locator("img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    const stills = await page.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.includes("/terrain/stills/")).join("\n"));
+    expect(stills).toContain("/experience-wide-");
+    for (const far of ["featured", "writing"]) expect(stills).not.toContain(`/${far}-`);
+  });
+
   test("hero stills, fonts and the stylesheet answering 404: the text is still there and readable", async ({ page, allowFailure }) => {
     const paths = [];
     await page.route(/\/public\/(terrain\/stills\/|fonts\/|css\/site-min\.css)/, (r) => { const p = new URL(r.request().url()).pathname; paths.push(p); allowFailure(p); return r.fulfill({ status: 404, body: "" }); });

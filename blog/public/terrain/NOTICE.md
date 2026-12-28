@@ -84,6 +84,8 @@ and the changes are not approved by it.
   1.25 times. JPEG 4:4:4, lossy: the root mean square error is about 1.8
   degrees of surface normal for t3 and 2.9 for t2 (see detail.json for the encoding). They are derived data and
   do not show surveyed values.
+* detail/terrain-detail-t3-next.avif: the maps of terrain-detail-t3.jpg saved again
+  as AVIF 4:4:4 in a smaller file, for a visit that asked for the 25 m maps before. It differs from the JPEG by about 1.1 degrees of surface normal.
 
 ## Resolution of each asset
 
