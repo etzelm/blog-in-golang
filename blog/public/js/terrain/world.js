@@ -367,7 +367,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
     anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
-    cat: null, built: false, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
+    cat: null, built: false, night: "", starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
     lampsReq: false, lampGrid: null, sources: null, ground: hAt, grounds: 0, lampTurn: 0, town: null };
   root.__world = st;
@@ -515,8 +515,8 @@ export async function start(root, win = window, load = (u) => import(u)) {
     }
     // the stars load only for a dark enough sky, once the probe frames are done
     // (a pinned clock measures nothing, so it asks at once; the fetch lands after the first paint)
-    if (st.sky.sun.alt < 0 && (freeze || st.built)) loadStars();
-    if (!st.sweep && st.sky.sun.alt < -12 && (freeze || st.built)) loadMilkyWay();
+    if (st.sky.sun.alt < 0 && nightReady()) loadStars();
+    if (!st.sweep && st.sky.sun.alt < -12 && nightReady()) loadMilkyWay();
     const starsUp = st.cat && st.lim.lim > -1.5;
     if (starsUp) {
       c.starRot = starFrame(ms);
@@ -541,7 +541,7 @@ export async function start(root, win = window, load = (u) => import(u)) {
       st.baked = L.bake;
       st.bakedAt = now;
     }
-    if (!st.sweep && lampsOn(st.sky.sun.alt) > 0 && (freeze || st.built)) loadLamps();
+    if (!st.sweep && lampsOn(st.sky.sun.alt) > 0 && nightReady()) loadLamps();
     c.time = freeze ? 0 : sec;
     return { shot, c, L, climbing, sec, ms };
   }
@@ -1610,7 +1610,10 @@ export async function start(root, win = window, load = (u) => import(u)) {
     if (nowEl) {
       const live = !st.trip && !st.pastOpen && (wx.active || wx.state === "fixture");
       const extra = [[au, "northern lights possible"], [fi, "fires on the map"], [sm, "smoke aloft"], [iv, "cold air in the valley"]].find(([x]) => x.line);
+      const high = nowEl.offsetHeight;
       renderReadings(nowEl, live ? readings(snap, { now: wallNow(), line: sn.mode ? snowLineM(snap.snow, (x, n) => heightAt(wideT, x, n), wideT.lon0, wideT.lat0) : null, extra: extra && { text: extra[1], detail: extra[0].line.charAt(0).toUpperCase() + extra[0].line.slice(1) + "." } }) : [], wx.state === "fixture" ? "Test data" : "Bend now");
+      // the row takes its new place with the text, not a frame later
+      if (nowEl.offsetHeight !== high) measure();
     }
     if (wx.active && (wx.tex || wx.sat)) {
       if (!was || was.tex !== wx.tex || was.sat !== wx.sat || st.wxTier !== st.tier) {
@@ -1720,6 +1723,21 @@ export async function start(root, win = window, load = (u) => import(u)) {
     st.wxStarted = true;
     if (wxOn) wxFetch();
   };
+  const nightPrograms = () => ["lamps", "stars", ...(TIERS[st.tier].milkyWay ? ["milkyway"] : [])];
+  // by day the night's programs are not built: they are when a night comes up,
+  // in the background, so that the first night picked in the time machine does
+  // not hold the page
+  const nightReady = () => {
+    if (freeze || st.night === "built") return true;
+    if (st.built && !st.night) {
+      st.night = "wait";
+      whenBuilt(nightPrograms(), () => {
+        st.night = "built";
+        kick();
+      });
+    }
+    return st.night === "built";
+  };
   // the later layers: first their programs, built in the background, then
   // their data, so that no upload keeps the page waiting for the driver
   const whenBuilt = (names, go) => {
@@ -1738,8 +1756,9 @@ export async function start(root, win = window, load = (u) => import(u)) {
     if (!st.wxStarted) whenBuilt(["deck", "rain"], startWx);
     const rest = () => {
       const night = st.sky && st.sky.sun.alt < 0;
-      whenBuilt(["lake", "river", ...(st.tier > 1 ? ["inversion", "trees", "roads", "homes"] : []), ...(night ? ["lamps", "stars", ...(TIERS[st.tier].milkyWay ? ["milkyway"] : [])] : [])], () => {
+      whenBuilt(["lake", "river", ...(st.tier > 1 ? ["inversion", "trees", "roads", "homes"] : []), ...(night ? nightPrograms() : [])], () => {
         st.built = true;
+        if (night) st.night = "built";
         loadCore();
         loadWater();
         loadLand();

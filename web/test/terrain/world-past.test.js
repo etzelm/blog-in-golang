@@ -437,6 +437,19 @@ describe("the line of live readings", () => {
     expect(q(await boot(), ".now-place").textContent).toBe("Bend now");
   });
 
+  it("gives the row its place in the same frame as the text", async () => {
+    const t = await boot({ html: HTML.replace("<h1", '<div class="hero-text"></div><div class="world-ui"></div><h1') });
+    const top = () => t.doc.documentElement.style.getPropertyValue("--world-ui-top");
+    const row = q(t, ".world-ui"), now = q(t, "[data-world-now]");
+    const h = { ui: 44, now: 28 };
+    Object.defineProperty(row, "offsetHeight", { get: () => h.ui });
+    Object.defineProperty(now, "offsetHeight", { get: () => (now.hidden ? 0 : h.now) });
+    const was = top();
+    h.ui = 100;
+    await t.past.open(t);
+    expect([was !== "", top() !== was]).toEqual([true, true]);
+  });
+
   it("is not there without weather, and a page without its place carries on", async () => {
     expect(nowLine(await boot({ snap: null }))).toBeNull();
     const t = await boot({ html: HTML.replace("<div data-world-now hidden></div>", "") });
