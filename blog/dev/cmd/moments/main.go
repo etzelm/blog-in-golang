@@ -25,7 +25,7 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, &http.Client{Timeout: 3 * time.Minute}, 2*time.Second))
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, &http.Client{Timeout: 5 * time.Minute}, 2*time.Second))
 }
 
 func run(args []string, stdout, stderr io.Writer, c *http.Client, pause time.Duration) int {

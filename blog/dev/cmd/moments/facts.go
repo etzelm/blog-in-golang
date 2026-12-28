@@ -245,7 +245,8 @@ func (r *records) riverFact() (fact, error) {
 		if r.flow[id] == nil {
 			continue
 		}
-		q, ok, err := flow.ParseOWRD(filterOWRD(r.flow[id], func(t time.Time) bool { return within(t, r.from, r.day.At) }))
+		// a value stands for an hour, so one from just before the span counts
+		q, ok, err := flow.ParseOWRD(filterOWRD(r.flow[id], func(t time.Time) bool { return within(t, r.from.Add(-hold), r.day.At) }))
 		if err != nil {
 			return fact{}, err
 		}

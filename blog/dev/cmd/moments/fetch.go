@@ -37,24 +37,54 @@ const (
 type puller struct {
 	c     *http.Client
 	pause time.Duration
+	// hosts that could not be reached, and answers that serve several files
+	down map[string]int
+	kept map[string][]string
 }
 
-func (p puller) do(url, byteRange string) (*http.Response, []byte, error) {
-	time.Sleep(p.pause)
+// once keeps the wanted lines of an answer for the next file that needs them.
+func (p puller) once(url string, keep func(string) bool) ([]string, error) {
+	if l, ok := p.kept[url]; ok {
+		return l, nil
+	}
+	l, err := p.lines(url, keep)
+	if err == nil {
+		p.kept[url] = l
+	}
+	return l, err
+}
+
+// open sends one request. A host that did not answer twice is not asked again.
+func (p puller) open(url, byteRange string) (*http.Response, error) {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
+	host := req.URL.Host
+	if p.down[host] >= 2 {
+		return nil, fmt.Errorf("%s: does not answer, not asked again", host)
+	}
+	time.Sleep(p.pause)
 	req.Header.Set("User-Agent", agent)
 	if byteRange != "" {
 		req.Header.Set("Range", byteRange)
 	}
 	resp, err := p.c.Do(req)
 	if err != nil {
+		p.down[host]++
 		var ue *neturl.Error
 		if errors.As(err, &ue) { // without the long address
-			err = fmt.Errorf("%s: %w", req.URL.Host, ue.Err)
+			err = fmt.Errorf("%s: %w", host, ue.Err)
 		}
+		return nil, err
+	}
+	p.down[host] = 0
+	return resp, nil
+}
+
+func (p puller) do(url, byteRange string) (*http.Response, []byte, error) {
+	resp, err := p.open(url, byteRange)
+	if err != nil {
 		return nil, nil, err
 	}
 	defer resp.Body.Close()
@@ -86,6 +116,12 @@ func jobs(d day) []job {
 	for _, id := range asosStations {
 		js = append(js, job{asosFile(id), func(p puller) ([]byte, error) { return getASOS(p, d, id) }})
 	}
+	for _, id := range asosStations {
+		js = append(js, job{ghcnFile(id), func(p puller) ([]byte, error) { return getGHCNh(p, d, id) }})
+	}
+	if d.Recent {
+		js = append(js, job{awcFile, func(p puller) ([]byte, error) { return getAWC(p, d) }})
+	}
 	for _, day := range d.Smoke {
 		js = append(js, job{smokeFile(day), func(p puller) ([]byte, error) { return getSmoke(p, d, day) }})
 	}
@@ -102,7 +138,7 @@ func jobs(d day) []job {
 // pull saves every raw file that is not there yet. One that cannot be had is
 // named in one line and left out; a later run asks for it again.
 func pull(c *http.Client, dir string, pause time.Duration, stdout, stderr io.Writer) {
-	p := puller{c, pause}
+	p := puller{c, pause, map[string]int{}, map[string][]string{}}
 	saved, had, failed, total := 0, 0, 0, 0
 	for _, d := range days {
 		sub := filepath.Join(dir, d.ID)

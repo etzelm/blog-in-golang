@@ -311,7 +311,8 @@ The first half reads the archives once, one request at a time with a pause and
 a plain User-Agent, checks each answer with the live parsers and keeps only
 the box and the hours needed (`dev/cmd/moments/raw/`, under 200 KB). A file
 that is there is not asked for again; one that cannot be had is named and left
-out, and a later run asks for it again. The second half works offline and
+out, and a later run asks for it again. A host that does not answer twice is
+not asked again in that run. The second half works offline and
 gives the same bytes every time.
 
 | Day | Hours (Bend) | In the repo already |
@@ -323,6 +324,8 @@ gives the same bytes every time.
 | Archive | What for | URL |
 | --- | --- | --- |
 | Iowa Environmental Mesonet, ASOS and AWOS reports of BDN, RDM, 6K5 and S39 | temperature, wind, visibility, clouds, present weather | `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=<id>&data=...&tz=Etc%2FUTC&format=onlycomma&missing=M` (no key; its terms page has not been read yet) |
+| NOAA NCEI, GHCN hourly (GHCNh), the same airports, one file per station and year | the second source for the airport reports, when the Mesonet does not answer; saved, not read by the build yet | `https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/access/by-year/<year>/psv/GHCNh_<id>_<year>.psv` (no key; the id comes from the network's station list, by position) |
+| NOAA Aviation Weather Center | the airport reports of a day not long ago (2026-12-20); saved, not read by the build yet | `https://aviationweather.gov/api/data/metar?ids=...&format=json&hours=...&date=...` (no key) |
 | NOAA HMS smoke, NOAA SNODAS, USDA NRCS SNOTEL, OWRD | smoke, snow, mountain temperature, rivers | the URLs in the table at the top, with the day's dates |
 
 Rules:

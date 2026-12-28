@@ -22,6 +22,7 @@ type day struct {
 	Smoke  []time.Time // UTC days of the smoke files
 	Snodas time.Time   // UTC day of the snow model; zero = no snow archive asked for
 	Temps  bool        // hourly SNOTEL air temperature too
+	Recent bool        // the Aviation Weather Center may still hold its reports
 }
 
 func utc(s string) time.Time {
@@ -72,6 +73,7 @@ var days = []day{
 		Smoke:     []time.Time{utc("2026-12-20 00:00"), utc("2026-12-21 00:00")},
 		Snodas:    utc("2026-12-20 00:00"),
 		Temps:     true,
+		Recent:    true,
 	},
 }
 
