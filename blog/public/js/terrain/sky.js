@@ -113,14 +113,19 @@ export const toRgb = (spec) => TO_RGB.map((row) => row.reduce((sum, w, i) => sum
 // below the horizon the point is in the earth's shadow.
 const NH = 24, NMU = 64;
 let lut = null;
-function sunLut() {
-  if (lut) return lut;
-  lut = new Float64Array(NH * NMU * 3);
+function* buildSunLut() {
+  const t = new Float64Array(NH * NMU * 3);
   for (let i = 0; i < NH; i++) {
     const r = ATMOS.ground + (ATMOS.top - ATMOS.ground) * (i / (NH - 1)) ** 2;
     const lo = horizonMu(r, ATMOS);
-    for (let j = 0; j < NMU; j++) lut.set(columns(r, lo + (1 - lo) * (j / (NMU - 1)) ** 2, 24), (i * NMU + j) * 3);
+    for (let j = 0; j < NMU; j++) t.set(columns(r, lo + (1 - lo) * (j / (NMU - 1)) ** 2, 24), (i * NMU + j) * 3);
+    if (i % 6 === 5) yield;
   }
+  lut = t;
+}
+const drain = (steps) => { while (!steps.next().done); };
+function sunLut() {
+  if (!lut) drain(buildSunLut());
   return lut;
 }
 function sunColumns(r, mu, out) {
@@ -178,14 +183,25 @@ export function multiple(h, mu) {
 // finer near the horizon), built once
 const MH = 6, MMU = 16, MU_MIN = -0.3;
 let msLut = null;
-function multipleAt(h, mu, out) {
-  if (!msLut) {
-    msLut = new Float64Array(MH * MMU * N);
-    for (let i = 0; i < MH; i++) {
-      const hi = (ATMOS.top - ATMOS.ground) * (i / (MH - 1)) ** 2;
-      for (let j = 0; j < MMU; j++) msLut.set(multiple(hi, MU_MIN + (1 - MU_MIN) * (j / (MMU - 1)) ** 2), (i * MMU + j) * N);
+function* buildMsLut() {
+  const t = new Float64Array(MH * MMU * N);
+  for (let i = 0; i < MH; i++) {
+    const hi = (ATMOS.top - ATMOS.ground) * (i / (MH - 1)) ** 2;
+    for (let j = 0; j < MMU; j++) {
+      t.set(multiple(hi, MU_MIN + (1 - MU_MIN) * (j / (MMU - 1)) ** 2), (i * MMU + j) * N);
+      if (j % 8 === 7) yield;
     }
   }
+  msLut = t;
+}
+// prepareSky builds the two lookup tables in short steps (a generator), so a
+// page can spread them out while it loads; without it the first bake builds them
+export function* prepareSky() {
+  if (!lut) yield* buildSunLut();
+  if (!msLut) yield* buildMsLut();
+}
+function multipleAt(h, mu, out) {
+  if (!msLut) drain(buildMsLut());
   const x = Math.sqrt(Math.min(1, Math.max(0, h) / (ATMOS.top - ATMOS.ground))) * (MH - 1);
   const y = Math.sqrt(Math.min(1, Math.max(0, (mu - MU_MIN) / (1 - MU_MIN)))) * (MMU - 1);
   const i = Math.min(MH - 2, Math.floor(x)), j = Math.min(MMU - 2, Math.floor(y));
@@ -278,8 +294,14 @@ export function exposureFor(L, y) {
   return 10 ** lo;
 }
 
-// table size and how far the sun may move before a new bake, by quality tier
-export const SKY_TABLE = { low: { w: 16, h: 24, steps: 20, stepDeg: 1 }, full: { w: 32, h: 48, steps: 32, stepDeg: 0.25 } };
+// table size and how far the sun may move before a new bake, by quality tier;
+// while the sun is being moved (a time or section change) every tier uses the
+// small table, and the full one follows once it has been still for SETTLE_MS
+export const SKY_TABLE = { low: { w: 16, h: 24, steps: 20, stepDeg: 0.25 }, full: { w: 32, h: 48, steps: 32, stepDeg: 0.25 } };
+export const SETTLE_MS = 250;
+// the eye takes a moment to adapt: the exposure closes in on its goal with this
+// time constant (scene frames count for at most 100 ms each)
+export const ADAPT_MS = 500;
 // the model takes over from the night colours between these sun altitudes
 export const NIGHT_ALT = -12, DAY_ALT = -4;
 // adaptation stops here (the model has no light left to show below about -12)
@@ -303,37 +325,63 @@ export const LIGHT_INK = 0.3, BAND = 0.5, BAND_AZ = 45;
 // the sunlight's exposure in the drawn disc
 const DISC_GAIN = 30;
 
-const unit = (v) => {
-  const l = Math.hypot(v[0], v[1], v[2]);
-  return v.map((x) => x / l);
-};
-
-// createAtmosphere keeps the last table. apply(L, sun, dusk, duskDir, low)
+// createAtmosphere keeps the last table. apply(L, sun, dusk, duskDir, low, now)
 // gives the light of light.js the physical zenith, horizon and haze colours
 // and the sky pass's uniforms (L.atm). sun is astro.js { alt, az }; dusk (0 to
-// 1) leans the sun toward duskDir, the last section's evening look. Below
-// NIGHT_ALT the light is returned unchanged and nothing is computed.
+// 1) leans the sun toward duskDir, the last section's evening look. now (ms)
+// spreads the exposure over the following frames; without it (stills, a pinned
+// clock) the result is final at once. busy() tells whether another frame is
+// needed to finish. Below NIGHT_ALT the light is returned unchanged and nothing
+// is computed.
+const altAz = (d) => ({ alt: Math.asin(Math.max(-1, Math.min(1, d[1]))) / RAD, az: Math.atan2(d[0], -d[2]) / RAD });
 export function createAtmosphere() {
-  let table = null;
-  return (L, sun, dusk, duskDir, low) => {
-    let dir = toward(sun);
-    if (dusk > 0) dir = unit(dir.map((v, i) => v + (duskDir[i] - v) * dusk));
-    const alt = Math.asin(Math.max(-1, Math.min(1, dir[1]))) / RAD;
+  let table = null, bakedAt = 0, shown = 0, last = 0, busy = false;
+  const apply = (L, sun, dusk, duskDir, low, now) => {
+    let { alt, az } = sun;
+    if (dusk > 0) {
+      // along the sky by height and bearing, never over the zenith
+      const to = altAz(duskDir);
+      alt += (to.alt - alt) * dusk;
+      az += ((((to.az - az) % 360) + 540) % 360 - 180) * dusk;
+    }
+    const dir = toward({ alt, az });
     const w = smooth(NIGHT_ALT, DAY_ALT, alt);
-    if (!(w > 0)) return L;
-    const size = low ? SKY_TABLE.low : SKY_TABLE.full;
-    if (!table || table.w !== size.w || Math.abs(table.sunAlt - alt) >= size.stepDeg) table = bake(alt, size.w, size.h, size.steps);
+    busy = false;
+    if (!(w > 0)) {
+      shown = 0;
+      return L;
+    }
+    const live = now !== undefined;
+    const moved = !table || Math.abs(table.sunAlt - alt) >= SKY_TABLE.full.stepDeg;
+    const moving = live && table && now - bakedAt < SETTLE_MS;
+    const size = low || (moving && (moved || table.w === SKY_TABLE.low.w)) ? SKY_TABLE.low : SKY_TABLE.full;
+    if (moved || table.w !== size.w) {
+      table = bake(alt, size.w, size.h, size.steps);
+      bakedAt = now;
+    }
+    // the small table is only for the move: come back for the full one
+    if (!low && table.w === SKY_TABLE.low.w) busy = true;
     // a few directions, integrated once per bake, set the exposure and haze
     if (!table.probe) {
-      const at = (elev, az) => skyRadiance(elev, az, table.sunAlt, size.steps);
-      table.probe = { zenith: at(90, 90), around: [45, 90, 135].map((az) => at(1.5, az)), band: [BAND_AZ, 90, 180].map((az) => at(12, az)) };
+      const at = (elev, a) => skyRadiance(elev, a, table.sunAlt, size.steps);
+      table.probe = { zenith: at(90, 90), around: [45, 90, 135].map((a) => at(1.5, a)), band: [BAND_AZ, 90, 180].map((a) => at(12, a)) };
     }
     const { zenith, around, band } = table.probe;
     // halfway (geometric) between matching the palette's zenith and its
     // horizon (in twilight at least TWILIGHT): neither a dim dome nor a washed-out rim
     const low3 = [0, 1, 2].map((k) => (around[0][k] + around[1][k] + around[2][k]) / 3);
-    let exposure = Math.min(MAX_EXPOSURE, Math.sqrt(exposureFor(zenith, Math.max(lum(L.zenith), twilightLevel(alt, 1))) * exposureFor(low3, Math.max(lum(L.horizon), twilightLevel(alt, 2)))));
-    if (lum(display(zenith, exposure)) <= LIGHT_INK) exposure = Math.min(exposure, ...band.map((v) => exposureFor(v, BAND)));
+    let goal = Math.min(MAX_EXPOSURE, Math.sqrt(exposureFor(zenith, Math.max(lum(L.zenith), twilightLevel(alt, 1))) * exposureFor(low3, Math.max(lum(L.horizon), twilightLevel(alt, 2)))));
+    if (lum(display(zenith, goal)) <= LIGHT_INK) goal = Math.min(goal, ...band.map((v) => exposureFor(v, BAND)));
+    // never further than a factor of two off, so a jump in time does not glare
+    shown = shown > 0 ? Math.min(goal * 2, Math.max(goal / 2, shown)) : goal;
+    const gap = Math.log(goal / shown);
+    if (!live || Math.abs(gap) < 0.01) shown = goal;
+    else {
+      shown *= Math.exp(gap * (1 - Math.exp(-Math.min(100, Math.max(0, now - last)) / ADAPT_MS)));
+      busy = true;
+    }
+    last = now;
+    const exposure = shown;
     const rim = around.map((v) => display(v, exposure));
     const horizon = [0, 1, 2].map((k) => (rim[0][k] + rim[1][k] + rim[2][k]) / 3);
     const mix = (a, b) => a.map((v, k) => v + (b[k] - v) * w);
@@ -347,6 +395,8 @@ export function createAtmosphere() {
       atm: { table, w, exposure, sunDir: dir, disc: display(air, DISC_GAIN), mieK: 1, tintZ: IDENTITY, tintH: IDENTITY, sunK: L.sunK },
     };
   };
+  apply.busy = () => busy;
+  return apply;
 }
 
 export const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];

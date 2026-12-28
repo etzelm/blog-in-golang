@@ -1,5 +1,5 @@
 // Known answers for the sky model (sky.js) and its hooks.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import * as A from "../../../blog/public/js/terrain/sky.js";
 import { resolve, resolveSky, dirFrom } from "../../../blog/public/js/terrain/light.js";
 import { dim } from "../../../blog/public/js/terrain/wx.js";
@@ -169,7 +169,61 @@ describe("the sky light", () => {
     expect(sky(light(), { alt: 23, az: 181 }, 0, dusk).atm.table).not.toBe(a);
     const low = sky(light(), noon, 0, dusk, true).atm.table;
     expect(low).toMatchObject({ w: 16, h: 24 });
-    expect(sky(light(), { alt: 23.2, az: 180 }, 0, dusk, true).atm.table).toBe(low);
+    expect(sky(light(), { alt: 22.7, az: 180 }, 0, dusk, true).atm.table).toBe(low);
+  });
+
+  it("uses the small table while the sun is being moved and the full one once it is still", () => {
+    const sky = A.createAtmosphere();
+    const at = (alt, now) => sky(light(), { alt, az: 180 }, 0, dusk, false, now).atm.table.w;
+    expect(at(22, 1000)).toBe(32);
+    expect(sky.busy()).toBe(false);
+    expect(at(20, 1033)).toBe(16);
+    expect(sky.busy()).toBe(true);
+    expect(at(19.9, 1066)).toBe(16);
+    expect(at(18, 1100)).toBe(16);
+    expect(at(18, 1100 + A.SETTLE_MS + 1)).toBe(32);
+    // the sun's own slow motion bakes the full table at once
+    expect(at(17.7, 90000)).toBe(32);
+  });
+
+  it("eases the exposure over the step where the page's text turns light, and never glares", () => {
+    const sky = A.createAtmosphere();
+    const low = (alt, now) => { const s = { sun: { alt, az: 235 }, moon: { alt: -20, az: 0, frac: 0 }, dayK: (((alt + 6) / 12) ** 2) * (3 - (2 * (alt + 6)) / 12) }; return sky(resolveSky(s), s.sun, 0, dusk, false, now).atm.exposure; };
+    const before = low(4.2, 0);
+    const goal = (() => { const s = A.createAtmosphere(); const st = { sun: { alt: 3.9, az: 235 }, moon: { alt: -20, az: 0, frac: 0 }, dayK: (((9.9) / 12) ** 2) * (3 - (2 * 9.9) / 12) }; return s(resolveSky(st), st.sun, 0, dusk).atm.exposure; })();
+    expect(goal).toBeLessThan(0.7 * before);
+    const first = low(3.9, 33);
+    expect(first).toBeGreaterThan(0.9 * before);
+    let e = first;
+    for (let t = 66; t < 5000; t += 33) {
+      const next = low(3.9, t);
+      expect(next).toBeLessThanOrEqual(e * 1.0001);
+      e = next;
+    }
+    expect(e / goal).toBeCloseTo(1, 1);
+    expect(sky.busy()).toBe(false);
+    // from deep twilight straight to day: at most twice the goal
+    const jump = A.createAtmosphere();
+    jump(resolve(0), { alt: -8, az: 250 }, 0, dusk, false, 0);
+    const day = A.createAtmosphere()(light(), noon, 0, dusk).atm.exposure;
+    expect(jump(light(), noon, 0, dusk, false, 33).atm.exposure).toBeLessThanOrEqual(2 * day * 1.3);
+    // night forgets the exposure
+    expect(jump(resolve(0), { alt: -30, az: 250 }, 0, dusk, false, 66).atm).toBeUndefined();
+  });
+
+  it("builds its lookup tables in short steps", async () => {
+    vi.resetModules();
+    const fresh = await import("../../../blog/public/js/terrain/sky.js?fresh");
+    expect([...fresh.prepareSky()].length).toBeGreaterThan(10);
+    expect([...fresh.prepareSky()]).toHaveLength(0);
+  });
+
+  it("moves the sun along the sky, not over the zenith, into the evening look", () => {
+    // a summer morning: the sun in the east, the evening direction in the west
+    for (let k = 0; k <= 1.001; k += 0.1) {
+      const L = A.createAtmosphere()(light(), { alt: 12, az: 69 }, k, dusk);
+      expect(Math.asin(L.atm.sunDir[1]) * 57.2958).toBeLessThan(12.01);
+    }
   });
 
   it("leans the sun to the evening direction in the dusk section", () => {
