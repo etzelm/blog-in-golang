@@ -7,7 +7,7 @@ import { ROUTE_PTS, catmull, drape, ribbon, waypoints } from "/public/js/terrain
 import { resolveSky, dirFrom, PRESETS } from "/public/js/terrain/light.js";
 import { createAtmosphere } from "/public/js/terrain/sky.js";
 import { uploadPlan, glParams, rect } from "/public/js/terrain/detail.js";
-import { decodeRoads, cut, roadData, createTown } from "/public/js/terrain/town.js";
+import { decodeRoads, cut, roadData, createTown, streetLights } from "/public/js/terrain/town.js";
 import { createForest, TILE_KM } from "/public/js/terrain/trees.js";
 import { probe, createRenderer } from "/public/js/terrain/gl.js";
 import { skyState } from "/public/js/terrain/astro.js";
@@ -86,7 +86,7 @@ if (theme !== "light") {
   Object.assign(L, moonLight(sky, 0, 0));
   // the town lights and their glow, the same asset and code
   const g = decodeLamps(await (await fetch("/public/terrain/lights.bin")).arrayBuffer());
-  r.setLamps(lampPoints(g, hAt, wide.lon0, wide.lat0));
+  r.setLamps(lampPoints(g, hAt, wide.lon0, wide.lat0, 40, all(streetLights(roads))));
   const { sun, moon } = sky;
   Object.assign(frame, { lamps: lampsOn(sun.alt), town: { k: glowOn(sun.alt, moon), az: glowProfile(glowSources(g, wide.lon0, wide.lat0), c.eye[0], -c.eye[2]) } });
 }

@@ -17,7 +17,7 @@ import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
 import { decodeMilkyWay, galacticFrame, mwStrength } from "./milkyway.js";
-import { decodeLamps, lampPoints, glowSources, glowProfile, lampsOn, glowOn } from "./lights.js";
+import { decodeLamps, lampPoints, lampSteps, glowSources, glowProfile, lampsOn, glowOn } from "./lights.js";
 import { decodeLandCover, landTexture } from "./landcover.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
@@ -31,7 +31,7 @@ import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
 import { createForest, TILE_KM } from "./trees.js";
-import { decodeRoads, cut, roadData, createTown, ROAD_FLOATS } from "./town.js";
+import { decodeRoads, cut, roadData, createTown, streetLights, ROAD_FLOATS } from "./town.js";
 import { waterScene, riverAttr, lakeState, iceLine, snowAt, validFlow, validTemps } from "./flow.js";
 import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
@@ -321,7 +321,7 @@ export async function start(root, win = window) {
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
-    lampsReq: false, lampGrid: null, sources: null, ground: hAt, grounds: 0, town: null };
+    lampsReq: false, lampGrid: null, sources: null, ground: hAt, grounds: 0, lampTurn: 0, town: null };
   root.__world = st;
   const atmosphere = createAtmosphere();
   const DUSK_DIR = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
@@ -971,7 +971,17 @@ export async function start(root, win = window) {
   // the points lie on the finest grid loaded; a tier change thins or fills them
   function drapeLamps() {
     if (!st.lampGrid) return;
-    const pts = lampPoints(st.lampGrid, st.ground, wideT.lon0, wideT.lat0, TIERS[st.tier].lampCap);
+    // with the streets loaded they stand along them (a later call replaces this one)
+    const turn = ++st.lampTurn;
+    if (st.roads && st.tier > 1) return void strungLamps(turn).catch(() => {});
+    showLamps(lampPoints(st.lampGrid, st.ground, wideT.lon0, wideT.lat0, TIERS[st.tier].lampCap));
+  }
+  async function strungLamps(turn) {
+    const place = await steps(streetLights(st.roads));
+    const pts = await steps(lampSteps(st.lampGrid, st.ground, wideT.lon0, wideT.lat0, TIERS[st.tier].lampCap, place));
+    if (!st.lost && turn === st.lampTurn) showLamps(pts);
+  }
+  function showLamps(pts) {
     renderer.setLamps(pts);
     if (renderer.oom()) return stop("gpu-oom");
     set("worldLamps", String(pts.length / 5));
@@ -1227,6 +1237,7 @@ export async function start(root, win = window) {
       if (st.lost) return;
       st.roads = roads;
       st.forest.setTown(town);
+      drapeLamps();
       return drapeRoads();
     }).catch(() => {});
   }

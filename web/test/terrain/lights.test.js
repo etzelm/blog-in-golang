@@ -240,6 +240,53 @@ async function boot(o = {}) {
 const asked = (t) => t.requests.filter((r) => r[0] === "/t/lights.bin");
 
 describe("lights in the world", () => {
+  it("stand along the streets once these are loaded, above the lowest tier", async () => {
+    const TOWN = HTML.replace('data-world-lights="/t/lights.bin"', 'data-world-lights="/t/lights.bin" data-world-land-src="/t/landcover.bin" data-world-roads="/t/roads.bin"');
+    let send;
+    const over = { "/t/landcover.bin": file("landcover.bin"), "/t/core.bin": file("terrain-core.bin"), "/t/roads.bin": () => new Promise((ok) => { send = () => ok({ arrayBuffer: async () => bin("roads.bin") }); }) };
+    const t = await boot({ html: TOWN, store: { "terrain-quality": "high" }, fetchOver: over });
+    const wait = async () => { for (let i = 0; i < 60; i++) await t.settle(); };
+    for (let i = 0; i < 12 && !send; i++) {
+      t.fire("scroll");
+      t.run(2);
+      await wait();
+    }
+    const n = () => Number(t.root.dataset.worldLamps);
+    const sent = () => t.calls("bufferData").map((c) => c[2]).filter((d) => d && d.length === 5 * n());
+    // the few that fall outside the map or off the ground differ by place
+    const same = (a, b) => expect(Math.abs(a / b - 1)).toBeLessThan(0.01);
+    const scattered = n(), first = Array.from(sent().at(-1));
+    expect(scattered).toBeGreaterThan(1000);
+    send();
+    await wait();
+    // as many, in other places
+    same(n(), scattered);
+    expect(Array.from(sent().at(-1))).not.toEqual(first);
+    const strung = n(), st = t.root.__world;
+    st.setTier(1, "test", false);
+    const few = n();
+    // back up and at once down again: the slower street lights come too late
+    st.setTier(3, "test", false);
+    st.setTier(1, "test", false);
+    await wait();
+    expect(n()).toBe(few);
+    st.setTier(3, "test", false);
+    await wait();
+    expect(n()).toBe(strung);
+    // a failed upload keeps the lights that are there
+    const buffers = t.gl.createBuffer;
+    t.gl.createBuffer = () => { throw new Error("no more"); };
+    st.setTier(2, "test", false);
+    await wait();
+    expect(st.lost).toBeFalsy();
+    t.gl.createBuffer = buffers;
+    // stopped while they are being worked out: nothing is uploaded any more
+    const uploads = sent().length;
+    st.setTier(3, "test", false);
+    st.lost = true;
+    await wait();
+    expect(sent()).toHaveLength(uploads);
+  });
   it("asks once at night, draws the lamps and the glow", async () => {
     const t = await boot();
     expect(asked(t)).toHaveLength(1);
