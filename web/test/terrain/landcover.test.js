@@ -5,7 +5,7 @@ import { decodeLandCover, classColours, landTexture, WATER, WATER_REFLECTANCE, E
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { source } from "../../../blog/public/js/terrain/shaders.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
-import { vertices, triangles } from "../../../blog/public/js/terrain/mesh.js";
+import { meshOf } from "../../../blog/public/js/terrain/mesh.js";
 import { resolve } from "../../../blog/public/js/terrain/light.js";
 import { mockGL, called } from "./mockgl.js";
 import { bin, trn } from "./data.js";
@@ -145,7 +145,7 @@ describe("land cover in the renderer", () => {
     const gl = mockGL();
     const r = createRenderer(gl);
     const t = grid();
-    r.setGrid("wide", t, vertices(t), triangles(t.w, t.h), 1.5);
+    r.setGrid("wide", t, meshOf(t), 1.5);
     gl.calls.length = 0;
     return { gl, r };
   }

@@ -6,11 +6,12 @@ import { discRad, pixelRad } from "./moon.js";
 import { IDENTITY } from "./sky.js";
 import { waterSource } from "./water.js";
 import { inversionSource } from "./inversion.js";
-import { treeSource } from "./trees.js";
+import { treeSource, TREE_KM, CAST_PX, STRIDE as TREE_STRIDE } from "./trees.js";
 import { milkyWaySource } from "./milkyway.js";
 import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { townSource, FLOATS as TOWN_FLOATS } from "./town.js";
 import { PRESETS, dirFrom } from "./light.js";
+import { chunksFor } from "./mesh.js";
 
 export function probe(canvas) {
   const attrs = { antialias: true, alpha: false, depth: true, powerPreference: "high-performance", preserveDrawingBuffer: false };
@@ -119,9 +120,14 @@ function buffer(gl, target, data) {
   return b;
 }
 
-// a mesh: grid t plus its vertex and index arrays from mesh.js
-function mesh(gl, t, verts, tris) {
-  return { t, g: gridUniforms(t), tex: texture(gl, t), vbo: buffer(gl, gl.ARRAY_BUFFER, verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, tris), count: tris.length, shadow: null };
+// a mesh: grid t plus its arrays from mesh.js buildMesh
+const geometry = (gl, m) => ({ vbo: buffer(gl, gl.ARRAY_BUFFER, m.verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.idx), list: m.list });
+function mesh(gl, t, m) {
+  const g = gridUniforms(t);
+  // where a coarser mesh under this one never shows: a few cells in from its edge
+  const [x0, n0, cell] = g.geo;
+  const under = [x0 + 3 * cell, x0 + (t.w - 4) * cell, -n0 + 3 * cell, -n0 + (t.h - 4) * cell];
+  return { t, g, under, tex: texture(gl, t), ...geometry(gl, m), shadow: null };
 }
 
 export const LIGHTS = ["night", "day", "dusk"].map((k) => dirFrom(PRESETS[k].az, PRESETS[k].alt));
@@ -193,8 +199,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     m.shadow = tex;
   }
 
-  function setGrid(which, t, verts, tris, exag) {
-    const m = mesh(gl, t, verts, tris);
+  function setGrid(which, t, built, exag) {
+    const m = mesh(gl, t, built);
     if (which === "core") {
       if (core) dead.push(core);
       core = m;
@@ -387,11 +393,21 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
   }
 
-  // standing trees (trees.js): f.trees are the bands to draw, near one first.
-  // The program is compiled the first time there are any.
-  function drawTrees(f, L) {
-    if (!trees) trees = { ...check(gl, link(gl, "trees", treeSource()), ["aPos"]), samples: gl.getParameter(gl.SAMPLES) > 0 };
-    const u = trees.u;
+  // standing trees (trees.js createForest): f.trees = { list, gone, pxKm },
+  // the tiles to draw, nearest first. A tile's buffer goes up the first time
+  // it is drawn. The program is compiled the first time there are any.
+  function dropTiles(tiles) {
+    for (const t of tiles) {
+      for (const b of [t.gpu, t.old]) if (b) gl.deleteBuffer(b);
+      t.gpu = t.old = null;
+    }
+  }
+
+  // cast: their shadows on the ground instead of the trees
+  function drawTrees(f, L, cast) {
+    const T = f.trees;
+    if (!trees) trees = { ...check(gl, link(gl, "trees", treeSource()), ["aPos", "aAt", "aTree", "aCol"]), samples: gl.getParameter(gl.SAMPLES) > 0 };
+    const { u, a } = trees;
     gl.useProgram(trees.p);
     gl.uniformMatrix4fv(u.uMVP, false, f.mvp);
     gl.uniform1f(u.uExag, f.exag);
@@ -403,25 +419,13 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uLin, L.lin || 0);
     gl.uniform3fv(u.uFog, L.fog);
     gl.uniform2fv(u.uFogK, f.fogK);
+    gl.uniform1f(u.uPxKm, T.pxKm);
+    gl.uniform1f(u.uCast, cast ? 1 : 0);
+    // a shadow is worth its pixels only under trees tall enough to see it
+    const castKm = (TREE_KM * f.exag * T.pxKm) / CAST_PX;
+    gl.uniform1f(u.uCastKm, castKm);
     bindGrids(trees);
-    bindLand(u);
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-    gl.enableVertexAttribArray(trees.a.aPos);
-    gl.vertexAttribPointer(trees.a.aPos, 2, gl.FLOAT, false, 0, 0);
-    const bands = () => {
-      for (const b of f.trees) {
-        gl.uniform4f(u.uBand, b.i0, b.j0, b.s, b.nx);
-        gl.uniform1f(u.uWide, b.wide);
-        gl.uniform1f(u.uLast, b === f.trees[f.trees.length - 1] ? 1 : 0);
-        gl.uniform3f(u.uAlong, b.from, b.to, b === f.trees[0] ? 0 : 1);
-        gl.uniform2fv(u.uDir, b.dir);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.nx * b.ny);
-      }
-    };
-    // their shadows first, on the ground: only as strong as the direct sun
-    const cast = Math.min(1, L.sunK) * 0.5;
-    if (cast > 0.05) {
-      gl.uniform1f(u.uCast, 1);
+    if (cast) {
       gl.uniform1f(u.uCastK, cast);
       gl.uniform1f(u.uCut, 0.02);
       gl.enable(gl.BLEND);
@@ -429,18 +433,40 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.depthMask(false);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(-1, -2);
-      bands();
+    } else {
+      // smooth outlines come from multisampling where the canvas has it
+      gl.uniform1f(u.uCut, trees.samples ? 0.05 : 0.5);
+      if (trees.samples) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(a.aPos);
+    gl.vertexAttribPointer(a.aPos, 2, gl.FLOAT, false, 0, 0);
+    for (const k of ["aAt", "aTree", "aCol"]) {
+      gl.enableVertexAttribArray(a[k]);
+      gl.vertexAttribDivisor(a[k], 1);
+    }
+    for (const { tile, count, keep, grow, near } of T.list) {
+      if (cast && near > castKm) continue;
+      if (!tile.gpu) {
+        dropTiles([tile]);
+        tile.gpu = buffer(gl, gl.ARRAY_BUFFER, tile.data);
+      } else gl.bindBuffer(gl.ARRAY_BUFFER, tile.gpu);
+      gl.vertexAttribPointer(a.aAt, 3, gl.FLOAT, false, TREE_STRIDE, 0);
+      gl.vertexAttribPointer(a.aTree, 4, gl.UNSIGNED_BYTE, true, TREE_STRIDE, 12);
+      gl.vertexAttribPointer(a.aCol, 4, gl.UNSIGNED_BYTE, true, TREE_STRIDE, 16);
+      gl.uniform2f(u.uKeep, keep, grow);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    }
+    for (const k of ["aAt", "aTree", "aCol"]) {
+      gl.vertexAttribDivisor(a[k], 0);
+      gl.disableVertexAttribArray(a[k]);
+    }
+    gl.disableVertexAttribArray(a.aPos);
+    if (cast) {
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
-    }
-    gl.uniform1f(u.uCast, 0);
-    // smooth outlines come from multisampling where the canvas has it
-    gl.uniform1f(u.uCut, trees.samples ? 0.05 : 0.5);
-    if (trees.samples) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-    bands();
-    if (trees.samples) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-    gl.disableVertexAttribArray(trees.a.aPos);
+    } else if (trees.samples) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   }
 
   // the inversion layer (inversion.js): the program is compiled the first
@@ -629,12 +655,12 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
 
   // the fine core mesh (tier 3): geometry only; shading keeps the 75 m core
   // texture, which the detail residual was baked against
-  function setFine(t, verts, tris) {
+  function setFine(built) {
     if (fine) {
       gl.deleteBuffer(fine.vbo);
       gl.deleteBuffer(fine.ibo);
     }
-    fine = t ? { vbo: buffer(gl, gl.ARRAY_BUFFER, verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, tris), count: tris.length } : null;
+    fine = built ? geometry(gl, built) : null;
   }
 
   // live weather: the precipitation texture (wx.precipTexture), where it sits
@@ -892,14 +918,9 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform2f(u.uDiscR, discRad(f.fovY || 1, gl.drawingBufferHeight), pixelRad(f.fovY || 1, gl.drawingBufferHeight));
   }
 
-  // f: frame from compose(); L: light from light.js
-  function draw(f, L) {
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    gl.clearColor(L.horizon[0], L.horizon[1], L.horizon[2], 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
+  // the sky lies at the far end of the depth range: only where nothing else is
+  function drawSky(f, L) {
     const s = progs.sky;
-    gl.disable(gl.DEPTH_TEST);
     gl.useProgram(s.p);
     setTownGlow(s.u, f);
     gl.uniformMatrix4fv(s.u.uInvVP, false, f.inv);
@@ -932,12 +953,23 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disableVertexAttribArray(s.a.aPos);
     if (milky && f.mwK > 0) drawMilkyWay(f);
-    // before the terrain: opaque mountain pixels cover the stars behind them
     if (stars && f.starRot && f.starLim > -1.5) drawStars(f);
+  }
 
-    if (!wide) return;
+  // f: frame from compose(); L: light from light.js
+  function draw(f, L) {
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.clearColor(L.horizon[0], L.horizon[1], L.horizon[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    if (!wide) return drawSky(f, L);
+    // front to back: the ground behind a tree and the sky behind the ground
+    // are then not shaded at all
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
+    const T = land && f.trees && f.trees.list.length ? f.trees : null;
+    if (f.trees && f.trees.gone) dropTiles(f.trees.gone);
+    if (T) drawTrees(f, L, 0);
     const p = progs.surface;
     const u = p.u;
     gl.useProgram(p.p);
@@ -1010,18 +1042,23 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform4fv(u.uDetailRect, detail.rect);
       gl.uniform2fv(u.uDetailFade, detail.fade);
     }
-    for (const m of core ? [wide, fine && f.fine !== false ? fine : core] : [wide]) {
+    for (const m of core ? [fine && f.fine !== false ? fine : core, wide] : [wide]) {
       gl.uniform1f(u.uLower, m === wide && core ? 0.09 : 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
       gl.enableVertexAttribArray(p.a.aPos);
-      gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 24, 0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ibo);
-      gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+      for (const c of chunksFor(m.list, f, gl.drawingBufferHeight, m === wide && core ? core.under : null)) {
+        gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 12, c.first * 12);
+        gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_SHORT, c.off);
+      }
     }
     gl.disableVertexAttribArray(p.a.aPos);
+    drawSky(f, L);
     if (water) drawWater(f, L);
+    // the trees' shadows on the ground: only as strong as the direct sun
+    const cast = Math.min(1, L.sunK) * 0.5;
+    if (T && cast > 0.05) drawTrees(f, L, cast);
     if (town && town.vbo && f.houses) drawTown(f, L);
-    if (land && f.trees && f.trees.length) drawTrees(f, L);
     // over the ground and the water, under the route line
     if (mist && f.inversion) drawInversion(f, L);
     drawLamps(f);
@@ -1110,5 +1147,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { setTown, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { dropTiles, setTown, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

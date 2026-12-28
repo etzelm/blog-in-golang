@@ -1,14 +1,14 @@
 // Renders one still of a world shot for the static path (no JS, no WebGL,
 // reduced motion). Driven by web/scripts/terrain-snapshot.mjs.
 import { decode, heightAt } from "/public/js/terrain/format.js";
-import { vertices, triangles } from "/public/js/terrain/mesh.js";
+import { meshOf } from "/public/js/terrain/mesh.js";
 import { sectionShots, climbShot, EXAG } from "/public/js/terrain/shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints } from "/public/js/terrain/route.js";
 import { resolveSky, dirFrom, PRESETS } from "/public/js/terrain/light.js";
 import { createAtmosphere } from "/public/js/terrain/sky.js";
 import { uploadPlan, glParams, rect } from "/public/js/terrain/detail.js";
 import { townPoints } from "/public/js/terrain/town.js";
-import { treeBands } from "/public/js/terrain/trees.js";
+import { createForest } from "/public/js/terrain/trees.js";
 import { probe, createRenderer } from "/public/js/terrain/gl.js";
 import { skyState } from "/public/js/terrain/astro.js";
 import { moonLight } from "/public/js/terrain/moon.js";
@@ -37,11 +37,11 @@ const load = async (n) => decode(await (await fetch(`/public/terrain/terrain-${n
 const [wide, core] = await Promise.all([load("wide"), load("core")]);
 const peaks = (await (await fetch("/public/terrain/peaks.json")).json()).peaks;
 const r = createRenderer(ctx.gl);
-r.setGrid("wide", wide, vertices(wide), triangles(wide.w, wide.h), EXAG);
-r.setGrid("core", core, vertices(core), triangles(core.w, core.h), EXAG);
+r.setGrid("wide", wide, meshOf(wide), EXAG);
+r.setGrid("core", core, meshOf(core), EXAG);
 // the 30 m mesh and the 12.5 m detail map, as at the live page's best quality
 const fine = await load("core-fine");
-r.setFine(fine, vertices(fine), triangles(fine.w, fine.h));
+r.setFine(meshOf(fine));
 const plan = uploadPlan("t3", { gl2: true, maxAnisotropy: 4 });
 const img = await createImageBitmap(await (await fetch("/public/terrain/detail/terrain-detail-t3.jpg")).blob(), plan.decode);
 r.setDetail({ img, plan, params: glParams(ctx.gl, plan), rect: rect(core) });
@@ -57,6 +57,7 @@ r.setWater("rivers", riverMesh(water, hAt));
 const land = decodeLandCover(await (await fetch("/public/terrain/landcover.bin")).arrayBuffer());
 r.setLand(landTexture(land, true));
 r.setTown(townPoints(land.layers[0], hAt));
+const forest = createForest(land, hAt, () => performance.now());
 const shots = sectionShots(peaks);
 const shot = shotName.startsWith("climb-") ? climbShot(wps[Number(shotName.slice(6))], Number(shotName.slice(6))) : shots[shotName];
 const c = compose(shot, { w, h }, {});
@@ -65,7 +66,10 @@ const sky = skyState(skyMs);
 const L = createAtmosphere()(resolveSky(sky, shot.dusk, 0), sky.sun, shot.dusk * sky.dayK, dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt), false, undefined);
 // the shadows for where the sun and moon stand
 r.setLights(L.bake);
-const frame = { mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, fogK: w < 760 ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, houses: true, trees: treeBands(c, hAt(c.eyeR[0], c.eyeR[1]) / 1000, 3, canvas.height), routeProgress: shot.waypoint !== undefined ? wps[shot.waypoint].k : 0 };
+// the second pick knows how many trees each tile holds
+const pick = () => forest.pick(c, hAt(c.eyeR[0], c.eyeR[1]) / 1000, 3, canvas.height, 0, true);
+pick();
+const frame = { mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, fogK: w < 760 ? [8, 0.022] : [12, 0.014], snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, houses: true, trees: pick(), routeProgress: shot.waypoint !== undefined ? wps[shot.waypoint].k : 0 };
 if (theme !== "light") {
   // the real sky of that moment, the same catalogue, planets and maths as the live page
   r.setStars(decodeStars(await (await fetch("/public/terrain/stars.bin")).arrayBuffer()));
@@ -83,4 +87,6 @@ if (theme !== "light") {
   Object.assign(frame, { lamps: lampsOn(sun.alt), town: { k: glowOn(sun.alt, moon), az: glowProfile(glowSources(g, wide.lon0, wide.lat0), c.eye[0], -c.eye[2]) } });
 }
 r.draw(frame, L);
-window.__snap = { png: canvas.toDataURL("image/png"), webp: canvas.toDataURL("image/webp", 0.85), gl2: ctx.gl2 };
+// for timing a pass from outside: the renderer and what it was given
+window.__bench = { r, frame, L };
+window.__snap = { info: { trees: frame.trees.total, tiles: frame.trees.list.length, reachKm: frame.trees.list.length ? Math.round(frame.trees.list.at(-1).near) : 0 }, png: canvas.toDataURL("image/png"), webp: canvas.toDataURL("image/webp", 0.85), gl2: ctx.gl2 };

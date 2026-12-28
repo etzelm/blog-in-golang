@@ -3,7 +3,7 @@
 // until the first frame is drawn.
 
 import { decode, heightAt, parsePeaks } from "./format.js";
-import { vertices, triangles } from "./mesh.js";
+import { buildMesh } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
 import { decide, readEnv, pixelRatio, slowFirstFrame, HARD_FRAME_MS } from "./caps.js";
 import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
@@ -30,7 +30,7 @@ import { snowScene, snowGeo, validSnow, CREST_LON as SHADOW_LON } from "./snow.j
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
-import { treeBands } from "./trees.js";
+import { createForest } from "./trees.js";
 import { townPoints, FLOATS as TOWN_FLOATS } from "./town.js";
 import { waterScene, riverAttr, lakeState, iceLine, snowAt, validFlow, validTemps } from "./flow.js";
 import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
@@ -40,7 +40,6 @@ export const SNOW_KM = 2.25;
 export const TAKEOVER_MS = 600;
 const WARM = 3;
 const PROBE_FRAMES = 10;
-const SLICE_ROWS = 24;
 // the canvas never draws more pixels than a 4K screen at 1x (fill rate on
 // big high-density screens)
 const MAX_PIXELS = 3840 * 2160;
@@ -219,22 +218,19 @@ export async function start(root, win = window) {
   const peaks = parsePeaks(peaksDoc);
   const wideT = decode(wideBuf);
   await pause();
+  // a row of ground chunks at a time, with room for the page in between
   const build = async (t) => {
-    const v = new Float32Array(t.w * t.h * 6);
-    for (let r = 0; r < t.h; r += SLICE_ROWS) {
-      vertices(t, v, r, Math.min(t.h, r + SLICE_ROWS));
-      await pause();
-    }
-    const tri = triangles(t.w, t.h);
-    await pause();
-    return [v, tri];
+    const it = buildMesh(t);
+    let s = it.next();
+    for (; !s.done; s = it.next()) await pause();
+    return s.value;
   };
-  const [wv, wt] = await build(wideT);
+  const wideMesh = await build(wideT);
   // the sky's lookup tables, in short steps
   for (const _ of prepareSky()) await pause();
   while (!prep.ready()) await pause(16);
   const renderer = createRenderer(gl, prep.finish());
-  renderer.setGrid("wide", wideT, wv, wt, EXAG);
+  renderer.setGrid("wide", wideT, wideMesh, EXAG);
   // the GPU could not hold the base scene: the still, with the reason
   if (renderer.oom()) {
     renderer.dispose();
@@ -316,7 +312,7 @@ export async function start(root, win = window) {
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
-    lampsReq: false, lampGrid: null, sources: null, ground: null, town: null };
+    lampsReq: false, lampGrid: null, sources: null, ground: hAt, town: null };
   root.__world = st;
   const atmosphere = createAtmosphere();
   const DUSK_DIR = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
@@ -494,7 +490,7 @@ export async function start(root, win = window) {
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
-    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c), houses: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
+    renderer.draw({ galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, wind: W && W.wind ? W.wind : WIND, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), houses: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     if (root.dataset.worldInk !== ink) set("worldInk", ink);
@@ -674,10 +670,10 @@ export async function start(root, win = window) {
     }
     // after the probe, time every SAMPLE_EVERY-th frame with a GPU sync and
     // let the rolling monitor move the tier (not when the visitor chose one)
-    else if (!freeze && !forced && st.plan === "run" && ++st.frames % SAMPLE_EVERY === 0) {
+    else if (!freeze && !forced && st.plan === "run" && (++st.frames % SAMPLE_EVERY === 0 || st.tierState.every === 1)) {
       renderer.sync();
       const tier = TIERS[st.tier];
-      const r = adapt({ ...st.tierState, tier: st.tier }, now, perf.now() - a, 1000 / (env.coarse ? tier.fpsPhone : tier.fps));
+      const r = adapt({ ...st.tierState, tier: st.tier }, now, perf.now() - a, 1000 / (env.coarse ? tier.fpsPhone : tier.fps), st.frames % SAMPLE_EVERY === 0);
       st.tierState = r.state;
       if (r.changed) {
         if (r.state.tier === 0) {
@@ -689,7 +685,7 @@ export async function start(root, win = window) {
     }
     // keep animating while something moves; otherwise wait for an event, or
     // for the animation budget's next frame
-    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || atmosphere.busy();
+    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || st.planting || atmosphere.busy();
     loop(moving && !freeze);
     schedule(perf.now() - a, n >= PROBE_FRAMES);
   }
@@ -726,7 +722,10 @@ export async function start(root, win = window) {
     st.raf = 0;
     st.lost = true;
     set("world", "static");
-    try { renderer.dispose(); } catch (e) { /* context already gone */ }
+    try {
+      clearForest();
+      renderer.dispose();
+    } catch (e) { /* context already gone */ }
     set("worldReason", reason);
     canvas.remove();
     wxStop();
@@ -963,20 +962,26 @@ export async function start(root, win = window) {
   // the points lie on the finest grid loaded; a tier change thins or fills them
   function drapeLamps() {
     if (!st.lampGrid) return;
-    const pts = lampPoints(st.lampGrid, st.ground || hAt, wideT.lon0, wideT.lat0, TIERS[st.tier].lampCap);
+    const pts = lampPoints(st.lampGrid, st.ground, wideT.lon0, wideT.lat0, TIERS[st.tier].lampCap);
     renderer.setLamps(pts);
     if (renderer.oom()) return stop("gpu-oom");
     set("worldLamps", String(pts.length / 5));
     kick();
   }
-  // standing trees near the camera (trees.js; data-world-trees="0" turns them off)
-  function treesFor(c) {
-    if (st.tier < 2 || root.dataset.worldTrees === "0") return null;
-    const bands = treeBands(c, hAt(c.eyeR[0], c.eyeR[1]) / 1000, st.tier, canvas.height);
-    // how many places the bands look at, for tests and support
-    const cells = String(bands.reduce((sum, b) => sum + b.nx * b.ny, 0));
-    if (root.dataset.worldTreeCells !== cells) set("worldTreeCells", cells);
-    return bands;
+  // standing trees (trees.js; data-world-trees="0" turns them off)
+  function treesFor(c, now) {
+    st.planting = false;
+    if (st.tier < 2 || !st.forest) return null;
+    // a pinned page draws one picture: every tile at once
+    const T = st.forest.pick(c, hAt(c.eyeR[0], c.eyeR[1]) / 1000, st.tier, canvas.height, now, !!freeze);
+    st.planting = T.pending > 0;
+    const n = String(T.total);
+    if (root.dataset.worldTreeCount !== n) set("worldTreeCount", n);
+    return T;
+  }
+  // let go of every tree (the lowest tier, or the scene has stopped)
+  function clearForest() {
+    if (st.forest) renderer.dropTiles(st.forest.clear());
   }
   // the frame's share: how bright the lamps are, and the glow around the eye
   // (worked out again when it has moved half a kilometre)
@@ -1010,6 +1015,7 @@ export async function start(root, win = window) {
     drapeLamps();
     showLand();
     // a lower tier drops the extra geometry and the big maps at once
+    if (t < 2) clearForest();
     if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
       renderer.setFine(null);
       renderer.setRoute(ribbon(p3, ROUTE_W));
@@ -1051,11 +1057,11 @@ export async function start(root, win = window) {
   const loadCore = () => get(small ? root.dataset.worldCoreSmall : root.dataset.worldCore).then(async (buf) => {
     if (st.lost || !buf) return;
     const t = decode(buf);
-    const [cv, ct] = await build(t);
+    const m = await build(t);
     if (st.lost) return;
     coreT = t;
-    renderer.setGrid("core", t, cv, ct, EXAG);
-    drapeRivers(hAt);
+    renderer.setGrid("core", t, m, EXAG);
+    newGround(hAt);
     if (renderer.oom()) return stop("gpu-oom");
     kick();
     loadDetail();
@@ -1093,13 +1099,13 @@ export async function start(root, win = window) {
         if (tier.fineCore && !small && root.dataset.worldCoreFine) return get(root.dataset.worldCoreFine).then(async (buf) => {
           if (st.lost || !buf || TIERS[st.tier].fineCore !== true) return;
           const ft = decode(buf);
-          const [fv, ftri] = await build(ft);
+          const m = await build(ft);
           if (st.lost) return;
-          renderer.setFine(ft, fv, ftri);
+          renderer.setFine(m);
           if (renderer.oom()) return stop("gpu-oom");
           // the route follows the finer surface it now lies on
           renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), ROUTE_W));
-          drapeRivers((x, n) => heightAt(ft, x, n) || hAt(x, n));
+          newGround((x, n) => heightAt(ft, x, n) || hAt(x, n));
           set("worldFine", "1");
           kick();
         });
@@ -1112,11 +1118,16 @@ export async function start(root, win = window) {
   // bad one: no water, the rest of the scene carries on.
   let water = null;
   let riverSegs = null;
-  const drapeRivers = (h) => {
+  const newGround = (h) => {
     st.ground = h;
     drapeLamps();
+    // the trees move onto the new ground one tile at a time
+    if (st.forest) st.forest.reground();
+    drapeRivers();
+  };
+  const drapeRivers = () => {
     if (!water) return;
-    const m = riverMesh(water, h);
+    const m = riverMesh(water, st.ground);
     riverSegs = m.segs;
     renderer.setWater("rivers", m);
     // a new mesh is plain: give it the gauges' looks again
@@ -1164,7 +1175,7 @@ export async function start(root, win = window) {
       if (st.lost) return;
       water = decodeWater(buf);
       renderer.setWater("lakes", lakeMesh(water));
-      drapeRivers(hAt);
+      drapeRivers();
       if (renderer.oom()) return stop("gpu-oom");
       set("worldLakes", String(water.lakes.length));
       set("worldRivers", String(water.rivers.length));
@@ -1180,6 +1191,7 @@ export async function start(root, win = window) {
     if (!st.land || st.landCore === wantCore) return;
     st.landCore = wantCore;
     renderer.setLand(landTexture(st.land, wantCore));
+    if (wantCore && !st.forest && root.dataset.worldTrees !== "0") st.forest = createForest(st.land, (x, n) => st.ground(x, n), () => perf.now());
     // houses stand on the built-up ground above the lowest tier
     if (wantCore && !st.houses && root.dataset.worldTown !== "0") {
       const pts = townPoints(st.land.layers[0], hAt);

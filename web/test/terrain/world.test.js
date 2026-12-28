@@ -167,7 +167,10 @@ describe("live path", () => {
     expect(t.doc.documentElement.dataset.world).toBe("live");
     expect(t.root.dataset.worldReason).toBe("webgl2");
     expect(t.root.dataset.worldShot).toBe("hero");
-    expect(t.calls("drawElements")).toHaveLength(1);
+    // a few chunks of ground, far fewer triangles than the grid holds
+    const drawn = t.calls("drawElements");
+    expect(drawn.length).toBeGreaterThan(1);
+    expect(drawn.reduce((n, c) => n + c[2], 0)).toBeGreaterThan(300);
     expect(t.requests).toHaveLength(2);
     t.run(8);
     expect(t.requests).toHaveLength(2);

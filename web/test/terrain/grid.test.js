@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decode, heightAt, HEADER_BYTES } from "../../../blog/public/js/terrain/format.js";
-import { vertices, triangles } from "../../../blog/public/js/terrain/mesh.js";
+import { buildMesh, chunksFor, frustum, inView, meshOf, CHUNK, ERROR_PX, STRIDES } from "../../../blog/public/js/terrain/mesh.js";
+import { lookAt, multiply, perspective } from "../../../blog/public/js/terrain/mat.js";
 import { bin, trn } from "./data.js";
 
 describe("format.decode", () => {
@@ -63,35 +64,134 @@ describe("format.heightAt", () => {
 
 describe("mesh", () => {
   const flat = decode(trn(3, 3, [0, 0, 0, 0, 0, 0, 0, 0, 0], { x0: 200, y0: 300 }));
+  // a grid of w x h cells' corners from a height function (m)
+  const made = (w, h, f, cell = 100) => {
+    const heights = new Float32Array(w * h);
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) heights[r * w + c] = f(c, r);
+    return { w, h, cell, x0: -1000, y0: 2000, heights };
+  };
 
-  it("lays out position and normal per vertex in km", () => {
-    const out = vertices(flat);
-    expect(out.length).toBe(9 * 6);
-    [0.2, 1, -0.3, 0, 1, 0].forEach((v, i) => expect(out[i]).toBeCloseTo(v));
-    const last = 8 * 6;
-    expect(out[last]).toBeCloseTo(0.4);
-    expect(out[last + 2]).toBeCloseTo((2 * 100 - 300) / 1000);
-    expect(out[last + 4]).toBeCloseTo(1);
+  it("lays out positions in km and two triangles per cell", () => {
+    const m = meshOf(flat);
+    expect(m.verts.length).toBe((9 + 12) * 3); // and the skirt along the four edges
+    [0.2, 1, -0.3].forEach((v, i) => expect(m.verts[i]).toBeCloseTo(v));
+    [0.4, 1, (2 * 100 - 300) / 1000].forEach((v, i) => expect(m.verts[24 + i]).toBeCloseTo(v));
+    expect(m.list).toHaveLength(1);
+    const { off, count } = m.list[0].lods[0];
+    expect([off, count]).toEqual([0, 24 + 4 * 2 * 6]);
+    expect(Array.from(m.idx.slice(0, 6))).toEqual([0, 3, 1, 1, 3, 4]);
   });
 
-  it("tilts normals on a slope", () => {
-    const t = decode(trn(3, 3, [0, 20, 20, 0, 20, 20, 0, 20, 20]));
-    const out = vertices(t);
-    expect(out[3]).toBeLessThan(0);
-    expect(Math.hypot(out[3], out[4], out[5])).toBeCloseTo(1);
-    const south = decode(trn(3, 3, [0, 0, 0, 20, 0, 0, 20, 0, 0]));
-    expect(vertices(south)[5]).toBeLessThan(0);
+  it("covers every cell of every chunk once at each stride, sharing indices between chunks of one size", () => {
+    const t = made(2 * CHUNK + 6, CHUNK + 4, (c, r) => c + r);
+    const steps = [...buildMesh(t)];
+    expect(steps).toHaveLength(2); // one per row of chunks
+    const m = meshOf(t);
+    expect(m.list).toHaveLength(6);
+    expect(m.list[0].lods).toBe(m.list[1].lods);
+    for (const c of m.list) {
+      for (const { off, count } of c.lods) {
+        let area = 0;
+        const own = (Math.round((2 * c.hx) / 0.1) + 1) * (Math.round((2 * c.hz) / 0.1) + 1);
+        for (let i = 0; i < count; i += 3) {
+          if ([0, 1, 2].some((k) => m.idx[off / 2 + i + k] >= own)) continue; // the skirt
+          const [a, b, d] = [0, 1, 2].map((k) => { const v = (c.first + m.idx[off / 2 + i + k]) * 3; return [m.verts[v], m.verts[v + 2]]; });
+          const cross = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
+          expect(cross).toBeLessThan(0); // all wound the same way
+          area -= cross / 2;
+        }
+        expect(area).toBeCloseTo(4 * c.hx * c.hz, 4);
+      }
+      expect(c.err[0]).toBe(0);
+      c.err.forEach((e) => expect(e).toBeLessThan(1e-4)); // a plane: no error
+    }
   });
 
-  it("fills only a slice into a given array", () => {
-    const out = new Float32Array(9 * 6);
-    expect(vertices(flat, out, 1, 2)).toBe(out);
-    expect(out.slice(0, 18).every((v) => v === 0)).toBe(true);
-    expect(out[18 + 4]).toBeCloseTo(1);
-    expect(out.slice(36).every((v) => v === 0)).toBe(true);
+  it("measures how far the coarser triangles lie from the ground", () => {
+    // one spike of 40 m that only the finest stride meets
+    const t = made(17, 17, (c, r) => (c === 5 && r === 7 ? 40 : 0));
+    const [c] = meshOf(t).list;
+    expect(c.err[0]).toBe(0);
+    for (let k = 1; k < STRIDES.length; k++) expect(c.err[k]).toBeCloseTo(0.04, 6);
+    expect(c.hi).toBeCloseTo(0.04, 6);
   });
 
-  it("indexes two triangles per cell", () => {
-    expect(Array.from(triangles(3, 2))).toEqual([0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5]);
+  it("closes the gap between neighbours at different strides with a skirt", () => {
+    const t = made(2 * CHUNK + 1, CHUNK + 1, (c, r) => 25 * Math.sin(c * 1.3 + r * 0.8), 30);
+    const m = meshOf(t);
+    const [a, b] = m.list;
+    // the shared edge: the lowest and highest y a chunk's triangles reach at
+    // each vertex of it, at a stride
+    const span = (c, k, x) => {
+      const out = new Map();
+      const tri = m.idx.subarray(c.lods[k].off / 2, c.lods[k].off / 2 + c.lods[k].count);
+      for (let i = 0; i < tri.length; i += 3) {
+        const p = [0, 1, 2].map((q) => Array.from(m.verts.slice((c.first + tri[i + q]) * 3, (c.first + tri[i + q]) * 3 + 3)));
+        const on = p.filter((v) => Math.abs(v[0] - x) < 1e-5).sort((u, v) => u[2] - v[2]);
+        if (on.length < 2) continue;
+        for (let r = 0; r <= CHUNK; r++) {
+          const z = (r * 30 - 2000) / 1000;
+          for (let j = 0; j < on.length; j++) for (let l = j + 1; l < on.length; l++) {
+            const [u, v] = [on[j], on[l]];
+            if (v[2] - u[2] < 1e-6 || z < u[2] - 1e-6 || z > v[2] + 1e-6) continue;
+            const y = u[1] + ((v[1] - u[1]) * (z - u[2])) / (v[2] - u[2]);
+            const was = out.get(r) || [y, y];
+            out.set(r, [Math.min(was[0], y), Math.max(was[1], y)]);
+          }
+        }
+      }
+      return out;
+    };
+    const x = a.x + a.hx;
+    for (const [i, j] of [[0, 3], [3, 0], [1, 2]]) {
+      const l = span(a, i, x), r = span(b, j, x);
+      expect(l.size).toBe(CHUNK + 1);
+      // the two walls overlap all along the edge
+      for (const [k, [lo, hi]] of l) expect(Math.min(hi, r.get(k)[1])).toBeGreaterThanOrEqual(Math.max(lo, r.get(k)[0]));
+    }
+  });
+
+  describe("chunksFor", () => {
+    const t = made(4 * CHUNK + 1, 4 * CHUNK + 1, (c, r) => 30 * Math.sin(c * 0.9) * Math.cos(r * 0.7), 30);
+    const { list } = meshOf(t);
+    const cam = (eye, target, fovY = 0.5) => ({ mvp: multiply(perspective(fovY, 1.6, 0.05, 220), lookAt(eye, target)), eye, exag: 1.25, fovY });
+    // the chunk with this place in it
+    const at = (x, z) => list.find((c) => Math.abs(x - c.x) <= c.hx && Math.abs(z - c.z) <= c.hz).first;
+
+    it("draws what the camera sees, nearest first, and nothing behind it", () => {
+      const f = cam([0, 0.5, 6], [0, 0, 0]);
+      const got = chunksFor(list, f, 900);
+      expect(got.length).toBeGreaterThan(4);
+      expect(got.length).toBeLessThan(list.length);
+      for (let i = 1; i < got.length; i++) expect(got[i].d).toBeGreaterThanOrEqual(got[i - 1].d);
+      expect(chunksFor(list, cam([0, 0.5, 8], [0, 0, 60]), 900)).toEqual([]);
+      const planes = frustum(f.mvp);
+      expect(inView(planes, 0, 0, 0, 0)).toBe(true);
+      expect(inView(planes, 0, 0, 7, 0.1)).toBe(false);
+      expect(inView(planes, 0, 0, 7, 2)).toBe(true);
+    });
+
+    it("uses the finest triangles close by and coarser ones where the error is too small to see", () => {
+      const near = chunksFor(list, cam([0, 0.5, 2], [0, 0, 0]), 900)[0];
+      expect(near.count).toBe(CHUNK * CHUNK * 6 + 4 * CHUNK * 6);
+      const far = chunksFor(list, cam([0, 2, 60], [0, 0, 0]), 900);
+      const c = list.find((q) => q.first === far[0].first);
+      const k = c.lods.findIndex((l) => l.off === far[0].off);
+      expect(k).toBeGreaterThan(0);
+      const pxKm = 900 / (2 * Math.tan(0.25));
+      expect((c.err[k] * 1.25 * pxKm) / far[0].d).toBeLessThanOrEqual(ERROR_PX);
+      // without a stated angle the frame still draws
+      expect(chunksFor(list, { ...cam([0, 2, 60], [0, 0, 0]), fovY: 0 }, 900).length).toBeGreaterThan(0);
+    });
+
+    it("leaves out the chunks a finer mesh hides, and only those", () => {
+      const f = cam([1, 9, 1.9], [1, 0, 1.8], 1.5);
+      const all = chunksFor(list, f, 900).map((c) => c.first);
+      const c = list.find((q) => q.first === at(1, 1.8));
+      const box = [c.x - c.hx - 0.01, c.x + c.hx + 0.01, c.z - c.hz - 0.01, c.z + c.hz + 0.01];
+      const left = chunksFor(list, f, 900, box).map((q) => q.first);
+      expect(all).toContain(c.first);
+      expect(all.filter((q) => !left.includes(q))).toEqual([c.first]);
+    });
   });
 });

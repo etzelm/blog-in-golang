@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { probe, rendererName, packHeights, gridUniforms, prepare, createRenderer, PROGRAMS, WX_PROGRAMS, LIGHTS } from "../../../blog/public/js/terrain/gl.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
-import { vertices, triangles } from "../../../blog/public/js/terrain/mesh.js";
+import { chunksFor, meshOf } from "../../../blog/public/js/terrain/mesh.js";
 import { resolve, dirFrom, PRESETS } from "../../../blog/public/js/terrain/light.js";
 import { mockGL, called } from "./mockgl.js";
 import { trn } from "./data.js";
@@ -67,7 +67,7 @@ describe("createRenderer", () => {
     const gl = mockGL();
     const r = createRenderer(gl);
     const t = grid();
-    return { gl, r, t, v: vertices(t), tri: triangles(t.w, t.h) };
+    return { gl, r, t, m: meshOf(t) };
   }
 
   it("exposes the three baked lights", () => {
@@ -84,8 +84,8 @@ describe("createRenderer", () => {
   });
 
   it("bakes shadows when a grid arrives and draws the surface", () => {
-    const { gl, r, t, v, tri } = setup();
-    r.setGrid("wide", t, v, tri, 1.5);
+    const { gl, r, t, m } = setup();
+    r.setGrid("wide", t, m, 1.5);
     expect(r.has().wide).toBe(true);
     expect(called(gl, "framebufferTexture2D")).toHaveLength(1);
     expect(called(gl, "deleteFramebuffer")).toHaveLength(1);
@@ -95,15 +95,16 @@ describe("createRenderer", () => {
     r.draw(frame({ route: 0 }), L);
     const elements = called(gl, "drawElements");
     expect(elements).toHaveLength(1);
-    expect(elements[0].slice(1)).toEqual(["TRIANGLES", tri.length, "UNSIGNED_INT", 0]);
+    const [{ count, off }] = chunksFor(m.list, frame(), 800);
+    expect(elements[0].slice(1)).toEqual(["TRIANGLES", count, "UNSIGNED_SHORT", off]);
     expect(called(gl, "uniform1f").find((c) => c[1].name === "uLower")[2]).toBe(0);
     expect(called(gl, "uniform1f").find((c) => c[1].name === "uHasCore")[2]).toBe(0);
     expect(called(gl, "drawArrays")).toHaveLength(1);
   });
 
   it("draws the route ribbon only when asked and set", () => {
-    const { gl, r, t, v, tri } = setup();
-    r.setGrid("wide", t, v, tri, 1.5);
+    const { gl, r, t, m } = setup();
+    r.setGrid("wide", t, m, 1.5);
     gl.calls.length = 0;
     r.draw(frame(), L);
     expect(called(gl, "drawArrays")).toHaveLength(1);
@@ -123,39 +124,39 @@ describe("createRenderer", () => {
     expect(called(gl, "deleteBuffer")).toHaveLength(before + 1);
   });
 
-  it("draws the core over a lowered wide mesh", () => {
-    const { gl, r, t, v, tri } = setup();
-    r.setGrid("wide", t, v, tri, 1.5);
-    r.setGrid("core", t, v, tri, 1.5);
+  it("draws the core before a lowered wide mesh", () => {
+    const { gl, r, t, m } = setup();
+    r.setGrid("wide", t, m, 1.5);
+    r.setGrid("core", t, m, 1.5);
     expect(r.has().core).toBe(true);
     expect(called(gl, "framebufferTexture2D")).toHaveLength(2);
     gl.calls.length = 0;
     r.draw(frame({ route: 0 }), L);
     expect(called(gl, "drawElements")).toHaveLength(2);
-    expect(called(gl, "uniform1f").filter((c) => c[1].name === "uLower").map((c) => c[2])).toEqual([0.09, 0]);
+    expect(called(gl, "uniform1f").filter((c) => c[1].name === "uLower").map((c) => c[2])).toEqual([0, 0.09]);
     expect(called(gl, "uniform1f").find((c) => c[1].name === "uHasCore")[2]).toBe(1);
   });
 
   it("replaces grids, rebakes the core for a new wide grid and frees the old ones", () => {
-    const { gl, r, t, v, tri } = setup();
-    r.setGrid("wide", t, v, tri, 1.5);
-    r.setGrid("core", t, v, tri, 1.5);
+    const { gl, r, t, m } = setup();
+    r.setGrid("wide", t, m, 1.5);
+    r.setGrid("core", t, m, 1.5);
     gl.calls.length = 0;
-    r.setGrid("core", t, v, tri, 1.5);
+    r.setGrid("core", t, m, 1.5);
     expect(called(gl, "deleteTexture")).toHaveLength(2);
     expect(called(gl, "deleteBuffer")).toHaveLength(2);
     gl.calls.length = 0;
-    r.setGrid("wide", t, v, tri, 1.5);
+    r.setGrid("wide", t, m, 1.5);
     expect(called(gl, "framebufferTexture2D")).toHaveLength(2);
     expect(called(gl, "deleteTexture")).toHaveLength(2);
   });
 
   it("bakes the shadows again for new light directions, and does nothing without grids", () => {
-    const { gl, r, t, v, tri } = setup();
+    const { gl, r, t, m } = setup();
     r.setLights([[0, 1, 0], [1, 0, 0], [0, 0, 1]]);
     expect(called(gl, "framebufferTexture2D")).toHaveLength(0);
-    r.setGrid("wide", t, v, tri, 1.25);
-    r.setGrid("core", t, v, tri, 1.25);
+    r.setGrid("wide", t, m, 1.25);
+    r.setGrid("core", t, m, 1.25);
     gl.calls.length = 0;
     const dirs = [[0, 1, 0], [0.6, 0.8, 0], [0, 0.8, 0.6]];
     r.setLights(dirs);
@@ -166,13 +167,13 @@ describe("createRenderer", () => {
     expect(called(gl, "uniform1f").filter((c) => c[1].name === "uExag").map((c) => c[2])).toEqual([1.25, 1.25]);
     // a new core grid bakes with the current directions too
     gl.calls.length = 0;
-    r.setGrid("core", t, v, tri, 1.25);
+    r.setGrid("core", t, m, 1.25);
     expect(called(gl, "uniform3fv").filter((c) => c[1].name === "uL1").map((c) => c[2])).toEqual([dirs[1]]);
   });
 
   it("passes the animation inputs, with still defaults", () => {
-    const { gl, r, t, v, tri } = setup();
-    r.setGrid("wide", t, v, tri, 1.25);
+    const { gl, r, t, m } = setup();
+    r.setGrid("wide", t, m, 1.25);
     gl.calls.length = 0;
     r.draw(frame(), L);
     const u = (fn, name) => called(gl, fn).filter((c) => c[1].name === name).map((c) => (c[2] instanceof Float32Array || Array.isArray(c[2]) ? Array.from(c[2]) : c[2]));
@@ -196,9 +197,9 @@ describe("createRenderer", () => {
     const night = (o = {}) => frame({ starRot: rot, starLim: 4.5, starDim: 0.8, ...o });
     const u = (gl, fn, name) => called(gl, fn).filter((c) => c[1].name === name).map((c) => (c[2] instanceof Float32Array || Array.isArray(c[2]) ? Array.from(c[2]) : c[2]));
 
-    it("compiles the sprite program only when a catalogue arrives, and draws points before the terrain", () => {
-      const { gl, r, t, v, tri } = setup();
-      r.setGrid("wide", t, v, tri, 1.25);
+    it("compiles the sprite program only when a catalogue arrives, and draws points after the terrain and the sky", () => {
+      const { gl, r, t, m } = setup();
+      r.setGrid("wide", t, m, 1.25);
       expect(called(gl, "linkProgram")).toHaveLength(4);
       r.draw(night(), L);
       expect(called(gl, "drawArrays").filter((c) => c[1] === "POINTS")).toHaveLength(0);
@@ -208,12 +209,12 @@ describe("createRenderer", () => {
       r.draw(night(), L);
       const order = gl.calls.map((c) => c[0] + (c[1] === "POINTS" ? ":points" : ""));
       expect(order.indexOf("drawArrays:points")).toBeGreaterThan(-1);
-      expect(order.indexOf("drawArrays:points")).toBeLessThan(order.indexOf("drawElements"));
+      expect(order.indexOf("drawArrays:points")).toBeGreaterThan(order.lastIndexOf("drawElements"));
       expect(called(gl, "drawArrays").filter((c) => c[1] === "POINTS")[0]).toEqual(["drawArrays", "POINTS", 0, 3]);
       expect(called(gl, "uniformMatrix3fv").filter((c) => c[1].name === "uStarRot").map((c) => c[3])).toEqual([rot]);
       expect(u(gl, "uniform1f", "uLim")).toEqual([4.5]);
       expect(u(gl, "uniform1f", "uDim")).toEqual([0.8]);
-      // the sky, the stars and then the terrain
+      // the terrain, the sky and then the stars
       expect(u(gl, "uniform3fv", "uEye")).toEqual([[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
       // 800 px tall buffer: the sprite scale never goes below 1
       expect(u(gl, "uniform1f", "uScale")).toEqual([1]);
@@ -306,9 +307,9 @@ describe("createRenderer", () => {
   });
 
   it("releases everything on dispose", () => {
-    const { gl, r, t, v, tri } = setup();
-    r.setGrid("wide", t, v, tri, 1.5);
-    r.setGrid("core", t, v, tri, 1.5);
+    const { gl, r, t, m } = setup();
+    r.setGrid("wide", t, m, 1.5);
+    r.setGrid("core", t, m, 1.5);
     r.setRoute(new Float32Array(8));
     gl.calls.length = 0;
     r.dispose();
@@ -323,9 +324,9 @@ describe("createRenderer", () => {
   });
 
   it("frees a grid whose bake failed", () => {
-    const { gl, r, t, v, tri } = setup();
+    const { gl, r, t, m } = setup();
     gl.createFramebuffer = () => { throw new Error("out of memory"); };
-    expect(() => r.setGrid("wide", t, v, tri, 1.5)).toThrow("out of memory");
+    expect(() => r.setGrid("wide", t, m, 1.5)).toThrow("out of memory");
     expect(r.has().wide).toBe(true);
     gl.calls.length = 0;
     r.dispose();
@@ -348,12 +349,11 @@ describe("weather, detail and fine mesh", () => {
     const gl = mockGL();
     const r = createRenderer(gl);
     const t = grid();
-    const v = vertices(t);
-    const tri = triangles(t.w, t.h);
-    r.setGrid("wide", t, v, tri, 1.5);
-    if (core) r.setGrid("core", t, v, tri, 1.5);
+    const m = meshOf(t);
+    r.setGrid("wide", t, m, 1.5);
+    if (core) r.setGrid("core", t, m, 1.5);
     gl.calls.length = 0;
-    return { gl, r, t, v, tri };
+    return { gl, r, t, m };
   }
   const NONE_OFF = { wide: true, core: false, route: false, wx: false, detail: false, fine: false };
   // 2 x 2 radar texels over a box 10 km west, 20 km north, 1 km and 2 km a cell
@@ -565,21 +565,23 @@ describe("weather, detail and fine mesh", () => {
 
   describe("fine core mesh", () => {
     it("draws instead of the core mesh at tier 3 unless the frame turns it off, and frees its buffers", () => {
-      const { gl, r, t, v, tri } = setup(true);
-      const fv = new Float32Array(18);
-      const ft = new Uint32Array(9);
-      r.setFine(t, fv, ft);
+      const { gl, r, t, m } = setup(true);
+      const part = { first: 0, lo: 0, hi: 1, x: 0, z: 0, hx: 1, hz: 1, lods: [0, 0, 0, 0].map(() => ({ off: 0, count: 9 })), err: [0, 0, 0, 0] };
+      const fineMesh = { verts: new Float32Array(9), idx: new Uint16Array(9), list: [part] };
+      r.setFine(fineMesh);
       expect(r.has().fine).toBe(true);
+      const whole = chunksFor(m.list, frame(), 800)[0].count;
       const counts = () => called(gl, "drawElements").map((c) => c[2]);
       gl.calls.length = 0;
       r.draw(frame(), L);
-      expect(counts()).toEqual([tri.length, 9]);
+      // the core first: nearer ground hides what lies behind it
+      expect(counts()).toEqual([9, whole]);
       gl.calls.length = 0;
       r.draw(frame({ fine: false }), L);
-      expect(counts()).toEqual([tri.length, tri.length]);
+      expect(counts()).toEqual([whole, whole]);
       // a new fine mesh frees the old one; null drops it
       gl.calls.length = 0;
-      r.setFine(t, fv, ft);
+      r.setFine(fineMesh);
       expect(called(gl, "deleteBuffer")).toHaveLength(2);
       gl.calls.length = 0;
       r.setFine(null);
@@ -589,12 +591,12 @@ describe("weather, detail and fine mesh", () => {
       expect(called(gl, "deleteBuffer")).toHaveLength(2);
       gl.calls.length = 0;
       r.draw(frame(), L);
-      expect(counts()).toEqual([tri.length, tri.length]);
+      expect(counts()).toEqual([whole, whole]);
     });
 
     it("is not drawn without a core grid", () => {
-      const { gl, r, t } = setup();
-      r.setFine(t, new Float32Array(18), new Uint32Array(9));
+      const { gl, r, m } = setup();
+      r.setFine(m);
       gl.calls.length = 0;
       r.draw(frame(), L);
       expect(called(gl, "drawElements")).toHaveLength(1);
@@ -602,10 +604,10 @@ describe("weather, detail and fine mesh", () => {
   });
 
   it("frees the weather, detail, fine mesh and their programs on dispose", () => {
-    const { gl, r, t } = setup(true);
+    const { gl, r, m } = setup(true);
     r.setWeather(wxData());
     r.setDetail({ img: {}, rect: [0, 0, 1, 1], plan: { generateMipmap: false, anisotropy: 0 }, params: { pixelStore: [], internalFormat: 1, format: 1, type: 1, minFilter: 1, magFilter: 1, wrapS: 1, wrapT: 1 } });
-    r.setFine(t, new Float32Array(18), new Uint32Array(9));
+    r.setFine(m);
     gl.calls.length = 0;
     r.dispose();
     // four programs and the two weather ones
