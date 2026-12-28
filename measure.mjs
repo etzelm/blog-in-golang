@@ -150,7 +150,7 @@ try {
       on("longtask", (e) => v.long.push([Math.round(e.startTime), Math.round(e.duration)]));
     });
     const cdp = await page.createCDPSession();
-    await cdp.send("Network.enable"); await cdp.send("Performance.enable"); await cdp.send("Network.setCacheDisabled", { cacheDisabled: true }); await cdp.send("Network.clearBrowserCache"); // the scene's own frame doesn't follow the first of the two
+    await cdp.send("Network.enable"); await cdp.send("Performance.enable"); await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
     const reqs = new Map();
     cdp.on("Network.requestWillBeSent", (e) => reqs.set(e.requestId, { path: e.request.url.startsWith(site) ? new URL(e.request.url).pathname : new URL(e.request.url).host || "data", type: e.type, start: e.timestamp }));
     cdp.on("Network.responseReceived", (e) => { const r = reqs.get(e.requestId); if (r) Object.assign(r, { status: e.response.status, protocol: e.response.protocol, encoding: e.response.headers["content-encoding"] || e.response.headers["Content-Encoding"] || "" }); });
