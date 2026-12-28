@@ -132,7 +132,7 @@ func TestEncodeDecode(t *testing.T) {
 		name      string
 		got, want float64
 	}{
-		{"version", float64(le.Uint16(b[4:])), 1},
+		{"version", float64(le.Uint16(b[4:])), 2},
 		{"W", float64(le.Uint16(b[6:])), float64(g.W)},
 		{"H", float64(le.Uint16(b[8:])), float64(g.H)},
 		{"reserved", float64(le.Uint16(b[10:])), 0},
@@ -207,7 +207,7 @@ func TestEncodeDecodeErrors(t *testing.T) {
 		t.Fatal("bad magic accepted")
 	}
 	bad = append([]byte(nil), ok...)
-	bad[4] = 2
+	bad[4] = 1
 	if _, err := Decode(bad); err == nil || !strings.Contains(err.Error(), "version") {
 		t.Fatalf("version: %v", err)
 	}

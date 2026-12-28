@@ -108,7 +108,7 @@ describe("the probe sets the tier", () => {
   });
 
   it("retries a slow measured tier at tier 1 and 1x pixels, then gives up", async () => {
-    const t = await boot({ session: { "terrain-tier": JSON.stringify({ tier: 2, reason: "probe" }) }, syncCost: 20 });
+    const t = await boot({ session: { "terrain-tier": JSON.stringify({ tier: 2, reason: "probe" }) }, syncCost: 36 });
     warm(t);
     expect(t.root.dataset.worldQuality).toBe("1x");
     expect(tierOf(t)).toEqual(["1", "probe-slow-retry"]);
