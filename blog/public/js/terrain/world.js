@@ -94,6 +94,18 @@ export const clampShift = (x, half, w, margin) => Math.max(0, margin + half - x)
 
 // ink for text drawn straight on the sky: dark on a bright zenith
 export const inkFor = (z) => (0.2126 * z[0] + 0.7152 * z[1] + 0.0722 * z[2] > 0.3 ? "dark" : "light");
+// The zenith says little about the sky behind the name on a tall screen: where
+// that ink is too close to the colour drawn there (a contrast under 3.5, large
+// text needs 3), the other one takes over if it reads better
+const INKS = { dark: [12, 14, 18], light: [243, 245, 249] };
+const light = (rgb) => rgb.reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * (v > 10 ? ((v / 255 + 0.055) / 1.055) ** 2.4 : v / 3294.6), 0);
+export function readableInk(ink, sky) {
+  const [a, b] = [ink, ink === "dark" ? "light" : "dark"].map((k) => {
+    const [x, y] = [light(INKS[k]), light(sky)].sort((m, n) => n - m);
+    return (x + 0.05) / (y + 0.05);
+  });
+  return a < 3.5 && b > a ? { dark: "light", light: "dark" }[ink] : ink;
+}
 
 // the visitor's choice to pause the animation, remembered across visits
 export function pausedPref(win) {
@@ -308,6 +320,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     drawn.push(li);
     return li;
   });
+  const nameEl = root.querySelector("#hero-name");
   const strip = doc.querySelector("[data-route-profile]");
   if (strip) {
     const pr = profile(p3, wps, 600, 64);
@@ -502,6 +515,19 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     return { shot, c, L, climbing, sec, ms };
   }
 
+  // The name stands on the drawn sky, which no style sheet knows: --name-sky
+  // tells it, so that a contrast check compares the name with what is really
+  // behind it (site.css). Read from the drawn pixels, when the sky has changed
+  function nameSky(scale, ink, key) {
+    if (!nameEl || key === st.skyKey) return;
+    const r = nameEl.getBoundingClientRect(), k = (canvas.width * scale) / st.w;
+    if (!(r.width > 0) || r.top < 0 || r.bottom > st.h) return;
+    st.skyKey = key;
+    const sky = renderer.rowColor(Math.round(r.left * k), Math.round((st.h - (r.top + r.bottom) / 2) * k), Math.max(1, Math.floor(Math.min(r.width, st.w - r.left) * k)));
+    root.style.setProperty("--name-sky", `rgb(${sky})`);
+    st.ink = [ink, readableInk(ink, sky)];
+  }
+
   function draw(now) {
     st.draws++;
     // layout reads first, before this frame writes anything
@@ -554,7 +580,9 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
-    if (root.dataset.worldInk !== ink) set("worldInk", ink);
+    nameSky(scale, ink, [ink, Math.floor(ms / 300000), atmosphere.busy(), W && W.cover, st.smokeK, st.w, st.h].join());
+    const shown = st.ink && st.ink[0] === ink ? st.ink[1] : ink;
+    if (root.dataset.worldInk !== shown) set("worldInk", shown);
     if (st.anim) {
       if (root.dataset.worldSky !== st.sky.state) set("worldSky", st.sky.state);
       if (root.dataset.worldStars !== String(st.starN)) set("worldStars", String(st.starN));
