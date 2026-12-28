@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -50,6 +51,10 @@ func (p puller) do(url, byteRange string) (*http.Response, []byte, error) {
 	}
 	resp, err := p.c.Do(req)
 	if err != nil {
+		var ue *neturl.Error
+		if errors.As(err, &ue) { // without the long address
+			err = fmt.Errorf("%s: %w", req.URL.Host, ue.Err)
+		}
 		return nil, nil, err
 	}
 	defer resp.Body.Close()

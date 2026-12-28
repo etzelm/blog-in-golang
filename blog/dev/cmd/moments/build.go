@@ -46,17 +46,16 @@ type fireRows struct {
 
 // records is what is known about one day.
 type records struct {
-	day        day
-	from, to   time.Time
-	obs        map[string][]*weather.Obs // by station, oldest first
-	kp         []aurora.KpRow
-	fires      []fires.Detection
-	awdb       []byte          // SNOTEL depth and temperature, hourly
-	smoke      []smoke.Polygon // near the box
-	smokeDays  int             // files read
-	snodas     *snow.Box
-	flow       map[string][]byte // by gauge
-	fixtureInv bool              // the one recorded moment is in use
+	day       day
+	from, to  time.Time
+	obs       map[string][]*weather.Obs // by station, oldest first
+	kp        []aurora.KpRow
+	fires     []fires.Detection
+	awdb      []byte          // SNOTEL depth and temperature, hourly
+	smoke     []smoke.Polygon // near the box
+	smokeDays int             // files read
+	snodas    *snow.Box
+	flow      map[string][]byte // by gauge
 }
 
 // read gives a file's content, nil when it is not there.
