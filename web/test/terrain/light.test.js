@@ -101,3 +101,12 @@ describe("moonlight", () => {
     expect(at(1, 50, -10).zenith[2]).toBeLessThan(at(1).zenith[2]);
   });
 });
+
+describe("the contour lines at night", () => {
+  it("add less light than the dark ground itself has", () => {
+    const n = PRESETS.night;
+    // forest, the darkest ground, under the moonless sky
+    const ground = 0.24 * (n.amb[1] + 0.35 * n.sun[1]);
+    expect(n.ink[1] * n.inkK).toBeLessThan(ground);
+  });
+});

@@ -18,7 +18,8 @@ export const PRESETS = {
   night: {
     az: 205, alt: 33, sun: [0.78, 0.86, 1.06], sunDisc: [0.75, 0.8, 0.9], sunK: 0.35,
     amb: [0.1, 0.12, 0.18], fog: [0.04, 0.05, 0.08], zenith: [0.005, 0.01, 0.028], horizon: [0.05, 0.065, 0.1],
-    ink: [0.78, 0.84, 0.95], inkK: 0.16, route: [0.32, 0.66, 1], stars: 1, glowCol: [1, 0.5, 0.3],
+    // the contour lines are pale at night: any stronger and they glow on dark ground
+    ink: [0.78, 0.84, 0.95], inkK: 0.05, route: [0.32, 0.66, 1], stars: 1, glowCol: [1, 0.5, 0.3],
   },
   dusk: {
     az: 248, alt: 4, sun: [1.15, 0.72, 0.48], sunDisc: [1, 0.6, 0.35], sunK: 1,
