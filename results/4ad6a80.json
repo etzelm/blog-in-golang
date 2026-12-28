@@ -1,0 +1,691 @@
+{
+ "kit": 2,
+ "commit": "4ad6a8082fbb7f43275465daab2d4481099c1eb0",
+ "ref": "4ad6a8082fbb7f43275465daab2d4481099c1eb0",
+ "at": "2026-12-28T19:52:48.947Z",
+ "minutes": 33,
+ "complete": true,
+ "parts": "all",
+ "machine": {
+  "os": "Darwin 27.3.0 arm64",
+  "cpu": "Apple M2 Max",
+  "cores": 12,
+  "ram": "32 GB"
+ },
+ "power": "battery",
+ "limits": "unchanged",
+ "counts": {
+  "pass": 27,
+  "miss": 2,
+  "unmeasured": 2
+ },
+ "mustMisses": 1,
+ "table": [
+  {
+   "id": "L1",
+   "check": "Lighthouse performance",
+   "limit": "90+",
+   "result": "worst 100 home phone",
+   "status": "pass"
+  },
+  {
+   "id": "L2",
+   "check": "Lighthouse accessibility",
+   "limit": "90+",
+   "result": "worst 96 home phone",
+   "status": "pass"
+  },
+  {
+   "id": "L3",
+   "check": "Lighthouse best practices",
+   "limit": "90+",
+   "result": "worst 100 home phone",
+   "status": "pass"
+  },
+  {
+   "id": "L4",
+   "check": "Lighthouse SEO",
+   "limit": "90+",
+   "result": "worst 91 posts phone",
+   "status": "pass"
+  },
+  {
+   "id": "L5",
+   "check": "Largest paint, lab",
+   "limit": "2.5 s",
+   "result": "worst 1.88 s category phone",
+   "status": "pass"
+  },
+  {
+   "id": "L6",
+   "check": "Layout shift, lab",
+   "limit": "0.1",
+   "result": "worst 0.007 home phone",
+   "status": "pass"
+  },
+  {
+   "id": "L7",
+   "check": "Blocking time, lab (info)",
+   "limit": "200 ms",
+   "result": "worst 18 ms home phone",
+   "status": "pass"
+  },
+  {
+   "id": "U1",
+   "check": "Slowest interaction (no menu or link)",
+   "limit": "200 ms",
+   "result": "48 ms home",
+   "status": "pass"
+  },
+  {
+   "id": "U2",
+   "check": "Layout shift, whole visit",
+   "limit": "0.1",
+   "result": "0.0018 home",
+   "status": "pass"
+  },
+  {
+   "id": "U3",
+   "check": "Middle frame moving, Chrome on Mac",
+   "limit": "33 ms",
+   "result": "8.4 ms",
+   "status": "pass"
+  },
+  {
+   "id": "U3",
+   "check": "Middle frame moving, Safari on Mac",
+   "limit": "33 ms",
+   "result": "17 ms",
+   "status": "pass"
+  },
+  {
+   "id": "U4",
+   "check": "Slowest 5% of frames (info)",
+   "limit": "50 ms",
+   "result": "Chrome 17.5, Safari 32 ms",
+   "status": "pass"
+  },
+  {
+   "id": "U5",
+   "check": "Longest task, first 30 s (info)",
+   "limit": "200 ms",
+   "result": "65 ms home",
+   "status": "pass"
+  },
+  {
+   "id": "W1",
+   "check": "Home on a phone (emulated)",
+   "limit": "1600 KiB",
+   "result": "456 KiB, tier 3",
+   "status": "pass"
+  },
+  {
+   "id": "W2",
+   "check": "Home on a desktop, highest quality",
+   "limit": "2667 KiB",
+   "result": "2422 KiB",
+   "status": "pass"
+  },
+  {
+   "id": "W3",
+   "check": "Posts, category, article, contact",
+   "limit": "1000 KiB",
+   "result": "272 KiB posts",
+   "status": "pass"
+  },
+  {
+   "id": "W4",
+   "check": "JavaScript on any page",
+   "limit": "170 KiB",
+   "result": "138 KiB home",
+   "status": "pass"
+  },
+  {
+   "id": "W5",
+   "check": "Home before the largest paint (info)",
+   "limit": "500 KiB",
+   "result": "274 KiB",
+   "status": "pass"
+  },
+  {
+   "id": "R1",
+   "check": "Heap, home, phone (emulated)",
+   "limit": "50 MB",
+   "result": "16.6 MB",
+   "status": "pass"
+  },
+  {
+   "id": "R1",
+   "check": "Heap, home, desktop",
+   "limit": "100 MB",
+   "result": "18.6 MB home",
+   "status": "pass"
+  },
+  {
+   "id": "R2",
+   "check": "Heap growth, ten scrolls",
+   "limit": "10% or <5 MB",
+   "result": "18.6 to 4.7 MB",
+   "status": "pass"
+  },
+  {
+   "id": "R2",
+   "check": "Heap growth, ten visits, as shipped",
+   "limit": "10% or <5 MB",
+   "result": "17.5 to 25.7 MB",
+   "status": "miss"
+  },
+  {
+   "id": "R2",
+   "check": "Same, back-button cache off",
+   "limit": "10% or <5 MB",
+   "result": "18 to 18 MB",
+   "status": "pass"
+  },
+  {
+   "id": "R4",
+   "check": "Graphics memory, home (info, whole Mac)",
+   "limit": "1024 MB",
+   "result": "about 1356 MB more",
+   "status": "miss"
+  },
+  {
+   "id": "P1",
+   "check": "Home at rest, main thread",
+   "limit": "2% of a core",
+   "result": "0.86% home",
+   "status": "pass"
+  },
+  {
+   "id": "P2",
+   "check": "Home at rest, all processes",
+   "limit": "10% of a core",
+   "result": "2.3% home",
+   "status": "pass"
+  },
+  {
+   "id": "P3",
+   "check": "Other pages at rest",
+   "limit": "1% of a core",
+   "result": "0.05% posts",
+   "status": "pass"
+  },
+  {
+   "id": "P4",
+   "check": "Hidden tab draws nothing",
+   "limit": "0 frames",
+   "result": "0 frames",
+   "status": "pass"
+  },
+  {
+   "id": "B3",
+   "check": "Scene in Safari on Mac",
+   "limit": "live, stays live",
+   "result": "live, tier 3 and 3",
+   "status": "pass"
+  },
+  {
+   "id": "U3+",
+   "check": "Real iPhone and iPad: U3 R3 P5 B3",
+   "limit": "limits.md",
+   "result": "SIMULATORS only: iPhone 17 ms, iPad 17 ms",
+   "status": "unmeasured"
+  },
+  {
+   "id": "B1+",
+   "check": "B1 B2 G1-G7 K1-K3 V1",
+   "limit": "limits.md",
+   "result": "not in this script",
+   "status": "unmeasured"
+  }
+ ],
+ "answers": [
+  {
+   "q": "memory",
+   "text": "Memory: 17.5 to 25.7 MB with the back-button cache, 18 to 18 without: pages kept for the back button, no leak seen."
+  },
+  {
+   "q": "first visit",
+   "text": "First visit, home phone: score 100, then 100, 100; blocking 24, 16, 21 ms (3 full rounds): no real difference. The longest task is in Unattributable."
+  },
+  {
+   "q": "Safari redraws",
+   "text": "Safari redraws a second: 3.69 at 5 to 30 s, 0.12 after 30 s; Chrome 12.2 and 0.13: the opening camera move was counted, not rest."
+  },
+  {
+   "q": "Safari loads",
+   "text": "Safari, bytes and largest paint, cold load: Mac 2359 KiB 224 ms, warm 30 KiB 168 ms; iPhone SIM 417 KiB 1160 ms, warm 31 KiB 124 ms; iPad SIM 452 KiB 680 ms, warm 31 KiB 108 ms."
+  }
+ ],
+ "misses": [],
+ "homeStills": {
+  "ran": false,
+  "why": "home met its load and response time limits"
+ },
+ "details": {
+  "audits": {
+   "home mobile": {
+    "contrast": [
+     {
+      "selector": "main#main > section.container > div.hero-inner > h1#hero-name",
+      "why": "Fix any of the following: Element has insufficient color contrast of 1.08 (foreground color: #0c0e12, background color: #000000, font size: 27.8pt (37.0833px), font weight: normal). Expected contrast ratio of 3:1"
+     }
+    ]
+   },
+   "home desktop": {
+    "contrast": [
+     {
+      "selector": "main#main > section.container > div.hero-inner > h1#hero-name",
+      "why": "Fix any of the following: Element has insufficient color contrast of 1.08 (foreground color: #0c0e12, background color: #000000, font size: 85.0pt (113.333px), font weight: normal). Expected contrast ratio of 3:1"
+     }
+    ]
+   }
+  },
+  "heaviest": {
+   "home": [
+    "1437 KiB /public/terrain/detail/terrain-detail-t3.jpg",
+    "360 KiB /public/terrain/terrain-core-fine.bin",
+    "115 KiB /public/terrain/terrain-wide.bin",
+    "85 KiB /public/terrain/terrain-core.bin",
+    "69 KiB /public/terrain/roads.bin",
+    "40 KiB /public/terrain/landcover.bin",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "26 KiB /public/terrain/water.bin",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "19 KiB /public/terrain/stills/hero-wide-dark.avif"
+   ],
+   "posts": [
+    "66 KiB /public/images/posts/SRE-cover-800.webp",
+    "43 KiB /public/images/posts/EMR-cover-800.webp",
+    "31 KiB /public/images/posts/IAC-cover-800.webp",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "25 KiB /public/images/posts/RG-cover-800.webp",
+    "23 KiB /public/images/posts/GS-cover-800.webp",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "13 KiB /public/css/site-min.css",
+    "6 KiB /public/js/site.js",
+    "5 KiB /posts"
+   ],
+   "category": [
+    "66 KiB /public/images/posts/SRE-cover-800.webp",
+    "31 KiB /public/images/posts/IAC-cover-800.webp",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "25 KiB /public/images/posts/RG-cover-800.webp",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "13 KiB /public/css/site-min.css",
+    "6 KiB /public/js/site.js",
+    "5 KiB /category/Disciplines",
+    "4 KiB /public/js/fx.js",
+    "2 KiB /public/terrain/skyline.svg"
+   ],
+   "article": [
+    "75 KiB /public/images/posts/IAC-article-2000.webp",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "13 KiB /public/css/site-min.css",
+    "8 KiB /article/5",
+    "6 KiB /public/js/site.js",
+    "4 KiB /public/js/fx.js",
+    "2 KiB /public/terrain/skyline.svg",
+    "1 KiB /public/js/theme-init.js",
+    "1 KiB /public/site.webmanifest"
+   ],
+   "contact": [
+    "169 KiB files.mitchelletzel.com",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "13 KiB /public/css/site-min.css",
+    "6 KiB /public/js/site.js",
+    "4 KiB /contact",
+    "4 KiB /public/js/fx.js",
+    "2 KiB /public/terrain/skyline.svg",
+    "1 KiB /public/js/theme-init.js",
+    "1 KiB /public/site.webmanifest"
+   ],
+   "home phone": [
+    "69 KiB /public/terrain/roads.bin",
+    "40 KiB /public/terrain/landcover.bin",
+    "34 KiB /public/terrain/terrain-wide-small.bin",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "27 KiB /public/terrain/terrain-core-small.bin",
+    "26 KiB /public/terrain/water.bin",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "17 KiB /public/js/terrain/world.js",
+    "15 KiB /public/terrain/stills/featured-narrow-dark.avif",
+    "13 KiB /api/weather"
+   ]
+  },
+  "firstVisit": {
+   "medians": {
+    "first": {
+     "performance": 100,
+     "tbt": 24,
+     "lcp": 1129
+    },
+    "second": {
+     "performance": 100,
+     "tbt": 16,
+     "lcp": 1128
+    },
+    "third": {
+     "performance": 100,
+     "tbt": 21,
+     "lcp": 1128
+    },
+    "restarted": {
+     "performance": 100,
+     "tbt": 19,
+     "lcp": 1128
+    },
+    "graphics cache emptied": {
+     "performance": 100,
+     "tbt": 21,
+     "lcp": 1128
+    }
+   },
+   "eachFirst": [
+    {
+     "performance": 100,
+     "tbt": 19,
+     "lcp": 1129
+    },
+    {
+     "performance": 100,
+     "tbt": 26,
+     "lcp": 1128
+    },
+    {
+     "performance": 100,
+     "tbt": 13,
+     "lcp": 1128
+    },
+    {
+     "performance": 100,
+     "tbt": 24,
+     "lcp": 1129
+    },
+    {
+     "performance": 100,
+     "tbt": 35,
+     "lcp": 1129
+    }
+   ],
+   "longTasks": [
+    {
+     "startMs": 585,
+     "ms": 25,
+     "inside": [
+      "frame world.js:1 17 ms",
+      "tick world.js:1 17 ms",
+      "draw world.js:1 11 ms",
+      "frameAt world.js:1 6 ms"
+     ],
+     "ownTime": [
+      "sync gl.js:1 5 ms",
+      "(program) 4 ms",
+      "(unnamed) world.js:1 4 ms",
+      "inscatter sky.js:1 2 ms"
+     ]
+    },
+    {
+     "startMs": 852,
+     "ms": 22,
+     "inside": [
+      "frame world.js:1 20 ms",
+      "tick world.js:1 20 ms",
+      "draw world.js:1 20 ms",
+      "frameAt world.js:1 11 ms"
+     ],
+     "ownTime": [
+      "inscatter sky.js:1 7 ms",
+      "(unnamed) town.js:1 1 ms",
+      "density sky.js:1 1 ms",
+      "sunColumns sky.js:1 1 ms"
+     ]
+    },
+    {
+     "startMs": 9,
+     "ms": 19,
+     "inside": [
+      "(unnamed) fx.js:1 18 ms",
+      "guard fx.js:1 18 ms",
+      "g fx.js:1 18 ms",
+      "init fx.js:1 18 ms"
+     ],
+     "ownTime": [
+      "update fx.js:1 17 ms",
+      "(unnamed) fx.js:1 1 ms",
+      "(program) 1 ms",
+      "initSlideGroups fx.js:1 0 ms"
+     ]
+    },
+    {
+     "startMs": 175,
+     "ms": 18,
+     "inside": [
+      "start world.js:1 17 ms",
+      "resize world.js:1 10 ms",
+      "(unnamed) world.js:1 5 ms",
+      "measure world.js:1 3 ms"
+     ],
+     "ownTime": [
+      "resize world.js:1 5 ms",
+      "(unnamed) world.js:1 5 ms",
+      "start world.js:1 2 ms",
+      "oom gl.js:1 1 ms"
+     ]
+    },
+    {
+     "startMs": 776,
+     "ms": 16,
+     "inside": [
+      "(unnamed) world.js:1 15 ms",
+      "showLand world.js:1 13 ms",
+      "landTexture landcover.js:1 12 ms",
+      "(unnamed) landcover.js:1 12 ms"
+     ],
+     "ownTime": [
+      "(unnamed) landcover.js:1 12 ms",
+      "decodeLandCover landcover.js:1 2 ms",
+      "oom gl.js:1 0 ms",
+      "(program) 0 ms"
+     ]
+    },
+    {
+     "startMs": 951,
+     "ms": 14,
+     "inside": [
+      "frame world.js:1 14 ms",
+      "tick world.js:1 14 ms",
+      "draw world.js:1 9 ms",
+      "pick trees.js:1 8 ms"
+     ],
+     "ownTime": [
+      "sync gl.js:1 5 ms",
+      "plant trees.js:1 2 ms",
+      "vhash trees.js:1 1 ms",
+      "(unnamed) town.js:1 1 ms"
+     ]
+    },
+    {
+     "startMs": 826,
+     "ms": 13,
+     "inside": [
+      "frame world.js:1 11 ms",
+      "tick world.js:1 11 ms",
+      "draw world.js:1 11 ms",
+      "treesFor world.js:1 10 ms"
+     ],
+     "ownTime": [
+      "plant trees.js:1 2 ms",
+      "houses town.js:1 1 ms",
+      "(unnamed) town.js:1 1 ms",
+      "(program) 1 ms"
+     ]
+    }
+   ]
+  },
+  "memory": {
+   "cacheOn": {
+    "heapMB": [
+     17.5,
+     21.4,
+     25.1,
+     27.6,
+     26.4,
+     26.4,
+     27.5,
+     26.2,
+     27.4,
+     28.6,
+     26.4,
+     25.7
+    ],
+    "buffersMB": [
+     12.4,
+     12.6,
+     12.6,
+     12.7,
+     12.7,
+     12.7,
+     12.7,
+     12.7,
+     12.7,
+     12.7,
+     12.7,
+     12.8
+    ],
+    "documents": [
+     2,
+     4,
+     6,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8,
+     8
+    ],
+    "restoredFromCache": true,
+    "heapByKind": [
+     "system / JSArrayBufferData: 657, 12.53 MB",
+     "(array): 63605, 7.55 MB",
+     "(code): 50145, 5.80 MB",
+     "(number): 438798, 5.11 MB",
+     "Object: 45273, 2.30 MB",
+     "(object shape): 19098, 1.24 MB",
+     "Array: 59738, 0.96 MB",
+     "blink::GridSizingTrackCollection: 352, 0.62 MB",
+     "(closure): 20775, 0.59 MB",
+     "blink::ComputedStyle: 7099, 0.51 MB",
+     "blink::ComputedStyleBase::StyleMiscData: 5028, 0.44 MB",
+     "system / PropertyCell: 17561, 0.35 MB",
+     "(string): 450419, 0.35 MB",
+     "blink::PhysicalBoxFragment: 3608, 0.34 MB",
+     "blink::HeapVectorBacking<blink::HarfBuzzRunGlyphData>: 1565, 0.34 MB"
+    ]
+   },
+   "cacheOff": {
+    "heapMB": [
+     18,
+     19.6,
+     20.6,
+     21.1,
+     18.9,
+     20,
+     18.3,
+     18.3,
+     20.9,
+     19.4,
+     18.4,
+     18
+    ],
+    "buffersMB": [
+     8.4,
+     7,
+     7.3,
+     7.4,
+     7.2,
+     7.4,
+     7.2,
+     7.4,
+     7.3,
+     7.3,
+     7.5,
+     8.4
+    ],
+    "documents": [
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2
+    ],
+    "restoredFromCache": false
+   }
+  },
+  "safari": {
+   "cold": {
+    "startRate": 3.69,
+    "restRate": 0.12,
+    "perFiveSeconds": [
+     30.48,
+     17.09,
+     0.2,
+     0.2,
+     0.2,
+     0,
+     0.2,
+     0,
+     0.2,
+     0,
+     3.59
+    ],
+    "pointerMoved": 0,
+    "pointerSame": 0,
+    "bodySizeChanges": 2
+   },
+   "warm": {
+    "startRate": 3.65,
+    "restRate": 0.12,
+    "perFiveSeconds": [
+     30.73,
+     16.92,
+     0.2,
+     0.2,
+     0.2,
+     0,
+     0.2,
+     0,
+     0.2,
+     0,
+     3.19
+    ],
+    "pointerMoved": 0,
+    "pointerSame": 0,
+    "bodySizeChanges": 2
+   }
+  },
+  "chromeRedraws": {
+   "startRate": 12.2,
+   "restRate": 0.13
+  }
+ },
+ "notes": [
+  "chrome: another window was in front 108 of 169 looks",
+  "phone: another window was in front 5 of 6 looks",
+  "memory: another window was in front 19 of 19 looks",
+  "visits: another window was in front 3 of 20 looks",
+  "redraw: another window was in front 9 of 12 looks"
+ ]
+}
