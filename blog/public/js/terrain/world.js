@@ -897,7 +897,9 @@ export async function start(root, win = window) {
   // explore mode with pan and zoom, peak and waypoint controls
   const hudEl = doc.querySelector("[data-world-hud]");
   const timeEl = doc.querySelector("[data-world-time]");
-  const exploreBtn = doc.querySelector("[data-explore]");
+  // <html> carries data-explore and data-world-quality as well, from the first
+  // scene of a page that the back button shows again
+  const exploreBtn = doc.querySelector("button[data-explore]");
   const resetBtn = doc.querySelector("[data-world-reset]");
   const blocked = (t) => !!(t && t.closest && t.closest(".section, .hero-text, .hero-title, a, button, input, textarea, select, label, .site-header, .site-footer, .palette, .terrain-readout, .world-ui"));
   const ptrs = new Map();
@@ -1128,7 +1130,7 @@ export async function start(root, win = window) {
   }
   st.setTier = setTier;
   // Quality: Auto, Low, High (remembered); Auto goes back to measuring
-  const qualityBtn = doc.querySelector("[data-world-quality]");
+  const qualityBtn = doc.querySelector("button[data-world-quality]");
   if (qualityBtn) {
     const label = { auto: "Auto", low: "Low", high: "High" };
     const show = (q) => {
