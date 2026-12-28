@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { KIT, MAC, sh, sleep, locked, proxy, drawRate, windowGuard, idleSeconds } from "./lib.mjs";
 import { build, homeMissed } from "./report.mjs";
 
-const ALL = ["lh", "use", "phone", "memory", "visits", "redraw", "safari", "iphone", "ipad"], REPO = "https://github.com/etzelm/blog-in-golang";
+const ALL = ["lh", "use", "phone", "cases", "pictures", "memory", "visits", "redraw", "safari", "iphone", "ipad"], REPO = "https://github.com/etzelm/blog-in-golang";
 const argv = process.argv.slice(2), opt = {};
 for (let i = 0; i < argv.length; i++) { const k = argv[i].replace(/^--/, ""); if (!/^--(work|ref|part|types|runs)$/.test(argv[i]) || argv[i + 1] === undefined) die(`unknown option ${argv[i]} (see bash mac.sh --help)`); opt[k] = argv[++i]; }
 function die(m) { console.log("NOT RUN: " + m); process.exit(1); }
@@ -200,13 +200,13 @@ try {
   if (fs.existsSync(path.join(work, "npm-failed.txt"))) note("npm could not fetch Lighthouse; without it the Chrome checks are unmeasured");
   saveRun();
   const port = await startSite(b), site = `http://127.0.0.1:${port}`;
-  const only = ["lh", "use"].filter(need), chromeParts = ["phone", "memory", "visits", "redraw"].filter(need);
+  const only = ["lh", "use"].filter(need), chromeParts = ["phone", "cases", "pictures", "memory", "visits", "redraw"].filter(need);
   if (only.length) await chromePart("chrome", ["measure.mjs", site, "--out", out, "--only", only.join(","), "--runs", runs, "--types", types], 45);
   // home missed its load or response time: measure it again with still pictures,
   // so that the choice between the two needs no second run
   let summary = null; try { summary = JSON.parse(fs.readFileSync(path.join(out, "summary.json"), "utf8")); } catch (e) { /* no Chrome numbers */ }
   if (only.length && !stopping && homeMissed(summary).length) await chromePart("home-stills", ["measure.mjs", site, "--out", path.join(out, "stills"), "--only", only.join(","), "--runs", runs, "--types", "home", "--stills", "1"], 15);
-  for (const p of chromeParts) await chromePart(p, ["extra.mjs", p, site, out], p === "visits" ? 16 : 8);
+  for (const p of chromeParts) await chromePart(p, ["extra.mjs", p, site, out], p === "visits" ? 16 : p === "memory" ? 12 : 8);
   if (need("safari")) await macSafari(port);
   if (need("iphone")) await simulator(port, "iphone", "iPhone", "iPhone 17");
   if (need("ipad")) await simulator(port, "ipad", "iPad", "iPad Pro 11-inch (M5)");

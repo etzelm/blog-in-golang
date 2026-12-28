@@ -13,7 +13,7 @@ PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin"; export PATH
 
 case " $* " in *" --help "*|*" -h "*)
   sed -n '2,7p' "$kit/mac.sh"
-  echo "parts: lh use phone memory visits redraw safari iphone ipad (default: all of them)"
+  echo "parts: lh use phone cases pictures memory visits redraw safari iphone ipad (default: all of them)"
   exit 0;;
 esac
 

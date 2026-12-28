@@ -52,6 +52,41 @@ const clean = async (type, what, take) => (guard && type === "home" ? guard.samp
 const summary = { site: new URL(site).host, at: new Date().toISOString(), machine: { os: `${os.type()} ${os.release()} ${os.arch()}`, cpu: os.cpus()[0].model, cores: os.cpus().length, ram: Math.round(os.totalmem() / 2 ** 30) + " GB" }, chrome: await browser.version(), stills, lighthouse: {}, use: {} };
 const flush = () => fs.writeFileSync(path.join(out, "summary.json"), JSON.stringify(summary, null, 1));
 
+// tests without a graphics card
+const softwareAsGpu = (page) => page.evaluateOnNewDocument((stub) => {
+  if (stub) for (const k of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "readPixels"]) WebGL2RenderingContext.prototype[k] = () => {};
+  const g = WebGL2RenderingContext.prototype.getParameter;
+  WebGL2RenderingContext.prototype.getParameter = function (x) { const v = g.call(this, x); return typeof v === "string" && /swiftshader/i.test(v) ? "Some GPU" : v; };
+}, process.env.GL === "stub");
+// Every press of one new visit: [what was pressed, event, ms until the next picture, ms until the page's scripts were done]
+async function fresh(p) {
+  const done = {};
+  for (const [form, view] of [["desktop", null], ["phone", { width: 412, height: 839, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }]]) { done[form] = [];
+    for (let n = 0; n < 5; n++) {
+      const context = await browser.createBrowserContext();
+      try {
+        const page = await context.newPage(); if (stills) await useStills(page); if (process.env.GL) await softwareAsGpu(page);
+        await page.setViewport(view || (headless ? { width: 1440, height: 900 } : null)); await page.bringToFront();
+        await page.evaluateOnNewDocument(() => { new PerformanceObserver((l) => { const all = JSON.parse(sessionStorage.getItem("kit-presses") || "[]"); for (const e of l.getEntries()) if (e.interactionId) { const b = e.target && e.target.closest ? e.target.closest("a, button, summary, input") || e.target : null; all.push([b ? (b.getAttribute("aria-label") || b.getAttribute("class") || b.tagName).slice(0, 40) : "?", e.name, Math.round(e.duration), Math.round(e.processingEnd - e.startTime)]); } sessionStorage.setItem("kit-presses", JSON.stringify(all)); }).observe({ type: "event", buffered: true, durationThreshold: 16 }); });
+        await page.goto(site + p, { waitUntil: "load" });
+        // a visitor's first press comes about two seconds after the page
+        await sleep(2000);
+        const press = async (sel) => { const el = await page.$(sel); if (!el || !(await el.isVisible())) return false; await (form === "phone" ? el.tap() : el.click()).catch(() => {}); await sleep(600); return true; };
+        const menu = ".mobile-menu summary", small = await press(menu); if (small) await press(menu);
+        for (let i = 0; i < 2; i++) await press("[data-theme-toggle]");
+        if (await press("[data-palette-open]")) { await page.keyboard.type("post", { delay: 80 }); await sleep(300); await page.keyboard.press("Escape"); await sleep(400); }
+        for (const k of ["data-world-time-mode", "data-world-quality", "data-world-pause", "data-explore", "data-explore", "data-world-pause"]) await press(`button[${k}]`);
+        if (small) await press(menu);
+        const to = p === "/posts" ? "/contact" : "/posts", left = await press(small ? `.mobile-menu a[href="${to}"]` : `.site-header a[href="${to}"]`);
+        await sleep(400); if (!left || new URL(page.url()).pathname !== to) throw new Error("the link was not followed");
+        const events = await page.evaluate(() => JSON.parse(sessionStorage.getItem("kit-presses") || "[]")); if (!events.length) throw new Error("no press was seen");
+        const top = [...events].sort((a, b) => b[2] - a[2])[0]; done[form].push({ slowest: top[2], on: top[0], events });
+      } catch (e) { done[form].push({ failed: String(e.message || e).split("\n")[0].slice(0, 160) }); } finally { await context.close().catch(() => {}); }
+    } }
+  return done;
+}
+const raws = {};
+
 try {
   const first = (await browser.pages())[0] || (await browser.newPage());
   await first.goto(site + "/", { waitUntil: "domcontentloaded" }).catch(() => {});
@@ -105,11 +140,7 @@ try {
     const page = await browser.newPage(); await page.bringToFront(); if (stills) await useStills(page);
     if (guard && type === "home") await guard.ready(); // before the load, so that nothing is touched from 30 to 60 s
     await page.setViewport(headless ? { width: 1440, height: 900 } : null);
-    if (process.env.GL) await page.evaluateOnNewDocument((stub) => {
-      if (stub) for (const k of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "readPixels"]) WebGL2RenderingContext.prototype[k] = () => {};
-      const g = WebGL2RenderingContext.prototype.getParameter;
-      WebGL2RenderingContext.prototype.getParameter = function (x) { const v = g.call(this, x); return typeof v === "string" && /swiftshader/i.test(v) ? "Some GPU" : v; };
-    }, process.env.GL === "stub");
+    if (process.env.GL) await softwareAsGpu(page);
     await page.evaluateOnNewDocument(() => {
       const v = (window.__v = { lcp: 0, el: "", shift: 0, events: [], long: [] });
       const on = (type, f, o = {}) => { try { new PerformanceObserver((l) => l.getEntries().forEach(f)).observe({ type, buffered: true, ...o }); } catch (e) { /* not here */ } };
@@ -119,7 +150,7 @@ try {
       on("longtask", (e) => v.long.push([Math.round(e.startTime), Math.round(e.duration)]));
     });
     const cdp = await page.createCDPSession();
-    await cdp.send("Network.enable"); await cdp.send("Performance.enable"); await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await cdp.send("Network.enable"); await cdp.send("Performance.enable"); await cdp.send("Network.setCacheDisabled", { cacheDisabled: true }); await cdp.send("Network.clearBrowserCache"); // the scene's own frame doesn't follow the first of the two
     const reqs = new Map();
     cdp.on("Network.requestWillBeSent", (e) => reqs.set(e.requestId, { path: e.request.url.startsWith(site) ? new URL(e.request.url).pathname : new URL(e.request.url).host || "data", type: e.type, start: e.timestamp }));
     cdp.on("Network.responseReceived", (e) => { const r = reqs.get(e.requestId); if (r) Object.assign(r, { status: e.response.status, protocol: e.response.protocol, encoding: e.response.headers["content-encoding"] || e.response.headers["Content-Encoding"] || "" }); });
@@ -151,11 +182,12 @@ try {
     const heap = async () => { await cdp.send("HeapProfiler.collectGarbage"); return +((await met()).JSHeapUsedSize / 1e6).toFixed(1); };
     u.heapMB = await heap();
     // at rest, 30 s
-    let wb, cb;
+    let wb, cb; const raw = {};
     const rest = await clean(type, "at rest", async (n) => {
       if (n > 1) await sleep(5000);
       const from = await page.evaluate(() => Math.round(performance.now() / 1000)), a = await met(), wa = await world(), ca = cpu(), t0 = Date.now();
-      await sleep(30000);
+      // every 5 s: seconds since the first look, processor seconds of all Chrome processes, seconds the main thread was busy, draws
+      raw.rest = [[0, 0, 0, 0]]; for (let i = 1; i <= 6; i++) { await sleep(t0 + i * 5000 - Date.now()); raw.rest.push([+((Date.now() - t0) / 1000).toFixed(2), +(cpu() - ca).toFixed(2), +((await met()).TaskDuration - a.TaskDuration).toFixed(4), wa.draws === null ? null : (await world()).draws - wa.draws]); }
       const b = await met(); wb = await world(); cb = cpu(); const s = (Date.now() - t0) / 1000;
       return { mainPct: +(((b.TaskDuration - a.TaskDuration) / s) * 100).toFixed(2), allProcessesPct: +(((cb - ca) / s) * 100).toFixed(1), drawsPerSecond: wa.draws === null ? null : +((wb.draws - wa.draws) / s).toFixed(2), fromSecond: from };
     });
@@ -167,6 +199,7 @@ try {
       const d0 = (await world()).draws, t = Date.now();
       await act();
       const secs = (Date.now() - t) / 1000, f = await page.evaluate(() => { cancelAnimationFrame(window.__r); return window.__f; });
+      raw[what] = { seconds: secs, sceneDraws: d0 === null ? null : (await world()).draws - d0, frameMs: f.map((x) => +x.toFixed(1)) };
       u[what] = { frames: f.length, middleMs: pct(f, 0.5), p95Ms: pct(f, 0.95), worstMs: pct(f, 1), drawsPerSecond: d0 === null ? null : +(((await world()).draws - d0) / secs).toFixed(1) };
     };
     const vp = await page.evaluate(() => [innerWidth, innerHeight]);
@@ -185,32 +218,31 @@ try {
     files.push(save(`use-${type}-move.trace.json`, moves));
     // interactions: theme twice, search open, type, close; on home the scene buttons
     const press = async (sel) => { const el = await page.$(sel); if (el && (await el.isVisible())) { await el.click().catch(() => {}); await sleep(900); return true; } return false; };
-    const inp = [];
-    for (let v = 0; v < 5; v++) {
-      await page.evaluate(() => { window.__v.events.length = 0; });
-      const theme = "[data-theme-toggle], .theme-toggle, button[aria-label*='theme' i]";
-      await press(theme); await press(theme);
+    const controls = async () => {
+      for (let i = 0; i < 2; i++) await press("[data-theme-toggle]");
       if (await press("[data-palette-open]")) { await page.keyboard.type("post", { delay: 80 }); await sleep(300); await page.keyboard.press("Escape"); await sleep(400); }
-      for (const k of ["[data-world-time-mode]", "[data-world-quality]", "[data-world-pause]", "[data-explore]", "[data-explore]", "[data-world-pause]"]) await press(k);
+      for (const k of ["data-world-time-mode", "data-world-quality", "data-world-pause", "data-explore", "data-explore", "data-world-pause"]) await press(`button[${k}]`);
       await page.evaluate(() => { try { localStorage.removeItem("terrain-quality"); } catch (e) { /* no storage */ } });
-      const ev = await page.evaluate(() => window.__v.events);
-      inp.push(ev.length ? Math.max(...ev.map((e) => e[1])) : null);
-      if (v === 0) u.slowest = ev.sort((x, y) => y[1] - x[1]).slice(0, 4);
-    }
-    u.interactionMs = { each: inp, middle: median(inp) };
-    const v = await page.evaluate(() => window.__v);
-    Object.assign(u, { lcpMs: Math.round(v.lcp), lcpElement: v.el, shiftWholeVisit: +v.shift.toFixed(4), longTasks: v.long.slice(0, 12), longestTaskMs: Math.max(0, ...v.long.filter((x) => x[0] < 30000).map((x) => x[1])), errors });
+    };
     // memory after ten rounds
     for (let i = 0; i < 10; i++) { await page.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 900) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); } scrollTo(0, 0); }); await sleep(300); }
     await sleep(3000); u.heapAfterScrollsMB = await heap();
     // hidden tab: nothing may be drawn
     if (wb.draws !== null) { const m0 = (await world()).draws; await page.evaluate(async () => { scrollTo(0, 300); await new Promise((r) => setTimeout(r, 800)); scrollTo(0, 0); }); await sleep(500); u.drawsBeforeHiding = (await world()).draws - m0; const cover = await browser.newPage(); await cover.bringToFront(); await sleep(1500); const h0 = (await world()).draws; await sleep(8000); u.hiddenDraws = (await world()).draws - h0; u.wasHidden = await page.evaluate(() => document.hidden); u.worldWhenHidden = (await world()).state || null; await cover.close(); }
-    for (let i = 0; i < 10 && type === "home" && !stills; i++) { await page.goto(site + "/posts", { waitUntil: "load" }); await page.goto(site + "/", { waitUntil: "load" }); await sleep(3000); }
-    if (type === "home" && !stills) { await sleep(8000); u.heapAfterVisitsMB = await heap(); }
-    u.files = files;
-    console.log("in use", type.padEnd(9), JSON.stringify({ kib: u.weightKiB.all, js: u.weightKiB.js, rest: u.rest, scroll: u.scroll, pointer: u.pointer, inp: u.interactionMs.middle, heap: [u.heapMB, u.heapAfterScrollsMB, u.heapAfterVisitsMB], world: wb.state + "/" + wb.tier }));
-    flush();
+    // last, because Low, one of the qualities it passes, lets go of most of the scene
+    await controls();
+    const v = await page.evaluate(() => window.__v);
+    Object.assign(u, { lcpMs: Math.round(v.lcp), lcpElement: v.el, shiftWholeVisit: +v.shift.toFixed(4), longTasks: v.long.slice(0, 12), longestTaskMs: Math.max(0, ...v.long.filter((x) => x[0] < 30000).map((x) => x[1])), errors });
     await page.close();
+    // response time: five new visits as a desktop and five as a phone, nothing
+    // stored, every control once and a link at the end
+    const five = await (guard && type === "home" ? guard.sample("presses", () => fresh(p), 2) : fresh(p).then((value) => ({ value })));
+    u.interactionMs = Object.fromEntries(Object.entries(five.value).map(([form, vs]) => [form, { each: vs.map((x) => (x.failed ? null : x.slowest)), middle: vs.some((x) => x.failed) ? null : median(vs.map((x) => x.slowest)), slowest: vs.map((x) => x.failed || x.on) }])); u.interactionMs.window = five.window;
+    raw.presses = Object.fromEntries(Object.entries(five.value).map(([form, vs]) => [form, vs.map((x) => x.events || x.failed)]));
+    raws[type] = raw; fs.writeFileSync(path.join(out, "samples-chrome.json"), JSON.stringify(raws));
+    u.files = files;
+    console.log("in use", type.padEnd(9), JSON.stringify({ kib: u.weightKiB.all, js: u.weightKiB.js, rest: u.rest, scroll: u.scroll, pointer: u.pointer, inp: [u.interactionMs.desktop.middle, u.interactionMs.phone.middle], heap: [u.heapMB, u.heapAfterScrollsMB], world: wb.state + "/" + wb.tier }));
+    flush();
   }
   summary.done = new Date().toISOString();
   flush();

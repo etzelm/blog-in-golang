@@ -1,5 +1,5 @@
 // The Chrome checks that measure.mjs doesn't have. One part a call:
-//   node extra.mjs phone|memory|visits|redraw <http://127.0.0.1:port> <folder for results>
+//   node extra.mjs phone|cases|pictures|memory|visits|redraw <http://127.0.0.1:port> <folder for results>
 // Same environment variables as measure.mjs. Each part starts browsers with new
 // profiles inside KIT_TMP and removes them at the end.
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
@@ -30,6 +30,8 @@ const heap = async (cdp) => {
   return { heapMB: +(m.JSHeapUsedSize / 1e6).toFixed(1), documents: m.Documents, nodes: m.Nodes, listeners: m.JSEventListeners, buffersMB: h.backingStorageSize === undefined ? null : +(h.backingStorageSize / 1e6).toFixed(1) };
 };
 
+const documents = async (cdp) => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "Documents").value;
+
 // ---- home on an emulated phone: bytes in the first 30 s, heap after a clean-up
 async function phone() {
   const profile = newProfile(), browser = await start(profile);
@@ -46,6 +48,89 @@ async function phone() {
   } finally { await browser.close().catch(() => {}); drop(profile); }
 }
 
+// ---- home in every light: both themes, by day and after dark in Bend, and with
+// High pressed on a medium card; then a visit that opens the work history on a
+// slow line and reads on. All at once, each in a window and profile of its own:
+// bytes and layout don't depend on how fast the pictures come. The scene draws on
+// the real graphics card, but the quality is given (its probe gets a frame time),
+// because the limit is for the highest one. Windows may cover each other here.
+const DAY = 20, NIGHT = 6, SLOW = { offline: false, latency: 150, downloadThroughput: 209715, uploadThroughput: 96000 }; // hours UTC; Lighthouse's slow 4G
+const VIEW = { phone: { width: 412, height: 839, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }, tablet: { width: 820, height: 1180, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, desktop: { width: 1440, height: 900, deviceScaleFactor: 2 } };
+const setUp = ({ frame, hour }) => {
+  for (const k of ["hardwareConcurrency", "deviceMemory"]) Object.defineProperty(Navigator.prototype, k, { get: () => 8, configurable: true });
+  const types = PerformanceObserver.supportedEntryTypes.filter((t) => t !== "longtask"); Object.defineProperty(PerformanceObserver, "supportedEntryTypes", { get: () => types, configurable: true });
+  try { localStorage.setItem("terrain-frame-ms", String(frame)); } catch (e) { /* about:blank */ }
+  if (hour !== undefined) { const day = 864e5, real = Date.now, ahead = (hour * 36e5 - (real() % day) + day) % day; window.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(real() + ahead); } static now() { return real() + ahead; } }; }
+  const v = (window.__shifts = []); new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) v.push([Math.round(e.startTime), +e.value.toFixed(5)]); }).observe({ type: "layout-shift", buffered: true });
+};
+const settled = (page) => page.waitForFunction(() => document.documentElement.dataset.world, { timeout: 60000, polling: 250 });
+async function inWindow(form, theme, o, act) {
+  const profile = newProfile(), browser = await start(profile, ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-features=CalculateNativeWinOcclusion"]);
+  try {
+    const page = (await browser.pages())[0]; await softwareAsGpu(page); await page.evaluateOnNewDocument(setUp, { frame: 4, ...o });
+    await page.setViewport(VIEW[form]); await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+    const cdp = await page.createCDPSession(); await cdp.send("Network.enable");
+    return await act(page, cdp);
+  } finally { await browser.close().catch(() => {}); drop(profile); }
+}
+const weigh = (form, theme, hour, o = {}) => inWindow(form, theme, { hour, ...o }, async (page, cdp) => {
+  const reqs = new Map();
+  cdp.on("Network.requestWillBeSent", (e) => reqs.set(e.requestId, { path: e.request.url.startsWith(site) ? new URL(e.request.url).pathname : "elsewhere" }));
+  cdp.on("Network.loadingFinished", (e) => { const r = reqs.get(e.requestId); if (r) r.bytes = e.encodedDataLength; });
+  await page.goto(site + "/", { waitUntil: "load" }); const loaded = Date.now(); await settled(page); let pressed = 0;
+  if (o.high) { await sleep(5000); for (let i = 0; i < 2; i++) { await page.click("button[data-world-quality]"); pressed++; await sleep(500); } }
+  await sleep(30000 - (Date.now() - loaded));
+  const net = [...reqs.values()].filter((r) => r.bytes);
+  return { form, theme, time: hour === DAY ? "day" : "night", high: !!o.high, pressed, kib: Math.round(net.reduce((a, r) => a + r.bytes, 0) / 1024), sky: await page.evaluate(() => document.documentElement.dataset.worldSky), world: await world(page), files: net.sort((a, b) => b.bytes - a.bytes).map((r) => [r.path, r.bytes]) };
+});
+const reading = (form) => inWindow(form, "dark", {}, async (page, cdp) => {
+  await cdp.send("Network.emulateNetworkConditions", SLOW);
+  await page.goto(site + "/#experience", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length, { timeout: 30000, polling: 50 });
+  const painted = await page.evaluate(() => Math.round(performance.getEntriesByName("first-contentful-paint")[0].startTime));
+  await sleep(500); const from = await page.evaluate(() => Math.round(performance.now()));
+  for (let i = 0; i < 4; i++) { await page.evaluate(() => scrollBy(0, 150)); await sleep(150); }
+  await settled(page); const liveAt = await page.evaluate(() => Math.round(performance.now())); await sleep(2000);
+  await page.evaluate(async () => { for (let y = scrollY; y < document.documentElement.scrollHeight; y += innerHeight * 0.8) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } }); await sleep(500);
+  const shifts = await page.evaluate(() => window.__shifts);
+  return { form, shift: +shifts.reduce((a, x) => a + x[1], 0).toFixed(4), shifts, paintedMs: painted, scrolledMs: from, sceneMs: liveAt, world: await world(page) };
+});
+async function cases() {
+  const jobs = [
+    ...["dark", "light"].flatMap((t) => [DAY, NIGHT].map((h) => () => weigh("desktop", t, h))), ...["dark", "light"].map((t) => () => weigh("desktop", t, NIGHT, { frame: 12, high: true })),
+    ...["dark", "light"].map((t) => () => weigh("phone", t, NIGHT)), ...["phone", "tablet", "desktop"].map((f) => () => reading(f)),
+  ], done = new Array(jobs.length).fill(null); let next = 0;
+  // four windows at a time
+  await Promise.all([0, 1, 2, 3].map(async (n) => { await sleep(n * 2000); while (next < jobs.length) { const i = next++; done[i] = await jobs[i]().catch((e) => ({ failed: String(e).split("\n")[0].slice(0, 200) })); } }));
+  write("cases.json", { weights: done.slice(0, 8), reading: done.slice(8) });
+}
+
+// ---- pictures in the articles: their real sizes, and whether the text moves when
+// they come late. They come from another host; here every one is held back until
+// the reader is in the text below the first of them.
+const HOST = "files.mitchelletzel.com";
+async function pictures() {
+  const list = await fetch(site + "/posts").then((r) => r.text()), paths = [...new Set([...list.matchAll(/href="(\/article\/[^"#?]+)"/g)].map((m) => m[1]))], done = [];
+  for (const form of ["desktop", "phone"]) for (const p of paths) done.push(await inWindow(form, "light", {}, async (page) => {
+    let hold = true; const waiting = [], go = (r) => (process.env.KIT_FAKE_PICTURES ? r.respond({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1000"><rect width="2000" height="1000" fill="#888"/></svg>' }) : r.continue()).catch(() => {});
+    await page.setRequestInterception(true);
+    page.on("request", (r) => { if (!r.url().startsWith(`https://${HOST}/`)) return r.continue().catch(() => {}); if (hold) waiting.push(r); else go(r); });
+    await page.goto(site + p, { waitUntil: "domcontentloaded" }); await sleep(1000);
+    const held = await page.evaluate((h) => { document.documentElement.style.scrollBehavior = "auto"; const all = [...document.querySelectorAll("main img")].filter((i) => i.src.includes(h)); for (const i of all) i.loading = "eager"; const text = all.find((i) => i.closest(".prose")) || all[0]; if (text) scrollTo(0, text.getBoundingClientRect().bottom + scrollY - innerHeight * 0.4); return all.length; }, HOST);
+    await sleep(700); const before = await page.evaluate(() => window.__shifts.length); hold = false; for (const r of waiting.splice(0)) go(r);
+    await page.waitForFunction((h) => [...document.querySelectorAll("main img")].filter((i) => i.src.includes(h)).every((i) => i.complete), { timeout: 40000, polling: 250 }, HOST).catch(() => {}); await sleep(700);
+    const shifts = await page.evaluate(() => window.__shifts);
+    // the files' own sizes: a picture with several versions reports one fitted to the page
+    const images = await page.evaluate((h) => Promise.all([...document.querySelectorAll("main img")].filter((i) => i.src.includes(h)).map(async (i) => {
+      const b = i.getBoundingClientRect(), own = new Image(); own.src = i.src; await Promise.race([own.decode().catch(() => {}), new Promise((r) => setTimeout(r, 15000))]);
+      return { file: new URL(i.src).pathname, width: own.naturalWidth, height: own.naturalHeight, shownAs: [Math.round(b.width), Math.round(b.height)], in: i.closest(".slider__slide") ? "slider" : i.closest(".prose") ? `text${i.className ? ", " + i.className : ""}` : "head" };
+    })), HOST);
+    const late = shifts.slice(before);
+    return { article: p, form, held, shift: +late.reduce((a, x) => a + x[1], 0).toFixed(4), wholeVisit: +shifts.reduce((a, x) => a + x[1], 0).toFixed(4), shifts, images };
+  }).catch((e) => ({ article: p, form, failed: String(e).split("\n")[0].slice(0, 200) })));
+  write("pictures.json", done);
+}
+
 // the heap by constructor: how many and their own size (not what they keep alive)
 async function byKind(cdp) {
   let text = ""; const on = (e) => { text += e.chunk; };
@@ -55,18 +140,22 @@ async function byKind(cdp) {
   return [...sum].sort((a, b) => b[1][1] - a[1][1]).slice(0, 15).map(([k, [n, b]]) => `${k}: ${n}, ${(b / 1e6).toFixed(2)} MB`);
 }
 
-// ---- ten visits home and away, with Chrome's back-button cache on and off
-async function visits(cacheOn, n) {
+// ---- ten visits home and away, with Chrome's back-button cache on (cleaned up only
+// at the start and the end, and after every visit) and off
+async function visits(cacheOn, n, everyVisit) {
   const profile = newProfile(), browser = await start(profile, cacheOn ? [] : ["--disable-features=BackForwardCache"]);
   try {
     const page = (await browser.pages())[0]; await softwareAsGpu(page); await page.bringToFront();
     await page.evaluateOnNewDocument(() => addEventListener("pageshow", (e) => { window.__restored = e.persisted; }));
     const cdp = await page.createCDPSession(); await cdp.send("Performance.enable");
     await page.goto(site + "/", { waitUntil: "load" }); await sleep(30000);
-    const r = { cacheOn, world: await world(page), start: await heap(cdp), each: [] };
+    const r = { cacheOn, cleanedEveryVisit: !!everyVisit, world: await world(page), start: await heap(cdp), each: [] };
     for (let i = 0; i < n; i++) {
       await page.goto(site + "/posts", { waitUntil: "load" }); await page.goto(site + "/", { waitUntil: "load" }); await sleep(3000);
-      r.each.push(await heap(cdp));
+      // A forced clean-up after every visit empties Chrome's cache of compiled
+      // scripts as well, and every kept page then holds its own copy. So it is
+      // measured both ways: only at the start and the end, and every time.
+      r.each.push(everyVisit ? await heap(cdp) : { documents: await documents(cdp) });
     }
     await sleep(27000); r.end = await heap(cdp);
     if (cacheOn) r.heapByKind = await byKind(cdp).catch((e) => [String(e)]);
@@ -77,8 +166,12 @@ async function visits(cacheOn, n) {
   } finally { await browser.close().catch(() => {}); drop(profile); }
 }
 async function memory() {
-  const n = rounds || 10, [on, off] = await Promise.allSettled([visits(true, n), visits(false, n)]);
-  write("memory.json", { visits: n, cacheOn: on.value || { failed: String(on.reason) }, cacheOff: off.value || { failed: String(off.reason) } });
+  // three rounds: the margin is thin, so one reading doesn't settle it
+  const n = rounds || 10, take = (...a) => visits(...a).catch((e) => ({ failed: String(e).split("\n")[0].slice(0, 200) })), all = { cacheOn: [], cleanedEveryVisit: [], cacheOff: [] };
+  for (let i = 0; i < 3; i++) {
+    await Promise.all([["cacheOn", true, n], ["cleanedEveryVisit", true, n, true], ...(i ? [] : [["cacheOff", false, n]])].map(async ([k, ...a]) => { all[k].push(await take(...a)); }));
+    write("memory.json", { visits: n, ...all });
+  }
 }
 
 // ---- first visit against repeat visits: Lighthouse on home, phone profile.
@@ -146,7 +239,7 @@ async function redraw() {
   } finally { await browser.close().catch(() => {}); drop(profile); }
 }
 
-const parts = { phone, memory, visits: firstVisits, redraw };
-if (!parts[part] || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site || "") || !out) { console.error("usage: node extra.mjs phone|memory|visits|redraw http://127.0.0.1:port folder"); process.exit(2); }
+const parts = { phone, cases, pictures, memory, visits: firstVisits, redraw };
+if (!parts[part] || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site || "") || !out) { console.error("usage: node extra.mjs phone|cases|pictures|memory|visits|redraw http://127.0.0.1:port folder"); process.exit(2); }
 if (!chrome) { console.error("Chrome is not installed"); process.exit(3); }
 await parts[part]().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });
