@@ -364,7 +364,8 @@ test.describe("live world", () => {
       });
 
       await test.step("terrain assets are same-origin 200 and sized for the screen", async () => {
-        const small = await page.evaluate(() => matchMedia("(pointer: coarse)").matches || innerWidth < 760);
+        // phones, and computers with 4 cores or 4 GB or less (tiers.js), start with the small maps
+        const small = await page.evaluate(() => matchMedia("(pointer: coarse)").matches || innerWidth < 760 || navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4);
         const origin = new URL(page.url()).origin;
         if (s.gl2) {
           // frozen frames draw only on events: nudge the page until the probe
