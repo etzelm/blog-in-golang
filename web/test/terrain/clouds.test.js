@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, openUp, overLand, tauOf, under, within } from "../../../blog/public/js/terrain/clouds.js";
+import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
 import { resolveSky, dirFrom, PRESETS } from "../../../blog/public/js/terrain/light.js";
 import { createAtmosphere } from "../../../blog/public/js/terrain/sky.js";
 import { skyState } from "../../../blog/public/js/terrain/astro.js";
@@ -89,6 +89,17 @@ describe("light under and over the clouds", () => {
     const spread = (v) => Math.max(...v) / Math.min(...v);
     expect(spread(grey.amb)).toBeLessThan(spread(L.amb));
     expect(grey.fogDir.every((v) => Math.abs(v) < 0.02)).toBe(true);
+  });
+  it("dims houses and trees by the cloud between them and the sun", () => {
+    const L = lightAt(T);
+    const open = sunNear({ ...deck, upper: { px: new Uint8Array(deck.upper.px.length) }, lower: { px: new Uint8Array(deck.lower.px.length) } }, 0, 0, L.dir);
+    expect(open).toBe(1);
+    const k = sunNear(deck, 0, 0, L.dir);
+    expect(k).toBeLessThan(0.5);
+    const lit = (near) => under(L, { down: 0.6, beam: 0.4, near });
+    expect(lum(lit(0).sun)).toBe(0);
+    expect(lum(lit(1).sun)).toBeCloseTo(lum(lit(1).sunOpen), 9);
+    expect(lum(lit(undefined).sun)).toBeLessThan(lum(lit(1).sun));
   });
   it("lights cloud tops more than bellies, and still from the sun just after sunset below", () => {
     const L = lightAt(T);

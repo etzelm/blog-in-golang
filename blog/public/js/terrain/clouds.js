@@ -130,6 +130,24 @@ export function within(d, x, n, z) {
   const i = (cell(d.mid[1] - n) * d.n + cell(x - d.mid[0])) * 4;
   return [d.upper.px, d.lower.px].some((px) => tauOf(px[i + 2]) > 0.5 && z > (px[i + 1] / 255) * HEIGHT_KM - 0.3 && z < (px[i] / 255) * HEIGHT_KM + 0.1);
 }
+// what is left of the sunbeam (from dir) on the ground within a few km of a point:
+// for the houses and trees, which take no shadow of their own from the clouds
+export function sunNear(d, x, n, dir) {
+  const m = d.half / Math.sinh(d.warp), up = Math.max(0.05, dir[1]);
+  const cell = (v) => Math.min(d.n - 1, Math.max(0, Math.floor(((Math.asinh(v / m) / d.warp) * 0.5 + 0.5) * d.n)));
+  let sum = 0;
+  for (let j = 0; j < 9; j++) {
+    let tau = 0;
+    for (const l of [d.upper, d.lower]) {
+      // where the beam to this spot comes through the layer
+      const at = (i, sx, sn) => (cell(d.mid[1] - n - (Math.floor(j / 3) - 1) * 3 - sn) * d.n + cell(x + ((j % 3) - 1) * 3 + sx - d.mid[0])) * 4 + i;
+      const run = ((l.px[at(1, 0, 0)] / 255) * HEIGHT_KM) / up;
+      tau += tauOf(l.px[at(2, dir[0] * run, -dir[2] * run)]);
+    }
+    sum += Math.exp((-0.35 * tau) / up);
+  }
+  return sum / 9;
+}
 export const tauOf = (code) => 0.1 * (Math.pow(2, code / DEPTH_K) - 1);
 
 // where a layer has got to (km east, north) t seconds after the scan. A standing
@@ -197,7 +215,7 @@ export function cloudLight(L, down, beam = 1) {
 // under(L, d): the clear sky's light changed for the ground below the clouds d.
 // The eye settles on the clouds it looks at. sunOpen is the beam as in the open,
 // for the land, where the shadow map takes the clouds' part of it; houses and
-// trees get what comes through on average (sun)
+// trees get what comes through near by (sun)
 const GREY = 0.5;
 const lumOf = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
 // how bright the clouds' undersides are on average, in the picture's units
@@ -233,7 +251,7 @@ export function under(L, d) {
   const opened = (v, k) => v.map((c) => fromLin(1 - Math.pow(1 - Math.min(0.98, toLin(Math.max(0, c))), e * k)));
   const air = opened(L.fog, d.down);
   const m = lum(air);
-  const out = { ...L, sunOpen: screen(S), sun: screen(S.map((v) => v * d.beam)), amb: screen(A.map((v, i) => v * d.beam + white * WHITE[i])), zenith: opened(L.zenith, 1), horizon: opened(L.horizon, 1), fog: air.map((v) => m + (v - m) * (0.3 + 0.7 * d.beam)), fogDir: L.fogDir && L.fogDir.map((v) => v * d.beam) };
+  const out = { ...L, sunOpen: screen(S), sun: screen(S.map((v) => v * (d.near ?? d.beam))), amb: screen(A.map((v, i) => v * d.beam + white * WHITE[i])), zenith: opened(L.zenith, 1), horizon: opened(L.horizon, 1), fog: air.map((v) => m + (v - m) * (0.3 + 0.7 * d.beam)), fogDir: L.fogDir && L.fogDir.map((v) => v * d.beam) };
   if (L.atm) out.atm = { ...L.atm, exposure: L.atm.exposure * e };
   return out;
 }

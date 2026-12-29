@@ -100,7 +100,7 @@ export function createFeed({ win, renderer, later, onChange, url, load = () => P
     }
     const [x, n, z] = eye;
     const a = s.lib.overLand(s.cur, z), b = s.next ? s.lib.overLand(s.next, z) : a;
-    const under = { down: a.down + (b.down - a.down) * mix, beam: a.beam + (b.beam - a.beam) * mix };
+    const under = { down: a.down + (b.down - a.down) * mix, beam: a.beam + (b.beam - a.beam) * mix, near: s.lib.sunNear(newest, x, n, L.dir) };
     return { L: s.lib.under(L, under), beam: under.beam, scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? CLEAR_KM : 0 } };
   }
 
