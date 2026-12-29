@@ -430,7 +430,7 @@ float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds, float tau) {
   float ice = nz(vec3(q.x * 0.16, q.y, z), 11.0, ds * 0.5).b * 0.65 + nz(vec3(q.x * 0.2, q.y, z + 2.0), 4.3, ds * 0.5).b * 0.35 - 0.68;
   // the thinner a veil, the more of it is streaks with open sky between
   float open = kind.x * (1.0 - smoothstep(0.3, 2.0, tau));
-  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * 1.3, ice * mix(4.5, 9.0, open), kind.x)) * mix(1.0, 0.75, kind.z), mix(-1.8, -3.5, open), mix(1.0, 1.4, max(kind.y, kind.x))) - 0.25 - 0.45 * open);
+  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * 1.3, ice * mix(7.0, 18.0, open), kind.x)) * mix(1.0, 0.75, kind.z), mix(-1.8, -3.5, open), mix(1.0, 1.4, max(kind.y, kind.x))) - 0.25 - 0.6 * open);
 }
 // where a cloud ends is only known to a pixel of the satellite: the edge is
 // frayed inside that, along the wind for ice
@@ -439,7 +439,8 @@ vec2 fray(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
   vec4 a = nz(vec3(q, z), 9.0, ds), b = nz(vec3(q, z + 3.0), 3.1, ds);
   // never so far over so short a way that the edge would fold over itself
   vec2 o = vec2((a.a - 0.41) * 6.0 + (b.a - 0.41) * 2.4 + (b.r - 0.56) * 0.35, (a.g - 0.48) * 3.0 + (b.g - 0.48) * 0.8);
-  return (flow * o.x * 1.3 + vec2(-flow.y, flow.x) * o.y) * (1.0 - 0.6 * kind.z);
+  // ice has its fibres for that: more than a little would pull them into swirls
+  return (flow * o.x * 1.3 + vec2(-flow.y, flow.x) * o.y) * (1.0 - 0.6 * kind.z) * (1.0 - 0.75 * kind.x);
 }
 void main() {
   vec2 p = sinh(vec2(vNdc.x, -vNdc.y) * uMap.w) * uMap.z + uMap.xy;
@@ -636,6 +637,9 @@ void main() {
     P = vec3(w.x, -w.z, w.y / uExag + bend(length(w.xz - uEye.xz)));
     float hu, hl;
     float du = densU(P, cu, ds, true, hu), dl = densL(P, cl, ds, true, hl);
+    // half of what ice crystals scatter goes on almost straight ahead: that light
+    // still shows the sky behind (delta scaling)
+    du *= 1.0 - 0.5 * uKindU.x;
     // from inside a cloud there would be nothing to see: the air close by is
     // kept clear
     float dens = (du + dl) * smoothstep(0.25 * uClear, uClear, s);
@@ -678,7 +682,7 @@ void main() {
       float keep = exp(-dens * ds);
       vec3 al = airLeft(s, P.z);
       // the air on the way there lies in the clouds' shade as well
-      L += T * (1.0 - keep) * (S * al + (skyLin(dir) * uMurk.a + uMurk.rgb) * (1.0 - al));
+      L += T * (1.0 - keep) * (S * al + (skyLin(dir) * uMurk.a + uMurk.rgb * (0.5 + 0.5 * min(shut, 1.4))) * (1.0 - al));
       T *= keep;
     }
     t += ds;

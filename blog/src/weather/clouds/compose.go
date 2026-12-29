@@ -435,6 +435,7 @@ func Compose(in Input) *Field {
 			}
 		}
 	}
+	f.Upper.level()
 	f.Upper.settle()
 	f.Lower.settle()
 	f.Cover = mean(inner, 0)
@@ -483,6 +484,55 @@ func even(v []float64, n int) {
 			v[i] = sum / w
 		}
 	}
+}
+
+// level gives thin cloud one smooth sheet. Its height is only known to a
+// kilometre or two, and jumps by that from one satellite pixel to the next: seen
+// from the ground the steps would show as folds that no cloud has. Thick cloud
+// keeps its own height.
+func (l *Layer) level() {
+	const reach, by = 10.0, 4.5 // km
+	old := slices.Clone(l.Cells)
+	for i, c := range old {
+		own := ramp(1.5, 5, float64(c.Tau))
+		if c.Tau <= 0 || own == 1 {
+			continue
+		}
+		x, n := Axis(i%N), Axis(i/N)
+		var top, deep, w float64
+		// outward from the cell in each direction, as far as it reaches
+		for r := i / N; r >= 0 && n-Axis(r) < reach; r-- {
+			top, deep, w = addRow(old, r, i%N, x, n, by, reach, top, deep, w)
+		}
+		for r := i/N + 1; r < N && Axis(r)-n < reach; r++ {
+			top, deep, w = addRow(old, r, i%N, x, n, by, reach, top, deep, w)
+		}
+		t := float64(c.TopM)*own + top/w*(1-own)
+		d := float64(c.TopM-c.BaseM)*own + deep/w*(1-own)
+		l.Cells[i].TopM, l.Cells[i].BaseM = float32(t), float32(t-math.Max(100, d))
+	}
+}
+
+// addRow adds one row of cells within reach to the means of level.
+func addRow(old []Cell, r, col int, x, n, by, reach, top, deep, w float64) (float64, float64, float64) {
+	add := func(q int) bool {
+		dx, dn := Axis(q)-x, Axis(r)-n
+		if math.Abs(dx) >= reach {
+			return false
+		}
+		if o := old[r*N+q]; o.Tau > 0 {
+			k := math.Exp(-(dx*dx+dn*dn)/(2*by*by)) * (0.2 + math.Min(2, float64(o.Tau)))
+			top += k * float64(o.TopM)
+			deep += k * float64(o.TopM-o.BaseM)
+			w += k
+		}
+		return true
+	}
+	for q := col; q >= 0 && add(q); q-- {
+	}
+	for q := col + 1; q < N && add(q); q++ {
+	}
+	return top, deep, w
 }
 
 // settle evens out the jumps between neighbouring cells that come from the
