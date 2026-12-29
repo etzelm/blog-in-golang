@@ -378,7 +378,7 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
     // gather separate clouds into groups
     vec4 w = kind.y > 0.05 ? nz(vec3(p, 3.0), 41.0, 0.0) : vec4(0.0, 0.0, 0.0, 0.41);
     p += (w.ga - vec2(0.48, 0.41)) * 14.0 * kind.y;
-    float n = nz(vec3(p, P.z * 1.3), mix(9.0, 7.3, kind.y), ds * mix(1.0, 0.5, kind.y)).r;
+    float n = nz(vec3(p, P.z * 1.3 * kind.y), 7.3, ds * 0.5).r;
     float d = all ? nz(vec3(p, P.z * 1.2) + 3.0, 2.3, ds * 0.6).g : 0.48;
     float e = all ? nz(vec3(p, P.z * 1.1) + 9.0, 0.9, ds * 0.6).g : 0.48;
     // separate cells (kind.y) leave gaps, as many as the airport counts; a sheet
@@ -388,6 +388,16 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
     s -= ((1.0 - d) * mix(0.34, 0.62, kind.y) + (1.0 - e) * mix(0.2, 0.42, kind.y) - 0.1 - 0.27 * kind.y) * calm * (0.35 + h);
     // the underside is ragged, not cut off; that of a fair weather cloud is flat
     float rag = all ? nz(vec3(p, P.z * 0.9) + 5.0, 3.7, ds).r : 0.56;
+    // a sheet is made of rounded cells, about as wide as it is deep or twice
+    // that, with lower cloud between them: its top is a sharp skin over that
+    float sheet = (1.0 - kind.y) * calm;
+    if (sheet > 0.0) {
+float cell = nz(vec3(p, 6.0), 5.2, ds * 0.5).g;
+      float dome = smoothstep(0.1, 0.95, n) * 0.35 + smoothstep(0.2, 0.75, cell) * 0.5 + (all ? (d - 0.45) * 0.3 + (e - 0.45) * 0.14 : 0.0);
+      // lower and more broken where it thins out
+      float roof = mix(1.0, mix(0.5, 0.62, smoothstep(2.0, 9.0, c.z)) + mix(0.5, 0.38, smoothstep(2.0, 9.0, c.z)) * dome, sheet);
+      s = mix(s, (roof - h) * 2.6, sheet);
+    }
     wet = smoothstep(0.0, mix(0.22, 0.3, kind.y), s) * smoothstep(0.0, 0.06 + 0.3 * rag * (1.0 - 0.8 * kind.y), h) * (0.55 + 0.75 * h) * (0.6 + 0.9 * n) / (1.0 - 0.75 * open);
   }
   return mix(wet, ice, kind.x);
@@ -410,11 +420,12 @@ float densU(vec3 P, vec3 c, float ds, bool all, out float h) {
   if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
   return c.z / (c.y - c.x) * shapeOf(P, h, c, puffs(kind, c.z), uFlow.xy, uBlow.xy, ds, all);
 }
+// waves smooth the cloud over the range, not the low deck in the basins
 float densL(vec3 P, vec3 c, float ds, bool all, out float h) {
   float b = c.x + dip(P.xy - uBlow.zw, c, 11.0, ds);
   h = (P.z - b) / (c.y - b);
   if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
-  return c.z / (c.y - c.x) * shapeOf(P, h, c, puffs(uKindL, c.z), uFlow.zw, uBlow.zw, ds, all);
+  return c.z / (c.y - c.x) * shapeOf(P, h, c, puffs(uKindL * vec4(1.0, 1.0, smoothstep(2.6, 4.0, c.y), 1.0), c.z), uFlow.zw, uBlow.zw, ds, all);
 }
 float enc(float tau) { return clamp(log2(1.0 + tau * 10.0) / 11.0, 0.0, 1.0); }
 float dec(float v) { return (exp2(v * 11.0) - 1.0) * 0.1; }
@@ -517,7 +528,7 @@ vec2 fray(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
   vec2 q = vec2(dot(p, flow) * mix(1.0, 0.35, kind.x), dot(p, vec2(-flow.y, flow.x)));
   vec4 a = nz(vec3(q, z), 9.0, ds), b = nz(vec3(q, z + 3.0), 3.1, ds);
   // never so far over so short a way that the edge would fold over itself
-  vec2 o = vec2((a.a - 0.41) * 6.0 + (b.a - 0.41) * 2.4 + (b.r - 0.56) * 0.35, (a.g - 0.48) * 3.0 + (b.g - 0.48) * 0.8);
+  vec2 o = vec2((a.a - 0.41) * 6.0 + (b.a - 0.41) * 2.4 + (b.r - 0.56) * 0.35, (a.r - 0.56) * 1.2 + (b.g - 0.48) * 0.35);
   // ice has its fibres for that: more than a little would pull them into swirls
   return (flow * o.x * 1.3 + vec2(-flow.y, flow.x) * o.y) * (1.0 - 0.6 * kind.z) * (1.0 - 0.75 * kind.x);
 }
