@@ -221,28 +221,121 @@ export function initCardTransitions(doc, win) {
 }
 
 /* ---------- terrain: theme-matched static image, lazy live view ---------- */
+// The work history keeps room for the scene's parts until the scene is up
+// (theme-init.js and data-world-resting in site.css). When there is no scene
+// after all, or it stops, that room goes as soon as it is all below the screen,
+// where nothing the reader sees can move. This browser's next visit then starts
+// without it, until a scene does come up.
+export function dropRoom(doc, win) {
+  const html = doc.documentElement, part = doc.getElementById("experience");
+  remember(win, "1");
+  html.dataset.worldResting = "1";
+  const drop = () => { delete html.dataset.worldResting; };
+  try {
+    // the margin counts everything above the screen as seen
+    const io = new win.IntersectionObserver((seen) => {
+      if (seen[seen.length - 1].isIntersecting) return;
+      io.disconnect();
+      if (html.dataset.world === "static") drop();
+    }, { rootMargin: "1000000px 0px 0px 0px" });
+    io.observe(part);
+  } catch (e) {
+    // no section, no observer
+    drop();
+  }
+}
+const remember = (win, none) => {
+  try { none ? win.localStorage.setItem("terrain-none", none) : win.localStorage.removeItem("terrain-none"); } catch (e) { /* storage blocked */ }
+};
+
 // The static stills pick light or dark by prefers-color-scheme (works with
 // no JS); this follows a manual theme choice instead.
 export function syncTerrainTheme(doc) {
   const theme = doc.documentElement.dataset.theme === "light" ? "light" : "dark";
   $$(".still source[data-theme]", doc).forEach((s) => {
-    s.media = s.dataset.theme === theme ? s.dataset.media : "not all";
+    const media = s.dataset.theme === theme ? s.dataset.media : "not all";
+    // setting it again, even to the same words, loads the picture again
+    if (s.media !== media) s.media = media;
   });
   return theme;
 }
 
+// The scene's modules run in a hidden frame. A page the browser keeps for the
+// back button then lets go of all of them with the frame, compiled code
+// included; a module the page itself imports stays for as long as the page.
+export function frameLoad(doc, src) {
+  return new Promise((ok, no) => {
+    const frame = doc.createElement("iframe"), script = doc.createElement("script");
+    script.type = "module";
+    script.src = src;
+    frame.style.display = "none";
+    frame.title = "Terrain scene";
+    // a script that does not load or parse is answered below, as a failed
+    // import() would be; from then on the scene's errors are errors again
+    frame.srcdoc = "<script>onerror = () => true</script>" + script.outerHTML;
+    const drop = () => frame.remove();
+    frame.addEventListener("load", () => {
+      const { contentWindow: w } = frame, start = w.startScene;
+      w.onerror = null;
+      if (start) return ok({ start, drop });
+      drop();
+      no(new Error("the scene did not load"));
+    }, { once: true });
+    doc.body.append(frame);
+  });
+}
+
+// The page keeps its last long tasks, and each would keep the frame it was read
+// in: read them here and pass on numbers, [start, length] in ms
+export function longTasks(win, seen) {
+  const PO = win.PerformanceObserver;
+  if (!PO || !(PO.supportedEntryTypes || []).includes("longtask")) return null;
+  const po = new PO((l) => seen(l.getEntries().map((e) => [e.startTime, e.duration])));
+  po.observe({ type: "longtask" });
+  return po;
+}
+
+// startOnShow: while the scene is away the page keeps its height (CSS), so the
+// reader comes back to the same line; again() starts a scene once it is shown
+export function startOnShow(root, win, again) {
+  const html = root.ownerDocument.documentElement;
+  const over = () => { delete html.dataset.worldResting; };
+  html.dataset.worldResting = "1";
+  win.addEventListener("pageshow", () => again().then((w) => { if (!w) over(); }, () => {
+    over();
+    for (const el of [root, html]) Object.assign(el.dataset, { world: "static", worldReason: "error" });
+  }), { once: true });
+}
+
 // initTerrain loads the WebGL module only on pages with a terrain hero, after
 // load and when the browser is idle, so it never competes with first paint.
-export function initTerrain(doc, win, load = (src) => import(src)) {
+export function initTerrain(doc, win, load = (src) => frameLoad(doc, src)) {
   const root = doc.querySelector("[data-terrain-src]");
   if (!root) return null;
   syncTerrainTheme(doc);
-  const mo = new win.MutationObserver(() => syncTerrainTheme(doc));
-  mo.observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const mo = new win.MutationObserver((marks) => {
+    syncTerrainTheme(doc);
+    const { world, worldReason, worldResting } = doc.documentElement.dataset;
+    if (world === "live") remember(win);
+    // the other two reasons mean that the page is being left
+    else if (world === "static" && worldReason !== "resting" && worldReason !== "pagehide" && (worldResting || marks.some((m) => m.oldValue === "live"))) dropRoom(doc, win);
+  });
+  mo.observe(doc.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["data-theme", "data-world"] });
   // any failure before the world is live (module load, a thrown init step, a
   // bad asset) leaves the static still on screen: say so on <html> as well,
   // which is what the CSS reads
-  const go = () => load(root.dataset.terrainSrc).then((m) => m.start(root, win)).catch(() => {
+  // a function of its own: what waits for the page to be shown again must not
+  // hold on to m, the scene that is gone
+  const rest = () => startOnShow(root, win, run);
+  const watch = (seen) => longTasks(win, seen);
+  const run = () => load(root.dataset.terrainSrc).then((m) => m.start(root, win, {
+    rest: () => {
+      m.drop();
+      rest();
+    },
+    longTasks: watch,
+  }));
+  const go = () => run().catch(() => {
     root.dataset.terrain = "static";
     root.dataset.terrainReason = "error";
     if (doc.documentElement.dataset.world !== "live") {

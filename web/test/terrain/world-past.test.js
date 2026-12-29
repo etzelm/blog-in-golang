@@ -4,12 +4,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { start } from "../../../blog/public/js/terrain/world.js";
 import { VIEWS, layer, fronts } from "../../../blog/public/js/terrain/moments.js";
 import { decode, heightAt } from "../../../blog/public/js/terrain/format.js";
 import { toKm } from "../../../blog/public/js/terrain/wx.js";
 import { bin } from "./data.js";
-import { build, fakePast, withPast, MARKUP } from "./harness.js";
+import { build, fakePast, withPast, MARKUP, start } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
 

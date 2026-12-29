@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { start, WX_REFRESH_MS, SNOW_KM } from "../../../blog/public/js/terrain/world.js";
+import { WX_REFRESH_MS, SNOW_KM } from "../../../blog/public/js/terrain/world.js";
 import { paceMs, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
 import { source } from "../../../blog/public/js/terrain/shaders.js";
 import { inversionSource } from "../../../blog/public/js/terrain/inversion.js";
-import { build, fakePast, withPast, MARKUP } from "./harness.js";
+import { build, fakePast, withPast, MARKUP, start } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
 

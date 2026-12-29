@@ -2,9 +2,9 @@
 // It gives way to the visitor, to a slow machine and to a hidden page, and what
 // the scene still has to load waits for its end and is then asked for once.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { start, sweepSeen } from "../../../blog/public/js/terrain/world.js";
+import { sweepSeen } from "../../../blog/public/js/terrain/world.js";
 import { sweepFrom, SWEEP_MS, SWEEP_BY_MS } from "../../../blog/public/js/terrain/anim.js";
-import { build, fakePast, withPast, MARKUP } from "./harness.js";
+import { build, fakePast, withPast, MARKUP, start } from "./harness.js";
 import { bin } from "./data.js";
 
 afterEach(() => vi.restoreAllMocks());

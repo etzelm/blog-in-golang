@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { start } from "../../../blog/public/js/terrain/world.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "../../../blog/public/js/terrain/stars.js";
 import { planetsAt, planetsUp } from "../../../blog/public/js/terrain/planets.js";
 import { skyState, sunTimes, BEND } from "../../../blog/public/js/terrain/astro.js";
 import { bendDay0 } from "../../../blog/public/js/terrain/anim.js";
 import { bin } from "./data.js";
-import { build, fakePast, withPast, MARKUP } from "./harness.js";
+import { build, fakePast, withPast, MARKUP, start } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
 

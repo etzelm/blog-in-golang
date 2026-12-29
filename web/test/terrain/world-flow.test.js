@@ -1,10 +1,9 @@
 // Live water in the world: river looks and lake ice from the snapshot,
 // plain water when switched off, on the lowest tier, or with no data.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { start } from "../../../blog/public/js/terrain/world.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { mockGL } from "./mockgl.js";
-import { build, fakePast, withPast, MARKUP } from "./harness.js";
+import { build, fakePast, withPast, MARKUP, start } from "./harness.js";
 import { bin } from "./data.js";
 
 afterEach(() => vi.restoreAllMocks());
