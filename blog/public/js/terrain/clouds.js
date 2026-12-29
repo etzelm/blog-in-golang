@@ -195,26 +195,40 @@ export function cloudLight(L, down, beam = 1) {
 }
 
 // under(L, d): the clear sky's light changed for the ground below the clouds d.
-// The eye settles on the clouds it looks at, the ground stays as dark as it is
-// under them; the beam is given as in the open, because the shadow map takes the
-// clouds' part of it
+// The eye settles on the clouds it looks at; the beam is given as in the open,
+// because the shadow map takes the clouds' part of it
 const GREY = 0.5;
+const lumOf = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+// how bright the clouds' undersides are on average, in the picture's units
+function faceOf(L, d) {
+  const C = cloudLight(L, d.down);
+  return (lumOf(C.sky) + (lumOf([C.sun[3], C.sun[4], C.sun[5]]) * Math.max(0, C.dir[1])) / Math.PI) * d.down * C.exposure;
+}
 export function openUp(L, d) {
   if (!L.atm) return 1;
-  const C = cloudLight(L, d.down);
-  const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
-  const face = (lum(C.sky) + (lum([C.sun[3], C.sun[4], C.sun[5]]) * Math.max(0, C.dir[1])) / Math.PI) * d.down * C.exposure;
-  return Math.pow(Math.max(0.3, Math.min(2.5, GREY / Math.max(1e-6, face))), 1 - d.beam);
+  return Math.pow(Math.max(0.3, Math.min(2.5, GREY / Math.max(1e-6, faceOf(L, d)))), 1 - d.beam);
+}
+// the ground's own exposure: under a closed sky a white field sends back what it
+// gets from the clouds, so snow and cloud look alike. Below a clear sky the eye
+// takes the sunlit ground for itself, and nothing changes
+function landUp(L, d, e, mean) {
+  const day = L.lin || 0;
+  if (!day) return e;
+  const face = fromLin(1 - Math.exp(-faceOf(L, d) * e));
+  const want = Math.pow(face / 1.12, 1.65); // shaders.js SHINE, the other way
+  const g = Math.pow(Math.max(0.5, Math.min(3, want / Math.max(1e-6, mean))), 1 - d.beam);
+  return Math.exp(Math.log(e) * (1 - day) + Math.log(g) * day);
 }
 export function under(L, d) {
   const e = openUp(L, d);
   const up = Math.max(0, L.dir[1]);
   const S = L.sun.map((v) => Math.pow(v, 2.2)), A = L.amb.map((v) => Math.pow(v, 2.2));
-  const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  const lum = lumOf;
   const grey = lum(S) * up + lum(A);
+  const g = landUp(L, d, e, grey * d.down);
   // diffuse light: the blue sky's share where it is open, white from the cloud
   const white = Math.max(0, d.down * grey - d.beam * grey) / lum(WHITE);
-  const screen = (v) => v.map((x) => Math.pow(x * e, 1 / 2.2));
+  const screen = (v) => v.map((x) => Math.pow(x * g, 1 / 2.2));
   const opened = (v, k) => v.map((c) => fromLin(1 - Math.pow(1 - Math.min(0.98, toLin(Math.max(0, c))), e * k)));
   const air = opened(L.fog, d.down);
   const m = lum(air);
