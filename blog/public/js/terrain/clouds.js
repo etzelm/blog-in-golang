@@ -338,6 +338,7 @@ vec3 column(sampler2D s, vec2 p) {
   float b = c.g * KM, t = max(c.r * KM, b + 0.05);
   // a cloud thins out in height too where it ends
   float thin = mix(0.3, 1.0, sqrt(clamp(tau / 0.8, 0.0, 1.0)));
+  t = max(t, b + 0.25);
   float m = mix(b, t, 0.5);
   return vec3(m - (m - b) * thin, m + (t - m) * thin, tau);
 }
@@ -389,6 +390,9 @@ float apart(vec3 c, float z) { return c.z < 0.02 ? 9.0 : max(max(c.x - 0.28 - z,
 float dip(vec2 p, vec3 c, float cell, float ds) { return (nz(vec3(p, 1.7), cell, ds).a - 0.5) * min(0.55, 0.45 * (c.y - c.x)); }
 // fibres are for high thin ice (cirrus), not for cloud at middle heights or the
 // deep cloud that reaches down
+// water cloud that looks this thin from space is small clouds with gaps between,
+// not a sheet one sees through
+vec4 puffs(vec4 kind, float tau) { return vec4(kind.x, max(kind.y, (1.0 - kind.x) * (1.0 - smoothstep(0.4, 2.5, tau))), kind.zw); }
 float fibres(float base) { return smoothstep(4.0, 6.5, base); }
 // density of one layer (1/km) at P
 float densU(vec3 P, vec3 c, float ds, bool all, out float h) {
@@ -396,13 +400,13 @@ float densU(vec3 P, vec3 c, float ds, bool all, out float h) {
   float b = c.x + dip(P.xy - uBlow.xy, c, 19.0, ds);
   h = (P.z - b) / (c.y - b);
   if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
-  return c.z / (c.y - c.x) * shapeOf(P, h, c, kind, uFlow.xy, uBlow.xy, ds, all);
+  return c.z / (c.y - c.x) * shapeOf(P, h, c, puffs(kind, c.z), uFlow.xy, uBlow.xy, ds, all);
 }
 float densL(vec3 P, vec3 c, float ds, bool all, out float h) {
   float b = c.x + dip(P.xy - uBlow.zw, c, 11.0, ds);
   h = (P.z - b) / (c.y - b);
   if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
-  return c.z / (c.y - c.x) * shapeOf(P, h, c, uKindL, uFlow.zw, uBlow.zw, ds, all);
+  return c.z / (c.y - c.x) * shapeOf(P, h, c, puffs(uKindL, c.z), uFlow.zw, uBlow.zw, ds, all);
 }
 float enc(float tau) { return clamp(log2(1.0 + tau * 10.0) / 11.0, 0.0, 1.0); }
 float dec(float v) { return (exp2(v * 11.0) - 1.0) * 0.1; }
@@ -676,6 +680,7 @@ void main() {
   float jit = fract(ign(gl_FragCoord.xy) + uPass);
   float slope = dir.y / uExag;
   float last = 0.0;
+  float came = 0.0, slow = -1.0;
   for (int i = 0; i < STEPS; i++) {
     if (!saved && t >= hit) {
       saved = true;
@@ -703,9 +708,14 @@ void main() {
     if (gap > 0.0) {
       last = 0.0;
       float hop = max(ds, 0.8 * min(gap / (abs(up) + 0.9), 1.2 + 0.12 * length(far2)));
-      t += hop > ds * 1.5 ? hop * (0.85 + 0.15 * jit) : ds;
+      came = hop > ds * 1.5 && t >= slow ? hop * (0.85 + 0.15 * jit) : 0.0;
+      t += came > 0.0 ? came : ds;
       continue;
     }
+    // a long stride ended inside a cloud: back, and in by short steps, or the
+    // cloud would begin wherever the stride did
+    if (came > ds * 1.5) { slow = t; t -= came; came = 0.0; continue; }
+    came = 0.0;
     // at least a dozen looks on the way through a thin layer, or the pattern of
     // the steps shows in it
     ds = min(ds, 0.07 * min(cu.z > 0.02 && P.z > cu.x - 0.3 ? cu.y - cu.x : 9.0, cl.z > 0.02 && P.z < cl.y ? cl.y - cl.x : 9.0) / (abs(up) + 0.07) + 0.045);
