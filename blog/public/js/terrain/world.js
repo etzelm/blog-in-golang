@@ -224,10 +224,10 @@ export function compose(shot, size, o = {}) {
   return { eye, target, exag, mvp, inv: invert(mvp), fovY, eyeR };
 }
 
-// The last argument is what fx.js does for the scene, from outside its frame: rest() is
-// called when the browser keeps the page for the back button, after this scene
-// has let go of everything, and longTasks() reports a busy main thread. load()
-// fetches the time machine, into this same frame
+// The last argument is what fx.js does for the scene, from outside its frame:
+// rest() is called when the browser keeps the page for the back button, after
+// this scene has let go of everything, and longTasks() reports a busy main
+// thread. load() fetches the time machine, into this same frame
 export async function start(root, win = window, { rest, longTasks, load = (u) => import(u) } = {}) {
   const doc = root.ownerDocument;
   const host = doc.querySelector(".world");
