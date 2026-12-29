@@ -96,6 +96,7 @@ const (
 	nightDepth = 16    // optical depth given to opaque cloud at night (assumed)
 	maxDepth   = 90    // the product's upper values are noise at low sun
 	lowTopM    = 4600  // a liquid top below this is the low layer itself
+	lowSeenM   = 4500  // about where the top of a low layer under a high one is
 	crestX     = -12.0 // km: west of the summits another air mass begins
 	stationKm  = 32.0  // how far an airport's layer is taken to reach
 )
@@ -295,7 +296,12 @@ func Compose(in Input) *Field {
 		lat, lon := LatLon(MidX+Axis(i%N), MidN-Axis(i/N))
 		cols[i], seen[i] = in.see(lat, lon)
 		if seen[i] && !(cols[i].top < lowTopM && cols[i].ice < 0.5) {
-			rests[i] = cols[i].tau - cols[i].upTau
+			// the low layer is seen in another pixel than the high one over it: the
+			// line of sight to it leans less far
+			low := column{top: cols[i].top}
+			low.x, low.y = scanAngle(lat, lon, lowSeenM)
+			in.depth(&low, lat, lon)
+			rests[i] = low.tau - low.upTau
 		}
 	}
 	// what is left under the cold layer is a small difference of two large
@@ -370,13 +376,26 @@ func Compose(in Input) *Field {
 						base, has = sbase, true
 					}
 				}
-				// a base inside the cold layer is that layer's own
+				// the cold layer comes down to where the low one is: one cloud from there
+				// to the top. Shared between the two, so that neither has a hole here
+				if h := c.top - base; up.Tau > 0 && tau > 0.3 && has && floor < base && h > 0 && base >= float64(up.BaseM)-250 {
+					share := 0.5 * ramp(900, 2500, h)
+					tau = math.Max(tau, rest+float64(up.Tau)*(1-share))
+					up.Tau *= float32(share)
+					up.BaseM = float32(base + 350 + (h-350)*0.5)
+					if share == 0 {
+						*up = Cell{}
+					}
+				}
 				if tau > 0.3 && has && floor < base && (up.Tau == 0 || base < float64(up.BaseM)-250) {
 					top := base + Thickness(tau, in.Air.At(base+700).K)
 					if up.Tau > 0 && top > float64(up.BaseM)-100 {
 						top = math.Max(base+150, float64(up.BaseM)-100)
 					}
 					*dn = Cell{float32(top), float32(base), float32(tau)}
+					// the light the column stops was measured once: what the low layer
+					// takes is not the high one's too. An opaque one keeps enough to be so
+					up.Tau = float32(math.Min(float64(up.Tau), math.Max(c.tau-tau, 5)))
 				} else if up.Tau > 0 {
 					// too little, or nowhere to put it: part of the layer that is seen
 					up.Tau += float32(rest)

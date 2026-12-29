@@ -169,11 +169,11 @@ export function cloudLight(L, down, beam = 1) {
   const sun = new Float32Array(SUN_ROWS * 3);
   kept.sun.forEach((s, i) => s.forEach((v, k) => (sun[i * 3 + k] = day ? v * Math.max(w, 0.2) : moon[k] * 6)));
   const sky = kept.sky.map((v, k) => v * w + dim[k]);
-  // the ground sends back about a quarter (snow and dry grass) of what gets down
+  // the ground sends back about a fifth (dry grass, forest, some snow) of what gets down
   const up = Math.max(0, dir[1]);
-  const ground = sky.map((v, k) => 0.25 * down * (v + (sun[3 + k] * up) / Math.PI));
+  const ground = sky.map((v, k) => 0.18 * down * (v + (sun[3 + k] * up) / Math.PI));
   // the air under the clouds: their own grey, and what still gets through
-  const murk = sky.map((v, k) => (v + (sun[3 + k] * up) / Math.PI) * down * (1 - beam) * 0.8);
+  const murk = sky.map((v, k) => (v + (sun[3 + k] * up) / Math.PI) * down * (1 - beam) * 0.6);
   return { sun, sky, ground, murk: [...murk, beam], dir, exposure: e };
 }
 
@@ -427,7 +427,7 @@ float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
   // rolls and cells in water cloud, combed fibres in ice
   float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.7 + (nz(vec3(q, z + 8.0), 1.3, ds).r - 0.56) * 0.7;
   float ice = nz(vec3(q.x * 0.16, q.y, z), 11.0, ds * 0.5).b * 0.65 + nz(vec3(q.x * 0.2, q.y, z + 2.0), 4.3, ds * 0.5).b * 0.35 - 0.68;
-  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * 1.3, ice * 4.5, kind.x)) * mix(1.0, 0.75, kind.z), -1.8, 1.4) - 0.25);
+  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * 1.3, ice * 4.5, kind.x)) * mix(1.0, 0.75, kind.z), -1.8, mix(1.0, 1.4, max(kind.y, kind.x))) - 0.25);
 }
 // where a cloud ends is only known to a pixel of the satellite: the edge is
 // frayed inside that, along the wind for ice
@@ -589,7 +589,7 @@ void main() {
   gGain = uAtmW > 0.0 ? 1.0 + uLow * exp(-degrees(asin(clamp(dir.y, 0.0, 1.0))) / ${RIM_DEG.toFixed(1)}) : 1.0;
   float mu = dot(dir, uSunDir);
   float one = 0.72 * hg(mu, 0.82) + 0.28 * hg(mu, -0.12);
-  float two = hg(mu, 0.35);
+  float two = hg(mu, 0.62), few = hg(mu, 0.3);
   float t = 0.05, T = 1.0, far = 0.0, seen = 0.0;
   vec3 L = vec3(0.0);
   vec4 ground = vec4(0.0, 0.0, 0.0, 0.0);
@@ -664,10 +664,13 @@ void main() {
       // like diffusion through a slab (g = 0.86), not like the direct beam
       float me = clamp((tu + 0.02) / (ts + 0.02), max(uSunDir.y, 0.02), 1.0);
       vec3 E = sunAt(P.z);
-      // a thin cloud scatters light once, a thick one many times
+      // a thin cloud scatters light once, a thick one many times; the light keeps
+      // some of its direction until the cloud over it is a few mean paths deep
       float many = 1.0 - exp(-0.3 * (tu + (low ? cl.z * h : cu.z * h)));
-      vec3 S = E * (one * exp(-ts) + 0.45 * two * exp(-0.3 * ts) + many * 0.2387 * me / (1.0 + 0.105 * ts * me));
-      S += uSkyE * 0.75 / (1.0 + 0.105 * tu) + uGroundE * 0.75 / (1.0 + 0.105 * under);
+      vec3 S = E * (one * exp(-ts) + 0.5 * two * exp(-0.28 * ts) + 0.25 * few * exp(-0.1 * ts) + many * 0.2387 * (1.0 + 0.9 * mu * exp(-0.14 * tu)) * me / (1.0 + 0.105 * ts * me));
+      // the ground under a thick part is darker than the land on average
+      float shut = 3.6 / (2.6 + 0.105 * (cl.z + (low ? 0.0 : cu.z)));
+      S += uSkyE * 0.75 / (1.0 + 0.105 * tu) + uGroundE * shut * 0.75 / (1.0 + 0.105 * under);
       float keep = exp(-dens * ds);
       vec3 al = airLeft(s, P.z);
       // the air on the way there lies in the clouds' shade as well
