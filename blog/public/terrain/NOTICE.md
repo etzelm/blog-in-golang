@@ -184,8 +184,8 @@ public/terrain/milkyway.bin`):
   and galaxies sat 1.5 to 4 degrees from their catalogue places, and one rotation of 3.8
   degrees (PanoramaRotation in blog/dev/terrain/milkyway.go) brings them within 0.5 (rms
   0.27). The map is sampled through that rotation.
-* Stored as MWY1 (blog/dev/terrain/milkyway.go): 259208 bytes, 45 kB gzipped, SHA-256
-  49f2e07203ddf5dbb0cb6a2398e4d73297c0f54807d231232fdbe6f6d15b9328.
+* Stored as MWY2 (blog/dev/terrain/milkyway.go): 259208 bytes, 33 kB gzipped, SHA-256
+  26a2400128bdb9f2ec36c4db52b4666335f19842e4200abfbd2333162d41d075.
 
 How it is drawn (blog/public/js/terrain/milkyway.js): added to the sky by its own pass,
 under the stars, at the place for Bend and the scene time (J2000 equatorial to galactic by

@@ -56,8 +56,19 @@ func TestBuildMilkyWay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 8+72*36 || string(got[:4]) != "MWY1" || got[4] != 72 || got[6] != 36 {
+	if len(got) != 8+72*36 || string(got[:4]) != "MWY2" || got[4] != 72 || got[6] != 36 {
 		t.Fatalf("bad header or length: %d bytes, %q", len(got), got[:8])
+	}
+	// undo the steps: each cell is stored from the mean of those left and above
+	for i := 8; i < len(got); i++ {
+		left, above := 0, 0
+		if (i-8)%72 > 0 {
+			left = int(got[i-1])
+		}
+		if i >= 8+72 {
+			above = int(got[i-72])
+		}
+		got[i] += byte((left + above) / 2)
 	}
 	at := func(l, b float64) byte {
 		return got[8+int((90-b)/5)*72+int(math.Mod(180-l+360, 360)/5)]
