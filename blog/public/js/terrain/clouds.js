@@ -343,10 +343,11 @@ vec3 column(sampler2D s, vec2 p) {
   vec2 e = min(uv, 1.0 - uv);
   float tau = 0.1 * (exp2(c.b * DEPTH) - 1.0) * smoothstep(0.0, 0.03, min(e.x, e.y));
   float b = c.g * KM, t = max(c.r * KM, b + 0.05);
-  // a cloud thins out in height too where it ends
-  float thin = mix(0.3, 1.0, sqrt(clamp(tau / 0.8, 0.0, 1.0)));
+  // a cloud thins out in height too where it ends, more from the top than from
+  // the base: a rounded shoulder, not a wall
+  float thin = mix(0.25, 1.0, sqrt(clamp(tau / 4.0, 0.0, 1.0)));
   t = max(t, b + 0.25);
-  float m = mix(b, t, 0.5);
+  float m = mix(b, t, 0.25);
   return vec3(m - (m - b) * thin, m + (t - m) * thin, tau);
 }
 vec4 nz(vec3 q, float cell, float ds) { return textureLod(uN, q / cell, max(0.0, log2(ds * ${NOISE_N.toFixed(1)} / cell))); }
