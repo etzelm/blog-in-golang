@@ -90,6 +90,15 @@ export function decodeClouds(buf) {
 // all of it, beam = of the sun's own beam. From over the clouds it is all there
 const LAND_KM = 55;
 export function overLand(d, z = 0) {
+  // every picture asks: worked out once for each 100 m, and between them
+  const k = Math.max(0, z) * 10, i = Math.floor(k), f = k - i;
+  const at = (j) => ((d.land ||= new Map()).has(j) || d.land.set(j, landAt(d, j / 10)), d.land.get(j));
+  const a = at(i);
+  if (!f) return a;
+  const b = at(i + 1);
+  return { down: a.down + (b.down - a.down) * f, beam: a.beam + (b.beam - a.beam) * f };
+}
+function landAt(d, z) {
   const { n, half, warp, mid } = d;
   let down = 0, beam = 0, k = 0;
   const at = (i) => (half * Math.sinh((((i + 0.5) / n) * 2 - 1) * warp)) / Math.sinh(warp);
