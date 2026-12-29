@@ -68,6 +68,19 @@ describe("clouds as volumes", () => {
     }
     expect(n).toBe(cloudgl.PASSES);
   });
+  it("gives the streets the open sun and the clouds' shadow, and without clouds the mean", () => {
+    r.setRoads(new Float32Array(28));
+    const sun = () => called(gl, "uniform3fv").filter((c) => c[1] && c[1].name === "uSun").map((c) => c[2]);
+    const l = { ...lit(), sun: [0.1, 0.1, 0.1], sunOpen: [1, 1, 1] };
+    draw({}, { roads: true }, l);
+    expect(sun()).toContain(l.sun);
+    r.setVolumes(low);
+    draw({}, { roads: true }, l);
+    // the land and the streets
+    expect(sun().filter((v) => v === l.sunOpen).length).toBeGreaterThanOrEqual(2);
+    draw({}, { roads: true }, { ...l, sunOpen: undefined });
+    expect(sun().filter((v) => v === l.sun).length).toBeGreaterThanOrEqual(2);
+  });
   it("lights the undersides over the towns at night", () => {
     r.setVolumes(low);
     const lamps = () => called(gl, "uniform3fv").filter((c) => c[1] && c[1].name === "uTownE").at(-1)[2];
