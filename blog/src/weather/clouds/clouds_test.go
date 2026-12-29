@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"testing"
 	"time"
 )
@@ -433,4 +434,31 @@ func TestLevel(t *testing.T) {
 	i := N/2*N + 40
 	near(t, "thin top", float64(l.Cells[i].TopM), float64(l.Cells[i+1].TopM), 400)
 	near(t, "thin depth", float64(l.Cells[i].TopM-l.Cells[i].BaseM), 1000, 60)
+}
+
+func TestCloudOnTheSummits(t *testing.T) {
+	// Middle Sister
+	const lat, lon = 44.148, -121.784
+	in := sky(8000, 3, 4, 262)
+	moist := *in.Upwind
+	moist.Levels = slices.Clone(moist.Levels)
+	for i := range moist.Levels {
+		moist.Levels[i].RH = 60
+		if moist.Levels[i].M > 2000 {
+			moist.Levels[i].RH = 97
+		}
+	}
+	dry := *in.Upwind
+	dry.Levels = slices.Clone(moist.Levels)
+	for i := range dry.Levels {
+		dry.Levels[i].RH = 60
+	}
+	in.Upwind = &dry
+	if c := Compose(in).Above(lat, lon, false); c.Tau > 0 && c.TopM > 3000 && c.BaseM < 3000 {
+		t.Errorf("dry air, yet the summit is in cloud: %+v", c)
+	}
+	in.Upwind = &moist
+	if c := Compose(in).Above(lat, lon, false); c.Tau < 1 || c.BaseM > 2600 || c.TopM < 3200 {
+		t.Errorf("moist air over the range: %+v", c)
+	}
 }

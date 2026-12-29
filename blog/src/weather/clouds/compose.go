@@ -99,6 +99,8 @@ const (
 	lowSeenM   = 4500  // about where the top of a low layer under a high one is
 	crestX     = -12.0 // km: west of the summits another air mass begins
 	overheadKm = 12.0  // how far it is still as good as straight up
+	crestKm    = 9.0   // how far from the crest line its own cloud reaches
+	summitM    = 3100  // the Sisters
 	stationKm  = 32.0  // how far an airport's layer is taken to reach
 )
 
@@ -310,6 +312,7 @@ func Compose(in Input) *Field {
 		}
 	}
 	westBase, westOk := in.Upwind.MoistBase(900, 90)
+	crestBase, onCrest := in.Upwind.cap()
 	var ices, covers, tops, lowTops, inner []float64
 	cols, seen, rests := make([]column, N*N), make([]bool, N*N), make([]float64, N*N)
 	for i := range cols {
@@ -439,6 +442,15 @@ func Compose(in Input) *Field {
 				} else if up.Tau > 0 {
 					// too little, or nowhere to put it: part of the layer that is seen
 					up.Tau += float32(rest)
+				}
+			}
+			// moist air pushed over the range makes its cloud on the summits
+			// themselves, whatever else the satellite sees over them
+			if w := onCrest * math.Exp(-math.Pow((x-crestX)/crestKm, 2)); w > 0.15 && ok && floor < crestBase {
+				tau := math.Max(float64(dn.Tau), w*math.Min(math.Max(c.tau, 1), 4))
+				*dn = Cell{float32(crestBase + math.Max(700, summitM+350-crestBase)), float32(crestBase), float32(tau)}
+				if up.Tau > 0 {
+					up.Tau = float32(math.Min(float64(up.Tau), math.Max(c.tau-tau, 0.2)))
 				}
 			}
 			if math.Hypot(x-MidX, n) < 60 {

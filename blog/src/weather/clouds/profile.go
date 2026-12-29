@@ -64,6 +64,17 @@ func (p *Profile) MoistBase(from, rh float64) (float64, bool) {
 	return 0, false
 }
 
+// cap is the cloud the range makes by itself: the height from which the air
+// that comes to it is moist (over the foothills), and how sure that is, 0 to 1,
+// by the humidity at the height of the summits.
+func (p *Profile) cap() (base, sure float64) {
+	base, ok := p.MoistBase(1700, 90)
+	if !ok || base > 2800 {
+		return 0, 0
+	}
+	return base, ramp(84, 93, (p.At(2400).RH+p.At(2700).RH+p.At(3000).RH)/3)
+}
+
 const gravity = 9.81
 
 // Waves describes how well the wind and the layering of the air over the
