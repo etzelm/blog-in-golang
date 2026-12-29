@@ -4,7 +4,7 @@
 // have changed. gl.js calls prepare() before it draws and over() after.
 
 import { header } from "./shaders.js";
-import { cloudSource, cloudLight, carried, between, NOISE_N, LIGHT_Z, FINE_N, DETAIL_N } from "./clouds.js";
+import { cloudSource, cloudLight, carried, between, NOISE_N, LIGHT_Z, FINE_N, DETAIL_N, TOWN_LIT } from "./clouds.js";
 
 export const CLOUD_PROGRAMS = ["noise", "fine", "detail", "light", "shade", "depth", "march", "over"].map((n) => "cloud-" + n);
 export const cloudProgram = (name, steps, near) => {
@@ -243,7 +243,8 @@ export function createClouds(gl, late, tri) {
     target(w, h);
     // a new view starts afresh; clouds that only drift are blended on, a few
     // pixels a second, so the picture stays fine while they move
-    const key = [...f.mvp, light.exposure, C.tier, C.burst ? C.ms : 0].map((v) => v.toFixed(4)).join();
+    const lamps = f.town && f.town.over ? f.town.k : 0;
+    const key = [...f.mvp, light.exposure, Math.round(lamps * 50), C.tier, C.burst ? C.ms : 0].map((v) => v.toFixed(4)).join();
     const air = [...now.up, ...now.low, ...now.blowUp, ...now.blowLow, data.at].map((v) => v.toFixed(3)).join();
     if (key !== marched) {
       marched = key;
@@ -287,6 +288,8 @@ export function createClouds(gl, late, tri) {
       gl.uniform3fv(u.uSunE, light.sun);
       gl.uniform3fv(u.uSkyE, light.sky);
       gl.uniform3fv(u.uGroundE, light.ground);
+      gl.uniform3fv(u.uTownE, TOWN_LIT.map((v) => (v * lamps) / light.exposure));
+      if (lamps) gl.uniform4fv(u.uTowns, f.town.over.flat());
       gl.uniform4fv(u.uMurk, light.murk);
       gl.uniform1f(u.uClear, C.clear || 0.01);
       gl.uniform1f(u.uExpo, light.exposure);

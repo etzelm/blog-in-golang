@@ -68,6 +68,17 @@ describe("clouds as volumes", () => {
     }
     expect(n).toBe(cloudgl.PASSES);
   });
+  it("lights the undersides over the towns at night", () => {
+    r.setVolumes(low);
+    const lamps = () => called(gl, "uniform3fv").filter((c) => c[1] && c[1].name === "uTownE").at(-1)[2];
+    draw();
+    expect(lamps()).toEqual([0, 0, 0]);
+    const town = { k: 1, az: new Float32Array(32), over: [[24, 6, 5, 0.9], [34, 30, 4, 0.6]] };
+    draw({}, { town });
+    expect(passes()).toBeGreaterThan(0);
+    expect(lamps()[0]).toBeGreaterThan(lamps()[2]);
+    expect(called(gl, "uniform4fv").filter((c) => c[1] && c[1].name.startsWith("uTowns")).at(-1)[2]).toEqual([24, 6, 5, 0.9, 34, 30, 4, 0.6]);
+  });
   it("starts afresh for a new view, and blends on while only the wind moves them", () => {
     r.setVolumes(low);
     draw({ burst: 8 });

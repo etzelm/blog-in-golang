@@ -17,7 +17,7 @@ import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
 import { decodeMilkyWay, galacticFrame, mwStrength } from "./milkyway.js";
-import { decodeLamps, lampPoints, lampSteps, glowSources, glowProfile, lampsOn, glowOn } from "./lights.js";
+import { decodeLamps, lampPoints, lampSteps, glowSources, glowProfile, glowTowns, lampsOn, glowOn } from "./lights.js";
 import { decodeLandCover, landTexture } from "./landcover.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
@@ -1086,6 +1086,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       if (st.lost) return;
       st.lampGrid = decodeLamps(buf);
       st.sources = glowSources(st.lampGrid, wideT.lon0, wideT.lat0);
+      st.towns = glowTowns(st.sources);
       drapeLamps();
     }).catch(() => {});
   }
@@ -1136,7 +1137,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       const x = c.eye[0];
       const n = -c.eye[2];
       if (!st.town || Math.hypot(x - st.town.x, n - st.town.n) > 0.5) st.town = { x, n, az: glowProfile(st.sources, x, n) };
-      town = { k, az: st.town.az };
+      town = { k, az: st.town.az, over: st.towns };
     }
     const seen = town ? (k * Math.max(...town.az)).toFixed(2) : "0.00";
     if (root.dataset.worldSkyGlow !== seen) set("worldSkyGlow", seen);

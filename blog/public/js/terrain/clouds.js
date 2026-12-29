@@ -558,6 +558,8 @@ uniform vec4 uSpan;
 uniform vec3 uSunE[${SUN_ROWS}];
 uniform vec3 uSkyE;
 uniform vec3 uGroundE;
+uniform vec4 uTowns[2];
+uniform vec3 uTownE;
 uniform float uExpo;
 uniform float uStep;
 uniform float uPass;
@@ -714,6 +716,14 @@ void main() {
       // the ground under a thick part is darker than the land on average
       float shut = 3.6 / (2.6 + 0.105 * (cl.z + (low ? 0.0 : cu.z)));
       S += uSkyE * 0.75 / (1.0 + 0.105 * tu) + uGroundE * shut * 0.75 / (1.0 + 0.105 * under);
+      // town lights on the undersides: as from an even disc below, so a low cloud
+      // over the streets has the most and one far off or high up little
+      if (uTownE.r > 0.0) for (int i = 0; i < 2; i++) {
+        float R = uTowns[i].z * uTowns[i].z, H = R + (P.z - 1.0) * (P.z - 1.0);
+        vec2 o = P.xy - uTowns[i].xy;
+        float q = H / (H + dot(o, o));
+        S += uTownE * uTowns[i].w * R / H * q * q / (1.0 + 0.105 * under);
+      }
       float keep = exp(-dens * ds);
       vec3 al = airLeft(s, P.z);
       // the air on the way there lies in the clouds' shade as well
@@ -746,6 +756,11 @@ void main() {
   }
   gl_FragColor = uOnly > 0.5 ? vec4(vec3(c.a), 1.0) : c;
 }`;
+
+// how bright a thick low cloud over the middle of a small city is on the screen
+// at night (light, not screen value): dim, warm, brighter than the clear sky
+// there, as cloud sends the light back down that the open sky lets out
+export const TOWN_LIT = [0.05, 0.038, 0.026];
 
 export const cloudSource = (name, steps = 110, near = 2) => ({
   noise: { vs: QUAD_VS, fs: NOISE_FS },
