@@ -18,7 +18,7 @@ import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
 import { decodeMilkyWay, galacticFrame, mwStrength } from "./milkyway.js";
 import { decodeLamps, lampPoints, lampSteps, glowSources, glowProfile, lampsOn, glowOn } from "./lights.js";
-import { decodeLandCover, landTexture } from "./landcover.js";
+import { season, matches as landMatches } from "./groundcolor.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
@@ -32,6 +32,7 @@ import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
 import { createForest, TILE_KM } from "./trees.js";
 import { decodeRoads, cut, roadData, createTown, streetLights, ROAD_FLOATS } from "./town.js";
+import { ranged } from "./ranged.js";
 import { waterScene, riverAttr, lakeState, iceLine, snowAt, validFlow, validTemps } from "./flow.js";
 import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
@@ -252,6 +253,12 @@ export async function start(root, win = window, timeMode = "now") {
     if (r.ok === false) throw new Error("HTTP " + r.status);
     return kind === "json" ? r.json() : r.arrayBuffer();
   });
+  // a file read piece by piece (ranged.js); a server that sends all of it at
+  // once is fine too
+  const pieces = (u) => ranged((from, to) => win.fetch(u, { priority: "low", headers: { Range: `bytes=${from}-${to - 1}` }, signal: until(ASSET_TIMEOUT_MS) }).then(async (r) => {
+    if (r.ok === false) throw new Error("HTTP " + r.status);
+    return { buf: await r.arrayBuffer(), at: r.status === 206 ? from : 0 };
+  }));
   const gl = ctx.gl;
   const prep = prepare(gl);
   const [wideBuf, peaksDoc] = await Promise.all([get(small ? root.dataset.worldWideSmall : root.dataset.worldWide), get(root.dataset.worldPeaks, "json")]);
@@ -285,8 +292,9 @@ export async function start(root, win = window, timeMode = "now") {
     set("worldReason", "gpu-oom");
     return null;
   }
-  let coreT = null;
-  const hAt = (x, n) => (coreT && heightAt(coreT, x, n)) || heightAt(wideT, x, n);
+  // the grid of the mountains and the one around Bend, once they are in
+  let coreT = null, townGround = null;
+  const hAt = (x, n) => (coreT && heightAt(coreT, x, n)) || (townGround && heightAt(townGround, x, n)) || heightAt(wideT, x, n);
 
   // the route and its waypoints
   const wpEls = [...doc.querySelectorAll("[data-waypoint]")];
@@ -1169,13 +1177,20 @@ export async function start(root, win = window, timeMode = "now") {
 
   // finer core grid once the probe frames are done (they must measure the
   // steady state, not an upload)
-  const loadCore = () => get(small ? root.dataset.worldCoreSmall : root.dataset.worldCore).then(async (buf) => {
+  const loadCore = () => Promise.all([
+    get(small ? root.dataset.worldCoreSmall : root.dataset.worldCore),
+    // the ground around Bend, as fine as the mountains: without it that part
+    // stays at 250 m
+    small || !root.dataset.worldTownGround ? null : get(root.dataset.worldTownGround).then(decode).catch(() => null),
+  ]).then(async ([buf, townT]) => {
     if (st.lost || !buf) return;
     const t = decode(buf);
     const m = await build(t);
+    const town = townT && { t: townT, mesh: await build(townT) };
     if (st.lost) return;
     coreT = t;
-    renderer.setGrid("core", t, m, EXAG);
+    renderer.setGrid("core", t, m, EXAG, town);
+    townGround = townT;
     newGround(hAt);
     if (renderer.oom()) return stop("gpu-oom");
     kick();
@@ -1300,37 +1315,42 @@ export async function start(root, win = window, timeMode = "now") {
       kick();
     }).catch(() => {});
   }
-  // land cover colours (NLCD and LANDFIRE, built once; data-world-land on the
-  // hero), asked for once after the probe on every live tier. The lowest tier
-  // keeps only the 250 m layer. No asset, or a bad one: the height bands stay.
+  // the ground's colour from the pictures (groundcolor.js; data-world-land-src
+  // on the hero), asked for once after the probe on every live tier. Above the
+  // lowest one the trees, buildings and streets come with it. No picture, or
+  // another one than the code knows: the height bands stay.
   function showLand() {
-    const wantCore = st.tier > 1;
-    if (!st.land || st.landCore === wantCore) return;
-    st.landCore = wantCore;
-    renderer.setLand(landTexture(st.land, wantCore));
-    if (wantCore && !st.forest) {
-      st.forest = createForest(st.land, (x, n) => st.ground(x, n), () => perf.now(), root.dataset.worldTrees !== "0");
+    const full = st.tier > 1;
+    if (!st.land || st.landFull === full) return;
+    st.landFull = full;
+    if (full && !st.forest) {
+      const trees = root.dataset.worldTrees !== "0" && root.dataset.worldForest;
+      st.forest = createForest(trees ? pieces(trees) : null, (x, n) => st.ground(x, n), () => perf.now(), kick);
     }
-    if (wantCore) {
+    if (full) {
       loadTown();
       drapeRoads();
     }
     if (renderer.oom()) return stop("gpu-oom");
-    set("worldLand", wantCore ? "full" : "low");
+    set("worldLand", full ? "full" : "low");
     kick();
   }
-  // the streets and the houses along them (town.js; roads.bin, on the hero in
-  // data-world-roads), asked for once and only above the lowest tier. No
-  // asset, or a bad one: no town. data-world-town="0" turns it off
+  // the buildings (homes.bin, on the hero in data-world-homes) and the streets
+  // (roads.bin, data-world-roads; both town.js), asked for once and only above
+  // the lowest tier. No asset, or a bad one: none of them.
+  // data-world-town="0" turns both off
   function loadTown() {
-    if (st.roadsReq || !root.dataset.worldRoads || root.dataset.worldTown === "0") return;
+    if (st.roadsReq || root.dataset.worldTown === "0") return;
     st.roadsReq = true;
+    if (root.dataset.worldHomes) {
+      const town = createTown(pieces(root.dataset.worldHomes), TILE_KM, kick);
+      town.open.then(() => st.forest.setTown(town)).catch(() => {});
+    }
+    if (!root.dataset.worldRoads) return;
     get(root.dataset.worldRoads).then(async (buf) => {
       const roads = await steps(cut(decodeRoads(buf)));
-      const town = await steps(createTown(roads, st.land, TILE_KM));
       if (st.lost) return;
       st.roads = roads;
-      st.forest.setTown(town);
       drapeLamps();
       return drapeRoads();
     }).catch(() => {});
@@ -1351,9 +1371,14 @@ export async function start(root, win = window, timeMode = "now") {
   }
   function loadLand() {
     if (!root.dataset.worldLandSrc) return;
-    get(root.dataset.worldLandSrc).then((buf) => {
-      if (st.lost) return;
-      st.land = decodeLandCover(buf);
+    win.fetch(root.dataset.worldLandSrc, { priority: "low", signal: until(ASSET_TIMEOUT_MS) }).then((r) => {
+      if (r.ok === false) throw new Error("HTTP " + r.status);
+      return r.blob();
+    }).then((b) => win.createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none" })).then((img) => {
+      if (st.lost || !landMatches(img)) return;
+      renderer.setLand({ img, season: season(wallNow()) });
+      if (img.close) img.close();
+      st.land = true;
       showLand();
     }).catch(() => {});
   }

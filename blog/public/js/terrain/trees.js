@@ -12,6 +12,7 @@
 // changes its height. Pure, apart from the GLSL.
 
 import { header, grid, coreGrid, SHINE, HAZE } from "./shaders.js";
+import { TREE_KM, FADE_PX } from "./groundcolor.js";
 import { frustum, inView } from "./mesh.js";
 import { hash, houseKeep, HOUSE_KM, HOUSE_STRIDE, NEAR_PX } from "./town.js";
 import { decodeHead, decodeBlock, FIELDS, HEAD_BYTES, TILES, TOP, UNIT_KM, WEST, SOUTH } from "./pack.js";
@@ -26,10 +27,6 @@ export const FOREST = {
   2: { area: 26, max: 40000, ask: 3 },
   3: { area: 11, max: 90000, ask: 4 },
 };
-// a mean tree (km) and the sizes on screen (pixels) between which the far trees
-// melt into the ground colour
-export const TREE_KM = 0.018;
-export const FADE_PX = [1, 2.2];
 // and never farther than this, whatever the screen
 export const REACH_KM = 36;
 // the size on screen (pixels) at which a mean tree's own shadow is gone
@@ -203,7 +200,7 @@ export function createForest(read, height, clock, arrived = () => {}) {
   // the tiles in the picture for a camera ({ eye, mvp, fovY, exag }, render
   // space) and how far down the pyramid to go in each
   function look({ eye, mvp, exag }, F, pxKm) {
-    const reach = Math.min(REACH_KM, (TREE_KM * exag * pxKm) / FADE_PX[0]);
+    const reach = Math.min(REACH_KM, (TREE_KM * pxKm) / FADE_PX[0]);
     const ex = eye[0], en = -eye[2];
     const planes = frustum(mvp);
     const seen = [];
@@ -235,8 +232,7 @@ export function createForest(read, height, clock, arrived = () => {}) {
       const near = Math.max(0.05, d - R);
       // cells of this size (km) cover F.area square pixels each
       const size = (Math.sqrt(F.area / sin) * near) / pxKm;
-      const px = pxKm * exag;
-      list.push({ ...s, near: Math.max(0, d - R), size, homes: town ? houseKeep(px / d) : 0, whole: (HOUSE_KM * px) / d > NEAR_PX });
+            list.push({ ...s, near: Math.max(0, d - R), size, homes: town ? houseKeep(pxKm / d) : 0, whole: (HOUSE_KM * pxKm) / d > NEAR_PX });
     }
     return list;
   }
@@ -249,7 +245,7 @@ export function createForest(read, height, clock, arrived = () => {}) {
     const F = FOREST[tier];
     const above = cam.eye[1] - groundKm * cam.exag;
     const thin = Math.min(1, (MAX_ABOVE_KM - above / cam.exag) / (MAX_ABOVE_KM - THIN_ABOVE_KM));
-    if (!F || !(above > 0) || (thin <= 0 && !town)) return { list: [], pending: 0, total: 0, homes: 0, asked: 0 };
+    if (!F || !(above > 0) || (thin <= 0 && !town)) return { list: [], pending: 0, total: 0, homes: 0, asked: 0, stand: 0 };
     // the same view again, with nothing left to grow
     const key = [tier, screenH, groundKm, ...cam.mvp, ...cam.eye].join();
     if (last && last.key === key) return last.got;
@@ -313,7 +309,7 @@ export function createForest(read, height, clock, arrived = () => {}) {
       const old = kept.filter((v) => v.used !== frame).sort((a, b) => a.used - b.used);
       for (const v of old.slice(0, kept.length - KEEP_TILES)) gone.push(v);
     }
-    const got = { list, pending, gone, total, homes, pxKm, tiles: tiles.size, asked };
+    const got = { list, pending, gone, total, homes, pxKm, tiles: tiles.size, asked, stand: head ? Math.max(0, thin) : 0 };
     last = pending || asked ? null : { key, got: { ...got, gone: [] } };
     return got;
   }

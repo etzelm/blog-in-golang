@@ -18,7 +18,7 @@ import { planetsAt, planetData } from "/public/js/terrain/planets.js";
 import { compose, SNOW_KM } from "/public/js/terrain/world.js";
 import { decodeWater, lakeMesh, riverMesh } from "/public/js/terrain/water.js";
 import { decodeLamps, lampPoints, glowSources, glowProfile, lampsOn, glowOn } from "/public/js/terrain/lights.js";
-import { decodeLandCover, landTexture } from "/public/js/terrain/landcover.js";
+import { season } from "/public/js/terrain/groundcolor.js";
 
 const q = new URLSearchParams(location.search);
 const w = Number(q.get("w")), h = Number(q.get("h")), dpr = Number(q.get("dpr") || 1);
@@ -53,9 +53,9 @@ r.setRoute(ribbon(p3, 0.022));
 const water = decodeWater(await (await fetch("/public/terrain/water.bin")).arrayBuffer());
 r.setWater("lakes", lakeMesh(water));
 r.setWater("rivers", riverMesh(water, hAt));
-// ground colours from land cover, the same asset and code as the live page
-const land = decodeLandCover(await (await fetch("/public/terrain/landcover.bin")).arrayBuffer());
-r.setLand(landTexture(land, true));
+// ground colours from the pictures, the same asset and code as the live page
+const land = await createImageBitmap(await (await fetch(q.get("ground") || "/public/terrain/ground.webp")).blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+r.setLand({ img: land, season: season(skyMs) });
 const read = async (a, b) => (await (await fetch(q.get('forest') || '/public/terrain/forest.bin')).arrayBuffer()).slice(a, b);
 const forest = createForest(q.get('trees') === '0' ? null : read, hAt, () => performance.now());
 await forest.open;

@@ -6,7 +6,8 @@ import { discRad, pixelRad } from "./moon.js";
 import { IDENTITY } from "./sky.js";
 import { waterSource } from "./water.js";
 import { inversionSource } from "./inversion.js";
-import { treeSource, TREE_KM, CAST_PX, STRIDE as TREE_STRIDE } from "./trees.js";
+import { treeSource, CAST_PX, STRIDE as TREE_STRIDE } from "./trees.js";
+import { TREE_KM } from "./groundcolor.js";
 import { milkyWaySource } from "./milkyway.js";
 import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { houseSource, roadSource, HOUSE_VERTS, HOUSE_FAR, HOUSE_STRIDE, ROAD_FLOATS } from "./town.js";
@@ -429,22 +430,17 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
   }
 
-  function bindLand(u) {
+  // the ground's colour; f.trees says how much of the forest stands on it
+  function bindLand(u, f) {
     gl.uniform1f(u.uLandOn, land ? 1 : 0);
-    if (land) {
-      gl.activeTexture(gl.TEXTURE7);
-      gl.bindTexture(gl.TEXTURE_2D, land.tex);
-      gl.uniform1i(u.uLand, 7);
-      gl.uniform2fv(u.uLandSize, land.size);
-      gl.uniform3fv(u.uLandWGeo, land.wide.geo);
-      gl.uniform2fv(u.uLandWCells, land.wide.size);
-      // offset 0: no core layer (the wide one sits at 0)
-      gl.uniform1f(u.uLandCOff, land.core ? land.core.off : 0);
-      if (land.core) {
-        gl.uniform3fv(u.uLandCGeo, land.core.geo);
-        gl.uniform2fv(u.uLandCCells, land.core.size);
-      }
-    }
+    if (!land) return;
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, land.tex);
+    gl.uniform1i(u.uLand, 7);
+    gl.uniform3fv(u.uSeason, land.season);
+    const T = f.trees;
+    gl.uniform1f(u.uStand, T && T.stand ? T.stand : 0);
+    gl.uniform1f(u.uTreePx, T && T.pxKm ? TREE_KM * T.pxKm : 0);
   }
 
   // standing trees (trees.js createForest): f.trees = { list, gone, pxKm },
@@ -862,7 +858,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     fires = { tex, box: d.geo };
   }
 
-  // land cover colours (landcover.landTexture); null removes them
+  // the picture of the ground's colour (groundcolor.js) and what the month does
+  // to it: { img, season }; null removes it
   function setLand(d) {
     if (land) gl.deleteTexture(land.tex);
     land = null;
@@ -870,12 +867,14 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.w, d.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d.px);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, d.img);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    land = { tex, size: [d.w, d.h], wide: d.wide, core: d.core };
+    land = { tex, season: d.season };
   }
 
   function drawDeck(f, L, W) {
@@ -1136,7 +1135,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform4fv(u.uFireBox, fires.box);
       gl.uniform1f(u.uFireNight, F.night);
     }
-    bindLand(u);
+    bindLand(u, f);
     bindGrids(p);
     gl.uniform1f(u.uDetailAmt, detail && core ? 1 : 0);
     if (detail && core) {

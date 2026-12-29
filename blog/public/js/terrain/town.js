@@ -244,6 +244,13 @@ export function* streetLights(P) {
   };
 }
 
+// The three smokestacks of the Old Mill, as the 2010 scan measured them: where
+// they stand (km east and north of the middle of the map), how wide and how
+// tall (m). The flag on the middle one is left out
+export const STACKS = [[24.3503, -2.6388, 2.4, 61.3], [24.3593, -2.6288, 2.4, 62.3], [24.3672, -2.6204, 2.4, 62]];
+// drawn in bare metal instead of a roof's colour
+export const METAL = 8;
+
 // createTown reads the buildings of the tiles (size km a side) that a view
 // shows. read(from, to): a promise of those bytes; arrived(): called when more
 // came in
@@ -277,7 +284,7 @@ export function createTown(read, size, arrived = () => {}) {
   // the buildings of tile (ti, tj) down to `keep` (houseKeep). was: what this
   // gave before. Returns { n, data, have, gpu } and in `asked` whether more is
   // on its way. data holds HOUSE_STRIDE bytes each: x, height, z (km) as
-  // floats, then half length and half depth (0.2 m), wall (0.1 m), roof rise
+  // floats, then half length and half depth (0.2 m), wall (0.25 m), roof rise
   // (0.05 m), direction (half turn / 255), seed, rank, roof colour
   function houses(ti, tj, keep, height, was, room = 3) {
     const want = Math.ceil(keep * CLASSES.length);
@@ -304,12 +311,15 @@ export function createTown(read, size, arrived = () => {}) {
         found.push({ ...h, X, N, seed, rank: Math.min(254, ((k + hash(Math.round(N * 1e4), Math.round(X * 1e4))) / CLASSES.length) * 255) });
       }
     });
+    for (const [X, N, wide, tall] of STACKS) {
+      if (Math.floor(X / size) === ti && Math.floor(N / size) === tj) found.push({ X, N, long: wide, deep: wide, wall: tall, rise: 0, dir: 0, seed: 0.5, rank: 0, roof: METAL });
+    }
     found.sort((a, b) => a.rank - b.rank);
     const data = new Uint8Array(found.length * HOUSE_STRIDE);
     const f = new Float32Array(data.buffer);
     found.forEach((h, q) => {
       f.set([h.X, (height(h.X, h.N) ?? 0) / 1000, -h.N], q * 5);
-      data.set([Math.min(255, h.long * 2.5), Math.min(255, h.deep * 2.5), Math.min(255, h.wall * 10), h.rise * 20, (h.dir / 48) * 255, h.seed * 255, h.rank, h.roof], q * HOUSE_STRIDE + 12);
+      data.set([Math.min(255, h.long * 2.5), Math.min(255, h.deep * 2.5), Math.min(255, h.wall * 4), h.rise * 20, (h.dir / 48) * 255, h.seed * 255, h.rank, h.roof], q * HOUSE_STRIDE + 12);
     });
     return { homes: { n: found.length, data, have }, asked: have < want };
   }
@@ -356,7 +366,7 @@ varying vec3 vCol;
 void main() {
   // sizes in km: see createTown
   vec2 half_ = aSize.xy * 0.051 * uKeep.y;
-  float wall = aSize.z * 0.0255, rise = aSize.w * 0.01275;
+  float wall = aSize.z * 0.06375, rise = aSize.w * 0.01275;
   float dir = aKind.x * 3.14159265;
   vec3 u = vec3(cos(dir), 0.0, -sin(dir)), v = vec3(sin(dir), 0.0, cos(dir));
   vec3 at = vec3(aAt.x, aAt.y * uExag, aAt.z);
@@ -375,9 +385,12 @@ void main() {
   vec3 n = aPart.w < 0.5 ? v : !roof ? u : normalize(vec3(0.0, half_.y, 0.0) + v * rise * (aPart.w < 2.0 ? 1.0 : -1.0));
   float seed = aKind.y, s2 = fract(seed * 17.3);
   // the roof as the photo shows it
-  vec3 tile = uRoofs[int(aKind.w * 255.0 + 0.5)];
+  int roofing = int(aKind.w * 255.0 + 0.5);
+  bool metal = roofing == 8;
+  vec3 tile = metal ? vec3(0.6, 0.61, 0.62) : uRoofs[roofing];
   tile = mix(tile * (0.94 + 0.12 * s2), vec3(0.88, 0.9, 0.93), uRoofSnow);
   vec3 paint = s2 < 0.3 ? vec3(0.36, 0.31, 0.25) : s2 < 0.6 ? vec3(0.47, 0.44, 0.38) : s2 < 0.88 ? vec3(0.33, 0.36, 0.36) : vec3(0.6, 0.59, 0.56);
+  if (metal) paint = tile;
   // walls also get the sun back from the ground in front of them
   float lam = (max(dot(n, l), 0.0) + (roof ? 0.0 : 0.18 * max(l.y, 0.0))) * lit;
   vCol = hazed(shoulder(roof ? tile * shine(lam, 0.95) : paint * shine(lam, 0.68 + 0.17 * aPart.z)), distance(p, uEye), -to.xz);

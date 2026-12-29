@@ -1,5 +1,5 @@
 import { GLSL as DETAIL } from "./detail.js";
-import { GLSL as LAND, EDGES } from "./landcover.js";
+import { GLSL as LAND, EDGES, CROWN_LOW, CROWN_HIGH, FADE_PX } from "./groundcolor.js";
 import { HALO } from "./moon.js";
 import { MAG_NORTH_DEG } from "./aurora.js";
 import { EXTINCTION_GLSL, K_EYE } from "./extinction.js";
@@ -333,6 +333,9 @@ ${SAT}
 ${DETAIL}
 ${LAND}
 uniform vec3 uEye;
+// a mean tree's height in pixels a kilometre from the eye, and whether trees stand
+uniform float uTreePx;
+uniform float uStand;
 float gCanopy = -1.0;
 float gLook = 1.0;
 float hAt(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
@@ -365,12 +368,18 @@ void main() {
   vec3 alb = mix(desert, forest, smoothstep(1.2, 1.45, h));
   alb = mix(alb, rock, smoothstep(1.95, 2.25, h) * 0.85 + smoothstep(0.35, 0.6, slope) * 0.4);
   gLook = clamp(length(uEye - vPos) / max(uEye.y - vPos.y, 1e-3), 1.0, 6.0);
-  // with land cover the class colour replaces the height bands; steep faces
-  // still show rock
+  // the pictures' colour replaces the height bands. Up close the trees stand on
+  // the open ground themselves (trees.js); where they are too far to be drawn,
+  // the ground takes on their colour, and the lower the eye the more of it,
+  // because the line of sight then crosses more crowns
   if (uLandOn > 0.5) {
     vec4 land = landAt(landEdge(xn));
-    alb = mix(land.rgb, rock, smoothstep(0.35, 0.6, slope) * 0.4);
-    gCanopy = land.a;
+    float px = uTreePx / max(length(uEye - vPos), 1e-3);
+    float far = gFineLand * (1.0 - uStand * smoothstep(${FADE_PX[0].toFixed(1)}, ${FADE_PX[1].toFixed(1)}, px));
+    vec3 crowns = mix(vec3(${CROWN_LOW.join(", ")}), vec3(${CROWN_HIGH.join(", ")}), smoothstep(1.35, 1.75, h));
+    float more = max(0.0, 1.0 - pow(1.0 - min(land.a, 0.98), min(gLook, 3.0)) - land.a);
+    alb = mix(land.rgb, mix(gWhole, crowns, more), far);
+    gCanopy = land.a * mix(1.0, far, gFineLand);
   }
   if (uFireOn > 0.5) alb = burnt(alb, xn);
   // what a pixel covers: narrow across the view, long away from it
