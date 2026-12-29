@@ -331,14 +331,18 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
   float calm = 1.0 - 0.75 * kind.z;
   if (kind.x > 0.02) {
     float s = q.x + (1.0 - h) * 1.6;
-    float a = nz(vec3(s * 0.28, q.y, P.z * 0.8), 21.0, ds * 0.6).b;
-    float b = all ? nz(vec3(s * 0.22, q.y, P.z * 1.2) + 7.0, 6.5, ds * 0.6).b : 0.68;
+    float a = nz(vec3(s * 0.28, q.y, P.z * 3.5), 21.0, ds * 0.6).b;
+    float b = all ? nz(vec3(s * 0.22, q.y, P.z * 2.6) + 7.0, 6.5, ds * 0.6).b : 0.68;
     float swell = all ? nz(vec3(p, P.z * 0.5), 46.0, ds).a : 0.41;
     float n = a * 0.5 + b * 0.2 + swell * 0.55;
     // thin cloud is all wisps, thick cloud nearly even
     float hard = mix(1.0, 0.35, smoothstep(0.7, 9.0, c.z)) * mix(1.0, 0.6, kind.z);
     float f = mix(1.0, smoothstep(0.3, 1.02, n) * 2.0, hard);
-    ice = f * smoothstep(0.0, 0.3, h) * smoothstep(1.0, 0.75, h) * 1.35;
+    // seen from the side it has no level top and base: each bundle of fibres
+    // lies at its own height inside the measured ones
+    float mid = 0.5 + clamp((swell - 0.41) * 1.8 + (b - 0.68) * 1.2, -0.28, 0.28);
+    float wide = mix(0.22, 0.5, smoothstep(0.5, 5.0, c.z)), off = abs(h - mix(mid, 0.5, smoothstep(0.5, 5.0, c.z)));
+    ice = f * smoothstep(wide, wide * 0.45, off) * mix(1.9, 1.35, smoothstep(0.5, 5.0, c.z)) * smoothstep(0.0, 0.1, h) * smoothstep(1.0, 0.9, h);
   }
   if (kind.x < 0.98) {
     // the noise repeats: a slow bend and swell of the pattern hide that, and
@@ -363,10 +367,12 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
 float apart(vec3 c, float z) { return c.z < 0.02 ? 9.0 : max(max(c.x - 0.28 - z, z - c.y), 0.0); }
 // a slow wave in the underside, a few hundred metres at most
 float dip(vec2 p, vec3 c, float cell, float ds) { return (nz(vec3(p, 1.7), cell, ds).a - 0.5) * min(0.55, 0.45 * (c.y - c.x)); }
+// fibres are for high thin ice (cirrus), not for cloud at middle heights or the
+// deep cloud that reaches down
+float fibres(float base) { return smoothstep(4.0, 6.5, base); }
 // density of one layer (1/km) at P
 float densU(vec3 P, vec3 c, float ds, bool all, out float h) {
-  // fibres are for high thin ice, not for the deep cloud that reaches down
-  vec4 kind = vec4(uKindU.x * smoothstep(3.0, 5.5, c.x), uKindU.yzw);
+  vec4 kind = vec4(uKindU.x * fibres(c.x), uKindU.yzw);
   float b = c.x + dip(P.xy - uBlow.xy, c, 19.0, ds);
   h = (P.z - b) / (c.y - b);
   if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
@@ -480,6 +486,8 @@ void main() {
   bool up = uWhich < 0.5;
   vec4 kind = up ? uKindU : uKindL;
   vec2 flow = up ? uFlow.xy : uFlow.zw, blow = up ? uBlow.xy : uBlow.zw, mv = up ? uMove.xy : uMove.zw;
+  float base = up ? textureLod(uU, gridUv(p - mv), 0.0).g * KM : 0.0;
+  if (base > 0.1) kind.x *= fibres(base);
   vec2 stretch = cosh(vNdc * uMap.w) * uMap.z * uMap.w * 2.0 / ${DETAIL_N.toFixed(1)};
   float ds = 0.5 * max(stretch.x, stretch.y);
   vec2 at = p - mv + fray(p - blow, kind, flow, up ? 4.0 : 14.0, ds);
