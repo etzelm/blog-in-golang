@@ -38,7 +38,7 @@ function undo2(d, n) {
 // depth code; or null for anything it cannot use
 export function decodeClouds(buf) {
   let head;
-  const n0 = buf && buf.byteLength;
+  const n0 = buf ? buf.byteLength : 0;
   if (!(n0 > 8)) return null;
   const v = new DataView(buf);
   const len = v.getUint32(4, true);
@@ -183,7 +183,7 @@ export function cloudLight(L, down, beam = 1) {
 // clouds' part of it
 const GREY = 0.5;
 export function openUp(L, d) {
-  if (!L.atm) return Math.pow(d.down, -0.4);
+  if (!L.atm) return 1;
   const C = cloudLight(L, d.down);
   const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
   const face = (lum(C.sky) + (lum([C.sun[3], C.sun[4], C.sun[5]]) * Math.max(0, C.dir[1])) / Math.PI) * d.down * C.exposure;

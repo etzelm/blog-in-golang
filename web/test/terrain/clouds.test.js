@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, openUp, overLand, tauOf, under, within } from "../../../blog/public/js/terrain/clouds.js";
+import { resolveSky, dirFrom, PRESETS } from "../../../blog/public/js/terrain/light.js";
+import { createAtmosphere } from "../../../blog/public/js/terrain/sky.js";
+import { skyState } from "../../../blog/public/js/terrain/astro.js";
+import { gridBody, layer } from "./cloudgrid.js";
+
+const T = Date.parse("2026-12-28T22:46:00Z");
+const lightAt = (ms) => {
+  const sky = skyState(ms);
+  return createAtmosphere()(resolveSky(sky, 0, 0), sky.sun, 0, dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt), false, undefined);
+};
+const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+
+describe("the cloud grid", () => {
+  it("reads heights, bases and depth back as the server measured them", () => {
+    const up = (x, y) => (x > 3 ? [8 + (y % 2) * 0.5, 10 + x / 5 - y / 5, 0.5 * (1 + y)] : null);
+    const d = decodeClouds(gridBody({ up, low: [3, 4.5, 20] }));
+    expect(d.time).toBe(T);
+    for (const [x, y] of [[4, 0], [7, 7], [5, 2]]) {
+      const i = (y * 8 + x) * 4;
+      expect((d.upper.px[i] / 255) * HEIGHT_KM).toBeCloseTo(10 + x / 5 - y / 5, 0);
+      expect(tauOf(d.upper.px[i + 2]) / (0.5 * (1 + y))).toBeCloseTo(1, 0);
+    }
+    expect(d.upper.px[2]).toBe(0);
+    expect((d.lower.px[1] / 255) * HEIGHT_KM).toBeCloseTo(3, 0);
+    expect(d.lower.span[0]).toBeCloseTo(3, 0);
+    expect(d.lower.span[1]).toBeCloseTo(4.5, 0);
+    expect(d.lower.from).toBe("KBDN");
+    expect(d.upper.from).toBe("");
+  });
+  it("takes nothing it cannot use", () => {
+    const bad = [null, new ArrayBuffer(4), gridBody({ cut: 1 }), gridBody({ head: { v: 2 } }), gridBody({ head: { n: 7 } }), gridBody({ head: { half: 5 } }), gridBody({ head: { warp: 0 } }), gridBody({ head: { mid: [1] } }), gridBody({ head: { cover: 2 } }), gridBody({ head: { time: "soon" } }), gridBody({ head: { upper: null } }), gridBody({ head: { lower: layer({ wind: [900, 0] }) } }), gridBody({ head: { lower: layer({ ice: "all" }) } })];
+    for (const b of bad) expect(decodeClouds(b)).toBeNull();
+    const magic = gridBody();
+    new Uint8Array(magic)[0] = 0;
+    expect(decodeClouds(magic)).toBeNull();
+    const text = gridBody();
+    new Uint8Array(text)[8] = 1;
+    expect(decodeClouds(text)).toBeNull();
+  });
+  it("carries a layer with its wind for twenty minutes at most, and leaves a standing wave where it is", () => {
+    const wind = [20, 0];
+    expect(carried(layer({ wind }), 600)[0]).toBeCloseTo(12, 5);
+    expect(carried(layer({ wind }), 1e6)[0]).toBeCloseTo(24, 5);
+    expect(carried(layer({ wind }), -600)[0]).toBeCloseTo(-12, 5);
+    expect(carried(layer({ wind, wave: 1 }), 600)[0]).toBeLessThan(2);
+    expect(carried(layer({ wind, wave: 1, ice: 1 }), 600)[0]).toBeGreaterThan(carried(layer({ wind, wave: 1 }), 600)[0]);
+  });
+  it("goes from one scan to the next", () => {
+    const a = decodeClouds(gridBody({ low: [3, 4, 9] }));
+    const b = decodeClouds(gridBody({ up: [8, 10, 2], low: [2, 5, 9], time: "2026-12-28T22:51:00Z", head: { cover: 1, lower: layer({ broken: 1, wind: [30, 5] }) } }));
+    expect(between(a, null, T)).toBe(a);
+    const m = between(a, b, T + 150000);
+    expect(m.k).toBeCloseTo(0.5, 6);
+    expect(m.cover).toBeCloseTo(0.75, 6);
+    expect(m.lower.wind[0]).toBeCloseTo(20, 6);
+    expect(m.upper.any).toBe(true);
+    expect(m.lower.span[0]).toBeLessThan(2.2);
+    expect(between(a, b, T, 0.25).lower.broken).toBeCloseTo(0.25, 6);
+    expect(between(a, b, T + 1e9).k).toBe(1);
+  });
+});
+
+describe("light under and over the clouds", () => {
+  const deck = decodeClouds(gridBody({ low: [3, 4.5, 30] }));
+  it("knows how much gets through, by the height one looks from", () => {
+    const low = overLand(deck, 1.2), top = overLand(deck, 6);
+    expect(low.beam).toBeLessThan(0.01);
+    expect(low.down).toBeCloseTo(1 / (1 + 0.105 * 30), 1);
+    expect(top).toEqual({ down: 1, beam: 1 });
+    expect(overLand(decodeClouds(gridBody()))).toEqual({ down: 1, beam: 1 });
+    expect(overLand({ ...deck, mid: [9e3, 9e3] })).toEqual({ down: 1, beam: 1 });
+    expect(overLand({ ...deck, mid: [9e3, 0] })).toEqual({ down: 1, beam: 1 });
+  });
+  it("knows when the eye is inside one", () => {
+    expect(within(deck, 6, 0, 3.8)).toBe(true);
+    expect(within(deck, 6, 0, 1.5)).toBe(false);
+    expect(within(deck, 6, 0, 6)).toBe(false);
+  });
+  it("leaves a clear sky as it is and greys a covered one", () => {
+    const L = lightAt(T);
+    const clear = under(L, { down: 1, beam: 1 });
+    expect(clear.atm.exposure).toBeCloseTo(L.atm.exposure, 6);
+    clear.amb.forEach((v, i) => expect(v).toBeCloseTo(L.amb[i], 5));
+    clear.zenith.forEach((v, i) => expect(v).toBeCloseTo(L.zenith[i], 5));
+    const grey = under(L, overLand(deck, 1.2));
+    const spread = (v) => Math.max(...v) / Math.min(...v);
+    expect(spread(grey.amb)).toBeLessThan(spread(L.amb));
+    expect(grey.fogDir.every((v) => Math.abs(v) < 0.02)).toBe(true);
+  });
+  it("lights cloud tops more than bellies, and still from the sun just after sunset below", () => {
+    const L = lightAt(T);
+    const c = cloudLight(L, 0.3, 0.2);
+    expect(lum([c.sun[21], c.sun[22], c.sun[23]])).toBeGreaterThan(lum([c.sun[0], c.sun[1], c.sun[2]]));
+    expect(lum(c.ground)).toBeLessThan(lum(c.sky));
+    expect(c.murk[3]).toBe(0.2);
+    // 0:50 UTC: the sun is about two degrees under Bend's horizon
+    const late = cloudLight(lightAt(Date.parse("2026-12-29T00:52:00Z")), 1);
+    expect(lum([late.sun[0], late.sun[1], late.sun[2]])).toBe(0);
+    expect(lum([late.sun[21], late.sun[22], late.sun[23]])).toBeGreaterThan(0);
+    expect(late.sun[21]).toBeGreaterThan(late.sun[23]);
+  });
+  it("takes the moon at night", () => {
+    const L = lightAt(Date.parse("2026-12-28T08:00:00Z"));
+    expect(L.atm).toBeUndefined();
+    const c = cloudLight(L, 1);
+    expect(c.exposure).toBe(1);
+    expect(c.dir).toBe(L.dir);
+    expect(openUp(L, { down: 0.3, beam: 0 })).toBe(1);
+    expect(under({ ...L, fogDir: undefined }, { down: 0.3, beam: 0 }).atm).toBeUndefined();
+  });
+});
+
+describe("the shaders", () => {
+  it("come one by one, the march with its number of steps", () => {
+    for (const n of ["noise", "fine", "detail", "light", "shade", "depth", "over"]) expect(cloudSource(n).fs).toContain("void main()");
+    expect(cloudSource("march", 40, 1).fs).toContain("#define STEPS 40\n#define NEAR 1\n");
+    expect(cloudSource("march").fs).toContain("#define STEPS 110");
+  });
+});

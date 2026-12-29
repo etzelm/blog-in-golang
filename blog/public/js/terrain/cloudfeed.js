@@ -58,8 +58,10 @@ export function createFeed({ win, renderer, later, onChange, url, load = () => P
         if (!ac.signal.aborted) show(s.lib.decodeClouds(body));
       } catch (e) {
         // this device cannot draw them: not tried again on this page
-        drop();
-        say("broken");
+        if (!ac.signal.aborted) {
+          drop();
+          say("broken");
+        }
       }
     }
     if (s.busy === ac) s.busy = null;

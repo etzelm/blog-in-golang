@@ -21,19 +21,19 @@ func write(t *testing.T, dir, name, src string) string {
 
 func TestRunStripsCommentsOnly(t *testing.T) {
 	dir := t.TempDir()
-	js := write(t, dir, "terrain/a.js", "// a note\nimport { b } from \"./b.js\";\n/* more */\nexport const longName = `void main() {\n  // kept: inside the shader\n}`;\nexport function pick(first) { return b(first) + \"é\"; }\n")
+	js := write(t, dir, "terrain/a.js", "// a note\nimport { b } from \"./b.js\";\n/* more */\nexport const longName = `void main() {\n  // goes: a note\n  // and one more\n  float a = 1.0; // stays\n#define X 1\n  // ${1}\n}`;\nexport function pick(first) { return b(first) + \"é\"; }\n")
 	css := write(t, dir, "a.css", "/* stays */")
 	files, before, after, err := run(dir)
 	if err != nil || files != 1 || after >= before {
 		t.Fatalf("run = %d files, %d to %d bytes, %v", files, before, after, err)
 	}
 	got, _ := os.ReadFile(js)
-	for _, want := range []string{`import{b}from"./b.js"`, "longName", "// kept: inside the shader\n", "pick(first)", "é"} {
+	for _, want := range []string{`import{b}from"./b.js"`, "longName", "{\nfloat a = 1.0; // stays\n#define X 1\n// ${1}\n}", "pick(first)", "é"} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("lost %q in %s", want, got)
 		}
 	}
-	for _, gone := range []string{"a note", "more"} {
+	for _, gone := range []string{"a note", "more", "goes"} {
 		if strings.Contains(string(got), gone) {
 			t.Errorf("kept %q", gone)
 		}

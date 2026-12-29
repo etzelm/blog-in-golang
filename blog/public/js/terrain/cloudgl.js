@@ -113,7 +113,7 @@ export function createClouds(gl, late, tri) {
     const d = data.now, u = p.u;
     use(8, gl.TEXTURE_2D, detailed ? maps.upper : data.upper, u.uU);
     use(10, gl.TEXTURE_2D, detailed ? maps.lower : data.lower, u.uL);
-    if (u.uN) use(11, gl.TEXTURE_3D, noise, u.uN);
+    use(11, gl.TEXTURE_3D, noise, u.uN);
     gl.uniform4f(u.uMap, d.mid[0], d.mid[1], d.half / Math.sinh(d.warp), d.warp);
     gl.uniform4f(u.uMove, ...(detailed ? [now.up[0] - mapped.up[0], now.up[1] - mapped.up[1], now.low[0] - mapped.low[0], now.low[1] - mapped.low[1]] : [...now.up, ...now.low]));
     gl.uniform4f(u.uBlow, ...now.blowUp, ...now.blowLow);
@@ -345,7 +345,5 @@ export function createClouds(gl, late, tri) {
     for (const k in progs || {}) gl.deleteProgram(progs[k].p);
     progs = noise = shade = maps = null;
   }
-  // are there passes left that would still make this picture better?
-  const more = () => !!data && marched !== "" && passes < PASSES;
-  return { set, more, prepare, over, bindShade, dispose, on: () => !!data };
+  return { set, prepare, over, bindShade, dispose };
 }

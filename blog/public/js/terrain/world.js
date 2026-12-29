@@ -537,9 +537,9 @@ export async function start(root, win = window, timeMode = "now") {
     // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
     if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
     // clouds as volumes: they shade the ground and grey the light themselves
-    const vol = solidNow() && !inv ? st.feed.frame(L, ms, c.eyeR, st.tier, st.moving) : null;
+    const vol = W && solidNow() && !inv ? st.feed.frame(L, ms, c.eyeR, st.tier, st.moving) : null;
     if (vol) L = vol.L;
-    L = tinted(L, (x) => smokeLight(vol ? { ...x, valley: W ? W.fog : 0 } : W ? { ...wxDim(x, W, W.baseKm != null && c.eye[1] > W.baseKm * c.exag), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
+    L = tinted(L, (x) => smokeLight(vol ? { ...x, valley: W.fog } : W ? { ...wxDim(x, W, W.baseKm != null && c.eye[1] > W.baseKm * c.exag), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
     // the moon at its true size and phase, dimmed by cloud and smoke like the sun
@@ -1377,7 +1377,7 @@ export async function start(root, win = window, timeMode = "now") {
   // applyWx never throws out: a snapshot the scene cannot use (or weather
   // programs that do not compile) turns weather off for this page view
   // the cloud grid: only where volumes are drawn, only for now
-  if (wxOn && root.dataset.worldVolumes !== "0") st.feed = createFeed({ win, renderer, later, url: root.dataset.worldCloudsSrc || "/api/clouds", onChange: () => { if (!st.lost) { set("worldCloudVolumes", st.feed.state()); applyWx(); kick(); } } });
+  if (wxOn && root.dataset.worldVolumes !== "0") st.feed = createFeed({ win, renderer, later, url: root.dataset.worldCloudsSrc || "/api/clouds", onChange: () => { set("worldCloudVolumes", st.feed.state()); applyWx(); kick(); } });
   function applyWx() {
     try {
       showWx();
