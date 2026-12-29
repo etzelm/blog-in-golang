@@ -393,10 +393,10 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
     float sheet = (1.0 - kind.y) * calm;
     if (sheet > 0.0) {
 float cell = nz(vec3(p, 6.0), 5.2, ds * 0.5).g;
-      float dome = smoothstep(0.1, 0.95, n) * 0.35 + smoothstep(0.2, 0.75, cell) * 0.5 + (all ? (d - 0.45) * 0.3 + (e - 0.45) * 0.14 : 0.0);
+      float dome = smoothstep(0.1, 0.95, n) * 0.35 + smoothstep(0.2, 0.75, cell) * 0.5 + (all ? (d - 0.45) * 0.6 + (e - 0.45) * 0.36 : 0.0);
       // lower and more broken where it thins out
       float roof = mix(1.0, mix(0.5, 0.62, smoothstep(2.0, 9.0, c.z)) + mix(0.5, 0.38, smoothstep(2.0, 9.0, c.z)) * dome, sheet);
-      s = mix(s, (roof - h) * 2.6, sheet);
+      s = mix(s, (roof - h) * 3.6, sheet);
     }
     wet = smoothstep(0.0, mix(0.22, 0.3, kind.y), s) * smoothstep(0.0, 0.06 + 0.3 * rag * (1.0 - 0.8 * kind.y), h) * (0.55 + 0.75 * h) * (0.6 + 0.9 * n) / (1.0 - 0.75 * open);
   }
