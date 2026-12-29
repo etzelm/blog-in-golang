@@ -98,6 +98,7 @@ const (
 	lowTopM    = 4600  // a liquid top below this is the low layer itself
 	lowSeenM   = 4500  // about where the top of a low layer under a high one is
 	crestX     = -12.0 // km: west of the summits another air mass begins
+	overheadKm = 12.0  // how far it is still as good as straight up
 	stationKm  = 32.0  // how far an airport's layer is taken to reach
 )
 
@@ -293,18 +294,19 @@ func Compose(in Input) *Field {
 	type low struct {
 		x, n float64
 		r    Reported
+		hang float64
 	}
 	var lows []low
 	var clear []low
 	for _, s := range in.Stations {
 		x, n := Km(s.Lat, s.Lon)
 		if r, ok := s.lowest(); ok {
-			lows = append(lows, low{x, n, r})
+			lows = append(lows, low{x: x, n: n, r: r})
 			if f.Report == "" {
 				f.Report = s.ID
 			}
 		} else if s.ClearUpTo > 0 {
-			clear = append(clear, low{x, n, Reported{BaseM: s.ClearUpTo}})
+			clear = append(clear, low{x: x, n: n, r: Reported{BaseM: s.ClearUpTo}})
 		}
 	}
 	westBase, westOk := in.Upwind.MoistBase(900, 90)
@@ -325,6 +327,10 @@ func Compose(in Input) *Field {
 	// what is left under the cold layer is a small difference of two large
 	// numbers: only its mean over some pixels says anything
 	even(rests, 3)
+	for k, l := range lows {
+		i := cellAt(l.x, l.n)
+		lows[k].hang = in.under(cols[i], math.Max(rests[i], 9*l.r.Cover))
+	}
 	for row := range N {
 		for col := range N {
 			x, n := MidX+Axis(col), MidN-Axis(row)
@@ -394,6 +400,22 @@ func Compose(in Input) *Field {
 						base, has = sbase, true
 					}
 				}
+				// an airport measures straight up. Away from it a low layer that has
+				// thinned out hangs from the cloud over it: its base rises toward its
+				// edge, and does not stay at the height reported kilometres away
+				if up.Tau > 0 && reach > 0.05 {
+					near, off, w := 0.0, 0.0, 0.0
+					for _, l := range lows {
+						d := (x-l.x)*(x-l.x) + (n-l.n)*(n-l.n)
+						near = math.Max(near, math.Exp(-d/(overheadKm*overheadKm)))
+						off += math.Exp(-d/(stationKm*stationKm)) * l.hang
+						w += math.Exp(-d / (stationKm * stationKm))
+					}
+					// counted from what the same sum gives over the airport itself
+					hang := sbase + in.under(c, tau) - off/w
+					// over the crest cloud sits on the mountains instead
+					base += math.Max(0, hang-base) * (1 - near) * ramp(crestX+4, crestX+14, x)
+				}
 				// the cold layer comes down to where the low one is: one cloud from there
 				// to the top. Shared between the two, so that neither has a hole here
 				if h := c.top - base; up.Tau > 0 && tau > 0.3 && has && floor < base && h > 0 && base >= float64(up.BaseM)-250 {
@@ -462,6 +484,13 @@ func Compose(in Input) *Field {
 	}
 	f.Lower.Ice = ramp(262, 245, in.Air.At(hl).K)
 	return f
+}
+
+// under is where a low layer of this depth would end that hangs from the cold
+// one in the column.
+func (in *Input) under(c column, tau float64) float64 {
+	high := c.top - Thickness(c.upTau, in.Air.At(c.top).K)
+	return high - Thickness(tau, in.Air.At(high-1500).K)
 }
 
 // even spreads each cell over its neighbours, n times.
@@ -590,14 +619,18 @@ func mean(v []float64, none float64) float64 {
 
 // Above is the column of one layer over a place.
 func (f *Field) Above(lat, lon float64, upper bool) Cell {
-	x, n := Km(lat, lon)
-	at := func(d float64) int {
-		u := math.Asinh(d/HalfKm*math.Sinh(warp)) / warp
-		return max(0, min(N-1, int(math.Floor((u+1)/2*N))))
-	}
-	i := at(MidN-n)*N + at(x-MidX)
+	i := cellAt(Km(lat, lon))
 	if upper {
 		return f.Upper.Cells[i]
 	}
 	return f.Lower.Cells[i]
+}
+
+// cellAt is the cell over a point (km), the nearest one at the edge.
+func cellAt(x, n float64) int {
+	at := func(d float64) int {
+		u := math.Asinh(d/HalfKm*math.Sinh(warp)) / warp
+		return max(0, min(N-1, int(math.Floor((u+1)/2*N))))
+	}
+	return at(MidN-n)*N + at(x-MidX)
 }
