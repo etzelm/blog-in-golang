@@ -21,7 +21,7 @@ It takes the newest `develop`, builds the site with recorded data, starts it on 
 | --- | --- |
 | `lh`, `use` | `measure.mjs`: Lighthouse, network logs, traces, frame times, memory, processor use in Chrome; response time over five new visits as a desktop and five as a phone, with the menu, the theme, the search, the scene's buttons and a link |
 | (after a miss) | when home misses its load time (L5) or response time (U1), `lh` and `use` run once more for home with still pictures in place of the live scene, about 6 more minutes. It has its own line under the table and its own `homeStills` part in `results.json`, and never counts as a pass or a miss |
-| `phone` | home on an emulated phone: weight in 30 s, heap |
+| `phone` | home on an emulated phone: weight in 30 s, heap; and on three fresh loads the heap at the start, after ten rounds to the foot and back, after 30 s of rest, after 20 and after 40 rounds, with what grew by kind |
 | `cases` | home's weight in both themes, by day and after dark in Bend, and with High pressed on a medium card; layout shift when somebody opens the work history on a slow line and reads on. Four windows at a time; the quality is given, not probed |
 | `pictures` | the real width and height of every picture in the articles, and layout shift when they arrive late, while the reader is in the text below the first one |
 | `memory` | ten visits home and away, three times over, heap after a forced clean-up: with Chrome's back-button cache on, cleaned only at the start and the end (as `limits.md` words it) and after every visit (the reviewer's way), and with that cache off |

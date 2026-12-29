@@ -132,13 +132,16 @@ async function pictures() {
 }
 
 // the heap by constructor: how many and their own size (not what they keep alive)
-async function byKind(cdp) {
+async function kinds(cdp) {
   let text = ""; const on = (e) => { text += e.chunk; };
   cdp.on("HeapProfiler.addHeapSnapshotChunk", on); await cdp.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false }); cdp.off("HeapProfiler.addHeapSnapshotChunk", on);
   const s = JSON.parse(text), f = s.snapshot.meta.node_fields, kinds = s.snapshot.meta.node_types[0], [T, N, S] = ["type", "name", "self_size"].map((k) => f.indexOf(k)), sum = new Map();
   for (let i = 0; i < s.nodes.length; i += f.length) { const t = kinds[s.nodes[i + T]], k = t === "object" || t === "native" ? s.strings[s.nodes[i + N]].slice(0, 60) : `(${t})`, v = sum.get(k) || [0, 0]; v[0]++; v[1] += s.nodes[i + S]; sum.set(k, v); }
-  return [...sum].sort((a, b) => b[1][1] - a[1][1]).slice(0, 15).map(([k, [n, b]]) => `${k}: ${n}, ${(b / 1e6).toFixed(2)} MB`);
+  return sum;
 }
+const byKind = async (cdp) => { const sum = await kinds(cdp);
+  return [...sum].sort((a, b) => b[1][1] - a[1][1]).slice(0, 15).map(([k, [n, b]]) => `${k}: ${n}, ${(b / 1e6).toFixed(2)} MB`);
+};
 
 // ---- ten visits home and away, with Chrome's back-button cache on (cleaned up only
 // at the start and the end, and after every visit) and off
@@ -164,6 +167,32 @@ async function visits(cacheOn, n, everyVisit) {
     r.restoredFromCache = await page.evaluate(() => (location.pathname === "/" ? !!window.__restored : null)).catch(() => null);
     return r;
   } finally { await browser.close().catch(() => {}); drop(profile); }
+}
+// ---- ten rounds to the foot and back at phone size, on three fresh loads. The
+// start is read when the scene is live and nothing loads or moves any more; then
+// after ten rounds, after 30 s of rest, after ten more and after twenty more: a leak keeps climbing,
+// a store that fills up stops.
+// The first load has no heap snapshot before its last reading, because taking one
+// cleans up more than a visit does.
+const scrolls = (n) => inWindow("phone", "light", { hour: NIGHT }, async (page, cdp) => {
+  let last = Date.now(), requests = 0; cdp.on("Network.requestWillBeSent", () => { last = Date.now(); requests++; }); cdp.on("Network.loadingFinished", () => { last = Date.now(); });
+  await cdp.send("Performance.enable"); await page.goto(site + "/", { waitUntil: "load" }); const loaded = Date.now(), since = () => +((Date.now() - loaded) / 1000).toFixed(1); await settled(page); const liveAt = since();
+  const drawn = async () => (await world(page)).draws, quiet = async () => { const a = await drawn(); await sleep(5000); return { idleNetwork: +((Date.now() - last) / 1000).toFixed(1), drawsIn5s: (await drawn()) - a }; };
+  await sleep(25000 - (Date.now() - loaded)); let q = await quiet(); while ((q.idleNetwork < 5 || q.drawsIn5s > 3) && since() < 75) q = await quiet();
+  const w = await world(page), layers = await page.evaluate(() => { const d = document.documentElement.dataset; return Object.fromEntries(["worldDetail", "worldFine", "worldLand", "worldTreeCount", "worldHouses", "worldLamps", "worldMilkyway", "worldLakes", "worldWx"].map((k) => [k, d[k]])); });
+  const r = { load: n, startSettled: w.state === "live" && q.idleNetwork >= 5 && q.drawsIn5s <= 3, liveAt, startAt: since(), ...q, world: w, layers, requestsBefore: requests }, by = {};
+  const rounds = async () => { for (let i = 0; i < 10; i++) { await page.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight * 0.8) { scrollTo(0, y); await new Promise((f) => setTimeout(f, 60)); } scrollTo(0, 0); }); await sleep(200); } await sleep(5000); };
+  const read = async (k, snap) => { r[k] = await heap(cdp); if (snap) by[k] = await kinds(cdp).catch(() => null); };
+  await read("start", n > 1); await rounds(); r.requestsDuringRounds = requests - r.requestsBefore; await read("after10", n > 1); await sleep(30000); await read("rested"); await rounds(); await read("after20", true); await rounds(); await rounds(); await read("after40", true); r.worldAfter = await world(page);
+  const top = (a, b) => (a && b ? [...new Set([...a.keys(), ...b.keys()])].map((k) => [k, ((b.get(k) || [0, 0])[1] - (a.get(k) || [0, 0])[1]) / 1e6]).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 12).map(([k, v]) => `${k}: ${v > 0 ? "+" : ""}${v.toFixed(2)} MB`) : undefined);
+  r.growthByKind = { startTo10: top(by.start, by.after10), from10To20: top(by.after10, by.after20), from20To40: top(by.after20, by.after40) };
+  r.heapByKind = by.after40 && [...by.after40].sort((a, b) => b[1][1] - a[1][1]).slice(0, 15).map(([k, [c, b]]) => `${k}: ${c}, ${(b / 1e6).toFixed(2)} MB`);
+  return r;
+});
+async function phoneAll() {
+  await phone();
+  const all = await Promise.all([1, 2, 3].map(async (n) => { await sleep((n - 1) * 3000); return scrolls(n).catch((e) => ({ load: n, failed: String(e).split("\n")[0].slice(0, 200) })); }));
+  write("phone-scrolls.json", all);
 }
 async function memory() {
   // three rounds: the margin is thin, so one reading doesn't settle it
@@ -239,7 +268,7 @@ async function redraw() {
   } finally { await browser.close().catch(() => {}); drop(profile); }
 }
 
-const parts = { phone, cases, pictures, memory, visits: firstVisits, redraw };
+const parts = { phone: phoneAll, cases, pictures, memory, visits: firstVisits, redraw };
 if (!parts[part] || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site || "") || !out) { console.error("usage: node extra.mjs phone|cases|pictures|memory|visits|redraw http://127.0.0.1:port folder"); process.exit(2); }
 if (!chrome) { console.error("Chrome is not installed"); process.exit(3); }
 await parts[part]().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });
