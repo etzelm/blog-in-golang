@@ -48,6 +48,19 @@ describe("the cloud grid", () => {
     expect(carried(layer({ wind, wave: 1 }), 600)[0]).toBeLessThan(2);
     expect(carried(layer({ wind, wave: 1, ice: 1 }), 600)[0]).toBeGreaterThan(carried(layer({ wind, wave: 1 }), 600)[0]);
   });
+  it("puts no part of a cloud under the land", () => {
+    const at = [];
+    const free = decodeClouds(gridBody({ low: [0.5, 2, 9] })), over = decodeClouds(gridBody({ low: [0.5, 2, 9] }), (x, n) => { at.push([x, n]); return n > 0 ? 1250 : null; });
+    const base = (d, i) => (d.lower.px[i * 4 + 1] / 255) * HEIGHT_KM;
+    const last = free.n * free.n - 1;
+    expect(base(free, 0)).toBeLessThan(0.6);
+    expect(base(over, last)).toBe(base(free, last));
+    expect(base(over, 0)).toBeCloseTo(1.25, 1);
+    // north-west corner first, in local km
+    expect(at[0][0]).toBeLessThan(at[1][0]);
+    expect(at[0][1]).toBeGreaterThan(at[at.length - 1][1]);
+    expect(decodeClouds(gridBody({ low: [0.5, 2, 9] }), () => 4000).lower.px[1]).toBe(free.lower.px[0] - 1);
+  });
   it("goes from one scan to the next", () => {
     const a = decodeClouds(gridBody({ low: [3, 4, 9] }));
     const b = decodeClouds(gridBody({ up: [8, 10, 2], low: [2, 5, 9], time: "2026-12-28T22:51:00Z", head: { cover: 1, lower: layer({ broken: 1, split: 0.5, wind: [30, 5] }) } }));

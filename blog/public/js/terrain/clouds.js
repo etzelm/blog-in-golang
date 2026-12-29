@@ -42,8 +42,9 @@ function between4(p, m, x, y) {
 }
 
 // decodeClouds checks the body and turns it into two RGBA textures: top, base,
-// depth code; or null for anything it cannot use
-export function decodeClouds(buf) {
+// depth code; or null for anything it cannot use. ground: the land's height (m)
+// at local km, null where it is not known
+export function decodeClouds(buf, ground = () => null) {
   let head;
   const n0 = buf ? buf.byteLength : 0;
   if (!(n0 > 8)) return null;
@@ -63,6 +64,7 @@ export function decodeClouds(buf) {
   if (n % 2 || n0 !== 8 + len + cells * 3) return null;
   const span = { upper: [99, 0], lower: [99, 0] };
   const tex = {};
+  const km = (i) => half * Math.sinh((((i + 0.5) / n) * 2 - 1) * warp) / Math.sinh(warp);
   let from = 8 + len;
   const plane = (m) => {
     const p = undo2(new Uint8Array(buf, from, m * m), m);
@@ -75,7 +77,10 @@ export function decodeClouds(buf) {
     const s = span[name];
     for (let i = 0; i < cells; i++) {
       const x = i % n, y = Math.floor(i / n);
-      const top = between4(tops, n / 2, x, y), b = Math.min(between4(bases, n / 2, x, y), Math.max(0, top - 1));
+      const top = between4(tops, n / 2, x, y);
+      // no part of a cloud is under the land: all its depth is over it
+      const land = depth[i] ? ground(mid[0] + km(x), mid[1] - km(y)) : null;
+      const b = Math.min(Math.max(between4(bases, n / 2, x, y), land === null ? 0 : Math.round(land / 1000 / HEIGHT_KM * 255)), Math.max(0, top - 1));
       px.set([top, b, depth[i], 255], i * 4);
       if (!depth[i]) continue;
       s[0] = Math.min(s[0], (b / 255) * HEIGHT_KM);

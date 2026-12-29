@@ -7,7 +7,7 @@ export const FADE_MS = 20000;
 export const FEED_TIMEOUT_MS = 10000;
 const POLL_MS = 60, BUILD_MS = 20000;
 
-export function createFeed({ win, renderer, later, onChange, url, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
+export function createFeed({ win, renderer, later, onChange, url, ground, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
   const s = { state: "off", cur: null, next: null, since: 0, busy: null, lib: null };
   const drop = () => {
     if (s.cur) renderer.setVolumes(null);
@@ -55,7 +55,7 @@ export function createFeed({ win, renderer, later, onChange, url, load = () => P
     if (body) {
       try {
         if (!s.lib) await code();
-        if (!ac.signal.aborted) show(s.lib.decodeClouds(body));
+        if (!ac.signal.aborted) show(s.lib.decodeClouds(body, ground));
       } catch (e) {
         // this device cannot draw them: not tried again on this page
         if (!ac.signal.aborted) {

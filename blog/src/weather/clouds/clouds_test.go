@@ -486,3 +486,12 @@ func TestThinLowCloudIsAVeilUnlessThePictureShowsGaps(t *testing.T) {
 		t.Errorf("small clouds with gaps between: %v", s)
 	}
 }
+
+func TestADimLowDeckKeepsItsDepth(t *testing.T) {
+	water, ice := sky(3000, 6, 1, 270), sky(9000, 6, 4, 240)
+	water.Scan.Vis, ice.Scan.Vis = all(0.08), all(0.08)
+	near(t, "stratus", float64(Compose(water).Above(bendLat, bendLon, false).Tau), 6, 0.3)
+	if c := Compose(ice).Above(bendLat, bendLon, true); c.Tau > 2 {
+		t.Errorf("ice no brighter than the land is thin: %v", c.Tau)
+	}
+}

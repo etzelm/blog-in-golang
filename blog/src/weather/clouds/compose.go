@@ -225,7 +225,9 @@ func (in *Input) depth(c *column, lat, lon float64) {
 	default:
 		c.tau = math.Max(vis, math.Min(ir, 3)*0.5)
 	}
-	c.tau = in.dark(c.x, c.y, c.tau)
+	// only ice is that faint at a real depth of 1: a sheet of stratus lit by a low
+	// sun is hardly brighter than the land and still hides it
+	c.tau += (in.dark(c.x, c.y, c.tau) - c.tau) * c.ice
 	c.upTau = c.tau
 	if !c.opaque && !math.IsNaN(ir) {
 		c.upTau = math.Min(c.tau, ir)

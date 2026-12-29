@@ -1426,7 +1426,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   // applyWx never throws out: a snapshot the scene cannot use (or weather
   // programs that do not compile) turns weather off for this page view
   // the cloud grid: only where volumes are drawn, only for now
-  if (wxOn && root.dataset.worldVolumes !== "0") st.feed = createFeed({ win, renderer, later, url: root.dataset.worldCloudsSrc || "/api/clouds", onChange: () => { set("worldCloudVolumes", st.feed.state()); applyWx(); kick(); } });
+  if (wxOn && root.dataset.worldVolumes !== "0") st.feed = createFeed({ win, renderer, later, ground: hAt, url: root.dataset.worldCloudsSrc || "/api/clouds", onChange: () => { set("worldCloudVolumes", st.feed.state()); applyWx(); kick(); } });
   function applyWx() {
     try {
       showWx();
