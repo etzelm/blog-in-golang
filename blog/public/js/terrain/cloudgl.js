@@ -293,6 +293,7 @@ export function createClouds(gl, late, tri) {
       gl.uniform4fv(u.uMurk, light.murk);
       gl.uniform1f(u.uClear, C.clear || 0.01);
       gl.uniform1f(u.uExpo, light.exposure);
+      gl.uniform1f(u.uOver, light.over);
       gl.uniform1f(u.uStep, C.step || Q.step);
       gl.uniform3fv(u.uZenith, L.zenith);
       gl.uniform3fv(u.uHorizon, L.horizon);

@@ -209,7 +209,14 @@ export function cloudLight(L, down, beam = 1) {
   const ground = sky.map((v, k) => 0.18 * down * (v + (sun[3 + k] * up) / Math.PI));
   // the air under the clouds: their own grey, and what still gets through
   const murk = sky.map((v, k) => (v + (sun[3 + k] * up) / Math.PI) * down * (1 - beam) * 0.6);
-  return { sun, sky, ground, murk: [...murk, beam], dir, exposure: e };
+  // sunlit land is shown darker than a sky of the same light would be, as the eye
+  // takes each for itself: a cloud looked down on goes with the land (snow in
+  // the sun, shaders.js SHINE)
+  const white = (lumOf(sky) + (lumOf([sun[3], sun[4], sun[5]]) * up) / Math.PI) * e;
+  const S = (L.sunOpen || L.sun).map((v) => Math.pow(v, 2.2)), G = L.amb.map((v) => Math.pow(v, 2.2));
+  const land = Math.min(0.9, Math.pow(lumOf(S) * Math.max(0, L.dir[1]) + lumOf(G), 1 / 1.65) * 1.12);
+  const over = day && L.lin ? 1 + (Math.min(1, -Math.log(1 - toLin(land)) / Math.max(1e-6, white)) - 1) * L.lin : 1;
+  return { sun, sky, ground, murk: [...murk, beam], dir, exposure: e, over };
 }
 
 // under(L, d): the clear sky's light changed for the ground below the clouds d.
@@ -604,6 +611,7 @@ uniform vec3 uGroundE;
 uniform vec4 uTowns[2];
 uniform vec3 uTownE;
 uniform float uExpo;
+uniform float uOver;
 uniform float uStep;
 uniform float uPass;
 uniform vec4 uMurk;
@@ -670,6 +678,7 @@ void main() {
   if (dir.y < -1e-4) end = max(uEye.y - 1.1 * uExag, 0.0) / -dir.y;
   if (!open) end = hit;
   gGain = uAtmW > 0.0 ? 1.0 + uLow * exp(-degrees(asin(clamp(dir.y, 0.0, 1.0))) / ${RIM_DEG.toFixed(1)}) : 1.0;
+  gGain *= mix(1.0, uOver, smoothstep(0.0, 0.16, -dir.y));
   float mu = dot(dir, uSunDir);
   float one = 0.72 * hg(mu, 0.82) + 0.28 * hg(mu, -0.12);
   float two = hg(mu, 0.62), few = hg(mu, 0.3);
