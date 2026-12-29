@@ -300,7 +300,7 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
   float ice = 0.0, wet = 0.0;
   float calm = 1.0 - 0.75 * kind.z;
   if (kind.x > 0.02) {
-    float s = q.x + (1.0 - h) * 3.0;
+    float s = q.x + (1.0 - h) * 1.6;
     float a = nz(vec3(s * 0.28, q.y, P.z * 0.8), 21.0, ds * 0.6).b;
     float b = all ? nz(vec3(s * 0.22, q.y, P.z * 1.2) + 7.0, 6.5, ds * 0.6).b : 0.68;
     float swell = all ? nz(vec3(p, P.z * 0.5), 46.0, ds).a : 0.41;
@@ -636,7 +636,9 @@ void main() {
     w = uEye + dir * s;
     P = vec3(w.x, -w.z, w.y / uExag + bend(length(w.xz - uEye.xz)));
     float hu, hl;
-    float du = densU(P, cu, ds, true, hu), dl = densL(P, cl, ds, true, hl);
+    // finer than one step: the passes of a still picture each look elsewhere
+    // inside it, and a pixel is far smaller
+    float du = densU(P, cu, ds * 0.4, true, hu), dl = densL(P, cl, ds * 0.4, true, hl);
     // half of what ice crystals scatter goes on almost straight ahead: that light
     // still shows the sky behind (delta scaling)
     du *= 1.0 - 0.5 * uKindU.x;
