@@ -439,14 +439,17 @@ ${FIELD}
 // mean over a cell stays as measured
 float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds, float tau) {
   vec2 q = vec2(dot(p, flow), dot(p, vec2(-flow.y, flow.x)));
-  float a = nz(vec3(q, z), 19.0, ds).a - 0.41;
-  float b = nz(vec3(q, z + 5.0), 6.1, ds).a - 0.41;
+  float a = nz(vec3(q.x * 0.6, q.y, z), 19.0, ds).a - 0.41;
+  float b = nz(vec3(q.x * 0.5, q.y, z + 5.0), 6.1, ds).a - 0.41;
   // rolls and cells in water cloud, combed fibres in ice
   float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.7 + (nz(vec3(q, z + 8.0), 1.3, ds).r - 0.56) * 0.7;
   float ice = nz(vec3(q.x * 0.16, q.y, z), 11.0, ds * 0.5).b * 0.65 + nz(vec3(q.x * 0.2, q.y, z + 2.0), 4.3, ds * 0.5).b * 0.35 - 0.68;
+  // a deep deck is nearly even, drawn out along the wind; separate clouds and
+  // thin ones are not
+  float deck = mix(0.42, 1.0, max(kind.y, 1.0 - smoothstep(4.0, 20.0, tau)));
   // the thinner a veil, the more of it is streaks with open sky between
   float open = kind.x * (1.0 - smoothstep(0.3, 2.0, tau));
-  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * 1.3, ice * mix(7.0, 18.0, open), kind.x)) * mix(1.0, 0.75, kind.z), mix(-1.8, -3.5, open), mix(1.0, 1.4, max(kind.y, kind.x))) - 0.25 - 0.6 * open);
+  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * mix(0.6, 1.3, kind.y), ice * mix(7.0, 18.0, open), kind.x)) * mix(1.0, 0.75, kind.z) * deck, mix(mix(-0.9, -1.8, max(kind.x, kind.y)), -3.5, open), mix(1.0, 1.4, max(kind.y, kind.x))) - 0.25 - 0.6 * open);
 }
 // where a cloud ends is only known to a pixel of the satellite: the edge is
 // frayed inside that, along the wind for ice
