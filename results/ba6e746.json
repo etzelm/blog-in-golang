@@ -1,0 +1,1628 @@
+{
+ "kit": 2,
+ "commit": "ba6e7462bf18014ede1faa8f9ae90ed5448a4387",
+ "ref": "ba6e7462bf18014ede1faa8f9ae90ed5448a4387",
+ "at": "2026-12-29T00:33:20.046Z",
+ "minutes": 45,
+ "complete": true,
+ "parts": [
+  "lh",
+  "use",
+  "phone",
+  "cases",
+  "pictures",
+  "memory",
+  "redraw",
+  "safari"
+ ],
+ "machine": {
+  "os": "Darwin 27.3.0 arm64",
+  "cpu": "Apple M2 Max",
+  "cores": 12,
+  "ram": "32 GB"
+ },
+ "power": "battery",
+ "limits": "unchanged",
+ "counts": {
+  "pass": 25,
+  "miss": 1,
+  "unmeasured": 8
+ },
+ "mustMisses": 1,
+ "table": [
+  {
+   "id": "L1",
+   "check": "Lighthouse performance",
+   "limit": "90+",
+   "result": "worst 100 home phone",
+   "status": "pass"
+  },
+  {
+   "id": "L2",
+   "check": "Lighthouse accessibility",
+   "limit": "90+",
+   "result": "worst 98 article phone",
+   "status": "pass"
+  },
+  {
+   "id": "L3",
+   "check": "Lighthouse best practices",
+   "limit": "90+",
+   "result": "worst 100 home phone",
+   "status": "pass"
+  },
+  {
+   "id": "L4",
+   "check": "Lighthouse SEO",
+   "limit": "90+",
+   "result": "worst 91 posts phone",
+   "status": "pass"
+  },
+  {
+   "id": "L5",
+   "check": "Largest paint, lab",
+   "limit": "2.5 s",
+   "result": "worst 1.80 s category phone",
+   "status": "pass"
+  },
+  {
+   "id": "L6",
+   "check": "Layout shift, lab",
+   "limit": "0.1",
+   "result": "worst 0.007 home phone",
+   "status": "pass"
+  },
+  {
+   "id": "L7",
+   "check": "Blocking time, lab (info)",
+   "limit": "200 ms",
+   "result": "worst 32 ms home phone",
+   "status": "pass"
+  },
+  {
+   "id": "U1",
+   "check": "Slowest press, 5 new visits, desktop",
+   "limit": "200 ms",
+   "result": "48 ms home",
+   "status": "pass",
+   "window": "not covered"
+  },
+  {
+   "id": "U1",
+   "check": "Same with the menu, phone (emulated)",
+   "limit": "200 ms",
+   "result": "56 ms home",
+   "status": "pass",
+   "window": "not covered"
+  },
+  {
+   "id": "U2",
+   "check": "Layout shift, whole visit",
+   "limit": "0.1",
+   "result": "0.0027 home",
+   "status": "pass"
+  },
+  {
+   "id": "U2",
+   "check": "Work history read on a slow line",
+   "limit": "0.1",
+   "result": "0 phone, 0 tablet, 0.004 desktop",
+   "status": "pass"
+  },
+  {
+   "id": "U2",
+   "check": "Articles whose pictures come late",
+   "limit": "0.1",
+   "result": "worst 0.009 /article/5 desktop (8 of 8 visits)",
+   "status": "pass"
+  },
+  {
+   "id": "U3",
+   "check": "Middle frame moving, Chrome on Mac",
+   "limit": "33 ms",
+   "result": "another window was in front, 3 tries",
+   "status": "unmeasured",
+   "window": "another window was in front"
+  },
+  {
+   "id": "U3",
+   "check": "Middle frame moving, Safari on Mac",
+   "limit": "33 ms",
+   "result": "only one of two loads",
+   "status": "unmeasured",
+   "window": "in front"
+  },
+  {
+   "id": "U4",
+   "check": "Slowest 5% of frames (info)",
+   "limit": "50 ms",
+   "result": "Chrome -, Safari - ms",
+   "status": "unmeasured"
+  },
+  {
+   "id": "U5",
+   "check": "Longest task, first 30 s (info)",
+   "limit": "200 ms",
+   "result": "55 ms home",
+   "status": "pass"
+  },
+  {
+   "id": "W1",
+   "check": "Home on a phone (emulated), both themes",
+   "limit": "1600 KiB",
+   "result": "at most 568 KiB, light night",
+   "status": "pass"
+  },
+  {
+   "id": "W2",
+   "check": "Home on a desktop, all lights, High",
+   "limit": "2667 KiB",
+   "result": "at most 2470 KiB, light night (2 of 6 cases)",
+   "status": "unmeasured"
+  },
+  {
+   "id": "W3",
+   "check": "Posts, category, article, contact",
+   "limit": "1000 KiB",
+   "result": "274 KiB posts",
+   "status": "pass"
+  },
+  {
+   "id": "W4",
+   "check": "JavaScript on any page",
+   "limit": "170 KiB",
+   "result": "140 KiB home",
+   "status": "pass"
+  },
+  {
+   "id": "W5",
+   "check": "Home before the largest paint (info)",
+   "limit": "500 KiB",
+   "result": "191 KiB",
+   "status": "pass"
+  },
+  {
+   "id": "R1",
+   "check": "Heap, home, phone (emulated)",
+   "limit": "50 MB",
+   "result": "17.1 MB",
+   "status": "pass"
+  },
+  {
+   "id": "R1",
+   "check": "Heap, home, desktop",
+   "limit": "100 MB",
+   "result": "18.7 MB home",
+   "status": "pass"
+  },
+  {
+   "id": "R2",
+   "check": "Heap growth, ten scrolls",
+   "limit": "10% or <5 MB",
+   "result": "18.7 to 18.6 MB",
+   "status": "pass"
+  },
+  {
+   "id": "R2",
+   "check": "Heap growth, ten visits, 3 times",
+   "limit": "10% or <5 MB",
+   "result": "+2.6, +2.6, +2.6 MB from 18.7",
+   "status": "pass"
+  },
+  {
+   "id": "R2",
+   "check": "Same, cleaned up after every visit",
+   "limit": "10% or <5 MB",
+   "result": "+2.7, +2.8, +3.3 MB from 18.7",
+   "status": "pass"
+  },
+  {
+   "id": "R2",
+   "check": "Same, back-button cache off",
+   "limit": "10% or <5 MB",
+   "result": "-0.1 MB from 18.7",
+   "status": "pass"
+  },
+  {
+   "id": "R2",
+   "check": "Same, phone (emulated), 3 loads",
+   "limit": "10% or <5 MB",
+   "result": "+6, +6, +5.9 MB; after 40: +6.1, +6.1, +6.1",
+   "status": "miss"
+  },
+  {
+   "id": "R4",
+   "check": "Graphics memory, home (info, whole Mac)",
+   "limit": "1024 MB",
+   "result": "about -61 MB more",
+   "status": "unmeasured"
+  },
+  {
+   "id": "P1",
+   "check": "Home at rest, main thread",
+   "limit": "2% of a core",
+   "result": "another window was in front, 3 tries",
+   "status": "unmeasured",
+   "window": "another window was in front"
+  },
+  {
+   "id": "P2",
+   "check": "Home at rest, all processes",
+   "limit": "10% of a core",
+   "result": "another window was in front, 3 tries",
+   "status": "unmeasured",
+   "window": "another window was in front"
+  },
+  {
+   "id": "P3",
+   "check": "Other pages at rest",
+   "limit": "1% of a core",
+   "result": "0.04% posts",
+   "status": "pass"
+  },
+  {
+   "id": "P4",
+   "check": "Hidden tab draws nothing",
+   "limit": "0 frames",
+   "result": "0 frames",
+   "status": "pass"
+  },
+  {
+   "id": "B3",
+   "check": "Scene in Safari on Mac",
+   "limit": "live, stays live",
+   "result": "live, tier 3, only one of two loads",
+   "status": "unmeasured"
+  }
+ ],
+ "answers": [
+  {
+   "q": "memory",
+   "text": "Memory: 18.7 to 21.3 MB with the back-button cache, 18.7 to 18.6 without: no growth this time."
+  },
+  {
+   "q": "article pictures",
+   "text": "Pictures in the articles: 21 measured, 11 are 2 to 1, 10 another shape (sizes in results.json)."
+  },
+  {
+   "q": "Safari redraws",
+   "text": "Safari redraws a second: 3.36 at 5 to 30 s, 0.25 after 30 s; Chrome 3.84 and 0.1: the opening camera move was counted, not rest."
+  }
+ ],
+ "misses": [
+  {
+   "id": "R2",
+   "page": "home, ten scrolls",
+   "form": "phone",
+   "value": 6,
+   "limit": "10% or under 5 MB",
+   "rested": 6,
+   "after20": 6.1,
+   "after40": 6.1
+  },
+  {
+   "id": "R2",
+   "page": "home, ten scrolls",
+   "form": "phone",
+   "value": 6,
+   "limit": "10% or under 5 MB",
+   "rested": 6,
+   "after20": 6,
+   "after40": 6.1
+  },
+  {
+   "id": "R2",
+   "page": "home, ten scrolls",
+   "form": "phone",
+   "value": 5.9,
+   "limit": "10% or under 5 MB",
+   "rested": 5.9,
+   "after20": 6,
+   "after40": 6.1
+  }
+ ],
+ "homeStills": {
+  "ran": false,
+  "why": "home met its load and response time limits"
+ },
+ "details": {
+  "windows": {
+   "atRest": {
+    "clean": false,
+    "window": "another window was in front",
+    "tries": 3,
+    "looks": [
+     {
+      "in front": 1,
+      "covered": 14,
+      "uncovered": 1
+     },
+     {
+      "covered": 17,
+      "in front": 1
+     },
+     {
+      "covered": 18
+     }
+    ]
+   },
+   "moving": {
+    "clean": false,
+    "window": "another window was in front",
+    "tries": 3,
+    "looks": [
+     {
+      "covered": 12
+     },
+     {
+      "in front": 3,
+      "covered": 11
+     },
+     {
+      "covered": 14
+     }
+    ]
+   },
+   "redraws": {
+    "clean": true,
+    "window": "in front",
+    "tries": 1,
+    "looks": [
+     {
+      "in front": 33
+     }
+    ]
+   },
+   "safariWarm": {
+    "clean": true,
+    "window": "in front",
+    "tries": 2,
+    "looks": {
+     "in front": 45
+    }
+   },
+   "safariTries": [
+    [
+     "safari-cold-0",
+     "no answer from the page",
+     {
+      "in front": 24,
+      "covered": 70,
+      "uncovered": 1
+     }
+    ],
+    [
+     "safari-warm-0",
+     "no answer from the page",
+     {
+      "covered": 94
+     }
+    ],
+    [
+     "safari-cold-1",
+     "no answer from the page",
+     {
+      "in front": 11,
+      "covered": 83
+     }
+    ],
+    [
+     "safari-warm-1",
+     "ok",
+     {
+      "in front": 45
+     }
+    ]
+   ]
+  },
+  "audits": {},
+  "heaviest": {
+   "home": [
+    "1412 KiB /public/terrain/detail/terrain-detail-t3.jpg",
+    "360 KiB /public/terrain/terrain-core-fine.bin",
+    "115 KiB /public/terrain/terrain-wide.bin",
+    "85 KiB /public/terrain/terrain-core.bin",
+    "69 KiB /public/terrain/roads.bin",
+    "40 KiB /public/terrain/landcover.bin",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "26 KiB /public/terrain/water.bin",
+    "25 KiB /public/terrain/stars.bin",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2"
+   ],
+   "posts": [
+    "66 KiB /public/images/posts/SRE-cover-800.webp",
+    "43 KiB /public/images/posts/EMR-cover-800.webp",
+    "31 KiB /public/images/posts/IAC-cover-800.webp",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "25 KiB /public/images/posts/RG-cover-800.webp",
+    "23 KiB /public/images/posts/GS-cover-800.webp",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "14 KiB /public/css/site-min.css",
+    "6 KiB /public/js/site.js",
+    "5 KiB /posts"
+   ],
+   "category": [
+    "66 KiB /public/images/posts/SRE-cover-800.webp",
+    "31 KiB /public/images/posts/IAC-cover-800.webp",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "25 KiB /public/images/posts/RG-cover-800.webp",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "14 KiB /public/css/site-min.css",
+    "6 KiB /public/js/site.js",
+    "5 KiB /category/Disciplines",
+    "5 KiB /public/js/fx.js",
+    "2 KiB /public/terrain/skyline.svg"
+   ],
+   "article": [
+    "75 KiB /public/images/posts/IAC-article-2000.webp",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "14 KiB /public/css/site-min.css",
+    "8 KiB /article/5",
+    "6 KiB /public/js/site.js",
+    "5 KiB /public/js/fx.js",
+    "2 KiB /public/terrain/skyline.svg",
+    "2 KiB /public/js/theme-init.js",
+    "1 KiB /public/site.webmanifest"
+   ],
+   "contact": [
+    "169 KiB files.mitchelletzel.com",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "14 KiB /public/css/site-min.css",
+    "6 KiB /public/js/site.js",
+    "5 KiB /public/js/fx.js",
+    "4 KiB /contact",
+    "2 KiB /public/terrain/skyline.svg",
+    "2 KiB /public/js/theme-init.js",
+    "1 KiB /public/site.webmanifest"
+   ],
+   "home phone": [
+    "69 KiB /public/terrain/roads.bin",
+    "40 KiB /public/terrain/landcover.bin",
+    "34 KiB /public/terrain/terrain-wide-small.bin",
+    "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+    "27 KiB /public/terrain/terrain-core-small.bin",
+    "26 KiB /public/terrain/water.bin",
+    "25 KiB /public/terrain/stars.bin",
+    "23 KiB /public/fonts/geist-mono-latin-wght-normal.woff2",
+    "18 KiB /public/js/terrain/world.js",
+    "15 KiB /public/terrain/stills/featured-narrow-dark.avif"
+   ]
+  },
+  "firstVisit": null,
+  "memory": {
+   "cacheOn": [
+    {
+     "startMB": 18.7,
+     "endMB": 21.3,
+     "growthMB": 2.6,
+     "documents": 9,
+     "buffersMB": [
+      13,
+      8.9
+     ],
+     "restoredFromCache": true,
+     "heapByKind": [
+      "system / JSArrayBufferData: 646, 8.65 MB",
+      "(array): 60193, 7.50 MB",
+      "(number): 435896, 5.08 MB",
+      "Object: 44818, 2.28 MB",
+      "(code): 21051, 1.79 MB",
+      "(object shape): 18302, 1.23 MB",
+      "Array: 58634, 0.94 MB",
+      "blink::GridSizingTrackCollection: 352, 0.62 MB",
+      "(closure): 21549, 0.61 MB",
+      "blink::ComputedStyle: 7150, 0.51 MB",
+      "blink::ComputedStyleBase::StyleMiscData: 5043, 0.44 MB",
+      "system / PropertyCell: 20058, 0.40 MB",
+      "blink::ComputedStyleBase::StyleSurroundData: 1119, 0.35 MB",
+      "blink::PhysicalBoxFragment: 3583, 0.34 MB",
+      "blink::HeapVectorBacking<blink::HarfBuzzRunGlyphData>: 1552, 0.34 MB"
+     ]
+    },
+    {
+     "startMB": 18.7,
+     "endMB": 21.3,
+     "growthMB": 2.6,
+     "documents": 9,
+     "buffersMB": [
+      13,
+      8.9
+     ],
+     "restoredFromCache": true,
+     "heapByKind": [
+      "system / JSArrayBufferData: 646, 8.65 MB",
+      "(array): 60193, 7.50 MB",
+      "(number): 435897, 5.08 MB",
+      "Object: 44819, 2.28 MB",
+      "(code): 21059, 1.79 MB",
+      "(object shape): 18301, 1.23 MB",
+      "Array: 58634, 0.94 MB",
+      "blink::GridSizingTrackCollection: 352, 0.62 MB",
+      "(closure): 21549, 0.61 MB",
+      "blink::ComputedStyle: 7151, 0.51 MB",
+      "blink::ComputedStyleBase::StyleMiscData: 5041, 0.44 MB",
+      "system / PropertyCell: 20058, 0.40 MB",
+      "blink::ComputedStyleBase::StyleSurroundData: 1123, 0.35 MB",
+      "blink::PhysicalBoxFragment: 3583, 0.34 MB",
+      "blink::HeapVectorBacking<blink::HarfBuzzRunGlyphData>: 1552, 0.34 MB"
+     ]
+    },
+    {
+     "startMB": 18.7,
+     "endMB": 21.3,
+     "growthMB": 2.6,
+     "documents": 9,
+     "buffersMB": [
+      13,
+      8.9
+     ],
+     "restoredFromCache": true,
+     "heapByKind": [
+      "system / JSArrayBufferData: 645, 8.64 MB",
+      "(array): 60192, 7.50 MB",
+      "(number): 435887, 5.08 MB",
+      "Object: 44816, 2.28 MB",
+      "(code): 21052, 1.79 MB",
+      "(object shape): 18301, 1.23 MB",
+      "Array: 58633, 0.94 MB",
+      "blink::GridSizingTrackCollection: 352, 0.62 MB",
+      "(closure): 21549, 0.61 MB",
+      "blink::ComputedStyle: 7182, 0.52 MB",
+      "blink::ComputedStyleBase::StyleMiscData: 5054, 0.44 MB",
+      "system / PropertyCell: 20058, 0.40 MB",
+      "blink::ComputedStyleBase::StyleSurroundData: 1126, 0.35 MB",
+      "blink::PhysicalBoxFragment: 3583, 0.34 MB",
+      "blink::HeapVectorBacking<blink::HarfBuzzRunGlyphData>: 1552, 0.34 MB"
+     ]
+    }
+   ],
+   "cleanedEveryVisit": [
+    {
+     "startMB": 18.7,
+     "endMB": 21.4,
+     "growthMB": 2.7,
+     "documents": 9,
+     "buffersMB": [
+      13,
+      8.9
+     ],
+     "restoredFromCache": true,
+     "eachVisitMB": [
+      19.8,
+      21.9,
+      24.7,
+      21.6,
+      23.3,
+      22.8,
+      22.6,
+      24,
+      24.4,
+      22.7
+     ],
+     "heapByKind": [
+      "system / JSArrayBufferData: 645, 8.64 MB",
+      "(array): 60353, 7.51 MB",
+      "(number): 435899, 5.08 MB",
+      "Object: 44815, 2.28 MB",
+      "(code): 23295, 1.89 MB",
+      "(object shape): 18224, 1.23 MB",
+      "Array: 58624, 0.94 MB",
+      "blink::GridSizingTrackCollection: 352, 0.62 MB",
+      "(closure): 21549, 0.61 MB",
+      "blink::ComputedStyle: 7104, 0.51 MB",
+      "blink::ComputedStyleBase::StyleMiscData: 5014, 0.44 MB",
+      "system / PropertyCell: 20058, 0.40 MB",
+      "blink::HeapVectorBacking<blink::HarfBuzzRunGlyphData>: 1565, 0.34 MB",
+      "blink::ComputedStyleBase::StyleSurroundData: 1099, 0.34 MB",
+      "blink::PhysicalBoxFragment: 3591, 0.34 MB"
+     ]
+    },
+    {
+     "startMB": 18.7,
+     "endMB": 21.5,
+     "growthMB": 2.8,
+     "documents": 9,
+     "buffersMB": [
+      13,
+      8.9
+     ],
+     "restoredFromCache": true,
+     "eachVisitMB": [
+      20.4,
+      22.1,
+      25,
+      24.1,
+      24.8,
+      23.2,
+      24.3,
+      24.6,
+      21.8,
+      22.4
+     ],
+     "heapByKind": [
+      "system / JSArrayBufferData: 645, 8.65 MB",
+      "(array): 60351, 7.51 MB",
+      "(number): 435902, 5.08 MB",
+      "Object: 44815, 2.28 MB",
+      "(code): 23210, 1.92 MB",
+      "(object shape): 18223, 1.23 MB",
+      "Array: 58623, 0.94 MB",
+      "blink::GridSizingTrackCollection: 352, 0.62 MB",
+      "(closure): 21549, 0.61 MB",
+      "blink::ComputedStyle: 7181, 0.52 MB",
+      "blink::ComputedStyleBase::StyleMiscData: 5068, 0.45 MB",
+      "system / PropertyCell: 20058, 0.40 MB",
+      "blink::ComputedStyleBase::StyleSurroundData: 1143, 0.36 MB",
+      "blink::PhysicalBoxFragment: 3583, 0.34 MB",
+      "blink::HeapVectorBacking<blink::HarfBuzzRunGlyphData>: 1552, 0.34 MB"
+     ]
+    },
+    {
+     "startMB": 18.7,
+     "endMB": 22,
+     "growthMB": 3.3,
+     "documents": 9,
+     "buffersMB": [
+      13,
+      8.9
+     ],
+     "restoredFromCache": true,
+     "eachVisitMB": [
+      19.8,
+      24,
+      23.6,
+      23.8,
+      21.7,
+      21.7,
+      22.5,
+      24.2,
+      21.7,
+      23.9
+     ],
+     "heapByKind": [
+      "system / JSArrayBufferData: 645, 8.64 MB",
+      "(array): 60352, 7.51 MB",
+      "(number): 435900, 5.08 MB",
+      "Object: 44815, 2.28 MB",
+      "(code): 23293, 1.89 MB",
+      "(object shape): 18223, 1.23 MB",
+      "Array: 58623, 0.94 MB",
+      "blink::GridSizingTrackCollection: 352, 0.62 MB",
+      "(closure): 21549, 0.61 MB",
+      "blink::ComputedStyle: 7168, 0.52 MB",
+      "blink::ComputedStyleBase::StyleMiscData: 5065, 0.45 MB",
+      "system / PropertyCell: 20058, 0.40 MB",
+      "blink::ComputedStyleBase::StyleSurroundData: 1136, 0.35 MB",
+      "blink::PhysicalBoxFragment: 3583, 0.34 MB",
+      "blink::HeapVectorBacking<blink::HarfBuzzRunGlyphData>: 1552, 0.34 MB"
+     ]
+    }
+   ],
+   "cacheOff": [
+    {
+     "startMB": 18.7,
+     "endMB": 18.6,
+     "growthMB": -0.1,
+     "documents": 3,
+     "buffersMB": [
+      13,
+      8.9
+     ],
+     "restoredFromCache": false
+    }
+   ]
+  },
+  "phoneScrolls": [
+   {
+    "load": 1,
+    "startSettled": true,
+    "liveAt": 0.8,
+    "startAt": 30,
+    "idleNetwork": 29.2,
+    "drawsIn5s": 1,
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "3",
+     "tierWhy": "probe",
+     "draws": 252,
+     "coarse": true,
+     "view": "412x839@2.625"
+    },
+    "layers": {
+     "worldLand": "full",
+     "worldTreeCount": "30767",
+     "worldHouses": "15910",
+     "worldLamps": "13944",
+     "worldMilkyway": "1",
+     "worldLakes": "117",
+     "worldWx": "fixture"
+    },
+    "requestsBefore": 58,
+    "start": {
+     "heapMB": 17.1,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 3.7
+    },
+    "requestsDuringRounds": 6,
+    "after10": {
+     "heapMB": 23.1,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.2
+    },
+    "rested": {
+     "heapMB": 23.1,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.2
+    },
+    "after20": {
+     "heapMB": 23.2,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.2
+    },
+    "after40": {
+     "heapMB": 23.2,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.2
+    },
+    "worldAfter": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "3",
+     "tierWhy": "probe",
+     "draws": 1489,
+     "coarse": true,
+     "view": "412x839@2.625"
+    },
+    "growthByKind": {
+     "from20To40": [
+      "(code): +0.04 MB",
+      "blink::ComputedStyleBase::StyleSurroundData: -0.02 MB",
+      "blink::CachedMatchedProperties: -0.02 MB",
+      "blink::ComputedStyleBase::StyleBoxData: -0.01 MB",
+      "blink::ComputedStyle: -0.01 MB",
+      "blink::ComputedStyleBase::StyleMiscData: -0.01 MB",
+      "blink::ComputedStyleBase::StyleInheritedData: -0.01 MB",
+      "(array): +0.01 MB",
+      "blink::ComputedStyleBase::StyleMisc2Data: -0.01 MB",
+      "system / WeakArrayList: +0.01 MB",
+      "Array: +0.01 MB",
+      "blink::ComputedStyleBase::StyleVisitedData: -0.01 MB"
+     ]
+    },
+    "heapByKind": [
+     "system / JSArrayBufferData: 779, 15.88 MB",
+     "(array): 79263, 8.90 MB",
+     "(number): 556529, 6.50 MB",
+     "Object: 54987, 2.86 MB",
+     "(code): 19300, 1.86 MB",
+     "Array: 77943, 1.25 MB",
+     "(object shape): 6205, 0.39 MB",
+     "system / ExternalStringData: 618, 0.31 MB",
+     "(string): 568179, 0.30 MB",
+     "system / FunctionTemplateInfo: 4098, 0.26 MB",
+     "(closure): 7686, 0.22 MB",
+     "blink::GridSizingTrackCollection: 80, 0.14 MB",
+     "blink::ComputedStyle: 1597, 0.11 MB",
+     "system / PropertyCell: 5110, 0.10 MB",
+     "blink::HeapHashTableBacking<blink::HashTable<cppgc::internal: 618, 0.10 MB"
+    ]
+   },
+   {
+    "load": 2,
+    "startSettled": true,
+    "liveAt": 0.8,
+    "startAt": 30,
+    "idleNetwork": 29.1,
+    "drawsIn5s": 1,
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "3",
+     "tierWhy": "probe",
+     "draws": 251,
+     "coarse": true,
+     "view": "412x839@2.625"
+    },
+    "layers": {
+     "worldLand": "full",
+     "worldTreeCount": "30767",
+     "worldHouses": "15910",
+     "worldLamps": "13944",
+     "worldMilkyway": "1",
+     "worldLakes": "117",
+     "worldWx": "fixture"
+    },
+    "requestsBefore": 58,
+    "start": {
+     "heapMB": 17.1,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 3.7
+    },
+    "requestsDuringRounds": 6,
+    "after10": {
+     "heapMB": 23.1,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.2
+    },
+    "rested": {
+     "heapMB": 23.1,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.2
+    },
+    "after20": {
+     "heapMB": 23.1,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.2
+    },
+    "after40": {
+     "heapMB": 23.2,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.2
+    },
+    "worldAfter": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "3",
+     "tierWhy": "probe",
+     "draws": 1475,
+     "coarse": true,
+     "view": "412x839@2.625"
+    },
+    "growthByKind": {
+     "startTo10": [
+      "system / JSArrayBufferData: +12.49 MB",
+      "(array): +2.62 MB",
+      "(number): +1.85 MB",
+      "Object: +0.79 MB",
+      "Array: +0.41 MB",
+      "(code): +0.10 MB",
+      "Uint8Array: +0.07 MB",
+      "ArrayBuffer: +0.06 MB",
+      "blink::HeapHashTableBacking<blink::HashTable<cppgc::internal: +0.04 MB",
+      "WebGLBuffer: +0.04 MB",
+      "system / PropertyArray: +0.03 MB",
+      "(closure): +0.02 MB"
+     ],
+     "from10To20": [
+      "(code): +0.04 MB",
+      "(array): +0.01 MB",
+      "blink::CalculationExpressionPixelsAndPercentNode: +0.01 MB",
+      "system / WeakArrayList: +0.00 MB",
+      "blink::CalculationValue: +0.00 MB",
+      "blink::HashTrieNode<blink::CSSVariableData>: +0.00 MB",
+      "Array: +0.00 MB",
+      "blink::CalculationExpressionOperationNode: +0.00 MB",
+      "blink::HeapVectorBacking<std::pair<cppgc::internal::BasicMem: +0.00 MB",
+      "blink::HeapVectorBacking<cppgc::internal::BasicMember<blink:: -0.00 MB",
+      "blink::HeapHashTableBacking<blink::HashTable<cppgc::internal: +0.00 MB",
+      "blink::HeapVectorBacking<cppgc::internal::BasicMember<const : +0.00 MB"
+     ],
+     "from20To40": [
+      "(code): +0.05 MB",
+      "blink::HeapHashTableBacking<blink::HashTable<cppgc::internal: -0.02 MB",
+      "blink::HashTrieNode<blink::CSSVariableData>: -0.01 MB",
+      "(array): +0.01 MB",
+      "blink::CalculationExpressionPixelsAndPercentNode: -0.01 MB",
+      "Array: +0.01 MB",
+      "system / WeakArrayList: +0.01 MB",
+      "blink::HeapHashTableBacking<blink::HashTable<unsigned int, b: -0.01 MB",
+      "blink::CalculationValue: -0.01 MB",
+      "blink::CalculationExpressionOperationNode: -0.00 MB",
+      "blink::HeapVectorBacking<std::pair<cppgc::internal::BasicMem: -0.00 MB",
+      "blink::HeapVectorBacking<cppgc::internal::BasicMember<const : -0.00 MB"
+     ]
+    },
+    "heapByKind": [
+     "system / JSArrayBufferData: 779, 15.88 MB",
+     "(array): 79264, 8.91 MB",
+     "(number): 556524, 6.50 MB",
+     "Object: 54987, 2.86 MB",
+     "(code): 19315, 1.86 MB",
+     "Array: 77944, 1.25 MB",
+     "(object shape): 6204, 0.39 MB",
+     "system / ExternalStringData: 618, 0.31 MB",
+     "(string): 568174, 0.30 MB",
+     "system / FunctionTemplateInfo: 4098, 0.26 MB",
+     "(closure): 7686, 0.22 MB",
+     "blink::GridSizingTrackCollection: 80, 0.14 MB",
+     "blink::ComputedStyle: 1590, 0.11 MB",
+     "system / PropertyCell: 5110, 0.10 MB",
+     "blink::ImmutableCSSPropertyValueSet: 806, 0.10 MB"
+    ]
+   },
+   {
+    "load": 3,
+    "startSettled": true,
+    "liveAt": 1.7,
+    "startAt": 30,
+    "idleNetwork": 27.8,
+    "drawsIn5s": 1,
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "3",
+     "tierWhy": "probe",
+     "draws": 244,
+     "coarse": true,
+     "view": "412x839@2.625"
+    },
+    "layers": {
+     "worldLand": "full",
+     "worldTreeCount": "30767",
+     "worldHouses": "15910",
+     "worldLamps": "13944",
+     "worldMilkyway": "1",
+     "worldLakes": "117",
+     "worldWx": "fixture"
+    },
+    "requestsBefore": 58,
+    "start": {
+     "heapMB": 17.1,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 3.7
+    },
+    "requestsDuringRounds": 6,
+    "after10": {
+     "heapMB": 23,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.1
+    },
+    "rested": {
+     "heapMB": 23,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.1
+    },
+    "after20": {
+     "heapMB": 23.1,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.1
+    },
+    "after40": {
+     "heapMB": 23.2,
+     "documents": 3,
+     "nodes": 1794,
+     "listeners": 71,
+     "buffersMB": 16.1
+    },
+    "worldAfter": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "3",
+     "tierWhy": "probe",
+     "draws": 1467,
+     "coarse": true,
+     "view": "412x839@2.625"
+    },
+    "growthByKind": {
+     "startTo10": [
+      "system / JSArrayBufferData: +12.45 MB",
+      "(array): +2.62 MB",
+      "(number): +1.85 MB",
+      "Object: +0.79 MB",
+      "Array: +0.41 MB",
+      "(code): +0.10 MB",
+      "Uint8Array: +0.07 MB",
+      "ArrayBuffer: +0.06 MB",
+      "WebGLBuffer: +0.04 MB",
+      "system / PropertyArray: +0.03 MB",
+      "blink::HeapHashTableBacking<blink::HashTable<cppgc::internal: +0.03 MB",
+      "DOMRectReadOnly: +0.02 MB"
+     ],
+     "from10To20": [
+      "(code): +0.04 MB",
+      "blink::HeapHashTableBacking<blink::HashTable<cppgc::internal: +0.02 MB",
+      "blink::HashTrieNode<blink::CSSVariableData>: +0.01 MB",
+      "blink::CalculationExpressionPixelsAndPercentNode: +0.01 MB",
+      "blink::CalculationValue: +0.01 MB",
+      "blink::HeapHashTableBacking<blink::HashTable<unsigned int, b: +0.01 MB",
+      "blink::HeapVectorBacking<std::pair<cppgc::internal::BasicMem: +0.01 MB",
+      "blink::CalculationExpressionOperationNode: +0.01 MB",
+      "(array): +0.00 MB",
+      "Array: +0.00 MB",
+      "blink::HeapVectorBacking<blink::GeometryMapperClipCache::Cli: +0.00 MB",
+      "system / WeakArrayList: +0.00 MB"
+     ],
+     "from20To40": [
+      "(code): +0.05 MB",
+      "blink::ComputedStyleBase::StyleSurroundData: +0.03 MB",
+      "blink::HeapHashTableBacking<blink::HashTable<cppgc::internal: -0.02 MB",
+      "blink::CachedMatchedProperties: +0.02 MB",
+      "blink::ComputedStyleBase::StyleBoxData: +0.02 MB",
+      "blink::ComputedStyle: +0.01 MB",
+      "blink::ComputedStyleBase::StyleInheritedData: +0.01 MB",
+      "blink::ComputedStyleBase::StyleMiscData: +0.01 MB",
+      "blink::HashTrieNode<blink::CSSVariableData>: +0.01 MB",
+      "blink::CalculationExpressionPixelsAndPercentNode: -0.01 MB",
+      "(array): +0.01 MB",
+      "blink::ComputedStyleBase::StyleMisc2Data: +0.01 MB"
+     ]
+    },
+    "heapByKind": [
+     "system / JSArrayBufferData: 779, 15.84 MB",
+     "(array): 79259, 8.90 MB",
+     "(number): 556527, 6.50 MB",
+     "Object: 54986, 2.86 MB",
+     "(code): 19314, 1.86 MB",
+     "Array: 77939, 1.25 MB",
+     "(object shape): 6201, 0.39 MB",
+     "system / ExternalStringData: 618, 0.31 MB",
+     "(string): 568177, 0.30 MB",
+     "system / FunctionTemplateInfo: 4098, 0.26 MB",
+     "(closure): 7686, 0.22 MB",
+     "blink::GridSizingTrackCollection: 80, 0.14 MB",
+     "blink::ComputedStyle: 1797, 0.13 MB",
+     "blink::ComputedStyleBase::StyleMiscData: 1253, 0.11 MB",
+     "blink::ComputedStyleBase::StyleSurroundData: 336, 0.10 MB"
+    ]
+   }
+  ],
+  "pictures": {
+   "late": [
+    {
+     "article": "/article/5",
+     "form": "desktop",
+     "shift": 0.0088,
+     "wholeVisit": 0.0088
+    },
+    {
+     "article": "/article/4",
+     "form": "desktop",
+     "shift": 0,
+     "wholeVisit": 0
+    },
+    {
+     "article": "/article/3",
+     "form": "desktop",
+     "shift": 0,
+     "wholeVisit": 0
+    },
+    {
+     "article": "/article/2",
+     "form": "desktop",
+     "shift": 0,
+     "wholeVisit": 0
+    },
+    {
+     "article": "/article/0",
+     "form": "desktop",
+     "shift": 0,
+     "wholeVisit": 0
+    },
+    {
+     "article": "/article/5",
+     "form": "phone",
+     "shift": 0,
+     "wholeVisit": 0
+    },
+    {
+     "article": "/article/4",
+     "form": "phone",
+     "shift": 0,
+     "wholeVisit": 0
+    },
+    {
+     "article": "/article/3",
+     "form": "phone",
+     "shift": 0,
+     "wholeVisit": 0
+    },
+    {
+     "article": "/article/2",
+     "form": "phone",
+     "shift": 0,
+     "wholeVisit": 0
+    },
+    {
+     "article": "/article/0",
+     "form": "phone",
+     "shift": 0,
+     "wholeVisit": 0
+    }
+   ],
+   "sizes": [
+    "1000x671 /posts/IAC/IAC-article2-1000.png (/article/5, text)",
+    "1000x500 /posts/IAC/IAC-article3-1000.png (/article/5, text)",
+    "1000x1000 /posts/IAC/IAC-article4-1000.png (/article/5, text)",
+    "1000x500 /posts/EMR/EMR-slide1-1000.png (/article/4, slider)",
+    "1000x500 /posts/EMR/EMR-slide2-1000.png (/article/4, slider)",
+    "1000x500 /posts/EMR/EMR-slide3-1000.png (/article/4, slider)",
+    "1000x500 /posts/EMR/EMR-slide4-1000.png (/article/4, slider)",
+    "1000x500 /posts/EMR/EMR-slide5-1000.png (/article/4, slider)",
+    "1000x500 /posts/EMR/EMR-slide6-1000.png (/article/4, slider)",
+    "1000x500 /posts/EMR/EMR-slide7-1000.png (/article/4, slider)",
+    "1000x500 /posts/RG/RG-article2-1000.png (/article/3, text)",
+    "1000x500 /posts/RG/RG-article3-1000.png (/article/3, text)",
+    "1000x500 /posts/RG/RG-article4-1000.png (/article/3, text)",
+    "512x512 /public/images/icons/icon-one.svg (/article/2, text, center-image-small)",
+    "512x512 /public/images/icons/icon-two.svg (/article/2, text, center-image-small)",
+    "940x408 /posts/SRE/SRE-second-lesson.png (/article/2, text)",
+    "512x512 /public/images/icons/icon-three.svg (/article/2, text, center-image-small)",
+    "600x600 /posts/SRE/SRE-post-mortem.png (/article/2, text, center-image-medium)",
+    "512x512 /public/images/icons/icon-four.svg (/article/2, text, center-image-small)",
+    "512x512 /public/images/icons/icon-five.svg (/article/2, text, center-image-small)",
+    "800x610 /posts/SRE/SRE-elim-toil.png (/article/2, text, center-image-long)"
+   ]
+  },
+  "safari": {
+   "warm": {
+    "window": {
+     "clean": true,
+     "window": "in front",
+     "tries": 2,
+     "looks": {
+      "in front": 45
+     }
+    },
+    "startRate": 3.36,
+    "restRate": 0.25,
+    "perFiveSeconds": [
+     30.52,
+     14.95,
+     0.6,
+     0.2,
+     0.4,
+     0,
+     0.4,
+     0,
+     0.4,
+     0,
+     4.18
+    ],
+    "pointerMoved": 0,
+    "pointerSame": 0,
+    "bodySizeChanges": 1
+   }
+  },
+  "chromeRedraws": {
+   "window": {
+    "clean": true,
+    "window": "in front",
+    "tries": 1,
+    "looks": [
+     {
+      "in front": 33
+     }
+    ]
+   },
+   "startRate": 3.84,
+   "restRate": 0.1
+  },
+  "weights": [
+   {
+    "form": "desktop",
+    "theme": "dark",
+    "time": "day",
+    "high": false,
+    "pressed": 0,
+    "kib": 2363,
+    "sky": "day",
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "3",
+     "tierWhy": "probe",
+     "draws": 232,
+     "coarse": false,
+     "view": "1440x900@2"
+    },
+    "files": [
+     "1412 KiB /public/terrain/detail/terrain-detail-t3.jpg",
+     "360 KiB /public/terrain/terrain-core-fine.bin",
+     "115 KiB /public/terrain/terrain-wide.bin",
+     "85 KiB /public/terrain/terrain-core.bin",
+     "69 KiB /public/terrain/roads.bin",
+     "40 KiB /public/terrain/landcover.bin"
+    ]
+   },
+   {
+    "form": "desktop",
+    "theme": "dark",
+    "time": "night",
+    "high": false,
+    "pressed": 0,
+    "kib": 2443,
+    "sky": "night",
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "1",
+     "tierWhy": "adapt-down",
+     "draws": 224,
+     "coarse": false,
+     "view": "1440x900@2"
+    },
+    "files": [
+     "1412 KiB /public/terrain/detail/terrain-detail-t3.jpg",
+     "360 KiB /public/terrain/terrain-core-fine.bin",
+     "115 KiB /public/terrain/terrain-wide.bin",
+     "85 KiB /public/terrain/terrain-core.bin",
+     "69 KiB /public/terrain/roads.bin",
+     "47 KiB /public/terrain/milkyway.bin"
+    ]
+   },
+   {
+    "form": "desktop",
+    "theme": "light",
+    "time": "day",
+    "high": false,
+    "pressed": 0,
+    "kib": 2390,
+    "sky": "day",
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "2",
+     "tierWhy": "adapt-down",
+     "draws": 215,
+     "coarse": false,
+     "view": "1440x900@2"
+    },
+    "files": [
+     "1412 KiB /public/terrain/detail/terrain-detail-t3.jpg",
+     "360 KiB /public/terrain/terrain-core-fine.bin",
+     "115 KiB /public/terrain/terrain-wide.bin",
+     "85 KiB /public/terrain/terrain-core.bin",
+     "69 KiB /public/terrain/roads.bin",
+     "46 KiB /public/terrain/stills/hero-wide-light.avif"
+    ]
+   },
+   {
+    "form": "desktop",
+    "theme": "light",
+    "time": "night",
+    "high": false,
+    "pressed": 0,
+    "kib": 2470,
+    "sky": "night",
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "3",
+     "tierWhy": "probe",
+     "draws": 239,
+     "coarse": false,
+     "view": "1440x900@2"
+    },
+    "files": [
+     "1412 KiB /public/terrain/detail/terrain-detail-t3.jpg",
+     "360 KiB /public/terrain/terrain-core-fine.bin",
+     "115 KiB /public/terrain/terrain-wide.bin",
+     "85 KiB /public/terrain/terrain-core.bin",
+     "69 KiB /public/terrain/roads.bin",
+     "47 KiB /public/terrain/milkyway.bin"
+    ]
+   },
+   {
+    "form": "desktop",
+    "theme": "dark",
+    "time": "night",
+    "high": true,
+    "pressed": 2,
+    "kib": 2548,
+    "sky": "night",
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "2",
+     "tierWhy": "adapt-down",
+     "draws": 316,
+     "coarse": false,
+     "view": "1440x900@2"
+    },
+    "files": [
+     "1177 KiB /public/terrain/detail/terrain-detail-t3-next.avif",
+     "360 KiB /public/terrain/terrain-core-fine.bin",
+     "340 KiB /public/terrain/detail/terrain-detail-t2.jpg",
+     "115 KiB /public/terrain/terrain-wide.bin",
+     "85 KiB /public/terrain/terrain-core.bin",
+     "69 KiB /public/terrain/roads.bin"
+    ]
+   },
+   {
+    "form": "desktop",
+    "theme": "light",
+    "time": "night",
+    "high": true,
+    "pressed": 2,
+    "kib": 2575,
+    "sky": "night",
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "2",
+     "tierWhy": "adapt-down",
+     "draws": 320,
+     "coarse": false,
+     "view": "1440x900@2"
+    },
+    "files": [
+     "1177 KiB /public/terrain/detail/terrain-detail-t3-next.avif",
+     "360 KiB /public/terrain/terrain-core-fine.bin",
+     "340 KiB /public/terrain/detail/terrain-detail-t2.jpg",
+     "115 KiB /public/terrain/terrain-wide.bin",
+     "85 KiB /public/terrain/terrain-core.bin",
+     "69 KiB /public/terrain/roads.bin"
+    ]
+   },
+   {
+    "form": "phone",
+    "theme": "dark",
+    "time": "night",
+    "high": false,
+    "pressed": 0,
+    "kib": 538,
+    "sky": "night",
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "3",
+     "tierWhy": "probe",
+     "draws": 237,
+     "coarse": true,
+     "view": "412x839@2.625"
+    },
+    "files": [
+     "69 KiB /public/terrain/roads.bin",
+     "47 KiB /public/terrain/milkyway.bin",
+     "40 KiB /public/terrain/landcover.bin",
+     "34 KiB /public/terrain/terrain-wide-small.bin",
+     "29 KiB /public/fonts/geist-latin-wght-normal.woff2",
+     "27 KiB /public/terrain/terrain-core-small.bin"
+    ]
+   },
+   {
+    "form": "phone",
+    "theme": "light",
+    "time": "night",
+    "high": false,
+    "pressed": 0,
+    "kib": 568,
+    "sky": "night",
+    "world": {
+     "state": "live",
+     "why": "webgl2",
+     "tier": "3",
+     "tierWhy": "probe",
+     "draws": 239,
+     "coarse": true,
+     "view": "412x839@2.625"
+    },
+    "files": [
+     "69 KiB /public/terrain/roads.bin",
+     "47 KiB /public/terrain/milkyway.bin",
+     "44 KiB /public/terrain/stills/featured-narrow-light.avif",
+     "40 KiB /public/terrain/landcover.bin",
+     "34 KiB /public/terrain/terrain-wide-small.bin",
+     "29 KiB /public/fonts/geist-latin-wght-normal.woff2"
+    ]
+   }
+  ],
+  "presses": {
+   "home": {
+    "desktop": {
+     "each": [
+      48,
+      48,
+      64,
+      48,
+      56
+     ],
+     "middle": 48,
+     "slowest": [
+      "Rendering quality: Low",
+      "Switch to light theme",
+      "Rendering quality: Low",
+      "search-btn js-only",
+      "Switch to dark theme"
+     ]
+    },
+    "phone": {
+     "each": [
+      64,
+      56,
+      56,
+      48,
+      48
+     ],
+     "middle": 56,
+     "slowest": [
+      "Play animation",
+      "btn world-explore",
+      "btn world-explore",
+      "Switch to light theme",
+      "Switch to light theme"
+     ]
+    },
+    "window": {
+     "clean": true,
+     "window": "not covered",
+     "tries": 1,
+     "looks": [
+      {
+       "uncovered": 1,
+       "in front": 53
+      }
+     ]
+    }
+   },
+   "posts": {
+    "desktop": {
+     "each": [
+      32,
+      32,
+      32,
+      32,
+      32
+     ],
+     "middle": 32,
+     "slowest": [
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme"
+     ]
+    },
+    "phone": {
+     "each": [
+      48,
+      56,
+      48,
+      56,
+      48
+     ],
+     "middle": 48,
+     "slowest": [
+      "Switch to light theme",
+      "search-btn js-only",
+      "Switch to light theme",
+      "Switch to light theme",
+      "Switch to dark theme"
+     ]
+    }
+   },
+   "category": {
+    "desktop": {
+     "each": [
+      32,
+      32,
+      32,
+      32,
+      32
+     ],
+     "middle": 32,
+     "slowest": [
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme"
+     ]
+    },
+    "phone": {
+     "each": [
+      48,
+      56,
+      56,
+      56,
+      56
+     ],
+     "middle": 56,
+     "slowest": [
+      "Switch to dark theme",
+      "Switch to light theme",
+      "search-btn js-only",
+      "Switch to light theme",
+      "Switch to light theme"
+     ]
+    }
+   },
+   "article": {
+    "desktop": {
+     "each": [
+      32,
+      32,
+      32,
+      32,
+      32
+     ],
+     "middle": 32,
+     "slowest": [
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme"
+     ]
+    },
+    "phone": {
+     "each": [
+      56,
+      56,
+      56,
+      48,
+      56
+     ],
+     "middle": 56,
+     "slowest": [
+      "search-btn js-only",
+      "Switch to light theme",
+      "Switch to light theme",
+      "Switch to light theme",
+      "Switch to light theme"
+     ]
+    }
+   },
+   "contact": {
+    "desktop": {
+     "each": [
+      32,
+      32,
+      32,
+      32,
+      32
+     ],
+     "middle": 32,
+     "slowest": [
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme",
+      "Switch to dark theme"
+     ]
+    },
+    "phone": {
+     "each": [
+      48,
+      56,
+      48,
+      48,
+      48
+     ],
+     "middle": 48,
+     "slowest": [
+      "Switch to light theme",
+      "search-btn js-only",
+      "Switch to light theme",
+      "Switch to light theme",
+      "Switch to light theme"
+     ]
+    }
+   }
+  }
+ },
+ "notes": [
+  "safari: cold load unmeasured (no answer from the page)"
+ ]
+}
