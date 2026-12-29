@@ -379,25 +379,28 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
     vec4 w = kind.y > 0.05 ? nz(vec3(p, 3.0), 41.0, 0.0) : vec4(0.0, 0.0, 0.0, 0.41);
     p += (w.ga - vec2(0.48, 0.41)) * 14.0 * kind.y;
     float n = nz(vec3(p, P.z * 1.3 * kind.y), 7.3, ds * 0.5).r;
-    float d = all ? nz(vec3(p, P.z * 1.2) + 3.0, 2.3, ds * 0.6).g : 0.48;
-    float e = all ? nz(vec3(p, P.z * 1.1) + 9.0, 0.9, ds * 0.6).g : 0.48;
+    // a sheet is made of rounded cells, about as wide as it is deep or twice
+    // that, with lower cloud between them: its top is a sharp skin over that,
+    // lower and more broken where it thins out
+    float sheet = (1.0 - kind.y) * calm, roof = 1.0, bump = 0.0;
+    if (sheet > 0.02) {
+      float low = mix(0.5, 0.62, smoothstep(2.0, 9.0, c.z));
+      bump = (1.0 - low) * sheet;
+      roof = mix(1.0, low, sheet) + bump * (smoothstep(0.1, 0.95, n) * 0.35 + smoothstep(0.2, 0.75, nz(vec3(p, 6.0), 5.2, ds * 0.5).g) * 0.5);
+    }
+    // the fine noise only moves that skin: no need of it well under or over
+    bool rough = all && (sheet < 0.99 || abs(h - roof) < 0.3);
+    float d = rough ? nz(vec3(p, P.z * 1.2) + 3.0, 2.3, ds * 0.6).g : 0.48;
+    float e = rough ? nz(vec3(p, P.z * 1.1) + 9.0, 0.9, ds * 0.6).g : 0.48;
+    if (all) roof += bump * ((d - 0.45) * 0.6 + (e - 0.45) * 0.36);
     // separate cells (kind.y) leave gaps, as many as the airport counts; a sheet
     // only has a billowed top
     float open = kind.y * (0.76 - (w.a - 0.41) * 1.1);
     float s = (n - open) / (1.0 - open) + 0.55 * smoothstep(0.4, 0.0, kind.y) - 0.75 * h * h * calm;
     s -= ((1.0 - d) * mix(0.34, 0.62, kind.y) + (1.0 - e) * mix(0.2, 0.42, kind.y) - 0.1 - 0.27 * kind.y) * calm * (0.35 + h);
     // the underside is ragged, not cut off; that of a fair weather cloud is flat
-    float rag = all ? nz(vec3(p, P.z * 0.9) + 5.0, 3.7, ds).r : 0.56;
-    // a sheet is made of rounded cells, about as wide as it is deep or twice
-    // that, with lower cloud between them: its top is a sharp skin over that
-    float sheet = (1.0 - kind.y) * calm;
-    if (sheet > 0.0) {
-float cell = nz(vec3(p, 6.0), 5.2, ds * 0.5).g;
-      float dome = smoothstep(0.1, 0.95, n) * 0.35 + smoothstep(0.2, 0.75, cell) * 0.5 + (all ? (d - 0.45) * 0.6 + (e - 0.45) * 0.36 : 0.0);
-      // lower and more broken where it thins out
-      float roof = mix(1.0, mix(0.5, 0.62, smoothstep(2.0, 9.0, c.z)) + mix(0.5, 0.38, smoothstep(2.0, 9.0, c.z)) * dome, sheet);
-      s = mix(s, (roof - h) * 3.6, sheet);
-    }
+    float rag = all && h < 0.36 ? nz(vec3(p, P.z * 0.9) + 5.0, 3.7, ds).r : 0.56;
+    s = mix(s, (roof - h) * 3.6, sheet);
     wet = smoothstep(0.0, mix(0.22, 0.3, kind.y), s) * smoothstep(0.0, 0.06 + 0.3 * rag * (1.0 - 0.8 * kind.y), h) * (0.55 + 0.75 * h) * (0.6 + 0.9 * n) / (1.0 - 0.75 * open);
   }
   return mix(wet, ice, kind.x);
