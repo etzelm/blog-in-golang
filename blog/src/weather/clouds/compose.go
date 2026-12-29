@@ -219,10 +219,28 @@ func (in *Input) depth(c *column, lat, lon float64) {
 	default:
 		c.tau = math.Max(vis, math.Min(ir, 3)*0.5)
 	}
+	c.tau = in.dark(c.x, c.y, c.tau)
 	c.upTau = c.tau
 	if !c.opaque && !math.IsNaN(ir) {
 		c.upTau = math.Min(c.tau, ir)
 	}
+}
+
+// dark keeps the depth to what the picture itself allows. The product gives thin
+// cirrus a depth near 1 even where the land shows as dark as with nothing over
+// it. Bare land here sends back about 15 percent of the sunlight or more, and ice
+// cloud adds about 0.04 for each unit of depth (one scattering, seen from the
+// satellite at 53 degrees).
+func (in *Input) dark(x, y, tau float64) float64 {
+	if !in.day() || in.Scan.Vis == nil || in.SunAlt < 8 {
+		return tau
+	}
+	r := in.Scan.Vis.smooth(x, y, func(v float64) float64 { return v })
+	if math.IsNaN(r) {
+		return tau
+	}
+	most := math.Max(0.05, (r-0.15*math.Sin(in.SunAlt*math.Pi/180))/0.04)
+	return math.Min(tau, most+(tau-most)*ramp(0.8, 1.6, most))
 }
 
 // The optical depth from sunlight is not used with the sun under 5 degrees.

@@ -67,7 +67,8 @@ export function decodeClouds(buf) {
     const top = plane(n), base = plane(n / 2), depth = plane(n);
     const s = span[name];
     for (let i = 0; i < cells; i++) {
-      const b = base[(Math.floor(i / n) >> 1) * (n / 2) + ((i % n) >> 1)];
+      // the base comes for four cells at once: under the lowest top of them too
+      const b = Math.min(base[(Math.floor(i / n) >> 1) * (n / 2) + ((i % n) >> 1)], Math.max(0, top[i] - 1));
       px.set([top[i], b, depth[i], 255], i * 4);
       if (!depth[i]) continue;
       s[0] = Math.min(s[0], (b / 255) * HEIGHT_KM);
@@ -420,14 +421,16 @@ layout(location = 1) out vec4 oThick;
 ${FIELD}
 // finer than the satellite sees (2 km), a layer's thickness is uneven too: the
 // mean over a cell stays as measured
-float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds) {
+float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds, float tau) {
   vec2 q = vec2(dot(p, flow), dot(p, vec2(-flow.y, flow.x)));
   float a = nz(vec3(q, z), 19.0, ds).a - 0.41;
   float b = nz(vec3(q, z + 5.0), 6.1, ds).a - 0.41;
   // rolls and cells in water cloud, combed fibres in ice
   float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.7 + (nz(vec3(q, z + 8.0), 1.3, ds).r - 0.56) * 0.7;
   float ice = nz(vec3(q.x * 0.16, q.y, z), 11.0, ds * 0.5).b * 0.65 + nz(vec3(q.x * 0.2, q.y, z + 2.0), 4.3, ds * 0.5).b * 0.35 - 0.68;
-  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * 1.3, ice * 4.5, kind.x)) * mix(1.0, 0.75, kind.z), -1.8, mix(1.0, 1.4, max(kind.y, kind.x))) - 0.25);
+  // the thinner a veil, the more of it is streaks with open sky between
+  float open = kind.x * (1.0 - smoothstep(0.3, 2.0, tau));
+  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * 1.3, ice * mix(4.5, 9.0, open), kind.x)) * mix(1.0, 0.75, kind.z), mix(-1.8, -3.5, open), mix(1.0, 1.4, max(kind.y, kind.x))) - 0.25 - 0.45 * open);
 }
 // where a cloud ends is only known to a pixel of the satellite: the edge is
 // frayed inside that, along the wind for ice
@@ -447,8 +450,9 @@ void main() {
   float ds = 0.5 * max(stretch.x, stretch.y);
   vec2 at = p - mv + fray(p - blow, kind, flow, up ? 4.0 : 14.0, ds);
   vec4 c = up ? textureLod(uU, gridUv(at), 0.0) : textureLod(uL, gridUv(at), 0.0);
-  float k = c.b > 0.004 ? uneven(p - blow, kind, flow, up ? 2.0 : 11.0, ds) : 1.0;
-  float tau = 0.1 * (exp2(c.b * DEPTH) - 1.0) * k;
+  float tau = 0.1 * (exp2(c.b * DEPTH) - 1.0);
+  float k = c.b > 0.004 ? uneven(p - blow, kind, flow, up ? 2.0 : 11.0, ds, tau) : 1.0;
+  tau *= k;
   gl_FragColor = vec4(c.rg, log2(1.0 + tau * 10.0) / DEPTH, 1.0);
   oThick = vec4(k / 4.0, 0.0, 0.0, 1.0);
 }`;
