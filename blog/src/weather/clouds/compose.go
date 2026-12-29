@@ -229,9 +229,9 @@ func (in *Input) depth(c *column, lat, lon float64) {
 
 // dark keeps the depth to what the picture itself allows. The product gives thin
 // cirrus a depth near 1 even where the land shows as dark as with nothing over
-// it. Bare land here sends back about 15 percent of the sunlight or more, and ice
-// cloud adds about 0.04 for each unit of depth (one scattering, seen from the
-// satellite at 53 degrees).
+// it. The air alone sends back 2 percent of the sunlight, bare land here about
+// 12 percent of what falls on it (forest; sagebrush more), and ice cloud adds
+// about 0.04 for each unit of depth (one scattering, seen at 53 degrees).
 func (in *Input) dark(x, y, tau float64) float64 {
 	if !in.day() || in.Scan.Vis == nil || in.SunAlt < 8 {
 		return tau
@@ -240,7 +240,7 @@ func (in *Input) dark(x, y, tau float64) float64 {
 	if math.IsNaN(r) {
 		return tau
 	}
-	most := math.Max(0.05, (r-0.15*math.Sin(in.SunAlt*math.Pi/180))/0.04)
+	most := math.Max(0.03, (r-0.02-0.12*math.Sin(in.SunAlt*math.Pi/180))/0.04)
 	return math.Min(tau, most+(tau-most)*ramp(0.8, 1.6, most))
 }
 
