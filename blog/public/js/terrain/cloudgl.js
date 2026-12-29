@@ -119,7 +119,7 @@ export function createClouds(gl, late, tri) {
     gl.uniform4f(u.uBlow, ...now.blowUp, ...now.blowLow);
     gl.uniform4f(u.uFlow, ...unit(d.upper.wind), ...unit(d.lower.wind));
     gl.uniform4f(u.uKindU, d.upper.ice, d.upper.broken, d.upper.wave, 0);
-    gl.uniform4f(u.uKindL, d.lower.ice, d.lower.broken, d.lower.wave, 0);
+    gl.uniform4f(u.uKindL, d.lower.ice, d.lower.broken, d.lower.wave, d.lower.split);
     gl.uniform3fv(u.uSunDir, now.light.dir);
     gl.uniform1f(u.uExag, f.exag);
   }

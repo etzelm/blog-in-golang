@@ -50,7 +50,7 @@ describe("the cloud grid", () => {
   });
   it("goes from one scan to the next", () => {
     const a = decodeClouds(gridBody({ low: [3, 4, 9] }));
-    const b = decodeClouds(gridBody({ up: [8, 10, 2], low: [2, 5, 9], time: "2026-12-28T22:51:00Z", head: { cover: 1, lower: layer({ broken: 1, wind: [30, 5] }) } }));
+    const b = decodeClouds(gridBody({ up: [8, 10, 2], low: [2, 5, 9], time: "2026-12-28T22:51:00Z", head: { cover: 1, lower: layer({ broken: 1, split: 0.5, wind: [30, 5] }) } }));
     expect(between(a, null, T)).toBe(a);
     const m = between(a, b, T + 150000);
     expect(m.k).toBeCloseTo(0.5, 6);
@@ -59,6 +59,7 @@ describe("the cloud grid", () => {
     expect(m.upper.any).toBe(true);
     expect(m.lower.span[0]).toBeLessThan(2.2);
     expect(between(a, b, T, 0.25).lower.broken).toBeCloseTo(0.25, 6);
+    expect([a.lower.split, between(a, b, T, 0.5).lower.split]).toEqual([0, 0.25]);
     expect(between(a, b, T + 1e9).k).toBe(1);
   });
 });

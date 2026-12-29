@@ -44,6 +44,7 @@ type LayerHead struct {
 	Ice    float64   `json:"ice"`
 	Broken float64   `json:"broken"`
 	Wave   float64   `json:"wave"`
+	Split  float64   `json:"split,omitempty"`
 	Wind   []float64 `json:"wind"`
 	From   string    `json:"from,omitempty"`
 	Any    bool      `json:"any"`
@@ -59,7 +60,7 @@ func (l *Layer) head() LayerHead {
 	for _, c := range l.Cells {
 		any = any || c.Tau > 0
 	}
-	return LayerHead{Ice: round(l.Ice, 2), Broken: round(l.Broken, 2), Wave: round(l.Wave, 2), Wind: []float64{round(l.U, 1), round(l.V, 1)}, From: l.From, Any: any}
+	return LayerHead{Ice: round(l.Ice, 2), Broken: round(l.Broken, 2), Wave: round(l.Wave, 2), Split: round(l.Split, 2), Wind: []float64{round(l.U, 1), round(l.V, 1)}, From: l.From, Any: any}
 }
 
 // TauCode is the byte for an optical depth.

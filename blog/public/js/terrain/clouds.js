@@ -21,7 +21,7 @@ const pair = (v, m) => Array.isArray(v) && v.length === 2 && fin(v[0], -m, m) &&
 
 function layer(raw) {
   if (!raw || !fin(raw.ice, 0, 1) || !fin(raw.broken, 0, 1) || !fin(raw.wave, 0, 1) || !pair(raw.wind, 150)) return null;
-  return { ice: raw.ice, broken: raw.broken, wave: raw.wave, wind: raw.wind, any: raw.any === true, from: typeof raw.from === "string" ? raw.from.slice(0, 20) : "" };
+  return { ice: raw.ice, broken: raw.broken, wave: raw.wave, split: fin(raw.split, 0, 1) ? raw.split : 0, wind: raw.wind, any: raw.any === true, from: typeof raw.from === "string" ? raw.from.slice(0, 20) : "" };
 }
 
 // a plane back from its differences (encode.go expect)
@@ -163,7 +163,7 @@ export function between(d, to, ms, mix = Math.max(0, Math.min(1, (ms - d.time) /
   if (!to) return d;
   const k = mix;
   const m = (a, b) => a + (b - a) * k;
-  const l = (a, b) => ({ ice: m(a.ice, b.ice), broken: m(a.broken, b.broken), wave: m(a.wave, b.wave), wind: [m(a.wind[0], b.wind[0]), m(a.wind[1], b.wind[1])], any: a.any || b.any, span: [Math.min(a.span[0], b.span[0]), Math.max(a.span[1], b.span[1])] });
+  const l = (a, b) => ({ ice: m(a.ice, b.ice), broken: m(a.broken, b.broken), wave: m(a.wave, b.wave), split: m(a.split, b.split), wind: [m(a.wind[0], b.wind[0]), m(a.wind[1], b.wind[1])], any: a.any || b.any, span: [Math.min(a.span[0], b.span[0]), Math.max(a.span[1], b.span[1])] });
   return { ...d, k, cover: m(d.cover, to.cover), upper: l(d.upper, to.upper), lower: l(d.lower, to.lower) };
 }
 
@@ -411,9 +411,9 @@ float apart(vec3 c, float z) { return c.z < 0.02 ? 9.0 : max(max(c.x - 0.28 - z,
 float dip(vec2 p, vec3 c, float cell, float ds) { return (nz(vec3(p, 1.7), cell, ds).a - 0.5) * min(0.55, 0.45 * (c.y - c.x)); }
 // fibres are for high thin ice (cirrus), not for cloud at middle heights or the
 // deep cloud that reaches down
-// water cloud that looks this thin from space is small clouds with gaps between,
-// not a sheet one sees through
-vec4 puffs(vec4 kind, float tau) { return vec4(kind.x, max(kind.y, (1.0 - kind.x) * (1.0 - smoothstep(0.4, 2.5, tau))), kind.zw); }
+// thin water cloud is a veil, or small clouds with gaps between where the
+// satellite's finest picture shows it uneven (kind.w)
+vec4 puffs(vec4 kind, float tau) { return vec4(kind.x, max(kind.y, kind.w * (1.0 - kind.x) * (1.0 - smoothstep(0.4, 2.5, tau))), kind.zw); }
 float fibres(float base) { return smoothstep(4.0, 6.5, base); }
 // density of one layer (1/km) at P
 float densU(vec3 P, vec3 c, float ds, bool all, out float h) {

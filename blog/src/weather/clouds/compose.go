@@ -73,8 +73,11 @@ type Layer struct {
 	// Ice is the share of the cloud that is ice, Broken how far it is made of
 	// separate cells (0 sheet .. 1 cumulus), Wave how far it is a standing wave.
 	Ice, Broken, Wave float64
-	U, V              float64 // wind at its height, m/s
-	From              string  // where its base comes from
+	// Split is how far its thin parts are small clouds with gaps, by the 0.5 km
+	// picture, and not a veil.
+	Split float64
+	U, V  float64 // wind at its height, m/s
+	From  string  // where its base comes from
 }
 
 // Field is the result: the layer the satellite sees and, where something says
@@ -275,6 +278,29 @@ func (in *Input) detail(c column) float64 {
 
 // lowest is the station's lowest layer that covers three eighths or more, or
 // its lowest one at all.
+// uneven is how much the brightness of the 0.5 km picture varies over 2.5 km
+// round a column, about its slope there and as a share of its mean: about 0.1 in
+// a sheet of stratus, 0.3 and more where small clouds have gaps between them.
+// NaN without daylight.
+func (in *Input) uneven(c column) float64 {
+	v := in.Scan.Vis
+	if v == nil || in.SunAlt < 8 {
+		return math.NaN()
+	}
+	sum, sq, ew, ns := 0.0, 0.0, 0.0, 0.0
+	for i := -2.0; i <= 2; i++ {
+		for j := -2.0; j <= 2; j++ {
+			w := v.at(c.x+j*v.DX, c.y+i*v.DY)
+			sum += w
+			sq += w * w
+			ew += j * w
+			ns += i * w
+		}
+	}
+	m := sum / 25
+	return math.Sqrt(math.Max(0, (sq-(ew*ew+ns*ns)/50)/25-m*m)) / m
+}
+
 func (s Station) lowest() (Reported, bool) {
 	l := slices.Clone(s.Layers)
 	if len(l) == 0 {
@@ -313,7 +339,7 @@ func Compose(in Input) *Field {
 	}
 	westBase, westOk := in.Upwind.MoistBase(900, 90)
 	crestBase, onCrest := in.Upwind.cap()
-	var ices, covers, tops, lowTops, inner []float64
+	var ices, covers, tops, lowTops, inner, rough []float64
 	cols, seen, rests := make([]column, N*N), make([]bool, N*N), make([]float64, N*N)
 	for i := range cols {
 		lat, lon := LatLon(MidX+Axis(i%N), MidN-Axis(i/N))
@@ -465,6 +491,10 @@ func Compose(in Input) *Field {
 				if dn.Tau > 0 {
 					lowTops = append(lowTops, float64(dn.TopM+dn.BaseM)/2)
 					covers = append(covers, 1)
+					// over the basin only: snow and forest show through west of it
+					if w := in.uneven(c); x > 5 && up.Tau == 0 && dn.Tau < 4 && !math.IsNaN(w) {
+						rough = append(rough, w)
+					}
 				}
 			}
 		}
@@ -493,6 +523,9 @@ func Compose(in Input) *Field {
 		f.Lower.From = f.Report
 	} else if westOk {
 		f.Lower.From = "forecast"
+	}
+	if slices.Sort(rough); len(rough) > 20 {
+		f.Lower.Split = ramp(0.15, 0.35, rough[len(rough)/2])
 	}
 	f.Lower.Ice = ramp(262, 245, in.Air.At(hl).K)
 	return f

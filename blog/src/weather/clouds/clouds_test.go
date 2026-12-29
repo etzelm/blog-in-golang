@@ -462,3 +462,27 @@ func TestCloudOnTheSummits(t *testing.T) {
 		t.Errorf("moist air over the range: %+v", c)
 	}
 }
+
+func TestThinLowCloudIsAVeilUnlessThePictureShowsGaps(t *testing.T) {
+	in := sky(3000, 1, 1, 270)
+	if s := Compose(in).Lower.Split; s != 0 {
+		t.Errorf("no picture says it is broken: %v", s)
+	}
+	picture := func(f func(row, col int) float64) *Raster {
+		r := *in.Scan.Top
+		r.V = make([]float32, len(r.V))
+		for i := range r.V {
+			r.V[i] = float32(f(i/r.Cols, i%r.Cols))
+		}
+		return &r
+	}
+	// brighter toward one side is still a sheet
+	in.Scan.Vis = picture(func(_, col int) float64 { return 0.2 + 0.002*float64(col) })
+	if s := Compose(in).Lower.Split; s != 0 {
+		t.Errorf("a slope made it broken: %v", s)
+	}
+	in.Scan.Vis = picture(func(row, col int) float64 { return 0.15 + 0.3*float64((row/2+col/2)%2) })
+	if s := Compose(in).Lower.head().Split; s != 1 {
+		t.Errorf("small clouds with gaps between: %v", s)
+	}
+}
