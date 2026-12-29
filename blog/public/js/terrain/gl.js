@@ -12,6 +12,7 @@ import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { houseSource, roadSource, HOUSE_VERTS, HOUSE_FAR, HOUSE_STRIDE, ROAD_FLOATS } from "./town.js";
 import { PRESETS, dirFrom } from "./light.js";
 import { chunksFor } from "./mesh.js";
+import { withTown } from "./format.js";
 
 export function probe(canvas) {
   // the browser picks the graphics chip: a laptop with two is not made to wake
@@ -143,12 +144,14 @@ function buffer(gl, target, data) {
 
 // a mesh: grid t plus its arrays from mesh.js buildMesh
 const geometry = (gl, m) => ({ vbo: buffer(gl, gl.ARRAY_BUFFER, m.verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.idx), list: m.list });
-function mesh(gl, t, m) {
-  const g = gridUniforms(t);
+// town: { t, mesh } of the ground around Bend, in the same texture (shaders.js coreGrid)
+function mesh(gl, t, m, town) {
+  const all = town ? withTown(t, town.t) : t;
+  const g = { ...gridUniforms(t), range: gridUniforms(all).range, atlas: [all.w, all.h], town: town ? [town.t.x0 / 1000, town.t.y0 / 1000, town.t.w, town.t.h] : [0, 0, 0, 0] };
   // where a coarser mesh under this one never shows: a few cells in from its edge
   const [x0, n0, cell] = g.geo;
   const under = [x0 + 3 * cell, x0 + (t.w - 4) * cell, -n0 + 3 * cell, -n0 + (t.h - 4) * cell];
-  return { t, g, under, tex: texture(gl, t), ...geometry(gl, m), shadow: null };
+  return { t, g, all, under, tex: texture(gl, all), ...geometry(gl, m), town: town ? { t: town.t, ...geometry(gl, town.mesh) } : null, shadow: null };
 }
 
 export const LIGHTS = ["night", "day", "dusk"].map((k) => dirFrom(PRESETS[k].az, PRESETS[k].alt));
@@ -214,7 +217,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     exagNow = exag;
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, m.t.w, m.t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, m.all.w, m.all.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -222,7 +225,6 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     const fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.viewport(0, 0, m.t.w, m.t.h);
     gl.disable(gl.DEPTH_TEST);
     const b = progs.bake;
     gl.useProgram(b.p);
@@ -230,8 +232,6 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(b.u.uL0, lights[0]);
     gl.uniform3fv(b.u.uL1, lights[1]);
     gl.uniform3fv(b.u.uL2, lights[2]);
-    gl.uniform3fv(b.u.uTGeo, m.g.geo);
-    gl.uniform2fv(b.u.uTSize, m.g.size);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, wide.tex);
     gl.uniform1i(b.u.uW, 0);
@@ -241,15 +241,21 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.bindBuffer(gl.ARRAY_BUFFER, sky);
     gl.enableVertexAttribArray(b.a.aPos);
     gl.vertexAttribPointer(b.a.aPos, 2, gl.FLOAT, false, 0, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (const [t, row] of m.town ? [[m.t, 0], [m.town.t, m.t.h]] : [[m.t, 0]]) {
+      const part = gridUniforms(t);
+      gl.viewport(0, row, t.w, t.h);
+      gl.uniform3fv(b.u.uTGeo, part.geo);
+      gl.uniform2fv(b.u.uTSize, part.size);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     gl.disableVertexAttribArray(b.a.aPos);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(fb);
     m.shadow = tex;
   }
 
-  function setGrid(which, t, built, exag) {
-    const m = mesh(gl, t, built);
+  function setGrid(which, t, built, exag, town = null) {
+    const m = mesh(gl, t, built, town);
     if (which === "core") {
       if (core) dead.push(core);
       core = m;
@@ -951,8 +957,10 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       const m = dead.pop();
       gl.deleteTexture(m.tex);
       if (m.shadow) gl.deleteTexture(m.shadow);
-      gl.deleteBuffer(m.vbo);
-      gl.deleteBuffer(m.ibo);
+      for (const part of m.town ? [m, m.town] : [m]) {
+        gl.deleteBuffer(part.vbo);
+        gl.deleteBuffer(part.ibo);
+      }
     }
   }
 
@@ -968,6 +976,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     };
     set("W", wide, 0);
     set("C", core || wide, 1);
+    gl.uniform4fv(u.uCTown, (core || wide).g.town);
+    gl.uniform2fv(u.uCAtlas, (core || wide).g.atlas);
     gl.uniform1f(u.uHasCore, core ? 1 : 0);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, wide.shadow);
@@ -1136,7 +1146,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform4fv(u.uDetailRect, detail.rect);
       gl.uniform2fv(u.uDetailFade, detail.fade);
     }
-    for (const m of core ? [fine && f.fine !== false ? fine : core, wide] : [wide]) {
+    for (const m of core ? [fine && f.fine !== false ? fine : core, ...(core.town ? [core.town] : []), wide] : [wide]) {
       gl.uniform1f(u.uLower, m === wide && core ? 0.09 : 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
       gl.enableVertexAttribArray(p.a.aPos);

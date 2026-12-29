@@ -43,6 +43,38 @@ bool in${n}(vec2 xn, float m) {
   return uv.x > e.x && uv.y > e.y && uv.x < 1.0 - e.x && uv.y < 1.0 - e.y;
 }`;
 
+// The fine grid ("C") is one texture of two places with the same cells: the
+// mountains (uCGeo, uCSize) and, in the rows under them, the ground around Bend
+// (uCTown: x0, y0 km of its first cell, then its width and height in cells; no
+// width, no town). The functions keep the names of grid(), so nothing that
+// reads the fine grid has to know.
+export const coreGrid = `
+uniform sampler2D uC;
+uniform vec3 uCGeo;
+uniform vec2 uCSize;
+uniform vec2 uCRange;
+uniform vec4 uCTown;
+uniform vec2 uCAtlas;
+bool inTown(vec2 xn, float m) {
+  vec2 cr = vec2(xn.x - uCTown.x, uCTown.y - xn.y) / uCGeo.z + 0.5;
+  return uCTown.z > 0.0 && cr.x > m && cr.y > m && cr.x < uCTown.z - m && cr.y < uCTown.w - m;
+}
+vec2 uvC(vec2 xn) {
+  bool town = inTown(xn, 0.0);
+  vec2 from = town ? uCTown.xy : uCGeo.xy;
+  vec2 cr = vec2(xn.x - from.x, from.y - xn.y) / uCGeo.z + 0.5;
+  if (town) cr.y += uCSize.y;
+  return cr / uCAtlas;
+}
+float hC(vec2 xn) {
+  vec4 c = texture2D(uC, uvC(xn));
+  return uCRange.x + (c.r * 65280.0 + c.g * 255.0) * uCRange.y;
+}
+bool inC(vec2 xn, float m) {
+  vec2 cr = vec2(xn.x - uCGeo.x, uCGeo.y - xn.y) / uCGeo.z + 0.5;
+  return (cr.x > m && cr.y > m && cr.x < uCSize.x - m && cr.y < uCSize.y - m) || inTown(xn, m);
+}`;
+
 const surfaceVS = `
 attribute vec3 aPos;
 uniform mat4 uMVP;
@@ -50,7 +82,7 @@ uniform float uExag;
 uniform float uLower;
 uniform vec3 uEye;
 ${grid("W")}
-${grid("C")}
+${coreGrid}
 uniform float uHasCore;
 varying vec3 vPos;
 varying float vDist;
@@ -282,7 +314,7 @@ uniform float uGlow;
 uniform vec3 uGlowCol;
 uniform float uContour;
 ${grid("W")}
-${grid("C")}
+${coreGrid}
 uniform float uHasCore;
 uniform sampler2D uSW;
 uniform sampler2D uSC;

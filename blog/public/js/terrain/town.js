@@ -8,7 +8,7 @@
 // DOM, no GL.
 
 import { FormatError, viewOf } from "./format.js";
-import { header, grid, HAZE, SHINE } from "./shaders.js";
+import { header, grid, coreGrid, HAZE, SHINE } from "./shaders.js";
 import { decoder, flat } from "./rangecoder.js";
 import { order, WEST, SOUTH } from "./pack.js";
 
@@ -346,7 +346,7 @@ uniform float uRoofSnow;
 const vec3 uRoofs[8] = vec3[8](${ROOFS.map((c) => `vec3(${c.join(", ")})`).join(", ")});
 uniform vec2 uKeep;
 ${grid("W")}
-${grid("C")}
+${coreGrid}
 uniform float uHasCore;
 uniform sampler2D uSW;
 uniform sampler2D uSC;

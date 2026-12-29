@@ -11,7 +11,7 @@
 // (their measured cover). Coming closer only ever adds trees; none moves or
 // changes its height. Pure, apart from the GLSL.
 
-import { header, grid, SHINE, HAZE } from "./shaders.js";
+import { header, grid, coreGrid, SHINE, HAZE } from "./shaders.js";
 import { frustum, inView } from "./mesh.js";
 import { hash, houseKeep, HOUSE_KM, HOUSE_STRIDE, NEAR_PX } from "./town.js";
 import { decodeHead, decodeBlock, FIELDS, HEAD_BYTES, TILES, TOP, UNIT_KM, WEST, SOUTH } from "./pack.js";
@@ -366,7 +366,7 @@ uniform float uPxKm;
 uniform float uCastKm;
 ${HAZE}
 ${grid("W")}
-${grid("C")}
+${coreGrid}
 uniform float uHasCore;
 uniform sampler2D uSW;
 uniform sampler2D uSC;

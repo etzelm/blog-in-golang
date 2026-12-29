@@ -104,3 +104,14 @@ export function parsePeaks(doc) {
   if (!peaks.some((p) => p.kind === "place") || !REQUIRED_PEAKS.every(named)) throw new FormatError("peaks: missing required entries");
   return peaks;
 }
+
+// withTown puts the ground around Bend (grid town) under the rows of grid core,
+// for one texture: both must have the same cells. Heights keep their metres.
+export function withTown(core, town) {
+  if (Math.abs(core.cell - town.cell) > 1e-3) throw new FormatError("terrain: town cells");
+  const w = Math.max(core.w, town.w), h = core.h + town.h;
+  const heights = new Float32Array(w * h).fill(core.minM);
+  for (let r = 0; r < core.h; r++) heights.set(core.heights.subarray(r * core.w, (r + 1) * core.w), r * w);
+  for (let r = 0; r < town.h; r++) heights.set(town.heights.subarray(r * town.w, (r + 1) * town.w), (core.h + r) * w);
+  return { w, h, heights, minM: Math.min(core.minM, town.minM), stepM: core.stepM };
+}
