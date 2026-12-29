@@ -213,6 +213,15 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     volumes = mod.createClouds(gl, late, sky);
     compile(mod.CLOUD_PROGRAMS);
   }
+  // the sun on what stands on the ground: under volumes of cloud as in the open,
+  // with their shadow taken off where each thing stands; else the mean
+  let shading = false;
+  function sunOn(u, L) {
+    gl.uniform3fv(u.uSun, (shading && L.sunOpen) || L.sun);
+    gl.uniform1f(u.uShadeOn, shading ? 1 : 0);
+    if (shading) volumes.bindShade(u, 13);
+    else gl.uniform1i(u.uShadeMap, 13);
+  }
   const setVolumes = (d, next) => { if (volumes) volumes.set(d, next); };
   const hooks = { sky: drawAtmosphere, haze: setHaze, ground: drawWide };
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
@@ -476,7 +485,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uEye, f.eye);
     gl.uniform3fv(u.uLight, L.dir);
     gl.uniform3fv(u.uShadowW, L.shadowW);
-    gl.uniform3fv(u.uSun, L.sun);
+    sunOn(u, L);
     gl.uniform3fv(u.uAmb, L.amb);
     gl.uniform1f(u.uLin, L.lin || 0);
     setHaze(u, f, L);
@@ -618,7 +627,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uEye, f.eye);
     gl.uniform3fv(u.uLight, L.dir);
     gl.uniform3fv(u.uShadowW, L.shadowW);
-    gl.uniform3fv(u.uSun, L.sun);
+    sunOn(u, L);
     gl.uniform3fv(u.uAmb, L.amb);
     gl.uniform1f(u.uLin, L.lin || 0);
     setHaze(u, f, L);
@@ -1079,6 +1088,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     vh = Math.round(gl.drawingBufferHeight * (f.scale || 1));
     fNow = f;
     const solid = !!volumes && !!wide && volumes.prepare(f, L, f.clouds, hooks);
+    shading = solid;
     gl.viewport(0, 0, vw, vh);
     gl.clearColor(L.horizon[0], L.horizon[1], L.horizon[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

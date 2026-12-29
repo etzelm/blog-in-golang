@@ -251,6 +251,22 @@ vec3 clearAir(float d) {
 }
 vec3 hazed(vec3 col, float d, vec2 to) { return mix(airlight(to), col, clearAir(d)); }`;
 
+// the sunlight the volumes of cloud leave (clouds.js) on the ground and on what
+// stands on it, 1 without them: points on one ray of the sun share a texel, at
+// two heights. Needs uExag
+export const SHADE = `
+uniform float uShadeOn;
+uniform sampler2D uShadeMap;
+uniform vec4 uShadeAt;
+uniform vec3 uShadeSun;
+float sunLeft(vec2 xn, float h) {
+  if (uShadeOn < 0.5) return 1.0;
+  vec2 per = uShadeSun.xz * vec2(1.0, -1.0) / max(uShadeSun.y, 0.03) * uExag;
+  vec2 lo = (xn - per * (h - uShadeAt.z) - uShadeAt.xy) / uShadeAt.w;
+  vec2 hi = (xn - per * (h - uShadeAt.z - 1.6) - uShadeAt.xy) / uShadeAt.w;
+  return mix(texture2D(uShadeMap, lo * 0.5 + 0.5).r, texture2D(uShadeMap, hi * 0.5 + 0.5).g, clamp((h - uShadeAt.z) / 1.6, 0.0, 1.0));
+}`;
+
 // sunlight and skylight on a surface, and the picture's bright end; shared by
 // the ground and the trees (trees.js)
 export const SHINE = `
@@ -293,10 +309,6 @@ uniform vec3 uAmbOpen;
 uniform float uValley;
 uniform float uCover;
 uniform float uDeckKm;
-uniform float uShadeOn;
-uniform sampler2D uShadeMap;
-uniform vec4 uShadeAt;
-uniform vec3 uShadeSun;
 varying vec3 vPos;
 varying float vDist;
 ${NOISE}
@@ -304,14 +316,7 @@ ${WX}
 ${SAT}
 ${DETAIL}
 ${LAND}
-// the sunlight the volumes of cloud leave (clouds.js): points on one ray of
-// the sun share a texel, at two heights
-float sunLeft(vec2 xn, float h) {
-  vec2 per = uShadeSun.xz * vec2(1.0, -1.0) / max(uShadeSun.y, 0.03) * uExag;
-  vec2 lo = (xn - per * (h - uShadeAt.z) - uShadeAt.xy) / uShadeAt.w;
-  vec2 hi = (xn - per * (h - uShadeAt.z - 1.6) - uShadeAt.xy) / uShadeAt.w;
-  return mix(texture2D(uShadeMap, lo * 0.5 + 0.5).r, texture2D(uShadeMap, hi * 0.5 + 0.5).g, clamp((h - uShadeAt.z) / 1.6, 0.0, 1.0));
-}
+${SHADE}
 uniform vec3 uEye;
 float gCanopy = -1.0;
 float gLook = 1.0;
