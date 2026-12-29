@@ -690,7 +690,7 @@ void main() {
     }
     // at least a dozen looks on the way through a thin layer, or the pattern of
     // the steps shows in it
-    ds = min(ds, 0.08 * max(P.z > cu.x - 0.3 ? cu.y - cu.x : 0.0, P.z < cl.y ? cl.y - cl.x : 0.0) / (abs(up) + 0.08) + 0.045);
+    ds = min(ds, 0.07 * min(cu.z > 0.02 && P.z > cu.x - 0.3 ? cu.y - cu.x : 9.0, cl.z > 0.02 && P.z < cl.y ? cl.y - cl.x : 9.0) / (abs(up) + 0.07) + 0.045);
     float s = t + ds * jit;
     w = uEye + dir * s;
     P = vec3(w.x, -w.z, w.y / uExag + bend(length(w.xz - uEye.xz)));
