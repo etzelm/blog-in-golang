@@ -40,7 +40,7 @@ export function createFeed({ win, renderer, later, onChange, url, load = () => P
   async function ask() {
     if (s.busy || s.state === "broken") return;
     const ac = (s.busy = new win.AbortController());
-    const to = win.setTimeout(() => ac.abort(), FEED_TIMEOUT_MS);
+    const to = win.setTimeout(() => ac.abort("slow"), FEED_TIMEOUT_MS);
     let body = null;
     try {
       const r = await win.fetch(url, { priority: "low", signal: ac.signal, credentials: "omit" });
@@ -101,7 +101,7 @@ export function createFeed({ win, renderer, later, onChange, url, load = () => P
     const [x, n, z] = eye;
     const a = s.lib.overLand(s.cur, z), b = s.next ? s.lib.overLand(s.next, z) : a;
     const under = { down: a.down + (b.down - a.down) * mix, beam: a.beam + (b.beam - a.beam) * mix };
-    return { L: s.lib.under(L, under), beam: under.beam, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? CLEAR_KM : 0 } };
+    return { L: s.lib.under(L, under), beam: under.beam, scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? CLEAR_KM : 0 } };
   }
 
   // the readout's words: what is measured, and what is not
@@ -113,7 +113,9 @@ export function createFeed({ win, renderer, later, onChange, url, load = () => P
   }
 
   function stop() {
-    if (s.busy) s.busy.abort();
+    // a reason of its own: the browser's keeps the call stack, and with it the
+    // whole scene, in memory
+    if (s.busy) s.busy.abort("gone");
     s.busy = null;
     drop();
     s.state = "off";

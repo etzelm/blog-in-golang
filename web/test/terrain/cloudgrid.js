@@ -15,7 +15,7 @@ export function gridBody({ n = 8, up = null, low = null, head = {}, time = "2026
   const h = new TextEncoder().encode(JSON.stringify({ v: 1, time, n, half: 224, warp: 2.6, mid: [6, 0], cover: 0.5, night: false, wave: 0.2, upper: layer({ ice: 1, any: !!up }), lower: layer({ any: !!low, from: low ? "KBDN" : undefined }), ...head }));
   const parts = [];
   for (const l of [get(up), get(low)]) {
-    parts.push(plane(n, (x, y) => { const c = l(x, y); return c ? code.h(c[1]) : 0; }));
+    parts.push(plane(n / 2, (x, y) => { const c = l(x * 2, y * 2); return c ? code.h(c[1]) : 0; }));
     parts.push(plane(n / 2, (x, y) => { const c = l(x * 2, y * 2); return c ? code.h(c[0]) : 0; }));
     parts.push(plane(n, (x, y) => { const c = l(x, y); return c ? code.tau(c[2]) : 0; }));
   }

@@ -34,6 +34,13 @@ function undo2(d, n) {
   return p;
 }
 
+// the value at cell (x, y) of a plane that was sent at half the size (m cells)
+function between4(p, m, x, y) {
+  const a = x >> 1, b = y >> 1;
+  const c = Math.max(0, Math.min(m - 1, a + (x % 2 ? 1 : -1))), d = Math.max(0, Math.min(m - 1, b + (y % 2 ? 1 : -1)));
+  return Math.round((9 * p[b * m + a] + 3 * p[b * m + c] + 3 * p[d * m + a] + p[d * m + c]) / 16);
+}
+
 // decodeClouds checks the body and turns it into two RGBA textures: top, base,
 // depth code; or null for anything it cannot use
 export function decodeClouds(buf) {
@@ -53,7 +60,7 @@ export function decodeClouds(buf) {
   const time = Date.parse(head.time);
   if (head.v !== 1 || !(n >= 8 && n <= 512 && n % 1 === 0) || !fin(half, 10, 1000) || !fin(warp, 0.1, 6) || !pair(mid, 500) || !fin(head.cover, 0, 1) || !(time > 0) || !upper || !lower) return null;
   const cells = n * n;
-  if (n % 2 || n0 !== 8 + len + cells * 4.5) return null;
+  if (n % 2 || n0 !== 8 + len + cells * 3) return null;
   const span = { upper: [99, 0], lower: [99, 0] };
   const tex = {};
   let from = 8 + len;
@@ -64,15 +71,15 @@ export function decodeClouds(buf) {
   };
   for (const name of ["upper", "lower"]) {
     const px = new Uint8Array(cells * 4);
-    const top = plane(n), base = plane(n / 2), depth = plane(n);
+    const tops = plane(n / 2), bases = plane(n / 2), depth = plane(n);
     const s = span[name];
     for (let i = 0; i < cells; i++) {
-      // the base comes for four cells at once: under the lowest top of them too
-      const b = Math.min(base[(Math.floor(i / n) >> 1) * (n / 2) + ((i % n) >> 1)], Math.max(0, top[i] - 1));
-      px.set([top[i], b, depth[i], 255], i * 4);
+      const x = i % n, y = Math.floor(i / n);
+      const top = between4(tops, n / 2, x, y), b = Math.min(between4(bases, n / 2, x, y), Math.max(0, top - 1));
+      px.set([top, b, depth[i], 255], i * 4);
       if (!depth[i]) continue;
       s[0] = Math.min(s[0], (b / 255) * HEIGHT_KM);
-      s[1] = Math.max(s[1], (top[i] / 255) * HEIGHT_KM);
+      s[1] = Math.max(s[1], (top / 255) * HEIGHT_KM);
     }
     tex[name] = px;
   }

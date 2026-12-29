@@ -5,9 +5,10 @@ const fx = await import("../../blog/public/js/fx.js");
 const {
   reducedMotion, finePointer, rafThrottle, parseCount, formatNumber, countText, easeOutExpo,
   initCountUp, initOffscreen, timelineProgress, initTimeline, initSpotlight,
-  initNavScroll, initSlideGroups, initCardTransitions, init, syncTerrainTheme, initTerrain,
+  initNavScroll, initSlideGroups, initCardTransitions, init, syncTerrainTheme, initTerrain, frameLoad,
 } = fx;
 
+const { dropRoom } = fx;
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const FINE = "(hover: hover) and (pointer: fine)";
 const media = (map) => (q) => ({ matches: !!map[q], media: q });
@@ -538,6 +539,43 @@ describe("initSlideGroups", () => {
   });
 });
 
+describe("dropRoom", () => {
+  const part = '<section id="experience"></section>';
+  const store = (items = {}) => ({ items, setItem: (k, v) => { items[k] = v; }, removeItem: (k) => { delete items[k]; } });
+  const see = (io, isIntersecting) => io.cb([{ isIntersecting: !isIntersecting }, { isIntersecting }]);
+
+  it("keeps the room while it is on or above the screen and drops it below", () => {
+    const doc = makeDoc(part), html = doc.documentElement, localStorage = store();
+    html.dataset.world = "static";
+    dropRoom(doc, makeWin({ IntersectionObserver: class extends FakeIO { disconnect() { this.off = true; } }, localStorage }));
+    const [io] = FakeIO.instances;
+    expect(io.observed).toEqual([doc.getElementById("experience")]);
+    expect(io.opts.rootMargin).toMatch(/^1000000px 0px/);
+    see(io, true);
+    expect([html.dataset.worldResting, io.off]).toEqual(["1", undefined]);
+    see(io, false);
+    expect([html.dataset.worldResting, io.off]).toEqual([undefined, true]);
+    expect(localStorage.items).toEqual({ "terrain-none": "1" });
+  });
+
+  it("leaves the room alone when the scene started again meanwhile", () => {
+    const doc = makeDoc(part), html = doc.documentElement;
+    dropRoom(doc, makeWin({ IntersectionObserver: class extends FakeIO { disconnect() {} } }));
+    see(FakeIO.instances[0], false);
+    expect(html.dataset.worldResting).toBe("1");
+  });
+
+  it("drops it at once without the section or the observer", () => {
+    const strict = class extends FakeIO { observe(el) { if (!el) throw new TypeError("not an Element"); } };
+    for (const [html, win] of [["", makeWin({ IntersectionObserver: strict })], [part, makeWin()]]) {
+      const doc = makeDoc(html);
+      doc.documentElement.dataset.worldResting = "1";
+      dropRoom(doc, win);
+      expect(doc.documentElement.dataset.worldResting).toBeUndefined();
+    }
+  });
+});
+
 describe("initCardTransitions", () => {
   const html =
     '<article class="post-card" id="p"><a id="l" href="/article/one"><span id="s">t</span></a><a id="o" href="/about">o</a></article>' +
@@ -720,18 +758,47 @@ describe("initTerrain", () => {
     expect(initTerrain(makeDoc(), makeWin())).toBeNull();
   });
 
+  it("leaves a picture's media alone when it is right: setting it again loads the picture again", () => {
+    const doc = makeDoc(html);
+    const set = vi.spyOn(HTMLSourceElement.prototype, "media", "set");
+    doc.documentElement.dataset.theme = "light";
+    syncTerrainTheme(doc);
+    expect(set).toHaveBeenCalledTimes(1);
+    syncTerrainTheme(doc);
+    expect(set).toHaveBeenCalledTimes(1);
+    set.mockRestore();
+  });
+
   it("syncs the theme on data-theme changes", () => {
     const doc = makeDoc(html);
     setReady(doc, "loading");
     const win = makeWin({ MutationObserver: FakeMO });
     const r = initTerrain(doc, win, () => new Promise(() => {}));
     expect(r.root).toBe(doc.querySelector("[data-terrain-src]"));
-    expect(FakeMO.last.observed).toEqual([[doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] }]]);
+    expect(FakeMO.last.observed).toEqual([[doc.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["data-theme", "data-world"] }]]);
     const src = doc.querySelector("source");
     expect(src.media).toBe("not all");
     doc.documentElement.dataset.theme = "light";
     FakeMO.last.cb();
     expect(src.media).toBe("m");
+  });
+
+  it.each([
+    ["the scene was expected and does not come", { world: "static", worldReason: "software-gl", worldResting: "1" }, null, "1"],
+    ["a live scene stops", { world: "static", worldReason: "slow-first-frame" }, "live", "1"],
+    ["the scene was never expected", { world: "static", worldReason: "reduced-motion" }, null, undefined],
+    ["the page is kept for the back button", { world: "static", worldReason: "resting" }, "live", undefined],
+    ["the page is left", { world: "static", worldReason: "pagehide" }, "live", undefined],
+    ["the scene comes up", { world: "live" }, null, undefined],
+  ])("room for the scene's parts when %s", (_, state, oldValue, room) => {
+    const doc = makeDoc(html + '<section id="experience"></section>'), note = vi.fn(), forget = vi.fn();
+    setReady(doc, "loading");
+    initTerrain(doc, makeWin({ MutationObserver: FakeMO, IntersectionObserver: FakeIO, localStorage: { setItem: note, removeItem: forget } }));
+    Object.assign(doc.documentElement.dataset, state);
+    FakeMO.last.cb([{ oldValue }]);
+    expect(doc.documentElement.dataset.worldResting).toBe(room);
+    expect(note).toHaveBeenCalledTimes(room ? 1 : 0);
+    expect(forget).toHaveBeenCalledTimes(state.world === "live" ? 1 : 0);
   });
 
   it("loads the module with requestIdleCallback once the page is complete", async () => {
@@ -745,7 +812,7 @@ describe("initTerrain", () => {
     await settle();
     expect(ric).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 });
     expect(load).toHaveBeenCalledWith("/js/terrain/hero.js");
-    expect(start).toHaveBeenCalledWith(root, win);
+    expect(start).toHaveBeenCalledWith(root, win, "now", { rest: expect.any(Function), longTasks: expect.any(Function) });
   });
 
   it("waits for the load event while the page is loading, and falls back to setTimeout", async () => {
@@ -784,11 +851,55 @@ describe("initTerrain", () => {
     expect(root.dataset.terrainReason).toBe("error");
   });
 
-  it("uses a dynamic import by default", async () => {
+  it("lets go of the scene with its frame when the page is kept, and starts a new one from the same time of day", async () => {
+    const doc = makeDoc(html);
+    setReady(doc, "complete");
+    const starts = [], drop = vi.fn();
+    const load = vi.fn(async () => ({ start: async (...a) => { starts.push(a); return {}; }, drop }));
+    const win = makeWin({ MutationObserver: FakeMO, requestIdleCallback: (cb) => cb() });
+    initTerrain(doc, win, load);
+    await settle();
+    expect(drop).not.toHaveBeenCalled();
+    starts[0][3].rest("night");
+    expect(starts[0][3].longTasks(() => {})).toBeNull();
+    expect(drop).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(doc.documentElement.dataset.worldResting).toBe("1");
+    win.dispatchEvent(new Event("pageshow"));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(starts[1][2]).toBe("night");
+    // once per return
+    win.dispatchEvent(new Event("pageshow"));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs the module in a hidden frame, and takes the frame away again", async () => {
+    const doc = makeDoc();
+    const start = () => {}, got = frameLoad(doc, "/js/world.js?v=1");
+    const frame = doc.querySelector("iframe");
+    expect(frame.style.display).toBe("none");
+    expect(frame.srcdoc).toBe('<script>onerror = () => true</script><script type="module" src="/js/world.js?v=1"></script>');
+    Object.defineProperty(frame, "contentWindow", { value: { startScene: start, onerror: () => true } });
+    frame.dispatchEvent(new Event("load"));
+    expect(frame.contentWindow.onerror).toBeNull();
+    const m = await got;
+    expect(m.start).toBe(start);
+    m.drop();
+    expect(doc.querySelector("iframe")).toBeNull();
+  });
+
+  it("uses a frame by default, and gives up when the module does not load", async () => {
     const doc = makeDoc(html.replace("/js/terrain/hero.js", "/missing/never.js"));
     setReady(doc, "complete");
     const win = makeWin({ MutationObserver: FakeMO, requestIdleCallback: (cb) => cb() });
     const { root } = initTerrain(doc, win);
+    const frame = doc.querySelector("iframe");
+    expect(frame.srcdoc).toContain("/missing/never.js");
+    Object.defineProperty(frame, "contentWindow", { value: {} });
+    frame.dispatchEvent(new Event("load"));
+    expect(doc.querySelector("iframe")).toBeNull();
     await vi.waitFor(() => expect(root.dataset.terrain).toBe("static"));
     expect(root.dataset.terrainReason).toBe("error");
   });

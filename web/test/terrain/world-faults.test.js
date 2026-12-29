@@ -3,9 +3,8 @@
 // visitor is left with the static still (data-world="static" + a reason) or a
 // live world missing only the failed layer, and nothing throws out.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { start } from "../../../blog/public/js/terrain/world.js";
 import { longTaskStep, LT_BUDGET_MS, LT_GRACE_MS, LT_WINDOW_MS } from "../../../blog/public/js/terrain/tiers.js";
-import { build } from "./harness.js";
+import { build, start } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
 

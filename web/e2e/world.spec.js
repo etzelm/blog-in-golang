@@ -111,7 +111,7 @@ test.describe("first paint", () => {
     let served = 0;
     await page.route("**/public/js/terrain/world.js*", (route) => {
       served++;
-      return route.fulfill({ status: 200, contentType: "application/javascript", body: "export function start() { return null; }" });
+      return route.fulfill({ status: 200, contentType: "application/javascript", body: "globalThis.startScene = () => null;" });
     });
     await page.goto("/");
     await expectHeroPainted(page);
@@ -176,6 +176,12 @@ test.describe("world path", () => {
       await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".world-canvas")).opacity)).toBe("1");
       await expect(page.locator(".hero .still")).toBeHidden();
       await expect(page.locator(".vista .still").first()).toBeHidden();
+      // the scene covers the stills further down: a wide screen gets the hero's only
+      // (a scene live after eight seconds, on a busy machine, comes after the nearest one was let go)
+      if (m.iw > 760 && await page.evaluate(() => !document.querySelector(".vista[data-near]"))) {
+        const stills = await page.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.includes("/terrain/stills/")));
+        expect(stills.filter((n) => !n.includes("/hero-")), stills.join("\n")).toEqual([]);
+      }
       await expect(page.locator("button[data-explore]")).toBeVisible();
     } else {
       expect(s.reason).toMatch(testInfo.project.metadata?.softwareGL ? /^software-gl$/ : STATIC_REASONS);

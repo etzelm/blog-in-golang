@@ -10,8 +10,8 @@ import (
 
 // The wire form: "CLD1", u32 length of a JSON head, the head, then six planes
 // of bytes, north row first: top, base and optical depth of the upper layer, the
-// same of the lower one. The bases are N/2 x N/2 (each the mean of four), the
-// others N x N. Heights in steps of HeightStep metres, depth as
+// same of the lower one. Tops and bases are N/2 x N/2 (each the mean of four),
+// the depth N x N. Heights in steps of HeightStep metres, depth as
 // round(DepthK log2(1 + tau / 0.1)), 0 = no cloud. Each byte is stored as the
 // difference from what its neighbours lead one to expect (expect), so that a
 // plane packs well.
@@ -177,7 +177,7 @@ func (f *Field) Encode(air time.Time) ([]byte, error) {
 	out = append(out, h...)
 	for _, l := range []*Layer{&f.Upper, &f.Lower} {
 		p := planes(l)
-		out = append(out, delta(p[0], N)...)
+		out = append(out, delta(half(p[0]), N/2)...)
 		out = append(out, delta(half(p[1]), N/2)...)
 		out = append(out, delta(p[2], N)...)
 	}

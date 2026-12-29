@@ -295,7 +295,7 @@ func decode(t *testing.T, b []byte) (h Head, planes [6][]byte) {
 	b = b[8+k:]
 	for i := range planes {
 		n := N
-		if i%3 == 1 {
+		if i%3 != 2 {
 			n = N / 2
 		}
 		p := make([]byte, n*n)
@@ -330,7 +330,7 @@ func TestEncode(t *testing.T) {
 		t.Errorf("%+v", h)
 	}
 	i := N/2*N + N/2 + 20
-	near(t, "top", float64(p[0][i])*HeightStep, float64(f.Upper.Cells[i].TopM), HeightStep/2+1)
+	near(t, "top", float64(p[0][(i/N/2)*(N/2)+i%N/2])*HeightStep, float64(f.Upper.Cells[i].TopM), HeightStep/2+1)
 	near(t, "base", float64(p[4][(i/N/2)*(N/2)+i%N/2])*HeightStep, float64(f.Lower.Cells[i].BaseM), HeightStep)
 	near(t, "depth", 0.1*(math.Exp2(float64(p[5][i])/DepthK)-1), float64(f.Lower.Cells[i].Tau), 0.08*float64(f.Lower.Cells[i].Tau))
 	if (&Field{}).must() == nil {
@@ -386,3 +386,51 @@ func TestReadProductRefusesOtherFiles(t *testing.T) {
 type notHDF struct{}
 
 func (notHDF) ReadAt(_, n int64) ([]byte, error) { return make([]byte, n), nil }
+
+func TestThinCloud(t *testing.T) {
+	// the product says depth 1, the picture shows land as dark as bare: next to none
+	in := sky(9000, 1, 4, 268)
+	in.SunAlt = 20
+	vis := *in.Scan.Depth
+	vis.V = make([]float32, len(vis.V))
+	for i := range vis.V {
+		vis.V[i] = 0.05
+	}
+	in.Scan.Vis = &vis
+	if got := in.dark(vis.X0+3*vis.DX, vis.Y0+3*vis.DY, 1); got > 0.1 {
+		t.Errorf("over dark land: %v", got)
+	}
+	for i := range vis.V {
+		vis.V[i] = 0.4
+	}
+	if got := in.dark(vis.X0+3*vis.DX, vis.Y0+3*vis.DY, 7); got != 7 {
+		t.Errorf("bright cloud: %v", got)
+	}
+	if got := in.dark(99, 99, 7); got != 7 {
+		t.Errorf("outside the picture: %v", got)
+	}
+	in.SunAlt = 6
+	if got := in.dark(vis.X0, vis.Y0, 7); got != 7 {
+		t.Errorf("low sun: %v", got)
+	}
+}
+
+func TestLevel(t *testing.T) {
+	// thin cloud whose height jumps by 3 km from cell to cell becomes one sheet;
+	// a thick one in it keeps its own
+	l := Layer{Cells: make([]Cell, N*N)}
+	for i := range l.Cells {
+		top := float32(8000 + 3000*(i%2))
+		l.Cells[i] = Cell{top, top - 1000, 0.5}
+	}
+	thick, none := N/2*N+N/2, N/2*N+N/2+9
+	l.Cells[thick] = Cell{5000, 3000, 20}
+	l.Cells[none] = Cell{}
+	l.level()
+	if l.Cells[thick] != (Cell{5000, 3000, 20}) || l.Cells[none] != (Cell{}) {
+		t.Errorf("thick %+v, none %+v", l.Cells[thick], l.Cells[none])
+	}
+	i := N/2*N + 40
+	near(t, "thin top", float64(l.Cells[i].TopM), float64(l.Cells[i+1].TopM), 400)
+	near(t, "thin depth", float64(l.Cells[i].TopM-l.Cells[i].BaseM), 1000, 60)
+}

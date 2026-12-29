@@ -11,10 +11,10 @@ const snap = (o = {}) => ({ v: 1, status: "live", now: iso(NOW), bend: { name: "
 const page = (extra = "") => MARKUP.replace('data-world-animate="0"', 'data-world-animate="1" data-world-weather="1"' + extra)
   .replace("<p data-world-hud></p>", '<p data-world-hud></p><p data-world-wx-text hidden></p>');
 
-async function boot({ tier = 3, extra = "", body = snap(), grid = { low: [3, 4.5, 30] } } = {}) {
+async function boot({ vistas = 0, tier = 3, extra = "", body = snap(), grid = { low: [3, 4.5, 30] } } = {}) {
   const asked = [];
   const t = build({
-    html: page(extra), store: { "terrain-freeze": JSON.stringify({ y: 1, animate: true }), "terrain-quality": tier > 1 ? "high" : "low" },
+    html: page(extra) + '<div class="vista" data-near></div>'.repeat(vistas), store: { "terrain-freeze": JSON.stringify({ y: 1, animate: true }), "terrain-quality": tier > 1 ? "high" : "low" },
     fetchOver: {
       "/api/weather": () => Promise.resolve({ ok: true, json: async () => body }),
       "/api/clouds": () => { asked.push(1); return Promise.resolve(grid ? { ok: true, status: 200, arrayBuffer: async () => gridBody({ time: iso(NOW - 360000), ...grid }) } : { ok: true, status: 204 }); },
@@ -60,6 +60,9 @@ describe("clouds as volumes in the world", () => {
       expect(t.asked).toHaveLength(0);
       expect(shaded(t)).toBe(0);
     }
+    // a page that is heavy already: three stills loaded on the way
+    const heavy = await boot({ extra: "", vistas: 3 });
+    expect(heavy.asked).toHaveLength(0);
     const none = await boot({ grid: null, extra: ' data-world-clouds-src="/api/clouds"' });
     expect(none.asked.length).toBeGreaterThan(0);
     expect(shaded(none)).toBe(0);

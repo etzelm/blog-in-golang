@@ -14,12 +14,13 @@ const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
 
 describe("the cloud grid", () => {
   it("reads heights, bases and depth back as the server measured them", () => {
-    const up = (x, y) => (x > 3 ? [8 + (y % 2) * 0.5, 10 + x / 5 - y / 5, 0.5 * (1 + y)] : null);
+    // heights come at half the size and are smoothed back between
+    const up = (x, y) => [10 + (x - y) / 5 - 2, 10 + (x - y) / 5, x > 3 ? 0.5 * (1 + y) : 0];
     const d = decodeClouds(gridBody({ up, low: [3, 4.5, 20] }));
     expect(d.time).toBe(T);
-    for (const [x, y] of [[4, 0], [7, 7], [5, 2]]) {
+    for (const [x, y] of [[4, 1], [6, 6], [5, 2]]) {
       const i = (y * 8 + x) * 4;
-      expect((d.upper.px[i] / 255) * HEIGHT_KM).toBeCloseTo(10 + x / 5 - y / 5, 0);
+      expect(Math.abs((d.upper.px[i] / 255) * HEIGHT_KM - (10 + (x - y) / 5))).toBeLessThan(0.3);
       expect(tauOf(d.upper.px[i + 2]) / (0.5 * (1 + y))).toBeCloseTo(1, 0);
     }
     expect(d.upper.px[2]).toBe(0);
