@@ -182,7 +182,7 @@ export function cloudLight(L, down, beam = 1) {
     kept = { alt, sun, sky };
   }
   const night = (v, k) => v.map((c) => undo(c * k, e) * (1 - w));
-  const moon = night(L.sun, 0.55), dim = night(L.amb, 0.8);
+  const moon = night(L.sunOpen || L.sun, 0.55), dim = night(L.amb, 0.8);
   const sun = new Float32Array(SUN_ROWS * 3);
   kept.sun.forEach((s, i) => s.forEach((v, k) => (sun[i * 3 + k] = day ? v * Math.max(w, 0.2) : moon[k] * 6)));
   const sky = kept.sky.map((v, k) => v * w + dim[k]);
@@ -195,8 +195,9 @@ export function cloudLight(L, down, beam = 1) {
 }
 
 // under(L, d): the clear sky's light changed for the ground below the clouds d.
-// The eye settles on the clouds it looks at; the beam is given as in the open,
-// because the shadow map takes the clouds' part of it
+// The eye settles on the clouds it looks at. sunOpen is the beam as in the open,
+// for the land, where the shadow map takes the clouds' part of it; houses and
+// trees get what comes through on average (sun)
 const GREY = 0.5;
 const lumOf = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
 // how bright the clouds' undersides are on average, in the picture's units
@@ -232,7 +233,7 @@ export function under(L, d) {
   const opened = (v, k) => v.map((c) => fromLin(1 - Math.pow(1 - Math.min(0.98, toLin(Math.max(0, c))), e * k)));
   const air = opened(L.fog, d.down);
   const m = lum(air);
-  const out = { ...L, sunOpen: screen(S), sun: screen(S), amb: screen(A.map((v, i) => v * d.beam + white * WHITE[i])), zenith: opened(L.zenith, 1), horizon: opened(L.horizon, 1), fog: air.map((v) => m + (v - m) * (0.3 + 0.7 * d.beam)), fogDir: L.fogDir && L.fogDir.map((v) => v * d.beam) };
+  const out = { ...L, sunOpen: screen(S), sun: screen(S.map((v) => v * d.beam)), amb: screen(A.map((v, i) => v * d.beam + white * WHITE[i])), zenith: opened(L.zenith, 1), horizon: opened(L.horizon, 1), fog: air.map((v) => m + (v - m) * (0.3 + 0.7 * d.beam)), fogDir: L.fogDir && L.fogDir.map((v) => v * d.beam) };
   if (L.atm) out.atm = { ...L.atm, exposure: L.atm.exposure * e };
   return out;
 }
@@ -246,7 +247,8 @@ export const NOISE_FS = `
 uniform float uZ;
 varying vec2 vNdc;
 vec3 h3(vec3 p, float n) {
-  p = mod(p, n);
+  // by whole numbers: mod(n, n) may come out as n, and the noise would not close
+  p = floor(mod(p + 0.5, n));
   p = fract(p * vec3(0.1031, 0.1030, 0.0973) + 0.013);
   p += dot(p, p.yxz + 33.33);
   return fract((p.xxy + p.yxx) * p.zyx);
@@ -455,6 +457,13 @@ varying vec2 vNdc;
 uniform float uWhich;
 layout(location = 1) out vec4 oThick;
 ${FIELD}
+// fibres drawn out along the wind: the noise averaged that way over a few of its
+// own cells, or a strand would end as if cut off
+float fibre(vec3 q, float cell, float ds) {
+  float s = 0.0;
+  for (int i = -2; i <= 2; i++) s += nz(q + vec3(float(i) * cell / ${NOISE_N.toFixed(1)}, 0.0, 0.0), cell, ds).b * (3.0 - abs(float(i)));
+  return s / 9.0;
+}
 // finer than the satellite sees (2 km), a layer's thickness is uneven too: the
 // mean over a cell stays as measured
 float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds, float tau) {
@@ -463,13 +472,13 @@ float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds, float tau) {
   float b = nz(vec3(q.x * 0.5, q.y, z + 5.0), 6.1, ds).a - 0.41;
   // rolls and cells in water cloud, combed fibres in ice
   float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.7 + (nz(vec3(q, z + 8.0), 1.3, ds).r - 0.56) * 0.7;
-  float ice = nz(vec3(q.x * 0.16, q.y, z), 11.0, ds * 0.5).b * 0.65 + nz(vec3(q.x * 0.2, q.y, z + 2.0), 4.3, ds * 0.5).b * 0.35 - 0.68;
+  float ice = fibre(vec3(q.x * 0.16, q.y, z), 11.0, ds) * 0.65 + fibre(vec3(q.x * 0.2, q.y, z + 2.0), 4.3, ds) * 0.35 - 0.68;
   // a deep deck is nearly even, drawn out along the wind; separate clouds and
   // thin ones are not
   float deck = mix(0.42, 1.0, max(kind.y, 1.0 - smoothstep(4.0, 20.0, tau)));
   // the thinner a veil, the more of it is streaks with open sky between
   float open = kind.x * (1.0 - smoothstep(0.3, 2.0, tau));
-  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * mix(0.6, 1.3, kind.y), ice * mix(7.0, 18.0, open), kind.x)) * mix(1.0, 0.75, kind.z) * deck, mix(mix(-0.9, -1.8, max(kind.x, kind.y)), -3.5, open), mix(1.0, 1.4, max(kind.y, kind.x))) - 0.25 - 0.6 * open);
+  return exp(clamp((a * 3.6 + b * 4.0 + mix(wet * mix(0.6, 1.3, kind.y), ice * mix(8.0, 16.0, open), kind.x)) * mix(1.0, 0.75, kind.z) * deck, mix(mix(-0.9, -1.8, max(kind.x, kind.y)), -3.5, open), mix(1.0, 1.4, max(kind.y, kind.x))) - 0.25 - 0.6 * open);
 }
 // where a cloud ends is only known to a pixel of the satellite: the edge is
 // frayed inside that, along the wind for ice
@@ -489,12 +498,15 @@ void main() {
   float base = up ? textureLod(uU, gridUv(p - mv), 0.0).g * KM : 0.0;
   if (base > 0.1) kind.x *= fibres(base);
   vec2 stretch = cosh(vNdc * uMap.w) * uMap.z * uMap.w * 2.0 / ${DETAIL_N.toFixed(1)};
-  float ds = 0.5 * max(stretch.x, stretch.y);
+  // nothing finer than the map can hold, or it shows as rows of dots
+  float ds = max(stretch.x, stretch.y);
   vec2 at = p - mv + fray(p - blow, kind, flow, up ? 4.0 : 14.0, ds);
   vec4 c = up ? textureLod(uU, gridUv(at), 0.0) : textureLod(uL, gridUv(at), 0.0);
   float tau = 0.1 * (exp2(c.b * DEPTH) - 1.0);
   float k = c.b > 0.004 ? uneven(p - blow, kind, flow, up ? 2.0 : 11.0, ds, tau) : 1.0;
-  tau *= k;
+  // a hole inside a cloud is never quite empty: the march strides over what is,
+  // and would miss the cloud beside it
+  tau = max(tau * k, 0.024 * smoothstep(0.02, 0.05, tau));
   gl_FragColor = vec4(c.rg, log2(1.0 + tau * 10.0) / DEPTH, 1.0);
   oThick = vec4(k / 4.0, 0.0, 0.0, 1.0);
 }`;
@@ -675,6 +687,9 @@ void main() {
       t += hop > ds * 1.5 ? hop * (0.85 + 0.15 * jit) : ds;
       continue;
     }
+    // at least a dozen looks on the way through a thin layer, or the pattern of
+    // the steps shows in it
+    ds = min(ds, 0.08 * max(P.z > cu.x - 0.3 ? cu.y - cu.x : 0.0, P.z < cl.y ? cl.y - cl.x : 0.0) / (abs(up) + 0.08) + 0.045);
     float s = t + ds * jit;
     w = uEye + dir * s;
     P = vec3(w.x, -w.z, w.y / uExag + bend(length(w.xz - uEye.xz)));
