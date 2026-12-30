@@ -1,5 +1,5 @@
 // The Milky Way: the diffuse light of the Galaxy, at its true place in the sky
-// over Bend. A small brightness map in galactic coordinates (MWY1, written by
+// over Bend. A small brightness map in galactic coordinates (MWY2, written by
 // blog/dev/cmd/milkyway from the ESO/S. Brunier panorama) is added to the sky
 // by its own pass, after the sky and before the stars, so it stays separate
 // from the sky colour. Pure, apart from the shader text.
@@ -16,11 +16,14 @@ const smooth = (a, b, x) => {
 
 export function decodeMilkyWay(buf) {
   const v = viewOf(buf);
-  if (buf.byteLength < 8 || v.getUint32(0, false) !== 0x4d575931) throw new FormatError("not a Milky Way file");
+  if (buf.byteLength < 8 || v.getUint32(0, false) !== 0x4d575932) throw new FormatError("not a Milky Way file");
   const w = v.getUint16(4, true);
   const h = v.getUint16(6, true);
   if (!w || !h || w > 4096 || h > 2048 || buf.byteLength !== 8 + w * h) throw new FormatError("Milky Way file has the wrong size");
-  return { w, h, data: new Uint8Array(buf.slice(8)) };
+  // each cell is stored as its step from the mean of the cells left and above
+  const data = new Uint8Array(buf.slice(8));
+  for (let i = 0; i < data.length; i++) data[i] += ((i % w && data[i - 1]) + (i < w ? 0 : data[i - w])) >> 1;
+  return { w, h, data };
 }
 
 // J2000 equatorial to galactic coordinates, rows: the directions of l = 0, of

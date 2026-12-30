@@ -159,24 +159,45 @@ function landAt(d, z) {
   return k ? { down: down / k, beam: beam / k } : { down: 1, beam: 1 };
 }
 
-// is the point (km east, north, up) inside a cloud one can't see far in?
-export function within(d, x, n, z) {
+// the number of the cell over a point (km east, north)
+function cellOf(d) {
   const m = d.half / Math.sinh(d.warp);
   const cell = (v) => Math.min(d.n - 1, Math.max(0, Math.floor(((Math.asinh(v / m) / d.warp) * 0.5 + 0.5) * d.n)));
-  const i = (cell(d.mid[1] - n) * d.n + cell(x - d.mid[0])) * 4;
+  return (x, n) => (cell(d.mid[1] - n) * d.n + cell(x - d.mid[0])) * 4;
+}
+// what lies between a shot's camera and what it looks at, as underClouds
+// (shots.js) wants it: { baseKm, over(x, n) }, or null. The base is the lowest
+// one on the way, to 100 m, so that the camera keeps its place from scan to scan
+export function skyFor(d) {
+  const at = cellOf(d), layers = [d.lower.px, d.upper.px];
+  return ({ eye, look, at: mark }) => {
+    const below = (px, i) => (px[i + 1] / 255) * HEIGHT_KM < eye[2] ? tauOf(px[i + 2]) : 0;
+    const to = mark || look;
+    let base = Infinity;
+    for (let i = 0; i <= 8; i++) {
+      const c = at(eye[0] + ((to[0] - eye[0]) * i) / 8, eye[1] + ((to[1] - eye[1]) * i) / 8);
+      for (const px of layers) if (below(px, c) > 1) base = Math.min(base, (px[c + 1] / 255) * HEIGHT_KM);
+    }
+    // the share of the ground a veil of this depth hides
+    return base < Infinity ? { baseKm: Math.floor(base * 10) / 10, over: (x, n) => 1 - Math.exp(-0.7 * layers.reduce((s, px) => s + below(px, at(x, n)), 0)) } : null;
+  };
+}
+
+// is the point (km east, north, up) inside a cloud one can't see far in?
+export function within(d, x, n, z) {
+  const i = cellOf(d)(x, n);
   return [d.upper.px, d.lower.px].some((px) => tauOf(px[i + 2]) > 0.5 && z > (px[i + 1] / 255) * HEIGHT_KM - 0.3 && z < (px[i] / 255) * HEIGHT_KM + 0.1);
 }
 // what is left of the sunbeam (from dir) on the ground within a few km of a point:
 // for the houses and trees, which take no shadow of their own from the clouds
 export function sunNear(d, x, n, dir) {
-  const m = d.half / Math.sinh(d.warp), up = Math.max(0.05, dir[1]);
-  const cell = (v) => Math.min(d.n - 1, Math.max(0, Math.floor(((Math.asinh(v / m) / d.warp) * 0.5 + 0.5) * d.n)));
+  const cell = cellOf(d), up = Math.max(0.05, dir[1]);
   let sum = 0;
   for (let j = 0; j < 9; j++) {
     let tau = 0;
     for (const l of [d.upper, d.lower]) {
       // where the beam to this spot comes through the layer
-      const at = (i, sx, sn) => (cell(d.mid[1] - n - (Math.floor(j / 3) - 1) * 3 - sn) * d.n + cell(x + ((j % 3) - 1) * 3 + sx - d.mid[0])) * 4 + i;
+      const at = (i, sx, sn) => cell(x + ((j % 3) - 1) * 3 + sx, n + (Math.floor(j / 3) - 1) * 3 + sn) + i;
       const run = ((l.px[at(1, 0, 0)] / 255) * HEIGHT_KM) / up;
       tau += tauOf(l.px[at(2, dir[0] * run, -dir[2] * run)]);
     }

@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { R_KM, MAX_AGE_MS, STATION_KM, STATION_DBZ, toKm, dbzOf, rateOf, densityOf, precipTexture, texGeo, curtains, ago, scene, dim, cloudLight, throughCloud } from "../../../blog/public/js/terrain/wx.js";
+import { nearDeck, overDeck, PASS_KM } from "../../../blog/public/js/terrain/wx.js";
+import { UNDER_KM } from "../../../blog/public/js/terrain/shots.js";
 import { daylight } from "../../../blog/public/js/terrain/light.js";
 import { smokeLight } from "../../../blog/public/js/terrain/smoke.js";
 import { programs } from "../../../blog/public/js/terrain/shaders.js";
@@ -457,5 +459,23 @@ describe("daylight under cloud", () => {
   it("smoke reddens the open sun like the mean one", () => {
     const d = smokeLight(dim(day(23), under(0.5)), 1);
     expect(d.sunOpen[2] / d.sunOpen[0]).toBeCloseTo(d.sun[2] / d.sun[0], 9);
+  });
+});
+
+describe("passing the sheet of cloud", () => {
+  it("thins out close to the eye and is whole at the camera's own distance below it", () => {
+    expect([nearDeck(0), nearDeck(0.02), nearDeck(-0.02)]).toEqual([0, 0, 0]);
+    expect(nearDeck(0.07)).toBeCloseTo(0.5);
+    expect(nearDeck(-0.07)).toBeCloseTo(0.5);
+    expect([nearDeck(PASS_KM), nearDeck(-UNDER_KM), nearDeck(3)]).toEqual([1, 1, 1]);
+  });
+  it("turns the light from below to above over the same stretch, without a step", () => {
+    expect([overDeck(-UNDER_KM), overDeck(-PASS_KM), overDeck(0), overDeck(PASS_KM)]).toEqual([0, 0, 0.5, 1]);
+    const L = { sun: [1, 0.95, 0.9], amb: [0.4, 0.45, 0.5], zenith: [0.3, 0.4, 0.6], horizon: [0.6, 0.7, 0.8], fog: [0.6, 0.7, 0.8], sunK: 1, stars: 0, glow: 0, lin: 1, dir: [0, 0.5, 0.5] };
+    const at = (k) => dim(L, { active: true, cover: 1 }, k).ambOpen[1];
+    expect(at(0)).toBe(dim(L, { active: true, cover: 1 }).ambOpen[1]);
+    expect(at(1)).toBe(dim(L, { active: true, cover: 1 }, true).ambOpen[1]);
+    expect(at(0.5)).toBeLessThan(at(0));
+    expect(at(0.5)).toBeGreaterThan(at(1));
   });
 });

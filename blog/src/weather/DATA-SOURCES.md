@@ -145,7 +145,8 @@ southernmost latitude that reaches 10 percent, on a round earth, held between
 2 and 14 degrees so it stays low), and the arc centred on geomagnetic north (10.7 degrees east
 of true north from Bend, IGRF-14 pole). The glow is washed out by twilight
 (nothing with the sun above -8 degrees, full below -14), a high bright moon,
-cloud cover and smoke, and is off on the lowest quality tier and whenever
+cloud cover and smoke, and is off on the lowest quality tier (a recorded storm is
+not, it only gets fewer curtains) and whenever
 there is no live weather (the cloud would be unknown).
 
 Credit line (in the snapshot): "Northern lights: NOAA Space Weather
@@ -335,6 +336,97 @@ the infrared, and opaque cloud gets 16. Cloud under a thick deck is not seen
 unless an airport reports it; in the dark such a deck is taken to go on for some
 90 km under high cloud, since nothing says where it ends. An airport's "CLR"
 only means nothing below 12,000 ft.
+
+## Recorded days
+
+`public/terrain/moments/` holds a few past days for the time control, built by
+`dev/cmd/moments` and committed. Nothing is fetched at runtime. From `blog/`:
+
+    go run ./dev/cmd/moments -fetch dev/cmd/moments/raw && go run ./dev/cmd/moments
+
+The first half reads the archives once, one request at a time with a pause and
+a plain User-Agent, checks each answer with the live parsers and keeps only
+the box and the hours needed (`dev/cmd/moments/raw/`, under 200 KB). A file
+that is there is not asked for again; one that cannot be had is named and left
+out, and a later run asks for it again. A host that does not answer twice is
+not asked again in that run. The second half works offline and
+gives the same bytes every time.
+
+| Day | Hours (Bend) | In the repo already |
+| --- | --- | --- |
+| Northern lights, 2024-05-10 | 6 PM to 6 AM, opens 11:45 PM | Kp (`kp-20240511.json`) |
+| Wildfires, 2024-09-10 | 3 PM to 3 PM, opens 10:10 PM, after the pass of 10:02 PM, when the airport reported 10 miles and clouds well above the view | FIRMS rows (`firms-*-20240910.csv`) |
+| Valley fog, 2026-12-20 | the whole day; opens 10:56 AM. Without the station archive it is that one moment, with no slider | three stations and five SNOTEL sites (`inversion-20261220.json`) |
+
+| Archive | What for | URL |
+| --- | --- | --- |
+| Iowa Environmental Mesonet, ASOS and AWOS reports of BDN, RDM, 6K5 and S39 | temperature, wind, visibility, clouds, present weather | `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=<id>&data=...&tz=Etc%2FUTC&format=onlycomma&missing=M` (no key; its terms page has not been read yet) |
+| NOAA NCEI, GHCN hourly (GHCNh), the same airports, one file per station and year | the second source for the airport reports, read for an airport and day that has no Mesonet file. Where both are there they agree on temperature, wind and sight to the rounding. Files saved before the sky columns were kept say nothing of clouds | `https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/access/by-year/<year>/psv/GHCNh_<id>_<year>.psv` (no key; the id comes from the network's station list, by position) |
+| NOAA Aviation Weather Center | the airport reports of a day not long ago (2026-12-20); saved, not read by the build yet | `https://aviationweather.gov/api/data/metar?ids=...&format=json&hours=...&date=...` (no key) |
+| NOAA HMS smoke, NOAA SNODAS, USDA NRCS SNOTEL, OWRD | smoke, snow, mountain temperature, rivers | the URLs in the table at the top, with the day's dates |
+
+Rules:
+
+- A frame is `Build`'s snapshot of the records that stand at its time, and
+  stands until the next frame. A mountain temperature and a gauge
+  value count for an hour, an airport report for two (as long as the live scene
+  lets it speak for the valley, and always with its own time beside it), and
+  then end, with nothing in their place.
+- From NOAA's files a value marked suspect or wrong is left out, and so is a
+  report without sight or weather, when the sensor was out. A fog report with
+  sight over a kilometre keeps the fog and loses the sight: the archive has
+  6.4 km (4 miles) for some reports of 1/4 mile, as at Bend on 2026-12-20 at
+  10:55 AM, where the report itself is on record.
+- Smoke counts during the hours of the satellite images it was drawn from and
+  one hour more. At night there is none: unknown, not clean air.
+- A fire detection counts from its satellite pass on, for 24 hours. What burned
+  before the first pass in the record is unknown. Low-confidence detections are
+  dropped, and one fire can be marked in several passes. Where inside its pixel
+  a fire burned is unknown too: the scene draws points of fire along the edge of
+  what was marked in the 12 hours before (record.js), and its smoke is a
+  drawing. Their size and glow were held against a Forest Service photo of the
+  Flat Top Fire at night, taken miles away on 2024-09-14
+  (https://inciweb.fs2c.usda.gov/incident-photos-gallery/ordef-flat-top-and-firestone-fires).
+- The two nights are seen from real lookouts: the lights from the top of Pilot
+  Butte in Bend, the fires from the top of Lava Butte south of town. On the fire
+  day the view ends at the sight that Bend airport reported (5 percent of the
+  contrast is left there, as stations measure it), so for most of the day the fires are not seen.
+  Ten miles is as far as the station counts: then the usual haze is drawn, or
+  under mapped smoke 30 miles of sight, which is assumed.
+- Snow is one field a day: the SNODAS grid valid on the evening before, else
+  the station fit. Without either the day says that snow is not on record and
+  the scene keeps its fixed snow line, not that the ground was bare.
+- No forecast grid, radar or satellite cloud picture: there is no archive of
+  them here. The snow level that `Build` estimates is dropped.
+- Never read: the constructed fixtures (`ovation-storm.json` and others). A test
+  holds the list of files that may be read.
+
+The northern lights are computed. Recorded is only Kp. NOAA SWPC
+(https://www.spaceweather.gov/content/tips-viewing-aurora): on average the
+oval's edge toward the equator is at 66 degrees magnetic latitude at Kp 0 and
+moves about 2 degrees per Kp, to 48 at Kp 9. The edge is turned into a latitude
+at Bend's longitude in a dipole field with the IGRF-14 pole (80.8 N 72.8 W) and
+written as `edgeLat`; that night it was at 42 to 44 N, at or south of Bend,
+throughout, so the scene draws the lights overhead (record.js): curtains on the
+magnetic field (dip 66, 14 degrees east of north) from that edge to the north,
+green near 110 km, red from 200 km up. Their rays, patches and movement are a
+drawing. Their strength is what an eye has, not a camera: night vision is nearly
+blind to red and to color, so most of it is a pale veil with a hint of pink or
+green where it is brightest. An observer on Vancouver Island called it "a faint,
+milky haze to our eyes" with colors now and then
+(https://being-outdoors.ca/2024/05/29/vignette-in-awe-of-the-aurora-10-may-2024/),
+one in Nevada saw "mostly grey and white". Watchers all over the world reported
+red, pink and green, many by eye (Grandin et al. 2024,
+https://gc.copernicus.org/articles/7/297/2024/); an observer at 47 N in
+Washington saw them slow and over the whole sky, with rays running together
+overhead, and in Oregon phones caught far more color than most eyes (Willamette
+Week, The Oregonian). The probability north of it is our
+own rule, a look: 10 percent at Kp 6.67 (the live threshold) rising in a
+straight line to 60 at Kp 9, where the scene is at full brightness.
+
+Each file has `facts`: per thing in the scene whether it is recorded, modelled
+(SNODAS), computed (sun and moon, aurora, inversion, the station snow fit) or
+unknown, with its source. The tool writes them from the files that are there.
 
 ## Build-time data (no runtime calls)
 

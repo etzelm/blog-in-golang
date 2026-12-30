@@ -27,6 +27,12 @@ describe("validAurora", () => {
     // recorded test data keeps its own time
     expect(validAurora(raw(), NOW + 1e10, true)).not.toBeNull();
   });
+
+  it("lets only a recorded storm reach past Bend", () => {
+    expect(validAurora(raw({ edgeLat: 43.9 }), NOW, false)).toBeNull();
+    expect(validAurora(raw({ edgeLat: 42.3 }), NOW, true)).toMatchObject({ edgeLat: 42.3 });
+    expect(validAurora(raw({ edgeLat: 35.9 }), NOW, true)).toBeNull();
+  });
 });
 
 describe("the glow", () => {
@@ -50,6 +56,13 @@ describe("the glow", () => {
     expect(BEND.lat).toBeCloseTo(44.06, 2);
   });
 
+  it("stands overhead only when the oval passed over Bend, by as far as it reached south", () => {
+    const storm = (edgeLat) => auroraScene({ aurora: validAurora(raw({ edgeLat }), NOW, true) }, { enabled: true });
+    expect([storm(53).reach, storm(44).reach]).toEqual([0, 0]);
+    expect(storm(43).reach).toBeCloseTo((BEND.lat - 43) * 111.2, 6);
+    expect(storm(42.3).reach).toBeGreaterThan(storm(43.7).reach);
+  });
+
   it("says what it is, with Kp, probability, source and time", () => {
     expect(scene().line).toBe("northern lights possible low in the north on a dark clear night: Kp 8.3, 67% (NOAA SWPC, 11:30 PM)");
     expect(scene({ stale: true }, { zone: "UTC" }).line).toMatch(/6:30 AM\) \(stale\)$/);
@@ -63,7 +76,7 @@ describe("the glow", () => {
       [auroraScene({}, { enabled: true }), "missing"],
       [scene({ visible: false }), "none"],
     ]) {
-      expect(s).toEqual({ k: 0, green: 0, red: 0, line: "", state });
+      expect(s).toEqual({ k: 0, green: 0, red: 0, reach: 0, line: "", state });
       expect(auroraState(s, auroraLight(s, DARK, 0, 0, 2), 2)).toBe(state);
     }
   });
@@ -116,5 +129,13 @@ describe("the sky pass", () => {
     r.draw(frame, resolve(0));
     r.draw(frame, { ...resolve(0), aurora: [0.5, 0.1, 0.3] });
     expect(sent(gl)).toEqual([[0, 0, 0], [0.5, 0.1, 0.3].map(Math.fround)].map((a) => a.map((v) => expect.closeTo(v, 5))));
+  });
+
+  it("leaves a storm that stood overhead to record.js, and draws the arc without one", () => {
+    const gl = mockGL();
+    const r = createRenderer(gl);
+    r.draw(frame, { ...resolve(0), aurora: [0.5, 0.1, 0.3] });
+    r.draw(frame, { ...resolve(0), aurora: [0.5, 0.1, 0.3], auroraKm: 195 });
+    expect(sent(gl).map((a) => a[0])).toEqual([0.5, 0]);
   });
 });

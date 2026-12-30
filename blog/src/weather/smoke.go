@@ -3,7 +3,6 @@ package weather
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/etzelm/blog-in-golang/src/upstream"
@@ -63,9 +62,7 @@ func decodeHMS(body []byte) ([]byte, error) {
 }
 
 func hmsURL(now time.Time) string {
-	d := now.UTC().Add(-hmsDayLag)
-	y, m, day := d.Date()
-	return fmt.Sprintf(urlHMS, y, int(m), y, int(m), day)
+	return HMSURL(now.Add(-hmsDayLag))
 }
 
 func (p liveProvider) gatherSmoke(ctx context.Context, now time.Time, in *Inputs) {

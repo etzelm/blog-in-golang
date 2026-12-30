@@ -1,8 +1,76 @@
 import { describe, expect, it } from "vitest";
-import { EXAG, sectionShots, climbShot, mixShot, cameraAt, toWorld, orbit, smooth } from "../../../blog/public/js/terrain/shots.js";
+import { EXAG, sectionShots, climbShot, mixShot, cameraAt, underClouds, UNDER_KM, OVER_KM, toWorld, orbit, smooth } from "../../../blog/public/js/terrain/shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "../../../blog/public/js/terrain/route.js";
 import { LIMITS, createOrbit, limit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "../../../blog/public/js/terrain/interact.js";
 import { peaksDoc } from "./data.js";
+
+describe("the camera under a cloud layer", () => {
+  const flat = (km) => () => km * 1000;
+  const low = (baseKm, over = () => 1) => ({ baseKm, over });
+  // a marker at 1.6 km seen from 3.5 km, 5 km to the west
+  const stop = climbShot({ x: 0, n: 0, h: 1.6, dir: [-1, 0] }, 3);
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+  it("comes below the base on its own line to the marker, and looks down at the ground", () => {
+    const s = underClouds(stop, low(2.5), flat(1.5));
+    expect(s).toMatchObject({ name: "climb-3", waypoint: 3, route: true, fov: 46, under: 1 });
+    expect(s.eye).toEqual([stop.eye[0], stop.eye[1], expect.closeTo(2.5 - UNDER_KM)]);
+    expect(s.look.slice(0, 2)).toEqual([expect.closeTo(stop.look[0]), expect.closeTo(stop.look[1])]);
+    expect((s.eye[2] - s.look[2]) / dist(s.eye, s.look)).toBeGreaterThanOrEqual(Math.tan((9 * Math.PI) / 180) - 1e-9);
+    // a shot that looks down more steeply already keeps its aim
+    expect(underClouds({ ...stop, look: [0, 0, 0.2] }, low(2.5), flat(1.5)).look[2]).toBe(0.2);
+  });
+
+  it("is the same shot, untouched, where no layer hides the ground", () => {
+    for (const sky of [null, low(9), low(stop.eye[2] + UNDER_KM), low(2.5, () => 0), low(2.5, (x) => (x < -4 ? 1 : 0.2))]) expect(underClouds(stop, sky, flat(1.5))).toBe(stop);
+    // half the way under cloud is enough to go under
+    expect(underClouds(stop, low(2.5, (x) => (x < -2 ? 1 : 0)), flat(1.5)).under).toBe(1);
+  });
+
+  it("stays above for a marker in the cloud or over it, and in fog", () => {
+    expect(underClouds(stop, low(1.6), flat(1.2))).toBe(stop);
+    expect(underClouds(stop, low(1.4), flat(1.2))).toBe(stop);
+    // the marker is under the base, but there is no room for the camera
+    expect(underClouds(stop, low(1.5 + UNDER_KM + OVER_KM - 0.01), flat(1.5))).toBe(stop);
+    expect(underClouds(stop, low(1.5 + UNDER_KM + OVER_KM + 0.01), flat(1.5)).under).toBe(1);
+    // over the edge of the map the ground counts as sea level
+    expect(underClouds(stop, low(2.5), () => null).under).toBe(1);
+  });
+
+  it("goes closer, then around, where a hill is in the way", () => {
+    const far = dist(stop.eye, stop.at);
+    // a wall four kilometres from the marker, on every side
+    const ring = (x, n) => (Math.abs(Math.hypot(x, n) - 4) < 0.4 ? 3000 : 1500);
+    const near = underClouds(stop, low(2.5), ring);
+    expect(dist(near.eye, stop.at)).toBeCloseTo(0.6 * far);
+    // seen from there the marker is as far to the side as before
+    const across = (s) => Math.atan2(s.at[1] - s.eye[1], s.at[0] - s.eye[0]) - Math.atan2(s.look[1] - s.eye[1], s.look[0] - s.eye[0]);
+    expect(across(near)).toBeCloseTo(across(stop));
+    // a wall over the usual side of it, near enough that no closer place is free
+    const side = (x, n) => (x < -0.6 && n > 0.6 ? 3000 : 1500);
+    const round = underClouds(stop, low(2.5), side);
+    expect(round.under).toBe(1);
+    expect(dist(round.eye, stop.at)).toBeCloseTo(far);
+    expect(side(round.eye[0], round.eye[1])).toBe(1500);
+    // it turns as a whole: the look point stays on the far side of the marker
+    expect(dist(round.look, stop.at)).toBeCloseTo(dist(stop.look, stop.at));
+    expect((round.look[0] - round.eye[0]) * (stop.at[0] - round.eye[0]) + (round.look[1] - round.eye[1]) * (stop.at[1] - round.eye[1])).toBeGreaterThan(0);
+    // walls all around, close by: from above, as before
+    expect(underClouds(stop, low(2.5), (x, n) => (Math.hypot(x, n) > 0.5 ? 3000 : 1500))).toBe(stop);
+  });
+
+  it("only comes down a little where the view looks up from the valley", () => {
+    const up = { name: "hero", eye: [9, 0, 1.65], look: [-30, 0, 5.9], fov: 24 };
+    expect(underClouds(up, low(1.7), flat(1.1))).toEqual({ ...up, eye: [9, 0, expect.closeTo(1.7 - UNDER_KM)], under: 1 });
+    expect(underClouds(up, low(1.4), flat(1.1))).toBe(up);
+  });
+
+  it("looks at a mountain that stands in the cloud from below it", () => {
+    const peak = { name: "summit-light", eye: [10, 0, 3.4], look: [0, 0, 2.75], fov: 34 };
+    const s = underClouds(peak, low(2.5), (x, n) => 1500 + 1600 * Math.max(0, 1 - Math.hypot(x, n) / 4));
+    expect(s.eye).toEqual([10, 0, expect.closeTo(2.5 - UNDER_KM)]);
+  });
+});
 
 describe("shots", () => {
   const shots = sectionShots(peaksDoc().peaks);

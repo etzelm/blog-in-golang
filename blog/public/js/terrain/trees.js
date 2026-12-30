@@ -274,7 +274,7 @@ export function createForest(land, height, clock, wood = true) {
           // the buildings stay when only more trees are wanted
           const built = tile && tile.level ? tile.homes : town ? town.houses(s.ti, s.tj, height) : null;
           if (tile && tile.homes && tile.homes !== built) gone.push({ homes: tile.homes });
-          const fresh = plant(land, height, s.ti, s.tj, wood ? level : 0, built ? built.busy : undefined);
+          const fresh = plant(land, height, s.ti, s.tj, wood ? level : 0, built && wood ? town.busy(s.ti, s.tj, built.room) : undefined);
           tile = { ...fresh, homes: built, level, share: fresh.n / (SIDE * SIDE * level), born, old: tile && (tile.gpu || tile.old) };
           tiles.set(s.key, tile);
           planted++;

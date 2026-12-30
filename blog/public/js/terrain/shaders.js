@@ -463,6 +463,7 @@ uniform vec3 uAmb;
 varying vec2 vTo;
 ${HAZE}
 uniform float uBelow;
+uniform float uNear;
 uniform sampler2D uSat;
 uniform float uSatOn;
 uniform float uSatDetail;
@@ -509,7 +510,7 @@ void main() {
     solid = 0.95;
   }
   col = hazed(col, vDist, vTo);
-  gl_FragColor = vec4(col, a * solid);
+  gl_FragColor = vec4(col, a * solid * uNear);
 }`;
 
 // precipitation curtains: one camera-facing vertical quad per radar block
@@ -652,12 +653,13 @@ varying vec2 vNdc;
 ${HAZE}
 ${NOISE}
 ${SHINE}
+const float MAG = ${((MAG_NORTH_DEG * Math.PI) / 180).toFixed(4)};
 // a soft arc around geomagnetic north, green below and red above, with faint
 // rays; added on top of whatever the sky is
 vec3 aurora(vec3 dir) {
   if (uAurora.x <= 0.0) return vec3(0.0);
   float el = asin(clamp(dir.y, -1.0, 1.0));
-  float az = atan(dir.x, -dir.z) - ${((MAG_NORTH_DEG * Math.PI) / 180).toFixed(4)};
+  float az = atan(dir.x, -dir.z) - MAG;
   az = atan(sin(az), cos(az));
   // the green arc fades faster below than above; the red sits over it
   float g = (el - uAurora.y) / (el < uAurora.y ? 0.5 * uAurora.y + 0.01 : 0.6 * uAurora.y + 0.02);
@@ -725,6 +727,8 @@ void main() {
   // over a bright sky the moon turns it white, not brighter than white
   col += moon(dir) * open * (1.0 - clamp(col, 0.0, 1.0));
   col = beyond(dir, col);
+  // in smoke as thick as sightFog (smoke.js) makes it, the low sky is that smoke
+  if (uFogK.x <= 0.0) col = mix(airlight(dir.xz), col, smoothstep(0.02, 0.32, dir.y));
   // half a step of noise either way, so the dark sky shows no bands
   col += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);

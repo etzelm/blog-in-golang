@@ -1,8 +1,8 @@
 // The weight of a first visit to the home page with the live scene at the
 // highest quality (limit W2: 2,667 KiB). The scene runs here against the real
 // files, at the addresses the template gives it, with the clock moved: the
-// night sky, the lamps and the light theme's pictures only weigh something in
-// their own case. The merge check's browser has no graphics card and never
+// night sky, the lamps and the pictures by day only weigh something in their
+// own case. The merge check's browser has no graphics card and never
 // sees any of this.
 //
 // Not a browser: what the browser itself decides (which pictures it loads) is
@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { start } from "../../../blog/public/js/terrain/world.js";
+import { BEND, sunPosition } from "../../../blog/public/js/terrain/astro.js";
 import { build, MARKUP } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -76,6 +77,10 @@ const SITE = scripts().concat("public/css/site-min.css", "public/fonts/geist-lat
 // Bend at noon and at ten in the evening
 const DAY = "2026-12-28T20:00:00Z";
 const NIGHT = "2026-12-29T06:00:00Z";
+// and just after sunset, the sun 2 degrees down: the stars and the lamps are
+// there already and the pictures are still those by day (theme-init.js), which
+// weigh the most
+const DUSK = "2026-12-29T00:42:00Z";
 
 // visit runs the scene and returns the addresses it asked for. press: the
 // visitor presses the quality button until it says High. early: before the maps
@@ -124,30 +129,39 @@ const CLOUDS = ["clouds", "cloudgl"].map((f) => `public/js/terrain/${f}.js`);
 const weigh = (theme, asked, near = []) => Math.round(REST + (near.length < 3 ? GRID + sum(CLOUDS) : 0) + sum(SITE.filter((f) => !CLOUDS.includes(f))) + sum(stills(theme, near)) + sum(asked));
 
 describe("the home page at the highest quality stays under its weight limit", () => {
-  const CASES = [["dark", "day", DAY], ["dark", "night", NIGHT], ["light", "day", DAY], ["light", "night", NIGHT]];
+  // the pictures follow the sun over Bend, whatever the theme
+  const CASES = [["light", "day", DAY], ["light", "dusk", DUSK], ["dark", "night", NIGHT]];
 
-  it.each(CASES)("%s theme, %s in Bend", async (theme, when, time) => {
+  it("the pictures of each case are the ones the page takes at that hour", () => {
+    for (const [by, when, time] of CASES) {
+      const { alt } = sunPosition(Date.parse(time), BEND.lat, BEND.lon);
+      expect(alt > -3 ? "light" : "dark", when).toBe(by);
+      if (when === "dusk") expect(alt).toBeLessThan(-1.5);
+    }
+  });
+
+  it.each(CASES)("%s pictures, %s in Bend", async (theme, when, time) => {
     const asked = await visit(time);
     // the case is the one it says: the night's files come at night only
-    for (const f of ["stars", "milkyway", "lights"]) expect(asked.includes(`public/terrain/${f}.bin`), f).toBe(when === "night");
+    for (const f of ["stars", "milkyway", "lights"]) expect(asked.includes(`public/terrain/${f}.bin`), f).toBe(when === "night" || (when === "dusk" && f !== "milkyway"));
     const kib = weigh(theme, asked);
-    console.log(`home, highest quality, ${theme} theme, ${when}: ${kib} KiB of ${LIMIT}`);
+    console.log(`home, highest quality, ${theme} pictures, ${when}: ${kib} KiB of ${LIMIT}`);
     expect(kib).toBeLessThanOrEqual(LIMIT - ROOM);
     // and the sum is a whole page, not one that lost its files
     expect(kib).toBeGreaterThan(2350);
   });
 
-  it.each(CASES)("%s theme, %s: High pressed after the page chose medium", async (theme, when, time) => {
+  it.each(CASES)("%s pictures, %s: High pressed after the page chose medium", async (theme, when, time) => {
     const asked = await visit(time, { tier: 2, press: true });
     // both sets of maps come in such a visit
     expect(asked.filter((u) => u.includes("/detail/"))).toEqual(["public/terrain/detail/terrain-detail-t2.jpg", "public/terrain/detail/terrain-detail-t3-next.avif"]);
     const kib = weigh(theme, asked);
-    console.log(`home, High after medium, ${theme} theme, ${when}: ${kib} KiB of ${LIMIT}`);
+    console.log(`home, High after medium, ${theme} pictures, ${when}: ${kib} KiB of ${LIMIT}`);
     expect(kib).toBeLessThanOrEqual(LIMIT - ROOM);
   });
 
   it("a reader on the page before the scene is: at the first gap, at Experience, at any two gaps in a row, and at the first three", async () => {
-    const asked = await visit(NIGHT);
+    const asked = await visit(DUSK);
     expect(weigh("light", asked, ["featured"])).toBeLessThanOrEqual(LIMIT - ROOM);
     expect(weigh("light", asked, ["experience"])).toBeLessThanOrEqual(LIMIT - ROOM);
     const order = ["featured", "education", "about", "experience", "skills", "writing"];
@@ -157,7 +171,7 @@ describe("the home page at the highest quality stays under its weight limit", ()
   });
 
   it("High pressed while the medium maps are still on their way: the same files, and the finer maps stay", async () => {
-    const asked = await visit(NIGHT, { tier: 2, press: true, early: true });
+    const asked = await visit(DUSK, { tier: 2, press: true, early: true });
     expect(asked.filter((u) => u.includes("/detail/"))).toEqual(["public/terrain/detail/terrain-detail-t2.jpg", "public/terrain/detail/terrain-detail-t3-next.avif"]);
     expect(weigh("light", asked)).toBeLessThanOrEqual(LIMIT - ROOM);
   });

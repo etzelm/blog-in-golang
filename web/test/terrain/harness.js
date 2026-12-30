@@ -1,4 +1,5 @@
 // A fake page and window for driving world.js start() end to end.
+import { layer, fronts, ACTIVE_MIN } from "../../../blog/public/js/terrain/record.js";
 import { vi } from "vitest";
 import { bin, peaksDoc } from "./data.js";
 import { mockGL } from "./mockgl.js";
@@ -7,8 +8,10 @@ import { start as startScene } from "../../../blog/public/js/terrain/world.js";
 window.__SITE_NO_AUTO_INIT__ = true;
 const { startOnShow, longTasks } = await import("../../../blog/public/js/fx.js");
 // as fx.js runs it: a page kept for the back button starts a new scene
-export const start = (root, win, mode) => startScene(root, win, mode, {
-  rest: (m) => startOnShow(root, win, () => start(root, win, m)),
+// (load: a stand-in for the time machine's module, see fakePast)
+export const start = (root, win, load) => startScene(root, win, {
+  rest: () => startOnShow(root, win, () => start(root, win, load)),
+  load,
   longTasks: (seen) => longTasks(win, seen),
 });
 
@@ -46,6 +49,28 @@ export const BARE = MARKUP
   .replace(/<button data-explore[^]*?<\/button>/, "")
   .replace(/<button data-world-reset[^]*?<\/button>/, "")
   .replace(/<figure[^]*<\/figure>/, "");
+
+// a page with the time machine: its panel, the line of readings and the
+// addresses of the module and of the recorded days
+export const withPast = (html) => html
+  .replace("<p data-world-hud></p>", '<div class="world-past" data-world-past role="group" aria-label="Time machine" hidden></div><div data-world-now hidden></div><p data-world-hud></p>')
+  .replace('data-world-peaks="/t/peaks.json"', 'data-world-peaks="/t/peaks.json" data-world-moments-src="/t/moments.js" data-world-moments="/t/moments/index.json"');
+
+// a stand-in for moments.js, handed to start() as its loader: after open()
+// (a press of the page's button) o is what world.js gave the panel
+export function fakePast() {
+  const m = { o: null, loads: [] };
+  m.load = async (u) => {
+    m.loads.push(u);
+    return { layer, fronts, ACTIVE_MIN, open: (o) => { m.o = o; return { close: () => o.closed(), drop: () => { o.panel.hidden = true; o.panel.replaceChildren(); } }; } };
+  };
+  m.open = async (t) => {
+    t.doc.querySelector("[data-world-time-mode]").click();
+    await t.settle();
+    return m.o;
+  };
+  return m;
+}
 
 const copy = (name) => bin(name).slice(0);
 
@@ -115,6 +140,7 @@ export function build(o = {}) {
     performance: { now: () => clock.t },
     requestAnimationFrame: (cb) => { raf.cb = cb; return ++raf.id; },
     cancelAnimationFrame: vi.fn(() => { raf.cb = null; }),
+    clearTimeout: () => {},
     setTimeout: (f, ms) => { delays.push(ms); if (hook.onTimeout) { const h = hook.onTimeout; hook.onTimeout = null; h(); } if (o.hold === ms) return timers.push({ ms, fn: f }); f(); return 0; },
     clearTimeout: () => {},
     localStorage: o.noStorage ? undefined : { getItem: (k) => (k in store ? store[k] : null) },

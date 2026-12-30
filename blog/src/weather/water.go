@@ -91,7 +91,7 @@ func decodeTemps(body []byte) ([]byte, error) {
 
 func owrdURL(id string, now time.Time) string {
 	d := now.In(flow.PST)
-	return fmt.Sprintf(urlOWRD, id, d.AddDate(0, 0, -2).Format("01/02/2006"), d.AddDate(0, 0, 1).Format("01/02/2006"))
+	return OWRDURL(id, d.AddDate(0, 0, -2), d.AddDate(0, 0, 1))
 }
 
 func usgsURL() string {

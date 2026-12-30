@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { animPlan, paceMs, due, moveScale, STILL_MS, WX_FPS, IDLE_MS, SLOW_MS, MOVE_DPR } from "../../../blog/public/js/terrain/anim.js";
+import { animPlan, paceMs, due, moveScale, sweepFrom, sweepSkip, easeStart, STILL_MS, WX_FPS, IDLE_MS, SLOW_MS, MOVE_DPR, SWEEP_BY_MS } from "../../../blog/public/js/terrain/anim.js";
+import { skyState } from "../../../blog/public/js/terrain/astro.js";
 
 describe("paceMs", () => {
   it("draws a picture without weather every five seconds: the sky turns less than a pixel meanwhile", () => {
@@ -50,5 +51,55 @@ describe("moveScale", () => {
   it("cuts the pixels of a dense screen only", () => {
     expect([moveScale(1), moveScale(MOVE_DPR)]).toEqual([1, 1]);
     expect(moveScale(2)).toBeCloseTo(0.7, 9);
+  });
+});
+
+describe("the opening", () => {
+  const utc = (s) => Date.parse(s + "Z");
+  const HOUR = 3600000;
+  it("runs from the last sunrise, before dawn from the day before", () => {
+    // sunrise in Bend on 28 December 2026 is at 7:39 AM
+    const rise = sweepFrom(utc("2026-12-28T22:14:00"));
+    expect(Math.abs(rise - utc("2026-12-28T15:39:00"))).toBeLessThan(2 * 60000);
+    // the disc's upper edge on the horizon, the bending of the air included
+    expect(skyState(rise).sun.alt).toBeCloseTo(-0.833, 2);
+    // late evening is the next day in UTC and still the same day in Bend
+    expect(sweepFrom(utc("2026-12-29T06:00:00"))).toBe(rise);
+    // 5 AM: yesterday's
+    expect(Math.abs(sweepFrom(utc("2026-12-28T13:00:00")) - (rise - 24 * HOUR))).toBeLessThan(2 * 60000);
+    // never in the future and never more than a day back, at any hour
+    for (let h = 0; h < 48; h++) {
+      const now = utc("2026-06-20T00:00:00") + h * HOUR;
+      expect(now - sweepFrom(now)).toBeGreaterThanOrEqual(0);
+      expect(now - sweepFrom(now)).toBeLessThan(24.1 * HOUR);
+    }
+  });
+
+  const may = { pinned: false, seen: false, paused: false, hidden: false, touched: false, scrollY: 0, hash: "", sinceLoad: 1500, now: utc("2026-12-28T22:14:00") };
+  it("may play on a page nobody has touched yet", () => {
+    expect(sweepSkip(may)).toBe("");
+    expect(sweepSkip({ ...may, scrollY: 4, sinceLoad: SWEEP_BY_MS })).toBe("");
+  });
+  it.each([
+    ["pinned", { pinned: true }], ["seen", { seen: true }], ["paused", { paused: true }], ["hidden", { hidden: true }],
+    ["reading", { touched: true }], ["reading", { scrollY: 5 }], ["reading", { hash: "#experience" }],
+    ["late", { sinceLoad: SWEEP_BY_MS + 1 }], ["sunrise", { now: utc("2026-12-28T16:30:00") }],
+  ])("does not play: %s %o", (why, o) => {
+    expect(sweepSkip({ ...may, ...o })).toBe(why);
+  });
+});
+
+describe("easeStart", () => {
+  const HOUR = 3600000, DAY = 24 * HOUR;
+  it("starts at the sky's own time of day, at most half a day from the target", () => {
+    const target = Date.parse("2024-05-11T06:45:00Z");
+    for (const from of [target + 3 * HOUR, target - 5 * HOUR, target + 2.5 * 365 * DAY + 7 * HOUR, target - 900 * DAY - HOUR]) {
+      const s = easeStart(from, target);
+      expect(Math.abs(s - target)).toBeLessThanOrEqual(DAY / 2);
+      expect((((s - from) % DAY) + DAY) % DAY).toBe(0);
+    }
+    expect(easeStart(target, target)).toBe(target);
+    expect(easeStart(target + 12 * HOUR, target)).toBe(target + 12 * HOUR);
+    expect(easeStart(target + 13 * HOUR, target)).toBe(target - 11 * HOUR);
   });
 });

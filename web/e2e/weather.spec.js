@@ -5,7 +5,7 @@
 // instant the fixtures were recorded (terrain-freeze {"time"}), and asserts
 // the data attributes and the readout the world publishes, never pixels.
 // A project without WebGL2 gets the static path: it asserts that and stops.
-import { test, expect } from "./fixtures.js";
+import { test, expect, otherHour } from "./fixtures.js";
 
 const PIN = { y: 1, time: "2026-12-21T20:03:00Z" };
 const LIVE = { reducedMotion: "no-preference" };
@@ -64,6 +64,7 @@ test.describe("live weather", () => {
     const urls = await openWeather(page, baseURL, "clear");
     if (!urls) return;
     await expect(hero(page)).toHaveAttribute("data-world-wx", "fixture");
+    await expect(hero(page)).not.toHaveAttribute("data-world-under");
     await expect(hero(page)).toHaveAttribute("data-world-wx-precip", "none");
     expectNoExternalWeather(urls, baseURL);
   });
@@ -78,7 +79,11 @@ test.describe("live weather", () => {
     const cloud = await h.getAttribute("data-world-wx-cloud");
     expect(cloud.startsWith("100%"), cloud).toBe(true);
     expect(cloud).toContain("1955 m");
-    await expect(readout(page)).toBeVisible();
+    // one line of readings in the page; the full readout with its sources shows
+    // in explore
+    await expect(page.locator("[data-world-now]")).toBeVisible();
+    await expect(page.locator("[data-world-now]")).toContainText(/^Test data\d+°F, light rain/i);
+    await expect(readout(page)).toBeHidden();
     // textContent: a narrow screen may hide the source line with CSS
     const text = await readout(page).textContent();
     for (const part of ['Fixture "rain"', "Light Rain", "°F", "radar"]) expect(text, text).toContain(part);
@@ -91,6 +96,10 @@ test.describe("live weather", () => {
     await expect(hero(page)).toHaveAttribute("data-world-wx", "fixture");
     await expect(hero(page)).toHaveAttribute("data-world-wx-cloud", "100% 2555 m");
     expectNoExternalWeather(urls, baseURL);
+    // the stops whose marker is under the clouds are seen from below them
+    await expect(hero(page)).toHaveAttribute("data-world-under", /climb-0 .*climb-6/);
+    const over = await page.evaluate(() => document.querySelector("[data-hero]").__world.anchors.filter((a) => a.shot.eye[2] > 2.555 - 0.19).map((a) => a.shot.name));
+    expect(over).toEqual(["climb-8"]);
   });
 
   test("unavailable: clear sky, readout hidden, state says why @no-wk", async ({ page, baseURL }) => {
@@ -104,17 +113,15 @@ test.describe("live weather", () => {
     expectNoExternalWeather(urls, baseURL);
   });
 
-  test("a time other than Now keeps the sky clear and says live weather applies to Now @no-wk", async ({ page, baseURL }) => {
+  test("another hour of today keeps the sky clear and says that it has no weather @no-wk", async ({ page, baseURL }) => {
     const urls = await openWeather(page, baseURL, "rain");
     if (!urls) return;
     await expect(hero(page)).toHaveAttribute("data-world-wx", "fixture");
-    const btn = page.getByRole("button", { name: /^Scene time:/ });
-    await expect(btn).toHaveAccessibleName("Scene time: Now");
-    await btn.click();
-    await expect(btn).toHaveAccessibleName("Scene time: Midday");
+    await otherHour(page);
     await expect(hero(page)).toHaveAttribute("data-world-wx", "moment");
     await expect(hero(page)).toHaveAttribute("data-world-wx-precip", "none");
-    await expect(readout(page)).toContainText("Live weather applies to Now");
+    await expect(readout(page)).toBeHidden();
+    await expect(page.locator(".past-note")).toHaveText("Today's sky at this hour, worked out, without weather.");
     expectNoExternalWeather(urls, baseURL);
   });
 });

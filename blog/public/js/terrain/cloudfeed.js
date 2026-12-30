@@ -112,6 +112,9 @@ export function createFeed({ win, renderer, later, onChange, url, ground, load =
     return `clouds: top and thickness measured by GOES-18 ${ago(ms - d.time)}${base}, detail finer than 2 km filled in`;
   }
 
+  // where the camera would have to go to see the ground (underClouds in shots.js)
+  const sky = () => s.lib.skyFor(s.next || s.cur);
+
   function stop() {
     // a reason of its own: the browser's keeps the call stack, and with it the
     // whole scene, in memory
@@ -120,7 +123,7 @@ export function createFeed({ win, renderer, later, onChange, url, ground, load =
     drop();
     s.state = "off";
   }
-  return { ask, frame, line, stop, state: () => s.state };
+  return { ask, frame, line, sky, stop, state: () => s.state };
 }
 
 // from inside a cloud there is nothing to see: the air this close is kept clear

@@ -142,9 +142,12 @@ describe("houses along the streets", () => {
     // in random order, the rank rising
     expect(list.every((a, i) => !i || a.rank >= list[i - 1].rank)).toBe(true);
     // no tree in a house or on a road, room for one between
-    expect(h.busy(list[0].x, list[0].n)).toBe(true);
-    expect(h.busy(0.6, 0.2)).toBe(true);
-    expect(h.busy(0.6, 0.6)).toBe(false);
+    const busy = town.busy(0, 0, h.room);
+    expect(busy(list[0].x, list[0].n)).toBe(true);
+    expect(busy(0.6, 0.2)).toBe(true);
+    expect(busy(0.6, 0.6)).toBe(false);
+    // what is kept of a tile is numbers in one block each, no lookups
+    expect(Object.values(h).every((v) => typeof v === "number" || ArrayBuffer.isView(v))).toBe(true);
     // most look along their street
     const long = list.filter((a) => Math.abs(a.n - 0.2) < 0.03 && a.x < 0.35);
     expect(long.filter((a) => a.dir < 0.05 || a.dir > 3.09).length / long.length).toBeGreaterThan(0.5);
@@ -163,7 +166,7 @@ describe("houses along the streets", () => {
     // a tree of one tile keeps out of a house of the next that reaches over
     const near = list[1].reduce((a, b) => (a.x - a.hl < b.x - b.hl ? a : b));
     expect(near.x - near.hl).toBeLessThan(TILE_KM);
-    expect(town.houses(0, 0, flat).busy(TILE_KM - 1e-6, near.n)).toBe(true);
+    expect(town.busy(0, 0, town.houses(0, 0, flat).room)(TILE_KM - 1e-6, near.n)).toBe(true);
   });
   it("are fewer where the land cover sees no town, and none off the map or away from roads", () => {
     const n = (c, h = flat) => townOf(grid, landOf(c)).houses(0, 0, h).n;

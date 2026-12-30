@@ -255,8 +255,15 @@ export function* createTown(P, land, size) {
     }
   }
 
-  // the buildings of a tile, in random order: { n, data, busy }, or null where
-  // no road comes near; busy(x, n): no room for a tree there. data holds
+  // is a point within r of a road among these pieces?
+  function onRoads(near) {
+    const roads = lookup();
+    for (const p of near) roads.add(p, Math.min(P[p], P[p + 2]), Math.max(P[p], P[p + 2]), Math.min(P[p + 1], P[p + 3]), Math.max(P[p + 1], P[p + 3]), 0.034);
+    return (x, n, r) => roads.get(x, n).some((p) => pieceDist(P, p, x, n) < r + ROAD_KM[P[p + 4]] / 2);
+  }
+
+  // the buildings of a tile, in random order: { n, data, room }, or null where
+  // no road comes near; room: what busy() needs of them. data holds
   // HOUSE_STRIDE bytes each: x, height, z (km) as floats, then half length and
   // half depth (0.2 m), wall height (0.1 m), roof rise (0.05 m), direction
   // (half turn / 255), seed, rank, 0. A lot is built on unless a road runs over
@@ -265,18 +272,12 @@ export function* createTown(P, land, size) {
   function houses(ti, tj, height) {
     const near = tiles.get(ti + "," + tj);
     if (!near) return null;
-    const roads = lookup(), all = [], some = lookup();
-    for (const p of near) {
-      roads.add(p, Math.min(P[p], P[p + 2]), Math.max(P[p], P[p + 2]), Math.min(P[p + 1], P[p + 3]), Math.max(P[p + 1], P[p + 3]), 0.034);
-      lots(p, all);
-    }
-    const onRoad = (x, n, r) => roads.get(x, n).some((p) => pieceDist(P, p, x, n) < r + ROAD_KM[P[p + 4]] / 2);
+    const all = [], some = lookup(), onRoad = onRoads(near);
+    for (const p of near) lots(p, all);
     const inside = (h, r) => h.x >= ti * size - r && h.x < (ti + 1) * size + r && h.n >= tj * size - r && h.n < (tj + 1) * size + r;
     const lot = all.filter((h) => inside(h, 0.1) && !onRoad(h.x, h.n, h.room));
     for (const h of lot) some.add(h, h.x, h.x, h.n, h.n, 0.051);
     const built = lot.filter((h) => inside(h, 0.03) && !some.get(h.x, h.n).some((o) => o.first > h.first && Math.hypot(o.x - h.x, o.n - h.n) < o.room + h.room));
-    const taken = lookup();
-    for (const h of built) taken.add(h, h.x, h.x, h.n, h.n, 0.03);
     const found = [];
     for (const h of built) {
       const y = inside(h, 0) ? height(h.x, h.n) : null;
@@ -289,9 +290,18 @@ export function* createTown(P, land, size) {
       f.set([h.x, h.y / 1000, -h.n], i * 5);
       data.set([h.hl * 5000, h.hd * 5000, h.wall * 10000, h.rise * 20000, (h.dir / Math.PI) * 255, h.seed * 255, h.rank * 255, 0], i * HOUSE_STRIDE + 12);
     });
-    return { n: found.length, data, busy: (x, n) => onRoad(x, n, 0.002) || taken.get(x, n).some((h) => Math.hypot(h.x - x, h.n - n) < h.hl + 0.002) };
+    return { n: found.length, data, room: new Float64Array(built.flatMap((h) => [h.x, h.n, h.hl])) };
   }
-  return { houses };
+
+  // busy(x, n) for a tile with these buildings: no room for a tree there? It
+  // looks things up in thousands of small lists, so it is made for one planting
+  // and not kept: over a town that would be megabytes
+  function busy(ti, tj, room) {
+    const onRoad = onRoads(tiles.get(ti + "," + tj)), taken = lookup();
+    for (let k = 0; k < room.length; k += 3) taken.add(k, room[k], room[k], room[k + 1], room[k + 1], 0.03);
+    return (x, n) => onRoad(x, n, 0.002) || taken.get(x, n).some((k) => Math.hypot(room[k] - x, room[k + 1] - n) < room[k + 2] + 0.002);
+  }
+  return { houses, busy };
 }
 
 // what of a building can be seen, in its own frame (u along, v across, both

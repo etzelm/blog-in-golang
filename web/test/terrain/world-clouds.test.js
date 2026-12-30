@@ -54,6 +54,14 @@ describe("clouds as volumes in the world", () => {
     expect(text(t)).toContain("cloud cover: forecast");
     t.w.stop("test");
   });
+  it("takes the camera under a low deck, by the deck's own base", async () => {
+    const t = await boot({ grid: { low: [2.5, 3.2, 12] } });
+    await vi.waitFor(async () => { await t.go(1); expect(t.root.dataset.worldUnder).toBeTruthy(); });
+    const under = t.w.state.anchors.filter((a) => a.shot.under);
+    expect(under.length).toBeGreaterThan(3);
+    for (const { shot } of under) expect(shot.eye[2]).toBeLessThan(2.4);
+    t.w.stop("test");
+  });
   it("keeps the sheet where volumes are too much, switched off or not to be had", async () => {
     for (const o of [{ tier: 1 }, { extra: ' data-world-volumes="0"' }]) {
       const t = await boot(o);

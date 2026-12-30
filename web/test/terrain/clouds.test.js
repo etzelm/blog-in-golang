@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, nearest, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
+import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, nearest, skyFor, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
 import { resolveSky, dirFrom, PRESETS } from "../../../blog/public/js/terrain/light.js";
 import { createAtmosphere } from "../../../blog/public/js/terrain/sky.js";
 import { skyState } from "../../../blog/public/js/terrain/astro.js";
@@ -60,6 +60,22 @@ describe("the cloud grid", () => {
     expect(at[0][0]).toBeLessThan(at[1][0]);
     expect(at[0][1]).toBeGreaterThan(at[at.length - 1][1]);
     expect(decodeClouds(gridBody({ low: [0.5, 2, 9] }), () => 4000).lower.px[1]).toBe(free.lower.px[0] - 1);
+  });
+  it("tells a shot what cloud lies under its camera", () => {
+    const shot = { eye: [10, 0, 4], look: [0, 0, 1] };
+    const sky = (o) => skyFor(decodeClouds(gridBody(o)));
+    const low = sky({ low: [2.05, 2.6, 6] })(shot);
+    expect(low.baseKm).toBeGreaterThan(1.9);
+    expect(low.baseKm).toBeLessThan(2.1);
+    expect(low.over(5, 0)).toBeGreaterThan(0.95);
+    // a thin veil, high cloud and a camera under the base leave the shot alone
+    expect(sky({ low: [2, 2.6, 0.5] })(shot)).toBeNull();
+    expect(sky({ up: [7, 9, 3] })(shot)).toBeNull();
+    expect(sky({ low: [2, 2.6, 6] })({ ...shot, eye: [10, 0, 1.5] })).toBeNull();
+    // the marker counts before the look point
+    const east = sky({ n: 64, low: (x) => (x >= 40 ? [2, 2.6, 6] : null) });
+    expect(east(shot)).toBeNull();
+    expect(east({ ...shot, at: [60, 0, 1] })).not.toBeNull();
   });
   it("knows how far the march may stride through clear air", () => {
     const n = 64, d = decodeClouds(gridBody({ n, low: (x, y) => (x >= 32 && x < 34 && y === 32 ? [2, 3, 9] : null) }));
