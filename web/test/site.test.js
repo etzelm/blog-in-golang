@@ -838,6 +838,21 @@ describe("palette", () => {
     expect(win.location.assign).toHaveBeenCalledWith("/#job-0");
   });
 
+  it("words that come after the box is closed do not redraw it", async () => {
+    let resolve;
+    const fetch = vi.fn((url) => (url === "/posts" ? Promise.resolve({ ok: false }) : new Promise((r) => { resolve = r; })));
+    const { api, dialog, input, list } = setup({ win: { fetch } });
+    api.open();
+    input.value = "terraform";
+    input.dispatchEvent(new Event("input"));
+    dialog.close();
+    const before = list.innerHTML;
+    resolve({ ok: true, json: () => Promise.resolve({ entries: [{ title: "A job", href: "/#job-0", words: "terraform" }] }) });
+    await tick();
+    expect(list.innerHTML).toBe(before);
+    expect(await api.loadTexts()).toHaveLength(1);
+  });
+
   it("titles are still found when the words do not come", async () => {
     for (const answer of [() => Promise.resolve({ ok: false }), () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }), () => Promise.reject(new Error("offline"))]) {
       const { api, input, list } = setup({ win: { fetch: vi.fn(answer) } });
