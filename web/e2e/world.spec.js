@@ -207,8 +207,24 @@ test.describe("the hero card reads on every sky", () => {
 
 // Reduced motion: every gap has a still picture. Where the hero's meets the first
 // gap's, and at every other end, the picture has faded into the page.
+// a night picture on the white page faded into a thick band of grey smoke
+test("a still picture unlike the page around it has clean edges and a gap to the next @no-wk", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-09T08:43:00Z"));
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("static");
+  const d = await page.evaluate(() => {
+    const s = [...document.querySelectorAll(".hero .still, .vista .still")], b = s.map((e) => e.getBoundingClientRect());
+    return { still: document.documentElement.dataset.still, masks: s.map((e) => getComputedStyle(e).maskImage), gap: b[1].top - b[0].bottom };
+  });
+  expect(d.still).toBe("dark");
+  expect(d.masks).toEqual(Array(7).fill("none"));
+  expect(d.gap).toBeGreaterThanOrEqual(8);
+});
+
 test("the still pictures end softly, not in a line across the page @no-wk", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.setFixedTime(new Date("2026-10-09T20:43:00Z"));
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
   await page.goto("/");
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("static");
   const masks = await page.evaluate(() => [...document.querySelectorAll(".hero .still, .vista .still")].map((e) => getComputedStyle(e).maskImage));
