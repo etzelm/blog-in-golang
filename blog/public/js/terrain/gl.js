@@ -2,7 +2,7 @@
 // All maths lives in the pure modules; this file only talks to the GPU.
 
 import { nearDeck } from "./wx.js";
-import { header, source, starsSource } from "./shaders.js";
+import { header, source, starsSource, thinAir } from "./shaders.js";
 import { discRad, pixelRad } from "./moon.js";
 import { IDENTITY } from "./sky.js";
 import { waterSource } from "./water.js";
@@ -684,6 +684,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform2fv(u.uFogK, f.fogK);
     gl.uniformMatrix3fv(u.uFogDir, false, L.fogDir || NO_DIR);
     gl.uniform2fv(u.uFogSun, L.fogSun || ZERO2);
+    gl.uniform2fv(u.uThin, thinAir(f.eye[1] / f.exag));
   }
 
   // the sky glow over towns for a program that holds TOWN_GLSL

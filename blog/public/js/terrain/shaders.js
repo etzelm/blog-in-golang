@@ -261,14 +261,27 @@ vec3 fireGlow(vec3 col, vec2 xn, float fog) {
 
 // Aerial perspective, for everything that stands or lies on the ground. Haze
 // (droplets and dust, uFogK: its start and density) takes all colours alike.
-// Clean air takes blue far more than red (Rayleigh scattering: AIR, per km, is
-// spread at Bend's 1.1 km and up), so dark land goes blue with distance and snow
-// stays warm. It adds up as light, not as screen values, or dark land far off
-// comes out too dark. AIR adds to the haze, whose own share is HAZE_SHARE. What the air sends
-// back is the colour of the sky at the horizon in that direction: bright toward
-// a low sun, duller and redder opposite it (uFogDir, sky.js; zero keeps one
-// colour all round).
-export const AIR = [0.004, 0.0095, 0.0205], HAZE_SHARE = 0.85;
+// Clean air takes blue far more than red (Rayleigh scattering: AIR, per km at
+// sea level), so dark land goes blue with distance and snow stays warm. It adds
+// up as light, not as screen values, or dark land far off comes out too dark.
+// Both get thinner with height, haze sooner (AIR_KM, HAZE_KM: the height that
+// leaves 1 / e), so from high up there is less in the way (thinAir). AIR adds
+// to the haze, whose own share is HAZE_SHARE. What the air sends back is the
+// colour of the sky at the horizon in that direction: bright toward a low sun,
+// duller and redder opposite it (uFogDir, sky.js; zero keeps one colour all
+// round).
+export const AIR = [0.0058, 0.0135, 0.029], HAZE_SHARE = 0.85;
+export const AIR_KM = 8, HAZE_KM = 2, LAND_KM = 1.2;
+// the haze of a clear day at most; what is denser (fog, smoke) stays as measured
+export const CLEAR_HAZE = 0.022;
+// what is left of clean air (of sea level's) and of a clear day's haze (of that
+// over the high desert) on the mean way from the eye, km above sea level, to
+// the land
+export function thinAir(eyeKm) {
+  const up = Math.max(0.01, eyeKm - LAND_KM);
+  const mean = (h) => (h * (1 - Math.exp(-up / h))) / up;
+  return [Math.exp(-LAND_KM / AIR_KM) * mean(AIR_KM), mean(HAZE_KM)];
+}
 // a colour through the air, light added up as light
 export const THROUGH = `
 vec3 through(vec3 air, vec3 col, vec3 left) {
@@ -279,13 +292,15 @@ uniform vec3 uFog;
 uniform vec2 uFogK;
 uniform mat3 uFogDir;
 uniform vec2 uFogSun;
+uniform vec2 uThin;
 // to: the way there from the eye, x and z in render space
 vec3 airlight(vec2 to) {
   float c = dot(normalize(to + 1e-6), uFogSun);
   return clamp(uFog + uFogDir * vec3(1.0, c, c * c), 0.0, 1.0);
 }
 vec3 clearAir(float d) {
-  return exp(-(${HAZE_SHARE.toFixed(2)} * max(d - uFogK.x, 0.0) * uFogK.y + d * vec3(${AIR.map((v) => v.toFixed(4)).join(", ")})));
+  float haze = uFogK.y - min(uFogK.y, ${CLEAR_HAZE}) * (1.0 - uThin.y);
+  return exp(-(${HAZE_SHARE.toFixed(2)} * max(d - uFogK.x, 0.0) * haze + d * uThin.x * vec3(${AIR.map((v) => v.toFixed(4)).join(", ")})));
 }
 vec3 hazed(vec3 col, float d, vec2 to) { return through(airlight(to), col, clearAir(d)); }`;
 
