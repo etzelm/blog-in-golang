@@ -84,9 +84,10 @@ export default class Search extends React.Component {
                     filterValue = String(filterValue).replace(/[^0-9]/g, '');
                 }
 
-                // Handle numeric fields (Bedrooms, Bathrooms, Square Feet)
+                // Handle numeric fields (Bedrooms, Bathrooms, Square Feet). A size is
+                // stored as people write it, "1200 sqft" or "1,200".
                 if (['Bedrooms', 'Bathrooms', 'Square Feet'].includes(field)) {
-                    cardValue = cardValue ? Number(cardValue) : null;
+                    cardValue = cardValue ? parseFloat(String(cardValue).replace(/,/g, '')) : null;
                     filterValue = Number(filterValue);
                 }
 
@@ -183,7 +184,7 @@ export default class Search extends React.Component {
 
                             <Form.Group as={Col} controlId="formGridBathrooms">
                                 <Form.Label>Bathrooms</Form.Label>
-                                <Form.Control type="number" ref={this.bathroomsRef} />
+                                <Form.Control type="number" step="any" ref={this.bathroomsRef} />
                             </Form.Group>
                         </Row>
 

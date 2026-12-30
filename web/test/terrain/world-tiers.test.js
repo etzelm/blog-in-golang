@@ -104,6 +104,15 @@ describe("the probe sets the tier", () => {
     }
   });
 
+  it("goes to the still when that redraw fails", async () => {
+    const t = await boot({ dpr: 3 });
+    warm(t);
+    expect(t.root.dataset.world).toBe("live");
+    t.gl.drawElements = () => { throw new Error("lost"); };
+    t.st.setTier(1, "test", false);
+    expect([t.root.dataset.world, t.root.dataset.worldReason]).toEqual(["static", "error"]);
+  });
+
   it("steps up to tier 3 when the frames are quick, and remembers it for the session", async () => {
     const t = await boot({ syncCost: 1 });
     warm(t);
