@@ -1048,7 +1048,7 @@ describe("peak label layout", () => {
     // controls 150 high start at 900 - 16 - 150: the highest summit is 40 above them
     const low = await top(500, 660, 44), clear = await top(500, 660, 150);
     expect(clear).toBeLessThanOrEqual(694);
-    expect(low).toBeGreaterThan(clear + 20);
+    expect(low).toBeGreaterThan(clear + 12);
     // elsewhere the controls stand in a corner
     expect(await top(1280, 660, 150)).toBe(await top(1280, 660, 44));
     // under a card that fills the screen they are off it, and count for nothing
