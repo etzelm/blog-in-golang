@@ -183,6 +183,12 @@ describe("the banks of the Deschutes (river.bin)", () => {
       expect(w.xy[k] / 1000).toBeLessThan(36);
     }
   });
+  it("leaves lakes with a height of their own alone, and stands at sea level off the map", () => {
+    const lake = { ...w, lakes: [{ ...w.lakes[0], heightM: 1500 }, w.lakes[1]] };
+    const m = banksMesh(lake, () => null);
+    expect(m.verts[3 * lake.lakes[0].v0 + 1]).toBeCloseTo(1.5, 6);
+    expect(m.verts[3 * lake.lakes[1].v0 + 1]).toBeCloseTo(0.0012, 6);
+  });
   it("lays the river on the slope and every pond flat at its lowest shore", () => {
     const m = banksMesh(w, slope);
     const y = (k) => m.verts[3 * k + 1];

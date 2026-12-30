@@ -73,7 +73,7 @@ describe("one tree", () => {
 
 describe("the trees a camera gets", () => {
   it("run from the first ground in the picture to where they are too small to see, thinner with distance", async () => {
-    const { list, total, pxKm, stand, pending } = await full(createForest(read, flat, () => 0), cam());
+    const { list, total, pxKm, stand, pending } = await full(createForest(read, flat), cam());
     expect([pending, stand]).toEqual([0, 1]);
     expect(list.length).toBeGreaterThan(20);
     const reach = Math.min(REACH_KM, (TREE_KM * pxKm) / FADE_PX[0]);
@@ -86,7 +86,7 @@ describe("the trees a camera gets", () => {
     expect(list.at(-1).wide).toBeGreaterThan(list[0].wide);
   });
   it("are never more than the tier may draw, and fewer on a lower one", async () => {
-    const f = createForest(read, flat, () => 0);
+    const f = createForest(read, flat);
     const near = cam({ eye: [19, -1, 1.12], look: [20, -9, 1] });
     const high = (await full(f, near)).total, mid = (await full(f, near, { tier: 2 })).total;
     expect(high).toBeLessThanOrEqual(FOREST[3].max);
@@ -94,7 +94,7 @@ describe("the trees a camera gets", () => {
     expect(mid).toBeLessThan(high);
   });
   it("only ever get more company as the eye comes closer: none moves or goes", async () => {
-    const f = createForest(read, flat, () => 0);
+    const f = createForest(read, flat);
     const at = (t) => new Set(all(t.tile).slice(0, t.count).map((g) => g.x + "," + g.n));
     const far = new Map((await full(f, cam({ eye: [19, 5, 2] }))).list.map((t) => [t.tile.ti + "," + t.tile.tj, at(t)]));
     let same = 0;
@@ -111,22 +111,22 @@ describe("the trees a camera gets", () => {
     const ridge = (x, n) => (n > -6 && n < -3 ? 1500 : 1000);
     const far = (g) => g.list.filter((t) => (t.tile.tj + 1) * TILE_KM < -7.5).length;
     // all but a tile or two that a gap between two bearings lets through
-    expect(far(await full(createForest(read, flat, () => 0), cam()))).toBeGreaterThan(60);
-    expect(far(await full(createForest(read, ridge, () => 0), cam()))).toBeLessThan(4);
+    expect(far(await full(createForest(read, flat), cam()))).toBeGreaterThan(60);
+    expect(far(await full(createForest(read, ridge), cam()))).toBeLessThan(4);
   });
   it("are none on the lowest tier, high up, underground, or past the map", async () => {
-    const f = createForest(read, flat, () => 0);
+    const f = createForest(read, flat);
     await f.open;
     const none = { list: [], pending: 0, total: 0, homes: 0, asked: 0, stand: 0 };
     expect(pick(f, cam(), { tier: 1 })).toEqual(none);
     expect(pick(f, cam({ eye: [19, 1, 1.1 + MAX_ABOVE_KM] }))).toEqual(none);
     expect(pick(f, cam(), { ground: 2 })).toEqual(none);
-    expect(pick(createForest(read, () => null, () => 0), cam()).list).toEqual([]);
+    expect(pick(createForest(read, () => null), cam()).list).toEqual([]);
     // the map's edge runs through a tile: the ground beside it counts as level
-    const edge = createForest(read, (x) => (x > 20.3 ? null : 1000), () => 0);
+    const edge = createForest(read, (x) => (x > 20.3 ? null : 1000));
     expect((await full(edge, cam())).list.length).toBeGreaterThan(3);
     // north of the trees' own map there is nothing to ask for
-    expect((await full(createForest(read, flat, () => 0), cam({ eye: [0, 40, 1.5], look: [0, 60, 1] }))).total).toBe(0);
+    expect((await full(createForest(read, flat), cam({ eye: [0, 40, 1.5], look: [0, 60, 1] }))).total).toBe(0);
   });
 });
 
@@ -135,7 +135,7 @@ describe("the forest over time", () => {
     let on = 0, most = 0;
     const slow = async (a, b) => { most = Math.max(most, ++on); await wait(); on--; return read(a, b); };
     const arrived = vi.fn();
-    const f = createForest(slow, flat, () => 0, arrived);
+    const f = createForest(slow, flat, arrived);
     const c = cam();
     expect(pick(f, c).total).toBe(0); // the header is not in yet
     await f.open;
@@ -150,11 +150,11 @@ describe("the forest over time", () => {
     expect(most).toBeLessThanOrEqual(FOREST[3].ask);
     expect(grew).toBeGreaterThan(10);
     expect(arrived.mock.calls.length).toBeGreaterThan(3);
-    expect(got.total).toBe((await full(createForest(read, flat, () => 0), c)).total);
+    expect(got.total).toBe((await full(createForest(read, flat), c)).total);
   });
   it("answers a still view from the last frame, and works again when anything changes", async () => {
     const height = vi.fn(flat);
-    const f = createForest(read, height, () => 0);
+    const f = createForest(read, height);
     const c = cam();
     await full(f, c);
     pick(f, c);
@@ -166,7 +166,7 @@ describe("the forest over time", () => {
   });
   it("moves onto new ground and hands back what was drawn on the old", async () => {
     let base = 1000;
-    const f = createForest(read, () => base, () => 0);
+    const f = createForest(read, () => base);
     const was = await full(f, cam());
     was.list.forEach((x) => { x.tile.gpu = {}; });
     base = 1010;
@@ -179,13 +179,13 @@ describe("the forest over time", () => {
   });
   it("lives with pieces that do not come, showing the levels it has", async () => {
     let n = 0;
-    const f = createForest((a, b) => (n++ > 6 ? Promise.reject(new Error("offline")) : read(a, b)), flat, () => 0);
+    const f = createForest((a, b) => (n++ > 6 ? Promise.reject(new Error("offline")) : read(a, b)), flat);
     const got = await full(f, cam());
     expect(f.failed()).toBeGreaterThan(0);
     expect(got.total).toBeGreaterThan(0);
   });
   it("hands back the tiles it lets go of, and all of them when asked", async () => {
-    const f = createForest(read, flat, () => 0);
+    const f = createForest(read, flat);
     let gone = 0;
     for (let i = 0; i < 12; i++) {
       const got = await full(f, cam({ eye: [i * 4 - 14, 12 - i, 1.5], look: [i * 4 - 14, -20, 1], fov: 80 }));
@@ -205,7 +205,7 @@ describe("a town in the forest", () => {
   // a stand-in for createTown: five buildings on every tile
   const homes = (o = {}) => vi.fn((ti, tj, keep, height, was) => ({ homes: was && was.have ? was : { n: 5, have: 3, data: new Uint8Array(5 * 20) }, asked: false, ...o }));
   it("keeps the buildings of a tile, and builds them again on new ground", async () => {
-    const f = createForest(read, flat, () => 0), houses = homes();
+    const f = createForest(read, flat), houses = homes();
     await full(f, cam());
     f.setTown({ houses });
     const got = pick(f, cam());
@@ -220,7 +220,7 @@ describe("a town in the forest", () => {
     expect(again.gone).toContainEqual({ homes: first });
   });
   it("stays in sight from higher up, where the trees thin out and stop", async () => {
-    const f = createForest(read, flat, () => 0);
+    const f = createForest(read, flat);
     f.setTown({ houses: homes() });
     const from = (up) => full(f, cam({ eye: [19, 1, 1 + up], look: [20, -7, 1] }));
     const low = await from(THIN_ABOVE_KM), mid = await from((THIN_ABOVE_KM + MAX_ABOVE_KM) / 2), high = await from(MAX_ABOVE_KM + 0.1);
@@ -230,8 +230,21 @@ describe("a town in the forest", () => {
     expect(mid.stand).toBeCloseTo(0.5, 1);
     expect(high.homes).toBeGreaterThan(0.5 * mid.homes);
   });
+  it("is drawn beyond the last tree on a small screen, where a tree is less than a pixel", async () => {
+    const f = createForest(read, flat);
+    f.setTown({ houses: homes() });
+    const c = cam();
+    let got;
+    for (let i = 0; i < 100; i++) {
+      got = pick(f, c, { h: 160 });
+      if (!got.asked) break;
+      do await wait(); while (!f.idle());
+    }
+    const last = (l) => Math.max(...l.map((t) => t.near));
+    expect(last(got.list.filter((t) => t.count))).toBeLessThan(last(got.list) - 1);
+  });
   it("stands without a forest too, and says when more is on its way", async () => {
-    const f = createForest(null, flat, () => 0);
+    const f = createForest(null, flat);
     f.setTown({ houses: homes({ asked: true }) });
     const got = pick(f, cam());
     expect(got.total).toBe(0);
@@ -239,7 +252,7 @@ describe("a town in the forest", () => {
     expect(got.asked).toBeGreaterThan(3);
     expect(got.list.some((t) => t.whole) && got.list.some((t) => !t.whole)).toBe(true);
     // a tile without buildings is not drawn
-    const none = createForest(null, flat, () => 0);
+    const none = createForest(null, flat);
     none.setTown({ houses: () => ({ homes: null, asked: false }) });
     expect(pick(none, cam()).list).toEqual([]);
   });

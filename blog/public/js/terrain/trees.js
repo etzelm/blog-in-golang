@@ -117,9 +117,9 @@ export function count(tile, keep, stride = STRIDE, at = 12) {
 
 // createForest keeps the tiles. read(from, to): a promise of those bytes of
 // the file (an ArrayBuffer), or null for no trees at all, only the town.
-// height(x, n): metres or null. clock(): milliseconds. arrived(): called when
+// height(x, n): metres or null. arrived(): called when
 // new trees came in, so the page can draw them
-export function createForest(read, height, clock, arrived = () => {}) {
+export function createForest(read, height, arrived = () => {}) {
   const tiles = new Map();
   // blocks of the file by name: a promise's worth of state, then the cells
   const blocks = new Map();
@@ -289,7 +289,7 @@ export function createForest(read, height, clock, arrived = () => {}) {
       const want = depth(s.size);
       if (want * LEVELS > t.have + (t.have ? SPARE : 0) && ask(t, busy < F.ask)) asked++;
       if (t.stale) {
-        const made = instances(Uint16Array.from(t.raw.flatMap((r) => (r ? [...r] : []))), height);
+        const made = instances(Uint16Array.from(t.raw.flatMap((r) => [...r])), height);
         if (t.gpu) gone.push({ gpu: t.gpu });
         Object.assign(t, made, { gpu: null, stale: false });
       }

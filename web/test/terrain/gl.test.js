@@ -151,6 +151,19 @@ describe("createRenderer", () => {
     expect(called(gl, "deleteTexture")).toHaveLength(2);
   });
 
+  it("draws the ground round Bend from the core's texture, and frees both meshes", () => {
+    const { gl, r, t, m } = setup();
+    r.setGrid("wide", t, m, 1.5);
+    r.setGrid("core", t, m, 1.5, { t, mesh: m });
+    gl.calls.length = 0;
+    r.draw(frame({ route: 0 }), L);
+    expect(called(gl, "drawElements")).toHaveLength(3);
+    gl.calls.length = 0;
+    r.setGrid("core", t, m, 1.5);
+    expect(called(gl, "deleteTexture")).toHaveLength(2);
+    expect(called(gl, "deleteBuffer")).toHaveLength(4);
+  });
+
   it("bakes the shadows again for new light directions, and does nothing without grids", () => {
     const { gl, r, t, m } = setup();
     r.setLights([[0, 1, 0], [1, 0, 0], [0, 0, 1]]);

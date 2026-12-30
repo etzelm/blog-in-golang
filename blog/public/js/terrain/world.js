@@ -1413,7 +1413,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     st.landFull = full;
     if (full && !st.forest) {
       const trees = root.dataset.worldTrees !== "0" && root.dataset.worldForest;
-      st.forest = createForest(trees ? pieces(trees) : null, (x, n) => st.ground(x, n), () => perf.now(), kick);
+      st.forest = createForest(trees ? pieces(trees) : null, (x, n) => st.ground(x, n), kick);
     }
     if (full) {
       loadTown();

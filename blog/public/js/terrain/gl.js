@@ -449,8 +449,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // it is drawn. The program is compiled the first time there are any.
   function dropTiles(tiles) {
     for (const t of tiles) {
-      for (const b of [t.gpu, t.old]) if (b) gl.deleteBuffer(b);
-      t.gpu = t.old = null;
+      if (t.gpu) gl.deleteBuffer(t.gpu);
+      t.gpu = null;
       if (t.homes && t.homes.gpu) {
         gl.deleteBuffer(t.homes.gpu);
         t.homes.gpu = null;
@@ -504,8 +504,6 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       if (cast && near > castKm) continue;
       if (!count) continue;
       if (!tile.gpu) {
-        if (tile.old) gl.deleteBuffer(tile.old);
-        tile.old = null;
         tile.gpu = buffer(gl, gl.ARRAY_BUFFER, tile.data);
       } else gl.bindBuffer(gl.ARRAY_BUFFER, tile.gpu);
       gl.vertexAttribPointer(a.aAt, 3, gl.FLOAT, false, TREE_STRIDE, 0);

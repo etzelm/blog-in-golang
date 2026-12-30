@@ -112,7 +112,7 @@ r.setWater("rivers", riverMesh(water, hAt, undefined, banksAt(banks)));
 const land = await createImageBitmap(await (await fetch(q.get("ground") || "/public/terrain/ground.webp")).blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
 r.setLand({ img: land, season: season(skyMs) });
 const read = async (a, b) => (await (await fetch(q.get('forest') || '/public/terrain/forest.bin')).arrayBuffer()).slice(a, b);
-const forest = createForest(q.get('trees') === '0' ? null : read, hAt, () => performance.now());
+const forest = createForest(q.get('trees') === '0' ? null : read, hAt);
 await forest.open;
 // the streets and the houses along them
 const all = (it) => { let s = it.next(); while (!s.done) s = it.next(); return s.value; };

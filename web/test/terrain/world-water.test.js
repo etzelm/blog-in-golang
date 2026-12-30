@@ -100,6 +100,48 @@ describe("water in the world", () => {
     expect(t.root.dataset.worldLakes).toBeUndefined();
   });
 
+  describe("the banks of the Deschutes round Bend", () => {
+    const BANKS = HTML.replace("data-world-water", 'data-world-river="/t/river.bin" data-world-water');
+    const river = (over, o = {}) => boot({ html: BANKS, ...o, fetchOver: { "/t/river.bin": over } });
+    it("come after the lakes, once, and not on a small screen", async () => {
+      const t = await river(file("river.bin"));
+      await warm(t);
+      expect(Number(t.root.dataset.worldBanks)).toBeGreaterThan(30);
+      expect(t.requests.filter((r) => r[0] === "/t/river.bin")).toHaveLength(1);
+      const phone = await river(file("river.bin"), { width: 390 });
+      await warm(phone);
+      expect(phone.root.dataset.worldLakes).toBe("117");
+      expect(phone.requests.filter((r) => r[0] === "/t/river.bin")).toHaveLength(0);
+    });
+    it("are left out when the file fails or comes too late", async () => {
+      const bad = await river(() => Promise.reject(new Error("offline")));
+      await warm(bad);
+      expect([bad.root.dataset.world, bad.root.dataset.worldLakes, bad.root.dataset.worldBanks]).toEqual(["live", "117", undefined]);
+      let done;
+      const t = await river(() => new Promise((r) => { done = r; }));
+      await warm(t);
+      t.w.stop("pagehide");
+      done({ arrayBuffer: async () => bin("river.bin") });
+      await t.settle();
+      expect(t.root.dataset.worldBanks).toBeUndefined();
+    });
+    it("end in the still when the GPU runs out of memory on them", async () => {
+      let done;
+      const t = await river(() => new Promise((r) => { done = r; }));
+      await warm(t);
+      t.gl.getError = () => "OUT_OF_MEMORY";
+      done({ arrayBuffer: async () => bin("river.bin") });
+      await t.settle();
+      expect(t.root.dataset.worldReason).toBe("gpu-oom");
+    });
+  });
+
+  it("stays on the coarse ground round Bend when the finer one does not come", async () => {
+    const t = await boot({ html: HTML.replace("data-world-water", 'data-world-town-ground="/t/town.bin" data-world-water'), fetchOver: { "/t/town.bin": () => Promise.reject(new Error("offline")) } });
+    await warm(t);
+    expect([t.root.dataset.world, t.root.dataset.worldLakes]).toEqual(["live", "117"]);
+  });
+
   it("asks for nothing without an asset address", async () => {
     const t = await boot({ html: MARKUP });
     await warm(t);

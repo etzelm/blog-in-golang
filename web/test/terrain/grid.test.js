@@ -4,6 +4,14 @@ import { buildMesh, chunksFor, frustum, inView, meshOf, CHUNK, ERROR_PX, STRIDES
 import { lookAt, multiply, perspective } from "../../../blog/public/js/terrain/mat.js";
 import { bin, packed, trn } from "./data.js";
 
+describe("the ground round Bend under the mountains' grid", () => {
+  it("shares a texture with it only where the cells are the same size", () => {
+    const core = decode(bin("terrain-core.bin")), town = decode(bin("terrain-town.bin"));
+    expect(withTown(core, town).h).toBeGreaterThan(core.h);
+    expect(() => withTown(core, { ...town, cell: town.cell * 2 })).toThrow("town cells");
+  });
+});
+
 describe("format.decode", () => {
   it("decodes deltas: first cell absolute, column 0 against the cell above, others against the left", () => {
     const t = decode(trn(3, 2, [100, 5, -2, 3, 1, 1]));

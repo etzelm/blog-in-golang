@@ -324,9 +324,9 @@ describe("drawing the town", () => {
 
 describe("the town in the world", () => {
   const file = (name) => () => Promise.resolve({ arrayBuffer: async () => bin(name) });
-  const boot = async (quality, { off, roads = file("roads.bin"), core = file("terrain-core.bin"), attr = "", before } = {}) => {
+  const boot = async (quality, { off, roads = file("roads.bin"), core = file("terrain-core.bin"), homes = file("homes.bin"), attr = "", before } = {}) => {
     const html = MARKUP.replace('data-world-peaks="/t/peaks.json"', `data-world-peaks="/t/peaks.json" data-world-land-src="/t/ground.webp" ${off ? attr : 'data-world-roads="/t/roads.bin" data-world-homes="/t/homes.bin" ' + attr}`);
-    const t = build({ html, store: { "terrain-quality": quality }, fetchOver: { "/t/ground.webp": () => Promise.resolve({ blob: async () => ({}) }), "/t/homes.bin": file("homes.bin"), "/t/roads.bin": roads, "/t/core.bin": core } });
+    const t = build({ html, store: { "terrain-quality": quality }, fetchOver: { "/t/ground.webp": () => Promise.resolve({ blob: async () => ({}) }), "/t/homes.bin": homes, "/t/roads.bin": roads, "/t/core.bin": core } });
     t.win.createImageBitmap = async () => ({ width: SIZE[0], height: SIZE[1] });
     if (before) before(t);
     const w = await start(t.root, t.win);
@@ -426,6 +426,11 @@ describe("the town in the world", () => {
     await mid.wait();
     expect(roads).not.toBeNull();
     expect(mid.root.dataset.worldStreets).toBeUndefined();
+  });
+  it("has its streets when the file of buildings does not come", async () => {
+    const t = await boot("high", { homes: () => Promise.reject(new Error("offline")) });
+    expect(Number(t.root.dataset.worldStreets)).toBeGreaterThan(20_000);
+    expect(t.st.lost).toBeFalsy();
   });
   it("has none when switched off, without the file or with a bad one", async () => {
     for (const o of [{ attr: 'data-world-town="0"' }, { off: true }, { roads: () => Promise.resolve({ arrayBuffer: async () => new ArrayBuffer(3) }) }]) {
