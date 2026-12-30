@@ -248,18 +248,6 @@ const remember = (win, none) => {
   try { none ? win.localStorage.setItem("terrain-none", none) : win.localStorage.removeItem("terrain-none"); } catch (e) { /* storage blocked */ }
 };
 
-// The static stills pick light or dark by prefers-color-scheme (works with
-// no JS); this follows a manual theme choice instead.
-export function syncTerrainTheme(doc) {
-  const theme = doc.documentElement.dataset.theme === "light" ? "light" : "dark";
-  $$(".still source[data-theme]", doc).forEach((s) => {
-    const media = s.dataset.theme === theme ? s.dataset.media : "not all";
-    // setting it again, even to the same words, loads the picture again
-    if (s.media !== media) s.media = media;
-  });
-  return theme;
-}
-
 // The scene's modules run in a hidden frame. A page the browser keeps for the
 // back button then lets go of all of them with the frame, compiled code
 // included; a module the page itself imports stays for as long as the page.
@@ -312,15 +300,13 @@ export function startOnShow(root, win, again) {
 export function initTerrain(doc, win, load = (src) => frameLoad(doc, src)) {
   const root = doc.querySelector("[data-terrain-src]");
   if (!root) return null;
-  syncTerrainTheme(doc);
   const mo = new win.MutationObserver((marks) => {
-    syncTerrainTheme(doc);
     const { world, worldReason, worldResting } = doc.documentElement.dataset;
     if (world === "live") remember(win);
     // the other two reasons mean that the page is being left
     else if (world === "static" && worldReason !== "resting" && worldReason !== "pagehide" && (worldResting || marks.some((m) => m.oldValue === "live"))) dropRoom(doc, win);
   });
-  mo.observe(doc.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["data-theme", "data-world"] });
+  mo.observe(doc.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["data-world"] });
   // any failure before the world is live (module load, a thrown init step, a
   // bad asset) leaves the static still on screen: say so on <html> as well,
   // which is what the CSS reads

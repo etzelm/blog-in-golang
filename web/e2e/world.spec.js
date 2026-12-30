@@ -143,6 +143,37 @@ test.describe("first paint", () => {
   });
 });
 
+// The first thing on the screen shows the light the live scene comes up with,
+// in both themes, on a first visit and a reload, and however old the copy of the
+// page is: the clock is the visitor's, the page is the same one every time.
+test.describe("the opening picture shows Bend as it is now", () => {
+  const INK = { light: "rgb(12, 14, 18)", dark: "rgb(243, 245, 249)" };
+  for (const theme of ["dark", "light"]) {
+    for (const [when, time, by] of [["9:25 in the morning", "2026-12-30T17:25:57Z", "light"], ["ten in the evening", "2026-12-31T06:00:00Z", "dark"]]) {
+      test(`${theme} theme, ${when}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.addInitScript((now) => { Date.now = () => now; }, Date.parse(time));
+        const asked = [];
+        page.on("request", (r) => { const m = r.url().match(/\/stills\/(hero-[^?]+)/); if (m) asked.push(m[1]); });
+        for (const visit of ["first", "reload"]) {
+          asked.length = 0;
+          if (visit === "first") await page.goto("/");
+          else await page.reload();
+          expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
+          await expect.poll(() => page.locator(".hero .still img").evaluate((i) => i.complete && i.currentSrc)).toContain(`-${by}.avif`);
+          // the other one is never asked for, so nothing swaps
+          expect(asked.filter((f) => !f.endsWith(`-${by}.avif`)), visit).toEqual([]);
+          expect(asked.length, visit).toBeLessThanOrEqual(1);
+          await expect(page.locator(".hero-title")).toHaveCSS("color", INK[by]);
+        }
+        // paper is white at any hour
+        await page.emulateMedia({ media: "print", colorScheme: theme });
+        await expect(page.locator(".hero-title")).toHaveCSS("color", "rgb(0, 0, 0)");
+      });
+    }
+  }
+});
+
 // ---------- the path of this project ----------
 test.describe("world path", () => {
   test.use(LIVE);
@@ -332,7 +363,7 @@ test.describe("live world", () => {
           [...document.querySelectorAll("li.wp")].map((li) => {
             const a = li.querySelector("a");
             const id = a.getAttribute("href").slice(1);
-            return { href: a.getAttribute("href"), exists: !!document.getElementById(id), label: li.querySelector(".wp-label").textContent };
+            return { href: a.getAttribute("href"), exists: !!document.getElementById(id), label: li.querySelector(".wp-label").textContent, spill: li.querySelector(".wp-label").scrollWidth - li.querySelector(".wp-label").clientWidth };
           }),
         );
         marks.forEach((m, p) => {
@@ -340,6 +371,7 @@ test.describe("live world", () => {
           expect(m.exists, m.href).toBe(true);
           expect(m.label, m.href).toContain(waypoints[p].title);
           expect(m.label, m.href).toContain(waypoints[p].dates);
+          expect(m.spill, `${m.label}: inside its box`).toBeLessThanOrEqual(0);
         });
         await expect(page.locator("svg[data-route-profile] g[data-mark]")).toHaveCount(N);
       });
@@ -710,10 +742,13 @@ const STILL = { featured: "featured", education: "education", about: "about", ex
 
 async function expectStaticStills(page) {
   const narrow = page.viewportSize().width <= 760;
+  // by day or by night, as it is in Bend now, not by the theme
+  const by = await page.evaluate(() => document.documentElement.dataset.still);
+  expect(by).toMatch(/^(light|dark)$/);
   const hero = page.locator(".hero .still img");
   await expect(page.locator(".hero .still")).toBeVisible();
   await expect.poll(() => hero.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
-  expect(await hero.evaluate((i) => i.currentSrc)).toMatch(new RegExp(`/stills/hero-${narrow ? "narrow" : "wide"}-dark\\.(avif|webp)`));
+  expect(await hero.evaluate((i) => i.currentSrc)).toMatch(new RegExp(`/stills/hero-${narrow ? "narrow" : "wide"}-${by}\\.(avif|webp)`));
   const vistas = page.locator(".vista");
   await expect(vistas).toHaveCount(6);
   const names = Object.keys(STILL);
@@ -723,7 +758,7 @@ async function expectStaticStills(page) {
     await expect(v.locator(".still")).toBeVisible();
     const im = v.locator(".still img");
     await expect.poll(() => im.evaluate((e) => e.complete && e.naturalWidth > 0), { message: `vista ${names[i]}` }).toBe(true);
-    expect(await im.evaluate((e) => e.currentSrc)).toMatch(new RegExp(`/stills/${names[i]}-${narrow ? "narrow" : "wide"}-dark\\.avif`));
+    expect(await im.evaluate((e) => e.currentSrc)).toMatch(new RegExp(`/stills/${names[i]}-${narrow ? "narrow" : "wide"}-${by}\\.avif`));
     await expect(v.locator(".vista-caption")).toBeVisible();
   }
   // markers and controls stay hidden
