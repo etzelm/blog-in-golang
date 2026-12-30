@@ -64,6 +64,7 @@ test.describe("live weather", () => {
     const urls = await openWeather(page, baseURL, "clear");
     if (!urls) return;
     await expect(hero(page)).toHaveAttribute("data-world-wx", "fixture");
+    await expect(hero(page)).not.toHaveAttribute("data-world-under");
     await expect(hero(page)).toHaveAttribute("data-world-wx-precip", "none");
     expectNoExternalWeather(urls, baseURL);
   });
@@ -95,6 +96,10 @@ test.describe("live weather", () => {
     await expect(hero(page)).toHaveAttribute("data-world-wx", "fixture");
     await expect(hero(page)).toHaveAttribute("data-world-wx-cloud", "100% 2555 m");
     expectNoExternalWeather(urls, baseURL);
+    // the stops whose marker is under the clouds are seen from below them
+    await expect(hero(page)).toHaveAttribute("data-world-under", /climb-0 .*climb-6/);
+    const over = await page.evaluate(() => document.querySelector("[data-hero]").__world.anchors.filter((a) => a.shot.eye[2] > 2.555 - 0.19).map((a) => a.shot.name));
+    expect(over).toEqual(["climb-8"]);
   });
 
   test("unavailable: clear sky, readout hidden, state says why @no-wk", async ({ page, baseURL }) => {

@@ -1,6 +1,7 @@
 // Thin WebGL2 shell for the world: height textures, meshes, sky, route.
 // All maths lives in the pure modules; this file only talks to the GPU.
 
+import { nearDeck } from "./wx.js";
 import { header, source, starsSource } from "./shaders.js";
 import { discRad, pixelRad } from "./moon.js";
 import { IDENTITY } from "./sky.js";
@@ -899,6 +900,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(d.u.uAmb, (over && L.ambOpen) || L.amb);
     setHaze(d.u, f, L);
     gl.uniform1f(d.u.uBelow, over ? 0 : 1);
+    gl.uniform1f(d.u.uNear, nearDeck(f.eye[1] / f.exag - W.deckKm));
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.enableVertexAttribArray(d.a.aPos);
     gl.vertexAttribPointer(d.a.aPos, 2, gl.FLOAT, false, 0, 0);

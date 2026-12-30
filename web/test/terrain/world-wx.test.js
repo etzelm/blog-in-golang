@@ -403,6 +403,80 @@ describe("live weather in the world", () => {
   });
 });
 
+// Mitchell, Dec 30: "maybe we lower the camera altitude so we can see the
+// ground again from under the clouds"
+describe("the camera under the clouds", () => {
+  const under = (o) => ({ "/api/weather": () => Promise.resolve({ ok: true, json: async () => snap({ clouds: { cover: 1, baseM: 2462, source: "KRDM" }, ...o }) }) });
+  const eyes = (t) => t.st.anchors.map((a) => a.shot.eye);
+  const plain = async () => { const t = await boot({ fetchOver: under({ clouds: { cover: 0, baseM: null, source: "KBDN" } }) }); await flush(t); return t; };
+
+  it("every stop with its marker under the base goes below it, over the real ground; the summit stays above", async () => {
+    const clear = eyes(await plain());
+    const t = await boot({ fetchOver: under() });
+    await flush(t);
+    expect(t.st.anchors.length).toBe(clear.length);
+    let went = 0;
+    t.st.anchors.forEach(({ shot }, i) => {
+      if (!shot.under) return expect(shot.eye, shot.name).toEqual(clear[i]);
+      went++;
+      expect(shot.eye[2], shot.name).toBeLessThanOrEqual(2.262 + 1e-9);
+      expect(shot.eye[2] - t.st.ground(shot.eye[0], shot.eye[1]) / 1000, shot.name).toBeGreaterThanOrEqual(0.2);
+    });
+    expect(went).toBeGreaterThan(4);
+    const top = t.st.anchors.find((a) => a.shot.at && a.shot.at[2] > 2.462);
+    expect(top.shot.under).toBeUndefined();
+    // (this page has no featured section, which goes under as well)
+    expect(ds(t).worldUnder.split(" ")).toEqual(expect.arrayContaining(t.st.anchors.filter((a) => a.shot.under).map((a) => a.shot.name)));
+  });
+
+  it("nothing moves under high, broken, forecast-only or no cloud", async () => {
+    const clear = eyes(await plain());
+    for (const clouds of [{ cover: 1, baseM: 7000, source: "KRDM" }, { cover: 0.3, baseM: 2462, source: "KRDM" }, { cover: 1, baseM: 2462, source: "forecast" }, { cover: 1, baseM: null, source: "KRDM" }]) {
+      const t = await boot({ fetchOver: under({ clouds }) });
+      await flush(t);
+      expect(eyes(t), JSON.stringify(clouds)).toEqual(clear);
+      expect(ds(t).worldUnder).toBeUndefined();
+    }
+  });
+
+  it("eases down when the clouds come and back up when they go, but not under a reader who looks around", async () => {
+    let cloudy = false;
+    const reply = () => Promise.resolve({ ok: true, json: async () => snap(cloudy ? { clouds: { cover: 1, baseM: 2462, source: "KRDM" } } : { clouds: { cover: 0, baseM: null, source: "KBDN" } }) });
+    const t = await boot({ store: {}, fetchOver: { "/api/weather": reply } });
+    t.fire("focus", { type: "focus" });
+    t.frame(700);
+    t.run(9);
+    await flush(t);
+    t.run(30, 400);
+    t.win.scrollY = t.st.anchors.find((a) => a.shot.at && a.shot.at[2] < 1.6).y - t.st.h * 0.5;
+    t.fire("scroll");
+    t.run(12, 400);
+    const eye = () => lastV(t, "uniform3fv", "uEye")[1] / 1.25;
+    const high = eye();
+    cloudy = true;
+    t.pending().at(-1).f();
+    await flush(t, 4);
+    const seen = [];
+    for (let i = 0; i < 12; i++) { t.run(1, 400); seen.push(eye()); }
+    expect(seen.at(-1)).toBeLessThan(2.3);
+    // on the way, not at once
+    expect(seen.filter((h) => h < high - 0.05 && h > 2.35).length).toBeGreaterThan(2);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeLessThanOrEqual(seen[i - 1] + 0.02);
+    // looking around: the view a reader chose is not moved by the weather
+    t.doc.querySelector("button[data-explore]").click();
+    t.run(6, 400);
+    const mine = eye();
+    cloudy = false;
+    t.pending().at(-1).f();
+    await flush(t, 4);
+    t.run(12, 400);
+    expect(eye()).toBeCloseTo(mine, 6);
+    t.doc.querySelector("button[data-explore]").click();
+    t.run(12, 400);
+    expect(eye()).toBeCloseTo(high, 1);
+  });
+});
+
 describe("weather details", () => {
   const reply = (s) => ({ "/api/weather": () => Promise.resolve({ ok: true, json: async () => s }) });
 

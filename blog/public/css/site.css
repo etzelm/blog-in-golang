@@ -778,6 +778,7 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .world .peak, .world .wp { position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; transition: opacity 250ms var(--ease), visibility 0s 250ms; }
 [data-world="live"] .world .peak.is-near, [data-world="live"] .world .wp.is-on { opacity: 1; visibility: visible; transition: opacity 250ms var(--ease); pointer-events: auto; }
 .peak-dot, .wp-dot { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--heading); box-shadow: 0 0 0 2px var(--bg); }
+.world .wp-label { max-width: none; }
 .wp-label { bottom: 14px; transform: translateX(calc(-50% + var(--wx, 0px))); }
 .peak-label, .wp-label {
   position: absolute; left: 0; width: max-content; max-width: 16rem; white-space: nowrap;

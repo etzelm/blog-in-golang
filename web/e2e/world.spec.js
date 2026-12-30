@@ -363,7 +363,7 @@ test.describe("live world", () => {
           [...document.querySelectorAll("li.wp")].map((li) => {
             const a = li.querySelector("a");
             const id = a.getAttribute("href").slice(1);
-            return { href: a.getAttribute("href"), exists: !!document.getElementById(id), label: li.querySelector(".wp-label").textContent };
+            return { href: a.getAttribute("href"), exists: !!document.getElementById(id), label: li.querySelector(".wp-label").textContent, spill: li.querySelector(".wp-label").scrollWidth - li.querySelector(".wp-label").clientWidth };
           }),
         );
         marks.forEach((m, p) => {
@@ -371,6 +371,7 @@ test.describe("live world", () => {
           expect(m.exists, m.href).toBe(true);
           expect(m.label, m.href).toContain(waypoints[p].title);
           expect(m.label, m.href).toContain(waypoints[p].dates);
+          expect(m.spill, `${m.label}: inside its box`).toBeLessThanOrEqual(0);
         });
         await expect(page.locator("svg[data-route-profile] g[data-mark]")).toHaveCount(N);
       });
