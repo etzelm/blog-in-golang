@@ -440,20 +440,23 @@ func readingMinutes(body string) int {
 	return 1
 }
 
-// neighbors returns the standard posts with the next higher (newer) and next
-// lower (older) PostID around id; either may be nil.
+// neighbors returns the standard posts just before (newer) and just after
+// (older) the post with this id in panels, which are listed newest first.
+// Either may be nil, both when the post is not listed.
 func neighbors(panels []models.Article, id int) (newer, older *models.Article) {
+	var before *models.Article
+	found := false
 	for i := range panels {
 		p := &panels[i]
-		if p.PostType != "standard" || p.PostID == id {
-			continue
-		}
-		if p.PostID > id && (newer == nil || p.PostID < newer.PostID) {
-			newer = p
-		}
-		if p.PostID < id && (older == nil || p.PostID > older.PostID) {
-			older = p
+		switch {
+		case p.PostID == id:
+			found, newer = true, before
+		case p.PostType != "standard":
+		case found:
+			return newer, p
+		default:
+			before = p
 		}
 	}
-	return newer, older
+	return newer, nil
 }

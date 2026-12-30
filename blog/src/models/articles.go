@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"sync"
@@ -169,11 +170,11 @@ func ArticlePanels(ctx context.Context) ([]Article, error) {
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].PostID > items[j].PostID })
+	newestFirst(items)
 	return items, nil
 }
 
-// CategoryArticlePanels lists the panels in one category, oldest first.
+// CategoryArticlePanels lists the panels in one category, newest first.
 func CategoryArticlePanels(ctx context.Context, category string) ([]Article, error) {
 	if items, ok, err := fixtureItems(); ok {
 		if err != nil {
@@ -186,8 +187,32 @@ func CategoryArticlePanels(ctx context.Context, category string) ([]Article, err
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].PostID < items[j].PostID })
+	newestFirst(items)
 	return items, nil
+}
+
+var ordinal = regexp.MustCompile(`(\d)(st|nd|rd|th)\b`)
+
+// shownDate reads the date a card shows ("March 20th, 2022"). A date written
+// any other way is the zero time and sorts last.
+func shownDate(a Article) time.Time {
+	d, err := time.Parse("January 2, 2006", ordinal.ReplaceAllString(a.ModifiedDate, "$1"))
+	if err != nil {
+		return time.Time{}
+	}
+	return d
+}
+
+// newestFirst sorts articles by the date their cards show, so a list reads in
+// date order. PostID, the order they were first written in, breaks ties.
+func newestFirst(articles []Article) {
+	sort.SliceStable(articles, func(i, j int) bool {
+		a, b := shownDate(articles[i]), shownDate(articles[j])
+		if !a.Equal(b) {
+			return a.After(b)
+		}
+		return articles[i].PostID > articles[j].PostID
+	})
 }
 
 // scanPanels runs a filtered, projected scan through every result page (at
