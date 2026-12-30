@@ -21,6 +21,16 @@ test.describe("posts", () => {
     }
   });
 
+  test("posts are listed by the date they show, newest first, everywhere", async ({ page }) => {
+    for (const [url, date] of [["/posts", ".post-meta"], ["/category/Distributed Systems", ".post-meta"], ["/", ".strip-date"]]) {
+      await page.goto(url);
+      const days = (await page.locator(date).allTextContents()).map((t) => Date.parse(t.replace("Last modified", "").replace(/(\d)(st|nd|rd|th)\b/, "$1")));
+      expect(days.length, url).toBeGreaterThanOrEqual(4);
+      expect(days.every(Number.isFinite), url).toBe(true);
+      expect(days, url).toEqual([...days].sort((a, b) => b - a));
+    }
+  });
+
   for (const a of ARTICLES) {
     test(`article ${a.id} opens from the list and renders`, async ({ page }) => {
       await page.goto("/posts");
@@ -55,10 +65,9 @@ test.describe("posts", () => {
       await expect(page).toHaveURL((url) => decodeURIComponent(url.pathname) === `/category/${category}`);
       await expect(page.locator("h1")).toHaveText(category);
       await expect(page.locator(".post-title a")).toHaveCount(count);
-      // Order differs between /posts and /category/*: compare as sets.
       await expect
-        .poll(async () => (await page.locator(".post-title a").allTextContents()).map((t) => t.trim()).sort())
-        .toEqual([...expected].sort());
+        .poll(async () => (await page.locator(".post-title a").allTextContents()).map((t) => t.trim()))
+        .toEqual(expected);
       // Every listed post carries the chip.
       for (const card of await cards(page).all()) {
         await expect(card.locator(".chips a", { hasText: category })).toHaveCount(1);

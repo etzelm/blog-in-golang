@@ -760,9 +760,9 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .palette-input:focus-visible { outline: none; box-shadow: none; }
 .palette-list { list-style: none; padding: var(--space-2); max-height: min(60vh, 26rem); max-height: min(60dvh, 26rem); overflow: auto; overscroll-behavior: contain; }
 .palette-group { padding: var(--space-3) var(--space-3) var(--space-2); }
-.palette-item { display: flex; align-items: center; gap: var(--space-3); height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-sm); cursor: pointer; color: var(--text-2); font-size: var(--text-sm); }
+.palette-item { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-h); padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; color: var(--text-2); font-size: var(--text-sm); }
 .palette-item svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
-.palette-item .palette-hint { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+.palette-item .palette-hint { margin-left: auto; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
 .palette-item[aria-selected="true"] { background: var(--surface-3); color: var(--heading); }
 .palette-item[aria-selected="true"] svg { color: var(--heading); }
 .palette-empty { padding: var(--space-6); text-align: center; color: var(--text-2); font-size: var(--text-sm); }

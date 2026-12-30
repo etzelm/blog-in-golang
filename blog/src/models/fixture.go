@@ -6,7 +6,6 @@ import (
 	"html"
 	"html/template"
 	"os"
-	"sort"
 	"strings"
 )
 
@@ -65,12 +64,7 @@ func fixturePanels(items []Item, category string) []Article {
 		}
 		articles = append(articles, panelFromItem(item))
 	}
-	sort.Slice(articles, func(i, j int) bool {
-		if category == "" {
-			return articles[i].PostID > articles[j].PostID
-		}
-		return articles[i].PostID < articles[j].PostID
-	})
+	newestFirst(articles)
 	return articles
 }
 
