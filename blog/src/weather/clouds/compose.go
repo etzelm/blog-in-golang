@@ -498,7 +498,9 @@ func Compose(in Input) *Field {
 				tau := math.Max(float64(dn.Tau), w*math.Min(math.Max(c.tau, 1), 4))
 				*dn = Cell{float32(crestBase + math.Max(700, summitM+350-crestBase)), float32(crestBase), float32(tau)}
 				if up.Tau > 0 {
-					up.Tau = float32(math.Min(float64(up.Tau), math.Max(c.tau-tau, 0.2)))
+					// what it takes of the light it takes from the cloud above, but no more
+					// than the infrared allows, or that would end in a line along the range
+					up.Tau = float32(math.Min(float64(up.Tau), math.Max(c.tau-tau, c.upTau)))
 				}
 			}
 			if math.Hypot(x-MidX, n) < 60 {
