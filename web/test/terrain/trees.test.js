@@ -1,10 +1,10 @@
-// Standing trees (trees.js): what grows where, which patches of ground are
-// drawn for a camera, how the renderer draws them, and when the page asks.
+// The measured trees (trees.js): which of them a camera gets, how they come in,
+// how the renderer draws them, and when the page asks.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { count, createForest, FADE_PX, FAR_PX, FAR_WIDE, FOREST, KEEP_TILES, KINDS, OPEN, MAX_ABOVE_KM, THIN_ABOVE_KM, plant, SIDE, STRIDE, TILE_KM, TREE_LINE_M, TREE_KM, treeSource, vhash, vnoise, wideAt } from "../../../blog/public/js/terrain/trees.js";
-import { classAt, CONIFER, decodeLandCover, DRY_GRASS, JUNIPER, PONDEROSA, SAGE, SHRUB, URBAN } from "../../../blog/public/js/terrain/landcover.js";
+import { count, createForest, CROWNS, crownOf, FOREST, instances, KEEP_TILES, KINDS, MAX_ABOVE_KM, REACH_KM, STRIDE, THIN_ABOVE_KM, TILE_KM, treeSource } from "../../../blog/public/js/terrain/trees.js";
+import { FADE_PX, SIZE, TREE_KM } from "../../../blog/public/js/terrain/groundcolor.js";
+import { SOUTH, UNIT_KM, WEST } from "../../../blog/public/js/terrain/pack.js";
 import { compose, start } from "../../../blog/public/js/terrain/world.js";
-import { EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
 import { meshOf } from "../../../blog/public/js/terrain/mesh.js";
@@ -15,110 +15,55 @@ import { bin, trn } from "./data.js";
 
 afterEach(() => vi.restoreAllMocks());
 
-const SIZE = { w: 1440, h: 900 };
-const real = decodeLandCover(bin("landcover.bin"));
-// a land of one class, 120 km across, with an optional finer layer in the middle
-const landOf = (k, core = k) => ({
-  palette: real.palette,
-  layers: [{ w: 120, h: 120, x0: -60000, y0: 60000, cell: 1000, data: new Uint8Array(14400).fill(k) }, { w: 4, h: 4, x0: -1500, y0: 1500, cell: 1000, data: new Uint8Array(16).fill(core) }],
-});
+const FILE = bin("forest.bin");
+const read = async (a, b) => FILE.slice(a, b);
 const flat = () => 1000;
-// an eye 0.6 km over ground at 1 km, looking north and a little down
-const cam = (o = {}, size = SIZE) => compose({ eye: [0, 0, 1.6], look: [0, 30, 1.2], fov: 26, center: true, ...o }, size, {});
-const trees = (t) => Array.from({ length: t.n }, (_, i) => {
-  const v = new DataView(t.data.buffer, i * STRIDE);
-  return { x: v.getFloat32(0, true), y: v.getFloat32(4, true), n: -v.getFloat32(8, true), rank: v.getUint8(12), tall: v.getUint8(13) / 5000, spire: v.getUint8(15) / 255, rgb: [16, 17, 18].map((k) => v.getUint8(k)) };
-});
-const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+// an eye 0.5 km over level ground west of Bend, looking south and a little down
+const cam = (o = {}, size = { w: 1440, h: 900 }) => compose({ eye: [19, 1, 1.5], look: [21, -12, 1], fov: 40, center: true, ...o }, size, {});
+const pick = (f, c, o = {}) => f.pick(c, o.ground ?? 1, o.tier ?? 3, o.h ?? 900, o.now ?? 1000, o.all ?? true);
+const wait = () => new Promise((r) => setTimeout(r, 0));
+// looks until every piece of the file that the view wants is in
+async function full(f, c, o) {
+  await f.open;
+  let got = pick(f, c, o);
+  for (let i = 0; i < 200 && got.asked; i++) {
+    while (!f.idle()) await wait();
+    got = pick(f, c, o);
+  }
+  expect(got.asked).toBe(0);
+  return got;
+}
+const view = (t, i) => {
+  const v = new DataView(t.data.buffer, t.data.byteOffset + i * STRIDE);
+  return { x: v.getFloat32(0, true), y: v.getFloat32(4, true), n: -v.getFloat32(8, true), rank: v.getUint8(12), tall: v.getUint8(13) / 5, half: v.getUint8(14) / 400, spire: v.getUint8(15) / 255 };
+};
+const all = (t) => Array.from({ length: t.n }, (_, i) => view(t, i));
 
-describe("what grows where", () => {
-  it("has a few trees on open ground, far fewer than in any woodland", () => {
-    const n = (k) => plant(landOf(k), flat, 13, 4, 1).n / (SIDE * SIDE);
-    for (const k of [SAGE, SHRUB, DRY_GRASS]) {
-      expect(n(k)).toBeGreaterThan(0.4 * OPEN[k].share);
-      expect(n(k)).toBeLessThan(1.6 * OPEN[k].share);
-      expect(n(k)).toBeLessThan(0.7 * n(JUNIPER));
-    }
-    // young pines among the junipers in the brush
-    expect(new Set(trees(plant(landOf(SHRUB), flat, 13, 4, 1)).map((t) => t.spire > 0.4)).size).toBe(2);
+describe("one tree", () => {
+  // level, x, y (units), height, kind, crown class, cover class
+  const list = Uint16Array.of(0, 100, 200, 12, 0, 1, 0, 4, 900, 80, 31, 2, 3, 7, 2, 500, 500, 5, 1, 0, 3);
+  it("stands where it was measured, on the ground there, as tall and as wide as measured", () => {
+    const t = instances(list, (x, n) => 1000 + 10 * n);
+    expect(t.n).toBe(3);
+    const got = all(t);
+    // the coarse levels first
+    expect(got.map((g) => g.tall)).toEqual([31, 5, 12]);
+    expect(got.every((g, i) => !i || g.rank >= got[i - 1].rank)).toBe(true);
+    const a = got[2];
+    expect(a.x).toBeCloseTo(WEST + 100.5 * UNIT_KM, 4);
+    expect(a.n).toBeCloseTo(SOUTH + 200.5 * UNIT_KM, 4);
+    expect(a.y).toBeCloseTo(1 + a.n / 100, 4);
+    expect(Math.abs(a.half * 12 * 2 - crownOf(12) * CROWNS[1])).toBeLessThan(0.07);
+    expect(got.map((g) => Math.abs(g.spire - [KINDS[2], KINDS[1], KINDS[0]][got.indexOf(g)].spire) < 0.07)).toEqual([true, true, true]);
+    // and off the map it stands at sea level rather than nowhere
+    expect(view(instances(list, () => null), 0).y).toBe(0);
   });
-  it("has no juniper in the mountains or west of them, and nothing above the tree line", () => {
-    const on = (h, ti) => trees(plant(landOf(SHRUB), () => h, ti, 4, 1));
-    const round = (l) => l.filter((t) => t.spire < 0.4).length;
-    expect(round(on(1100, 13))).toBeGreaterThan(20);
-    for (const l of [on(1700, 13), on(1100, -20)]) {
-      expect(l.length).toBeGreaterThan(100);
-      expect(round(l)).toBe(0);
-    }
-    expect(on(2150, 13).length).toBeLessThan(0.7 * on(1700, 13).length);
-    expect(on(TREE_LINE_M[1], 13)).toHaveLength(0);
-    expect(plant(landOf(SHRUB), () => null, 13, 4, 1).n).toBe(0);
+  it("is counted by its rank", () => {
+    const n = 100, tile = { n, data: new Uint8Array(n * STRIDE) };
+    for (let i = 0; i < n; i++) tile.data[i * STRIDE + 12] = 2 * i;
+    expect([0, 40 / 255, 100 / 255, 1].map((k) => count(tile, k))).toEqual([0, 20, 50, 100]);
   });
-  it("has a hash and noise in 0..1 that repeat", () => {
-    const h = Array.from({ length: 400 }, (_, i) => vhash(i, 3 * i + 1));
-    expect(Math.min(...h)).toBeGreaterThanOrEqual(0);
-    expect(Math.max(...h)).toBeLessThan(1);
-    expect(mean(h)).toBeCloseTo(0.5, 1);
-    expect(vnoise(3, 4)).toBeCloseTo(vhash(3, 4), 12);
-    expect(vnoise(3.5, 4)).toBeCloseTo((vhash(3, 4) + vhash(4, 4)) / 2, 12);
-  });
-  it("reads the fine land cover where it reaches, else the wide one, else none", () => {
-    const l = landOf(CONIFER, JUNIPER);
-    expect(classAt(l, 0, 0)).toBe(JUNIPER);
-    expect(classAt(l, 20, 0)).toBe(CONIFER);
-    expect(classAt(l, 500, 0)).toBe(0);
-  });
-  it("plants more and taller trees in closed forest than in open woodland, in random order", () => {
-    const [fir, pine, jun] = [CONIFER, PONDEROSA, JUNIPER].map((k) => plant(landOf(k), flat, 3, 4, 1));
-    expect(fir.n).toBeGreaterThan(pine.n);
-    expect(pine.n).toBeGreaterThan(2 * jun.n);
-    expect(jun.n).toBeGreaterThan(20);
-    const [f, p, j] = [fir, pine, jun].map(trees);
-    expect(mean(p.map((t) => t.tall))).toBeGreaterThan(2 * mean(j.map((t) => t.tall)));
-    expect(mean(f.map((t) => t.spire))).toBeGreaterThan(mean(p.map((t) => t.spire)));
-    for (const t of p) {
-      expect(t.x).toBeGreaterThan(3 * TILE_KM - 1e-6);
-      expect(t.x).toBeLessThan(4 * TILE_KM + 1e-6);
-      expect(t.n).toBeGreaterThan(4 * TILE_KM - 1e-6);
-      expect(t.n).toBeLessThan(5 * TILE_KM + 1e-6);
-      expect(t.y).toBeCloseTo(1, 6);
-    }
-    for (let i = 1; i < p.length; i++) expect(p[i].rank).toBeGreaterThanOrEqual(p[i - 1].rank);
-    // no two alike: young trees and old ones, lighter and darker
-    const h = p.map((t) => t.tall).sort((a, b) => a - b);
-    expect(h.at(-1) / h[0]).toBeGreaterThan(3);
-    expect(h.at(-1)).toBeLessThan(0.05);
-    const g = p.map((t) => t.rgb[1]).sort((a, b) => a - b);
-    expect(g.at(-1) / g[0]).toBeGreaterThan(1.5);
-  });
-  it("plants the same trees every time, and only the first of them at a lower level", () => {
-    const l = landOf(PONDEROSA);
-    const all = plant(l, flat, -2, 7, 1), some = plant(l, flat, -2, 7, 0.5);
-    expect(some.n).toBeGreaterThan(all.n * 0.4);
-    expect(some.n).toBeLessThan(all.n * 0.6);
-    expect(Array.from(all.data.slice(0, some.data.length))).toEqual(Array.from(some.data));
-  });
-  it("leaves water, rock and ground off the map bare", () => {
-    expect(plant(landOf(1), flat, 0, 0, 1)).toMatchObject({ n: 0, lo: 0, hi: 0 });
-    expect(plant(landOf(CONIFER), () => null, 0, 0, 1).n).toBe(0);
-    const hill = plant(landOf(CONIFER), (x) => 1000 + 100 * x, 0, 0, 1);
-    expect(hill.hi).toBeGreaterThan(hill.lo);
-  });
-  it("counts the trees under a share of the ranks", () => {
-    const t = plant(landOf(CONIFER), flat, 0, 0, 1);
-    expect(count(t, 1)).toBe(t.n);
-    expect(count(t, 0)).toBe(0);
-    const n = count(t, 0.3);
-    expect(t.data[(n - 1) * STRIDE + 12]).toBeLessThan(0.3 * 255);
-    expect(t.data[n * STRIDE + 12]).toBeGreaterThanOrEqual(0.3 * 255);
-  });
-  it("lets one tree stand for a clump far away", () => {
-    expect(wideAt(FAR_PX)).toBe(1);
-    expect(wideAt(100)).toBe(1);
-    expect(wideAt(FADE_PX[0])).toBeCloseTo(1 + FAR_WIDE);
-    expect(wideAt(0)).toBeCloseTo(1 + FAR_WIDE);
-  });
-  it("is one WebGL2 program", () => {
+  it("is drawn by one WebGL2 program", () => {
     const { vs, fs } = treeSource();
     expect(vs.startsWith("#version 300 es")).toBe(true);
     expect(vs).toContain("attribute vec4 aTree");
@@ -126,191 +71,183 @@ describe("what grows where", () => {
   });
 });
 
-describe("the tiles a camera needs", () => {
-  const pick = (f, c, o = {}) => f.pick(c, o.ground ?? 1, o.tier ?? 3, o.h ?? 900, o.now ?? 1000, o.all ?? true);
-
-  it("runs from the first ground in the picture to where trees are too small to see, nearest first and thinner with distance", () => {
-    const f = createForest(landOf(CONIFER), flat, () => 0);
-    const c = cam();
-    pick(f, c);
-    const got = pick(f, c); // the second time the tiles' own numbers are known
-    expect(got.pending).toBe(0);
-    const { list, total, pxKm } = got;
-    expect(list.length).toBeGreaterThan(50);
-    expect(list[0].near).toBeLessThan(3);
-    const reach = (TREE_KM * EXAG * pxKm) / FADE_PX[0];
-    expect(list.at(-1).near).toBeGreaterThan(reach - 4 * TILE_KM);
+describe("the trees a camera gets", () => {
+  it("run from the first ground in the picture to where they are too small to see, thinner with distance", async () => {
+    const { list, total, pxKm, stand, pending } = await full(createForest(read, flat, () => 0), cam());
+    expect([pending, stand]).toEqual([0, 1]);
+    expect(list.length).toBeGreaterThan(20);
+    const reach = Math.min(REACH_KM, (TREE_KM * pxKm) / FADE_PX[0]);
     expect(list.at(-1).near).toBeLessThan(reach + TILE_KM);
-    expect(list.at(-1).keep).toBeLessThan(list[0].keep / 3);
+    expect(list.at(-1).keep).toBeLessThan(list[0].keep);
     for (let i = 1; i < list.length; i++) expect(list[i].near).toBeGreaterThan(list[i - 1].near - 0.7);
     expect(total).toBe(list.reduce((n, t) => n + t.count, 0));
-    // closed forest everywhere asks for more than the tier may draw: all of it
-    // is thinned, none cut off
-    expect(total).toBeLessThan(FOREST[3].max * 1.15);
-    expect(total).toBeGreaterThan(FOREST[3].max * 0.6);
-    expect(pick(f, c, { tier: 2 }).total).toBeLessThan(FOREST[2].max * 1.15);
+    expect(total).toBeGreaterThan(5000);
+    // a tree that stands for a cell knows how large the cell is; nearer ones for less
+    expect(list.at(-1).wide).toBeGreaterThan(list[0].wide);
   });
-  it("sees more of a slope that faces the eye", () => {
-    // ground rising northward 10 km ahead, as seen from the south
-    const f = createForest(landOf(CONIFER), (x, n) => 1000 + Math.max(0, n - 10) * 120, () => 0);
-    const c = cam({ look: [0, 30, 1.6] });
-    pick(f, c);
-    const { list } = pick(f, c);
-    const keep = (d) => mean(list.filter((t) => Math.abs(t.near - d) < 1).map((t) => t.keep));
-    expect(keep(14)).toBeGreaterThan(keep(8));
+  it("are never more than the tier may draw, and fewer on a lower one", async () => {
+    const f = createForest(read, flat, () => 0);
+    const near = cam({ eye: [19, -1, 1.12], look: [20, -9, 1] });
+    const high = (await full(f, near)).total, mid = (await full(f, near, { tier: 2 })).total;
+    expect(high).toBeLessThanOrEqual(FOREST[3].max);
+    expect(mid).toBeLessThanOrEqual(FOREST[2].max);
+    expect(mid).toBeLessThan(high);
   });
-  it("skips tiles hidden behind nearer ground", () => {
-    const ridge = (x, n) => (n > 6 && n < 9 ? 1500 : 1000);
-    const open = createForest(landOf(CONIFER), flat, () => 0), shut = createForest(landOf(CONIFER), ridge, () => 0);
-    const far = (f) => pick(f, cam()).list.filter((t) => t.near > 11).length;
-    expect(far(open)).toBeGreaterThan(50);
-    expect(far(shut)).toBe(0);
-    expect(pick(shut, cam()).list.some((t) => t.near > 5 && t.near < 9)).toBe(true);
+  it("only ever get more company as the eye comes closer: none moves or goes", async () => {
+    const f = createForest(read, flat, () => 0);
+    const at = (t) => new Set(all(t.tile).slice(0, t.count).map((g) => g.x + "," + g.n));
+    const far = new Map((await full(f, cam({ eye: [19, 5, 2] }))).list.map((t) => [t.tile.ti + "," + t.tile.tj, at(t)]));
+    let same = 0;
+    for (const t of (await full(f, cam())).list) {
+      const was = far.get(t.tile.ti + "," + t.tile.tj);
+      if (!was) continue;
+      const now = at(t);
+      for (const k of was) expect(now.has(k)).toBe(true);
+      same += was.size;
+    }
+    expect(same).toBeGreaterThan(500);
   });
-  it("has none on the lowest tier, high up, underground, or past the map", () => {
-    const f = createForest(landOf(CONIFER), flat, () => 0);
-    const none = { list: [], pending: 0, total: 0, homes: 0 };
+  it("skip tiles hidden behind nearer ground", async () => {
+    const ridge = (x, n) => (n > -6 && n < -3 ? 1500 : 1000);
+    const far = (g) => g.list.filter((t) => t.near > 9).length;
+    expect(far(await full(createForest(read, flat, () => 0), cam()))).toBeGreaterThan(5);
+    expect(far(await full(createForest(read, ridge, () => 0), cam()))).toBe(0);
+  });
+  it("are none on the lowest tier, high up, underground, or past the map", async () => {
+    const f = createForest(read, flat, () => 0);
+    await f.open;
+    const none = { list: [], pending: 0, total: 0, homes: 0, asked: 0, stand: 0 };
     expect(pick(f, cam(), { tier: 1 })).toEqual(none);
-    expect(pick(f, cam({ eye: [0, 0, 1.1 + MAX_ABOVE_KM] }))).toEqual(none);
+    expect(pick(f, cam({ eye: [19, 1, 1.1 + MAX_ABOVE_KM] }))).toEqual(none);
     expect(pick(f, cam(), { ground: 2 })).toEqual(none);
-    expect(pick(createForest(landOf(CONIFER), () => null, () => 0), cam()).list).toEqual([]);
-    // bare ground keeps its tiles but draws nothing
-    expect(pick(createForest(landOf(1), flat, () => 0), cam())).toMatchObject({ list: [], total: 0 });
+    expect(pick(createForest(read, () => null, () => 0), cam()).list).toEqual([]);
     // the map's edge runs through a tile: the ground beside it counts as level
-    expect(pick(createForest(landOf(CONIFER), (x) => (x > 0.6 ? null : 1000), () => 0), cam()).list.length).toBeGreaterThan(10);
+    const edge = createForest(read, (x) => (x > 20.3 ? null : 1000), () => 0);
+    expect((await full(edge, cam())).list.length).toBeGreaterThan(3);
+    // north of the trees' own map there is nothing to ask for
+    expect((await full(createForest(read, flat, () => 0), cam({ eye: [0, 40, 1.5], look: [0, 60, 1] }))).total).toBe(0);
   });
-  it("plants only for a few milliseconds a frame, then grows the new trees in", () => {
-    let t = 0;
-    const f = createForest(landOf(CONIFER), flat, () => (t += 0.9));
+});
+
+describe("the forest over time", () => {
+  it("comes in a few pieces at a time, and later levels grow in", async () => {
+    let on = 0, most = 0;
+    const slow = async (a, b) => { most = Math.max(most, ++on); await wait(); on--; return read(a, b); };
+    const arrived = vi.fn();
+    const f = createForest(slow, flat, () => 0, arrived);
     const c = cam();
-    const first = pick(f, c, { all: false, now: 0 });
-    expect(first.pending).toBeGreaterThan(20);
-    expect(first.list.length).toBeLessThan(8);
-    expect(first.list.every((x) => x.grow === 0)).toBe(true);
-    let n = 0, got = first;
-    while (got.pending && n < 400) got = pick(f, c, { all: false, now: 16 * ++n });
-    expect(n).toBeGreaterThan(20);
-    expect(n).toBeLessThan(400);
-    expect(got.list.every((x) => x.grow === 1)).toBe(true);
-    expect(got.list.length).toBeGreaterThan(50);
-    // coming closer asks for more trees of a tile already there: it is planted
-    // again when there is time, and drawn as it is until then
-    const near = cam({ eye: [0, 8, 1.6] });
-    t = 0;
-    const slow = createForest(landOf(CONIFER), flat, () => (t += 0.9));
-    pick(slow, c);
-    const again = pick(slow, near, { all: false, now: 5000 });
-    expect(again.pending).toBeGreaterThan(0);
-    expect(again.list.length).toBeGreaterThan(20);
+    expect(pick(f, c).total).toBe(0); // the header is not in yet
+    await f.open;
+    let now = 0, grew = 0, got;
+    for (let i = 0; i < 600; i++) {
+      got = pick(f, c, { all: false, now: (now += 16) });
+      grew += got.pending > 0;
+      if (!got.asked && !got.pending) break;
+      await wait();
+    }
+    expect([got.asked, got.pending]).toEqual([0, 0]);
+    expect(most).toBeLessThanOrEqual(FOREST[3].ask);
+    expect(grew).toBeGreaterThan(10);
+    expect(arrived.mock.calls.length).toBeGreaterThan(3);
+    expect(got.total).toBe((await full(createForest(read, flat, () => 0), c)).total);
   });
-  it("hands back the tiles it lets go of, and all of them when asked", () => {
-    const f = createForest(landOf(CONIFER), flat, () => 0);
-    let gone = 0, planted = 0;
-    for (let i = 0; i < 6; i++) {
-      const got = pick(f, cam({ eye: [i * 9 - 24, -30 + i * 6, 1.6], look: [i * 9 - 24, 30, 1.2] }));
+  it("answers a still view from the last frame, and works again when anything changes", async () => {
+    const height = vi.fn(flat);
+    const f = createForest(read, height, () => 0);
+    const c = cam();
+    await full(f, c);
+    pick(f, c);
+    const n = height.mock.calls.length;
+    expect(pick(f, c).gone).toEqual([]);
+    expect(height.mock.calls.length).toBe(n);
+    pick(f, cam({ eye: [19.01, 1, 1.5] }));
+    expect(height.mock.calls.length).toBeGreaterThan(n);
+  });
+  it("moves onto new ground and hands back what was drawn on the old", async () => {
+    let base = 1000;
+    const f = createForest(read, () => base, () => 0);
+    const was = await full(f, cam());
+    was.list.forEach((x) => { x.tile.gpu = {}; });
+    base = 1010;
+    f.reground();
+    const now = pick(f, cam());
+    expect(now.gone.length).toBe(was.list.length);
+    expect(now.list.every((x) => Math.abs(x.tile.lo - 1.01) < 1e-9)).toBe(true);
+    expect(now.total).toBe(was.total);
+  });
+  it("lives with pieces that do not come, showing the levels it has", async () => {
+    let n = 0;
+    const f = createForest((a, b) => (n++ > 6 ? Promise.reject(new Error("offline")) : read(a, b)), flat, () => 0);
+    const got = await full(f, cam());
+    expect(f.failed()).toBeGreaterThan(0);
+    expect(got.total).toBeGreaterThan(0);
+  });
+  it("hands back the tiles it lets go of, and all of them when asked", async () => {
+    const f = createForest(read, flat, () => 0);
+    let gone = 0;
+    for (let i = 0; i < 12; i++) {
+      const got = await full(f, cam({ eye: [i * 4 - 14, 12 - i, 1.5], look: [i * 4 - 14, -20, 1], fov: 80 }));
+      got.list.forEach((x) => { x.tile.gpu ??= {}; });
       gone += got.gone.length;
-      planted = got.tiles;
-      expect(got.tiles).toBeLessThanOrEqual(Math.max(KEEP_TILES, got.list.length));
+      expect(got.gone.every((t) => t.gpu)).toBe(true);
+      got.gone.forEach((t) => { t.gpu = null; });
     }
     expect(gone).toBeGreaterThan(0);
-    expect(f.clear()).toHaveLength(planted);
-    expect(f.clear()).toEqual([]);
+    const left = f.clear();
+    expect(left.filter((t) => t.gpu).length).toBeGreaterThan(KEEP_TILES / 2);
+    expect(f.clear().every((t) => !t.gpu && !t.homes)).toBe(true);
   });
 });
 
 describe("a town in the forest", () => {
-  // a stand-in for createTown: five houses on every tile, nothing grows east of 0
-  const homes = () => ({ n: 5, data: new Uint8Array(5 * 20), busy: (x) => x > 0 });
-  it("has trees in its yards, none where a house or a road is", () => {
-    const all = trees(plant(landOf(URBAN), flat, 0, 0, 1));
-    expect(all.length).toBeGreaterThan(1000);
-    // street trees, junipers and pines
-    expect(all.some((t) => t.spire < 0.2) && all.some((t) => t.spire > 0.5)).toBe(true);
-    expect(plant(landOf(URBAN), flat, 0, 0, 1, () => true).n).toBe(0);
-  });
-  it("keeps its houses when only more trees are wanted, and builds again on new ground", () => {
-    const f = createForest(landOf(CONIFER), flat, () => 0);
-    const built = vi.fn(homes);
-    const c = cam();
-    pick0(f, c);
-    f.setTown({ houses: built });
-    const got = pick0(f, c);
+  // a stand-in for createTown: five buildings on every tile
+  const homes = (o = {}) => vi.fn((ti, tj, keep, height, was) => ({ homes: was && was.have ? was : { n: 5, have: 3, data: new Uint8Array(5 * 20) }, asked: false, ...o }));
+  it("keeps the buildings of a tile, and builds them again on new ground", async () => {
+    const f = createForest(read, flat, () => 0), houses = homes();
+    await full(f, cam());
+    f.setTown({ houses });
+    const got = pick(f, cam());
     expect(got.homes).toBeGreaterThan(20);
     expect(got.list.every((t) => t.tile.homes)).toBe(true);
-    const n = built.mock.calls.length;
-    // closer: more trees on the same tiles, the same houses
-    const before = new Map(got.list.map((t) => [t.tile.data, t.tile.homes]));
-    pick0(f, cam({ eye: [0, 6, 1.3] }));
-    expect(before.size).toBeGreaterThan(10);
-    const seen = built.mock.calls.map((k) => k.slice(0, 2).join());
-    expect(new Set(seen).size).toBe(seen.length);
+    const first = got.list[0].tile.homes;
+    first.gpu = {};
+    pick(f, cam({ eye: [19.02, 1, 1.5] }));
+    expect(got.list[0].tile.homes).toBe(first);
     f.reground();
-    const again = pick0(f, c);
-    expect(built.mock.calls.length).toBeGreaterThan(n);
-    // the old houses are handed back to be freed
-    expect(again.gone.filter((t) => t.homes).length).toBeGreaterThan(10);
+    const again = pick(f, cam());
+    expect(again.gone).toContainEqual({ homes: first });
   });
-  it("stays in sight from higher up, where the trees thin out and stop", () => {
-    const f = createForest(landOf(CONIFER), flat, () => 0);
-    f.setTown({ houses: homes });
-    const from = (up) => pick0(f, cam({ eye: [0, 0, 1 + up], look: [0, 12, 1] }));
-    pick0(f, cam({ eye: [0, 0, 1 + THIN_ABOVE_KM], look: [0, 12, 1] }));
-    const [low, mid, high] = [THIN_ABOVE_KM, (THIN_ABOVE_KM + MAX_ABOVE_KM) / 2, MAX_ABOVE_KM + 0.1].map(from);
-    expect(mid.total).toBeLessThan(0.7 * low.total);
-    expect(mid.total).toBeGreaterThan(0.3 * low.total);
-    expect(high.total).toBe(0);
-    expect(high.homes).toBeGreaterThan(0.8 * mid.homes);
-    // two faces of a house do where it is small
-    expect(low.list.some((t) => t.whole) && low.list.some((t) => t.homes && !t.whole)).toBe(true);
+  it("stays in sight from higher up, where the trees thin out and stop", async () => {
+    const f = createForest(read, flat, () => 0);
+    f.setTown({ houses: homes() });
+    const from = (up) => full(f, cam({ eye: [19, 1, 1 + up], look: [20, -7, 1] }));
+    const low = await from(THIN_ABOVE_KM), mid = await from((THIN_ABOVE_KM + MAX_ABOVE_KM) / 2), high = await from(MAX_ABOVE_KM + 0.1);
+    expect(mid.total).toBeLessThan(0.8 * low.total);
+    expect(mid.total).toBeGreaterThan(0);
+    expect([low.stand, high.stand, high.total]).toEqual([1, 0, 0]);
+    expect(mid.stand).toBeCloseTo(0.5, 1);
+    expect(high.homes).toBeGreaterThan(0.5 * mid.homes);
   });
-  it("stands without a forest too", () => {
-    const f = createForest(landOf(CONIFER), flat, () => 0, false);
-    f.setTown({ houses: (i, j) => (i < 0 ? null : homes(i, j)) });
-    const got = pick0(f, cam());
+  it("stands without a forest too, and says when more is on its way", async () => {
+    const f = createForest(null, flat, () => 0);
+    f.setTown({ houses: homes({ asked: true }) });
+    const got = pick(f, cam());
     expect(got.total).toBe(0);
     expect(got.homes).toBeGreaterThan(20);
-    expect(got.list.every((t) => t.tile.homes && t.count === 0)).toBe(true);
-  });
-});
-const pick0 = (f, c) => f.pick(c, 1, 3, 900, 1000, true);
-
-describe("the forest over time", () => {
-  it("answers a still view from the last frame, and works again when anything changes", () => {
-    const height = vi.fn(flat);
-    const f = createForest(landOf(CONIFER), height, () => 0);
-    const go = (c, now = 9000) => f.pick(c, 1, 3, 900, now, false);
-    const c = cam();
-    for (let i = 0; i < 3; i++) go(c, i * 5000);
-    const n = height.mock.calls.length;
-    const a = go(c);
-    expect(height.mock.calls.length).toBe(n);
-    expect(a.gone).toEqual([]);
-    expect(go(cam({ eye: [0.01, 0, 1.6] })).list.length).toBeGreaterThan(50);
-    expect(height.mock.calls.length).toBeGreaterThan(n);
-  });
-  it("moves onto new ground tile by tile, drawing the old trees until then", () => {
-    let base = 1000, t = 0;
-    const f = createForest(landOf(CONIFER), () => base, () => (t += 0.9));
-    const c = cam();
-    const settle = () => { let got, n = 0; do got = f.pick(c, 1, 3, 900, 1e5 + 16 * n, false); while (got.pending && ++n < 900); return got; };
-    const was = settle();
-    was.list.forEach((x) => { x.tile.gpu = {}; });
-    base = 1010;
-    f.reground();
-    const mid = f.pick(c, 1, 3, 900, 2e5, false);
-    expect(mid.pending).toBeGreaterThan(20);
-    expect(mid.list.length).toBeGreaterThan(was.list.length * 0.9);
-    expect(mid.list.every((x) => x.grow === 1)).toBe(true);
-    const now = settle();
-    expect(now.list.every((x) => x.tile.lo > 1.009 && x.tile.old)).toBe(true);
+    expect(got.asked).toBeGreaterThan(3);
+    expect(got.list.some((t) => t.whole) && got.list.some((t) => !t.whole)).toBe(true);
+    // a tile without buildings is not drawn
+    const none = createForest(null, flat, () => 0);
+    none.setTown({ houses: () => ({ homes: null, asked: false }) });
+    expect(pick(none, cam()).list).toEqual([]);
   });
 });
 
 describe("drawing the trees", () => {
   const grid = () => decode(trn(3, 2, [100, 5, -2, 3, 1, 1], { x0: -100, y0: 200, cell: 100, minM: 1000, stepM: 0.5 }));
-  const land = { w: 2, h: 2, px: new Uint8Array(16), wide: { geo: [0, 0, 1], size: [2, 1], off: 0 }, core: null };
+  const land = { img: { width: 2, height: 2 }, season: [1, 1, 1] };
   const tile = () => ({ n: 9, data: new Uint8Array(9 * STRIDE) });
-  const set = (o = {}) => ({ list: [{ tile: tile(), count: 7, keep: 1, grow: 1, near: 0.5 }, { tile: tile(), count: 5, keep: 0.4, grow: 0.2, near: 30 }], gone: [], pxKm: 2000, ...o });
+  const set = (o = {}) => ({ list: [{ tile: tile(), count: 7, keep: 1, wide: 0, near: 0.5 }, { tile: tile(), count: 5, keep: 0.4, wide: 0.05, near: 30 }], gone: [], pxKm: 2000, ...o });
   const frame = (o = {}) => ({ inv: new Float32Array(16), mvp: new Float32Array(16), eye: [0, 3, 0], exag: 1.25, fogK: [8, 0.02], snowKm: 2.25, contour: 100, route: 0, routeProgress: 0, trees: set(), ...o });
   const setup = (samples = 0) => {
     const gl = mockGL();
@@ -344,13 +281,13 @@ describe("drawing the trees", () => {
       r.dispose();
     }
   });
-  it("frees the buffer of a tile planted again or let go", () => {
+  it("frees the buffer of a tile filled again or let go", () => {
     const { gl, r } = setup();
     const f = frame();
     r.draw(f, resolve(1));
     const [a, b] = f.trees.list.map((t) => t.tile);
     gl.calls.length = 0;
-    r.draw(frame({ trees: set({ list: [{ tile: { ...tile(), old: a.gpu }, count: 3, keep: 1, grow: 1, near: 1 }], gone: [b] }) }), resolve(1));
+    r.draw(frame({ trees: set({ list: [{ tile: tile(), count: 3, keep: 1, wide: 0, near: 1 }], gone: [{ gpu: a.gpu }, b] }) }), resolve(1));
     expect(called(gl, "deleteBuffer").map((c) => c[1])).toHaveLength(2);
     expect(b.gpu).toBeNull();
   });
@@ -359,7 +296,7 @@ describe("drawing the trees", () => {
     r.draw(frame(), { ...resolve(1), sunK: 0 });
     expect(drawn(gl)).toEqual([7, 5]);
   });
-  it("draws none without tiles or before the land cover is in", () => {
+  it("draws none without tiles or before the ground's colour is in", () => {
     const { gl, r } = setup();
     r.draw(frame({ trees: { list: [], pending: 0 } }), resolve(1));
     r.draw(frame({ trees: null }), resolve(1));
@@ -372,24 +309,41 @@ describe("drawing the trees", () => {
 describe("trees in the world", () => {
   const boot = async (quality, o = {}) => {
     const html = MARKUP.replace('data-world-animate="0"', `data-world-animate="1"${o.off ? ' data-world-trees="0"' : ""}`)
-      .replace('data-world-peaks="/t/peaks.json"', 'data-world-peaks="/t/peaks.json" data-world-land-src="/t/landcover.bin"');
-    const file = (name) => () => Promise.resolve({ arrayBuffer: async () => bin(name) });
-    const t = build({ html, store: { "terrain-quality": quality, "terrain-freeze": JSON.stringify({ y: 1, animate: true }) }, fetchOver: { "/t/landcover.bin": file("landcover.bin"), "/t/core.bin": file("terrain-core.bin") } });
+      .replace('data-world-peaks="/t/peaks.json"', 'data-world-peaks="/t/peaks.json" data-world-land-src="/t/ground.webp" data-world-forest="/t/forest.bin"');
+    const ground = () => Promise.resolve({ blob: async () => ({}) });
+    const t = build({ html, store: { "terrain-quality": quality, "terrain-freeze": JSON.stringify({ y: 1, animate: true }) }, fetchOver: { "/t/ground.webp": ground, "/t/core.bin": () => Promise.resolve({ arrayBuffer: async () => bin("terrain-core.bin") }), "/t/forest.bin": o.forest ?? (() => Promise.resolve({ status: 200, arrayBuffer: async () => bin("forest.bin") })) } });
+    t.win.createImageBitmap = async () => ({ width: SIZE[0], height: SIZE[1], close() {} });
     const w = await start(t.root, t.win);
     t.frame(700);
-    // a pinned page draws when asked: the probe frames, then one with the trees
-    const draw = (n) => { for (let i = 0; i < n; i++) { t.fire("scroll"); t.run(1); } };
-    draw(12);
+    // a pinned page draws when asked: the probe frames, then some with the trees
+    const draw = async (n) => { for (let i = 0; i < n; i++) { t.fire("scroll"); t.run(1); await t.settle(); } };
+    await draw(12);
     for (let i = 0; i < 4; i++) await t.settle();
-    draw(4);
-    return { ...t, w, trees: () => t.root.dataset.worldTreeCount };
+    await draw(30);
+    return { ...t, w, draw, trees: () => t.root.dataset.worldTreeCount };
   };
-  it("plants them above the lowest tier only, and not when switched off", async () => {
+  it("draws them above the lowest tier only, and not when switched off", async () => {
     expect(Number((await boot("high")).trees())).toBeGreaterThan(1000);
     expect((await boot("low")).trees()).toBeUndefined();
     expect((await boot("high", { off: true })).trees()).toBe("0");
   });
-  it("does not keep a page busy that dropped to the lowest tier while planting", async () => {
+  it("asks for pieces of the file, each once, and lives without it", async () => {
+    const t = await boot("high");
+    const asked = t.requests.filter((r) => r[0] === "/t/forest.bin").map((r) => r[1].headers.Range);
+    // the double sends the whole file at the first request: nothing more is needed
+    expect(asked).toEqual(["bytes=0-4095"]);
+    for (const forest of [() => Promise.reject(new Error("offline")), () => Promise.resolve({ ok: false, status: 404 })]) {
+      const bad = await boot("high", { forest });
+      expect(bad.root.dataset.world).toBe("live");
+      expect(bad.trees()).toBe("0");
+    }
+  });
+  it("takes a piece from where the server says it starts", async () => {
+    const forest = () => Promise.resolve({ status: 206, arrayBuffer: async () => bin("forest.bin").slice(0, 4096) });
+    const t = await boot("high", { forest });
+    expect(t.requests.filter((r) => r[0] === "/t/forest.bin").length).toBeGreaterThan(1);
+  });
+  it("does not keep a page busy that dropped to the lowest tier while the trees grow in", async () => {
     const t = await boot("high");
     expect(t.calls("drawArraysInstanced").length).toBeGreaterThan(10);
     const before = t.calls("deleteBuffer").length;
@@ -402,8 +356,7 @@ describe("trees in the world", () => {
   });
   it("frees their buffers when the scene stops", async () => {
     const t = await boot("high");
-    const up = t.calls("drawArraysInstanced").length;
-    expect(up).toBeGreaterThan(10);
+    expect(t.calls("drawArraysInstanced").length).toBeGreaterThan(10);
     const before = t.calls("deleteBuffer").length;
     t.doc.querySelector("canvas").dispatchEvent(new window.Event("webglcontextlost"));
     expect(t.root.dataset.world).toBe("static");

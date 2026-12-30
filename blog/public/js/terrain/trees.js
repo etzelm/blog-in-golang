@@ -283,18 +283,18 @@ export function createForest(read, height, clock, arrived = () => {}) {
       t.since = now;
       if (t.shown < goal) pending++;
       s.keep = t.shown;
-      s.n = count(t, s.keep);
+      s.show = count(t, s.keep);
     }
     // more than the tier may draw: a little less of every tile, so the forest
     // has no edge
-    let sum = seen.reduce((v, s) => v + (s.n || 0), 0);
+    let sum = seen.reduce((v, s) => v + (s.show || 0), 0);
     for (let k = 0; sum > F.max && k < 20; k++) {
       sum = 0;
-      for (const s of seen) if (s.n) sum += s.n = count(s.tile, (s.keep *= 0.95));
+      for (const s of seen) if (s.show) sum += s.show = count(s.tile, (s.keep *= 0.95));
     }
     for (const s of seen) {
       const { tile } = s;
-      const n = (thin < 1 ? count(tile, s.keep * Math.max(0, thin)) : s.n) || 0;
+      const n = (thin < 1 ? count(tile, s.keep * Math.max(0, thin)) : s.show) || 0;
       const m = tile.homes ? count(tile.homes, s.homes, HOUSE_STRIDE, 18) : 0;
       if (!n && !m) continue;
       total += n;
