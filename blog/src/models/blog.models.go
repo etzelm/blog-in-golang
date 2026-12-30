@@ -12,14 +12,17 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// ContactForm : structure used to grab user data from /contact POST requests
+// ContactForm : structure used to grab user data from /contact POST requests.
+// The dynamodbav names are the ones messages are stored under, the table's key
+// among them. The SDK does not read the json names, and without a name of its
+// own a field is stored under its Go name, which DynamoDB takes for another one.
 type ContactForm struct {
-	Name       string `json:"name" form:"name" binding:"required"`
-	Email      string `json:"email" form:"email" binding:"required"`
-	Website    string `json:"website" form:"website"`
-	Message    string `json:"message" form:"message" binding:"required"`
-	RobotCheck int    `json:"robot" form:"robot"`
-	RobotNum   int    `json:"number" form:"number"`
+	Name       string `json:"name" form:"name" binding:"required" dynamodbav:"name"`
+	Email      string `json:"email" form:"email" binding:"required" dynamodbav:"email"`
+	Website    string `json:"website" form:"website" dynamodbav:"website"`
+	Message    string `json:"message" form:"message" binding:"required" dynamodbav:"message"`
+	RobotCheck int    `json:"robot" form:"robot" dynamodbav:"robot"`
+	RobotNum   int    `json:"number" form:"number" dynamodbav:"number"`
 }
 
 // Item : structure used to get data from DynamoDB requests
