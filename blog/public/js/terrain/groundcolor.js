@@ -55,8 +55,10 @@ export const CROWN_LOW = [0.24, 0.265, 0.215], CROWN_HIGH = [0.19, 0.225, 0.185]
 
 // The picture holds how much light the land gives back. A camera set for this
 // land, not for the snow above it, shows it lighter and a little greener: how
-// much, from the 2024 photos laid over the same view. A drawing choice
+// much, from the 2024 photos laid over the same view. Dark ground (lava, closed
+// forest: DIM) keeps its own tone, or it would turn to sand. A drawing choice
 export const EXPOSE = [1.32, 1.33, 1.24];
+export const DIM = [0.24, 0.36];
 export const exposed = (rgb) => rgb.map((v, i) => v * EXPOSE[i]);
 
 // how much lighter or darker the open ground is inside a cell, light to dark, at

@@ -12,7 +12,7 @@
 // changes its height. Pure, apart from the GLSL.
 
 import { header, grid, coreGrid, SHINE, HAZE } from "./shaders.js";
-import { TREE_KM, FADE_PX, EXPOSE } from "./groundcolor.js";
+import { TREE_KM, FADE_PX } from "./groundcolor.js";
 import { frustum, inView } from "./mesh.js";
 import { hash, houseKeep, HOUSE_KM, HOUSE_STRIDE, NEAR_PX } from "./town.js";
 import { decodeHead, decodeBlock, FIELDS, HEAD_BYTES, TILES, TOP, UNIT_KM, WEST, SOUTH } from "./pack.js";
@@ -93,7 +93,7 @@ export function instances(list, height) {
     u8[b + 1] = Math.min(255, tall * 5);
     u8[b + 2] = Math.min(255, ((crownOf(tall) * CROWNS[list[o + 5]]) / 2 / tall) * 400);
     u8[b + 3] = 255 * Math.min(1, Math.max(0, kind.spire + (r - 0.5) * 0.1));
-    for (let q = 0; q < 3; q++) u8[b + 4 + q] = Math.min(255, 255 * kind.rgb[q] * EXPOSE[q] * tone * (1 + [warm, 0, -warm][q]) * 2);
+    for (let q = 0; q < 3; q++) u8[b + 4 + q] = Math.min(255, 255 * kind.rgb[q] * 1.05 * tone * (1 + [warm, 0, -warm][q]) * 2);
     // at the fine levels a tree stands for little more than itself
     u8[b + 7] = list[o] >= 2 ? ((list[o + 6] + 0.5) / 8) * 255 : 90;
     lo = Math.min(lo, h);

@@ -1,5 +1,5 @@
 import { GLSL as DETAIL } from "./detail.js";
-import { GLSL as LAND, EDGES, CROWN_LOW, CROWN_HIGH, FADE_PX, UNDER, EXPOSE, exposed } from "./groundcolor.js";
+import { GLSL as LAND, EDGES, CROWN_LOW, CROWN_HIGH, FADE_PX, UNDER, EXPOSE, DIM, exposed } from "./groundcolor.js";
 import { HALO } from "./moon.js";
 import { MAG_NORTH_DEG } from "./aurora.js";
 import { EXTINCTION_GLSL, K_EYE } from "./extinction.js";
@@ -382,7 +382,8 @@ void main() {
     float far = gFineLand * (1.0 - uStand * stand);
     vec3 crowns = mix(vec3(${CROWN_LOW.join(", ")}), vec3(${CROWN_HIGH.join(", ")}), smoothstep(1.35, 1.75, h));
     float more = max(0.0, seen - land.a);
-    alb = mix(land.rgb, mix(gWhole, crowns, more), far) * vec3(${EXPOSE.join(", ")});
+    alb = mix(land.rgb, mix(gWhole, crowns, more), far);
+    alb *= mix(vec3(1.0), vec3(${EXPOSE.join(", ")}), smoothstep(${DIM[0]}, ${DIM[1]}, dot(alb, vec3(0.3, 0.6, 0.1))));
     gCanopy = land.a * mix(1.0, far, gFineLand);
   }
   if (uFireOn > 0.5) alb = burnt(alb, xn);
