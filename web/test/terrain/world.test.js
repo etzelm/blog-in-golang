@@ -437,7 +437,7 @@ describe("frames", () => {
       t.run(1);
       if (!t.doc.querySelector(".wp.is-active")) continue;
       seen++;
-      const free = place(), edge = Math.floor(free.x) - 5;
+      const free = place(), edge = Math.floor(free.x) - 12;
       expect(free.left, `${i} centred`).toBeCloseTo(free.x - t.doc.querySelector(".wp.is-active .wp-label").offsetWidth / 2, 0);
       panel.getBoundingClientRect = () => ({ left: 0, top: 0, right: edge, bottom: 900, width: edge, height: 900 });
       t.scrollTo(t.climbY(i) + 1);
@@ -468,6 +468,17 @@ describe("frames", () => {
     t.scrollTo(0);
     t.run(1);
     expect(marks(t, "is-on")).toEqual([]);
+  });
+
+  // the panel with the controls shows after the first picture: names placed in
+  // that one tumbled out from under it
+  it("names no peak before the controls stand", async () => {
+    const t = await boot({});
+    t.run(1);
+    expect(t.doc.documentElement.dataset.world || t.root.dataset.world).toBe("live");
+    expect(t.doc.querySelectorAll(".peak.is-near")).toHaveLength(0);
+    t.run(1);
+    expect(t.doc.querySelectorAll(".peak.is-near").length).toBeGreaterThan(0);
   });
 
   it("places peak labels with the label solver and shows them in the wide shots", async () => {

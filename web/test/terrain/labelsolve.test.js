@@ -121,6 +121,14 @@ describe("label solver", () => {
       expect(res).toEqual({ compact: false, labels: [expect.objectContaining({ id: "a", shown: false, tier: 0, side: "c", dir: "up" })] });
     });
 
+    it("keeps the names off the route's markers", () => {
+      const items = [item("a", 200, 200)], view = { w: 600, h: 400 };
+      const free = solve(items, { view }).labels[0].box, dot = { x: free.x + 12, y: free.y + free.h / 2 };
+      const l = solve(items, { view, dots: [dot] }).labels[0];
+      expect(l.shown).toBe(true);
+      expect(dot.x > l.box.x && dot.x < l.box.x + l.box.w && dot.y > l.box.y && dot.y < l.box.y + l.box.h).toBe(false);
+    });
+
     it("drops the elevation line before hiding anything", () => {
       // 50 px of sky: the two-line label does not fit, the one-line label does
       const items = [item("a", 200, 115), item("b", 400, 115, { prio: 1 })];
@@ -218,6 +226,9 @@ describe("label solver", () => {
       expect(covered({ x: 50, y: 30 }, r)).toBe(true);
       expect(covered({ x: 50, y: 70 }, r)).toBe(false);
       expect(covered({ x: 50, y: 30 }, [])).toBe(false);
+      // a ring is drawn around the dot: half of it would stick out
+      expect(covered({ x: 114, y: 30 }, r)).toBe(false);
+      expect(covered({ x: 114, y: 30 }, r, 8)).toBe(true);
     });
 
     it("ranks peaks for crowded views, unknown names last", () => {

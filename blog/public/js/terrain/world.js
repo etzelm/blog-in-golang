@@ -97,6 +97,8 @@ export const FREEZE_TIMES = { dark: "2026-12-22T06:00:00Z", light: "2026-12-21T2
 const LABEL_ROOM = 14 + 8 + 6 + 12;
 // what a phone keeps open for the summits above its controls (px)
 const PEAK_PX = 40;
+// a peak's ring this close to a card (px) would be cut in half by it
+const DOT_ROOM = 8;
 
 // software rasterisers draw the scene on the CPU; they get the stills
 export const isSoftwareGL = (name) => /swiftshader|llvmpipe|softpipe|software/i.test(name);
@@ -741,7 +743,9 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // the markers, labels and HUD are already right
     const key = [st.w, st.h, win.scrollY, st.mode, st.sight, ...c.mvp].join();
     st.moved = key !== st.domKey;
-    if (!st.moved) return sec;
+    // the first picture is drawn before the panel with the controls shows: names
+    // placed then would tumble out from under it in the next one
+    if (!st.moved || root.dataset.world !== "live") return sec;
     st.domKey = key;
     if (strip) strip.querySelectorAll("[data-mark]").forEach((g) => g.classList.toggle("is-active", climbing && Number(g.dataset.mark) === shot.waypoint));
     // markers: waypoints and peaks, real DOM positioned from projections
@@ -750,13 +754,15 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       const s = project(c.mvp, p, st.w, st.h);
       return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !(Math.hypot(p[0] - c.eye[0], p[2] - c.eye[2]) > st.sight) && !occluded(c.eye, p, hAt, 0, c.exag, 48) ? s : null;
     };
+    const dots = [];
     markerEls.forEach((el, p) => {
       const i = Number(el.dataset.wpMarker);
       const w = wps[i];
       const s = w && vis(toWorld([w.x, w.n, w.h + 0.03], c.exag));
       // a marker under a card would shine through it, behind the text
-      const on = !!s && (climbing || shot.name === "high-vista") && !covered(s, avoid);
+      const on = !!s && (climbing || shot.name === "high-vista") && !covered(s, avoid, DOT_ROOM);
       if (on) {
+        dots.push(s);
         el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
         // keep the job label inside the screen, and out from under the panel
         // to the left of its marker
@@ -773,11 +779,11 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (p.kind !== "summit" || !peakEls.has(p.id)) continue;
       const wp = worldPoint({ ...p, elevM: p.elevM + 20 }, 0, c.exag);
       const s = c.exag > 0.05 && vis(wp);
-      if (s && !covered(s, avoid)) items.push({ id: p.id, x: s.x, y: s.y, depth: Math.hypot(wp[0] - c.eye[0], wp[2] - c.eye[2]), prio: priorityOf(p.name), ...st.labelSize.get(p.id) });
+      if (s && !covered(s, avoid, DOT_ROOM)) items.push({ id: p.id, x: s.x, y: s.y, depth: Math.hypot(wp[0] - c.eye[0], wp[2] - c.eye[2]), prio: priorityOf(p.name), ...st.labelSize.get(p.id) });
     }
-    const sol = solve(items, { view: size, keepOut: avoid, prev: st.labels });
+    const sol = solve(items, { view: size, keepOut: avoid, dots, prev: st.labels });
     st.labels = sol;
-    st.labelInput = { items, keepOut: avoid, view: size };
+    st.labelInput = { items, keepOut: avoid, dots, view: size };
     const showAll = !!shot.labels || st.mode === "explore";
     const at = new Map(items.map((it, i) => [it.id, [it, sol.labels[i]]]));
     peakEls.forEach((el, id) => {
