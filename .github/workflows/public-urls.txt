@@ -68,6 +68,8 @@ https://mitchelletzel.com/public/terrain/contours.svg
 https://mitchelletzel.com/public/terrain/detail/detail.json
 https://mitchelletzel.com/public/terrain/detail/terrain-detail-t2.jpg
 https://mitchelletzel.com/public/terrain/detail/terrain-detail-t3.jpg
+https://mitchelletzel.com/public/terrain/detail/terrain-detail-t2-next.avif
+https://mitchelletzel.com/public/terrain/detail/terrain-detail-t3-next.avif
 https://mitchelletzel.com/public/terrain/peaks.json
 https://mitchelletzel.com/public/terrain/skyline.json
 https://mitchelletzel.com/public/terrain/skyline.svg

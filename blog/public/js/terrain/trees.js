@@ -25,25 +25,32 @@ export const STRIDE = 20;
 export const FOREST = {
   1: null,
   2: { area: 16, max: 60000, ask: 3 },
-  3: { area: 6, max: 160000, ask: 4 },
+  3: { area: 7, max: 110000, ask: 4 },
 };
 // and never farther than this, whatever the screen
 export const REACH_KM = 36;
+// and the buildings
+export const TOWN_KM = 20;
 // the size on screen (pixels) at which a mean tree's own shadow is gone
 export const CAST_PX = 9;
 // higher above the ground than this, the ground colour does the job; the trees
 // thin out over the last part of it (the houses go by their size alone)
 export const MAX_ABOVE_KM = 2.6;
 export const THIN_ABOVE_KM = 2.1;
+// a level is asked for once this share of it would show: a piece of the file
+// for a handful of trees is not worth its bytes
+export const SPARE = 0.3;
 // trees that come nearer than their level was shown grow over this long
 export const GROW_MS = 700;
-// as many crowns side by side as one drawn tree may show
-export const WIDEST = 2.2;
+// as many trees as one drawn group may show
+export const GROUP = 7;
 // kept tiles; the ones longest out of the picture go first
 export const KEEP_TILES = 400;
 // the cells of level 4 (km)
 const CELL_KM = 0.08;
 const LEVELS = TOP + 1;
+// the smallest cells of the file (km), and how many of all cells hold a tree
+const FINEST_KM = 0.005, FILLED = 0.55;
 
 // the kinds: how much of a spire the crown is (else round), and the colour of
 // its needles in the photos, a quarter lighter because those see half of every
@@ -202,8 +209,10 @@ export function createForest(read, height, clock, arrived = () => {}) {
 
   // the tiles in the picture for a camera ({ eye, mvp, fovY, exag }, render
   // space) and how far down the pyramid to go in each
-  function look({ eye, mvp, exag }, F, pxKm) {
-    const reach = Math.min(REACH_KM, (TREE_KM * pxKm) / FADE_PX[0]);
+  function look({ eye, mvp, exag }, F, pxKm, fine) {
+    const far = Math.min(REACH_KM, (TREE_KM * pxKm) / fine / FADE_PX[0]);
+    // the town is seen from farther than its trees
+    const reach = town ? Math.max(far, Math.min(TOWN_KM, REACH_KM)) : far;
     const ex = eye[0], en = -eye[2];
     const planes = frustum(mvp);
     const seen = [];
@@ -234,9 +243,14 @@ export function createForest(read, height, clock, arrived = () => {}) {
       const sin = Math.max(0.06, (up - gx * (ex - s.x) - gn * (en - s.n)) / d / Math.hypot(1, gx, gn));
       const near = Math.max(0.05, d - R);
       // cells of this size (km) cover F.area square pixels each
-      const size = (Math.sqrt(F.area / sin) * near) / pxKm;
-            list.push({ ...s, near: Math.max(0, d - R), size, homes: town ? houseKeep(pxKm / d) : 0, whole: (HOUSE_KM * pxKm) / d > NEAR_PX });
+      const size = (Math.sqrt((F.area * fine) / sin) * near) / pxKm;
+      list.push({ ...s, near: Math.max(0, d - R), size: s.flat - R > far ? Infinity : size, homes: town ? houseKeep(pxKm / d) : 0, whole: (HOUSE_KM * pxKm) / d > NEAR_PX });
     }
+    // more cells than the tier may draw trees: larger ones everywhere, before
+    // anything is asked for that would not be shown
+    const cells = list.reduce((v, s) => (s.size === Infinity ? v : v + (TILE_KM / Math.min(CELL_KM, Math.max(FINEST_KM, s.size))) ** 2), 0) * FILLED;
+    const wider = Math.sqrt(Math.max(1, cells / F.max));
+    for (const s of list) s.size *= wider;
     return list;
   }
   // the share of the levels (0..1) that cells of `size` km need
@@ -254,7 +268,9 @@ export function createForest(read, height, clock, arrived = () => {}) {
     if (last && last.key === key) return last.got;
     frame++;
     const pxKm = screenH / (2 * Math.tan(cam.fovY / 2));
-    const seen = look(cam, F, pxKm);
+    // twice the pixels on the same glass do not need four times the trees
+    const fine = Math.max(1, screenH / 1000);
+    const seen = look(cam, F, pxKm, fine);
     const list = [], gone = [];
     let pending = 0, total = 0, homes = 0, asked = 0;
     for (const s of seen) {
@@ -269,9 +285,9 @@ export function createForest(read, height, clock, arrived = () => {}) {
         }
         if (got.asked) asked++;
       }
-      if (!head || thin <= 0) continue;
+      if (!head || thin <= 0 || s.size === Infinity) continue;
       const want = depth(s.size);
-      if (want * LEVELS > t.have && ask(t, busy < F.ask)) asked++;
+      if (want * LEVELS > t.have + (t.have ? SPARE : 0) && ask(t, busy < F.ask)) asked++;
       if (t.stale) {
         const made = instances(Uint16Array.from(t.raw.flatMap((r) => (r ? [...r] : []))), height);
         if (t.gpu) gone.push({ gpu: t.gpu });
@@ -312,7 +328,7 @@ export function createForest(read, height, clock, arrived = () => {}) {
       const old = kept.filter((v) => v.used !== frame).sort((a, b) => a.used - b.used);
       for (const v of old.slice(0, kept.length - KEEP_TILES)) gone.push(v);
     }
-    const got = { list, pending, gone, total, homes, pxKm, tiles: tiles.size, asked, stand: head ? Math.max(0, thin) : 0 };
+    const got = { list, pending, gone, total, homes, pxKm, fine, tiles: tiles.size, asked, stand: head ? Math.max(0, thin) : 0 };
     last = pending || asked ? null : { key, got: { ...got, gone: [] } };
     return got;
   }
@@ -362,6 +378,7 @@ uniform vec3 uShadowW;
 uniform float uCast;
 uniform vec2 uKeep;
 uniform float uPxKm;
+uniform float uFine;
 uniform float uCastKm;
 ${HAZE}
 ${grid("W")}
@@ -372,7 +389,7 @@ uniform sampler2D uSC;
 varying vec2 vUv;
 varying vec3 vCol;
 varying vec4 vTree;
-varying float vCrowns;
+varying vec4 vGroup;
 varying vec3 vRight;
 varying vec3 vTo;
 varying vec2 vFar;
@@ -385,20 +402,19 @@ void main() {
   // the last trees kept at this distance are still growing, so nothing pops
   float tall = aTree.y * 0.051 * (uKeep.x >= 1.0 ? 1.0 : 1.0 - smoothstep(uKeep.x * 0.8, uKeep.x, aTree.x));
   float dist = distance(at, uEye);
-  float px = tall * uPxKm / dist;
+  float px = tall * uPxKm / uFine / dist;
   vUv = vec2(aPos.x * 2.0 - 1.0, aPos.y);
   if (px < ${(FADE_PX[0] * 0.5).toFixed(2)}) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  // a tree that stands for a whole cell is as wide as the crowns the cell holds
-  // side by side (from their cover), up to WIDEST of its own: more would be a
-  // dash, not a tree, and the ground carries the rest; vCrowns says how many
+  // a tree that stands for a whole cell is drawn with its neighbours: as many
+  // crowns as the cover of the cell holds, up to GROUP, spread over the cell
   float own = tall * aTree.z * 0.6375;
   float cell = uKeep.y;
-  float half_ = max(own, 0.5 * min(cell * 0.95, aCol.a * cell * cell / max(1.57 * own, 1e-5)));
-  half_ = min(half_, own * ${WIDEST.toFixed(1)});
-  vCrowns = half_ / max(own, 1e-5);
+  float many = uCast > 0.5 ? 1.0 : min(${GROUP.toFixed(1)}, aCol.a * cell * cell / max(2.0 * own * own, 1e-9));
+  bool group = many > 1.5 && cell > 2.2 * own;
+  float half_ = group ? 0.5 * cell + own : own;
   // never thinner than most of a pixel, but fainter by as much
   float wide = max(half_, 0.45 * dist / uPxKm);
   vFar = vec2(dist, smoothstep(${FADE_PX[0].toFixed(2)}, ${FADE_PX[1].toFixed(2)}, px) * half_ / wide);
@@ -411,6 +427,18 @@ void main() {
   vTree = vec4(aTree.w, fract(aTree.x * 91.7), dot(shs, uShadowW), aCol.a);
   vCol = aCol.rgb * 0.5;
   vec3 p = at + vRight * vUv.x * wide + vec3(0.0, aPos.y * tall, 0.0);
+  vGroup = vec4(1.0, 0.0, 1.0, 0.0);
+  if (group) {
+    // the picture of the group leans back over the cell, from the near ground to
+    // the tops of the far trees; how much of its height is ground, on screen
+    vec2 near = normalize(to.xz) * 0.5 * cell;
+    vec3 f = vec3(at.x + near.x, ground(xn + vec2(near.x, -near.y)) * uExag, at.z + near.y);
+    vec3 b = vec3(at.x - near.x, ground(xn - vec2(near.x, -near.y)) * uExag, at.z - near.y);
+    vec4 cf = uMVP * vec4(f, 1.0), cb = uMVP * vec4(b, 1.0), ct = uMVP * vec4(b + vec3(0.0, tall, 0.0), 1.0);
+    float flat_ = cb.y / cb.w - cf.y / cf.w, up = max(ct.y / ct.w - cb.y / cb.w, 1e-6);
+    vGroup = vec4(many, clamp(flat_ / (flat_ + up), 0.0, 0.95), own / half_, 0.0);
+    p = mix(f, b, aPos.y) + vRight * vUv.x * wide + vec3(0.0, aPos.y * tall - 0.0008, 0.0);
+  }
   if (uCast > 0.5) {
     // the shadows fade out before the last tile that casts any
     vFar.y *= 1.0 - smoothstep(0.7 * uCastKm, uCastKm, dist);
@@ -433,26 +461,42 @@ ${SHINE}
 varying vec2 vUv;
 varying vec3 vCol;
 varying vec4 vTree;
-varying float vCrowns;
+varying vec4 vGroup;
 varying vec3 vRight;
 varying vec3 vTo;
 varying vec2 vFar;
 varying vec3 vAir;
 varying vec3 vThru;
+float speck(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f *= f * (3.0 - 2.0 * f);
+  vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
 void main() {
   float v = vUv.y, x0 = vUv.x, seed = vTree.y;
-  // several crowns side by side, no two alike
-  float many = floor(vCrowns + 0.5);
-  if (many > 1.5) {
-    float u = (vUv.x * 0.5 + 0.5) * many, k = floor(u);
-    seed = fract(seed + k * 0.618);
-    x0 = (fract(u) * 2.0 - 1.0) * 0.8;
-    v /= 0.6 + 0.4 * fract(seed * 7.3);
-    if (v > 1.0) discard;
-  }
-  // vTree.x: 0 a juniper, round to the ground; about 0.5 a ponderosa, a deep
-  // rounded crown over a bare trunk; 1 a fir or hemlock, a narrow cone
   float cone = smoothstep(0.62, 0.95, vTree.x), pine = smoothstep(0.12, 0.35, vTree.x) * (1.0 - cone);
+  float fine = max(fwidth(vUv.x), 1e-4), tone = 1.0, best = 0.0, bw = 0.0;
+  if (vGroup.x > 1.5) {
+    // the trees of the group, the near ones first, no two alike
+    float bv = 0.0, bx = 0.0, s0 = seed;
+    for (int i = 0; i < ${GROUP}; i++) {
+      float k = float(i);
+      if (k + 0.5 > vGroup.x) break;
+      float r1 = fract(s0 * 17.13 + k * 0.618), r2 = fract(s0 * 9.71 + k * 0.371), h = i == int(vGroup.x * s0) ? 1.0 : 0.5 + 0.45 * r2;
+      float t = (v - (k + r2) / vGroup.x * vGroup.y) / (h * (1.0 - vGroup.y));
+      if (t < 0.0 || t > 1.0) continue;
+      float size = vGroup.z * (0.6 + 0.4 * h);
+      float x = (vUv.x - (r1 * 2.0 - 1.0) * (1.0 - vGroup.z)) / size;
+      float full = mix(sqrt(max(0.0, 1.0 - pow(abs(t * 1.7 - 0.7), 2.3))), 1.0 - 0.9 * t, cone);
+      float a = clamp((full - abs(x)) * size / fine + 0.5, 0.0, 1.0);
+      if (a <= best) continue;
+      best = a; bv = t; bx = x; bw = full; seed = r1; tone = 0.82 + 0.36 * r2;
+      if (a > 0.9) break;
+    }
+    v = bv;
+    x0 = bx;
+  }
   // boughs in tiers, each side ragged in its own way
   float side = step(0.0, x0);
   float tier = fract(v * (5.0 + 4.0 * seed) + seed * 3.0);
@@ -464,9 +508,16 @@ void main() {
   float round_ = pow(max(0.0, 1.0 - pow(abs(u * 1.9 - 0.9), 2.6)), 0.5);
   float spire = pow(1.0 - u, 0.72) * smoothstep(0.0, 0.1, u) * (0.78 + 0.22 * (1.0 - tier));
   float w = (mix(mix(round_, egg, pine), spire, cone)) * (0.86 + 0.24 * bough) * step(base, v);
+  // near the eye the outline breaks up into twigs
+  float close = 1.0 - smoothstep(0.02, 0.09, fine);
+  if (close > 0.0) w *= 1.0 + close * (0.7 * (speck(vec2(v * 31.0, seed * 90.0 + side * 7.0)) - 0.5) + 0.5 * (speck(vec2(v * 83.0, seed * 50.0 + side * 9.0)) - 0.5));
   w = max(w, 0.055 * step(v, base + 0.1) * step(0.12, vTree.x));
-  float d = w - abs(x0);
-  float a = clamp(d / max(fwidth(vUv.x), 1e-4) + 0.5, 0.0, 1.0) * vFar.y;
+  float a = clamp((w - abs(x0)) / fine + 0.5, 0.0, 1.0);
+  if (vGroup.x > 1.5) {
+    a = best;
+    w = bw;
+  }
+  a *= vFar.y;
   if (a < uCut) discard;
   if (uCast > 0.5) {
     // in closed forest the class colour already holds the shade
@@ -480,10 +531,11 @@ void main() {
   // out light over dark gaps, and the lower a bough the less sky it sees past
   // its neighbours
   float gap = 0.72 + 0.28 * sin(u * (19.0 + 11.0 * seed) + x * 4.0 + seed * 50.0) * sin(x * 7.0 + u * 13.0 + seed * 21.0);
+  if (close > 0.0) gap = mix(gap, 0.4 + 0.95 * (0.55 * speck(vec2(x * 3.5 + seed * 31.0, u * 17.0 + abs(x) * 3.0)) + 0.45 * speck(vec2(x * 11.0 + seed * 17.0, u * 47.0))), close);
   float open_ = mix(0.3, 1.0, smoothstep(-0.1, 0.95, v)) * gap;
   float lam = max(0.0, (dot(n, normalize(uLight)) + 0.3) / 1.3) * vTree.z * open_;
   float sky = (0.35 + 0.65 * v) * (0.7 + 0.3 * gap);
-  vec3 col = shoulder(vCol * shine(lam, sky));
+  vec3 col = shoulder(vCol * tone * shine(lam, sky));
   gl_FragColor = vec4(mix(vAir, col, vThru), a);
 }`;
 

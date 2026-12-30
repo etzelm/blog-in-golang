@@ -68,6 +68,8 @@ http://$STUDIO_ADDR:85/public/terrain/contours.svg
 http://$STUDIO_ADDR:85/public/terrain/detail/detail.json
 http://$STUDIO_ADDR:85/public/terrain/detail/terrain-detail-t2.jpg
 http://$STUDIO_ADDR:85/public/terrain/detail/terrain-detail-t3.jpg
+http://$STUDIO_ADDR:85/public/terrain/detail/terrain-detail-t2-next.avif
+http://$STUDIO_ADDR:85/public/terrain/detail/terrain-detail-t3-next.avif
 http://$STUDIO_ADDR:85/public/terrain/peaks.json
 http://$STUDIO_ADDR:85/public/terrain/skyline.json
 http://$STUDIO_ADDR:85/public/terrain/skyline.svg

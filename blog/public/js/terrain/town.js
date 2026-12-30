@@ -434,7 +434,10 @@ void main() {
   float dist = distance(p, uEye);
   vAir = airlight(p.xz - uEye.xz);
   vThru = clearAir(dist);
-  p += (uEye - p) * min(0.004, 0.0006 * dist / max(uEye.y - p.y, 1e-4));
+  // far away, where a drawn tree stands for a group (trees.js), a street shows
+  // through the treetops: that is a gap which is really there
+  float lift = mix(0.0006, 0.04, smoothstep(4.0, 7.0, dist));
+  p += (uEye - p) * min(mix(0.004, 0.03, smoothstep(4.0, 7.0, dist)), lift / max(uEye.y - p.y, 1e-4));
   vec4 a = uMVP * vec4(p, 1.0);
   vec4 b = uMVP * vec4(p + across, 1.0);
   vec4 c = uMVP * vec4(q, 1.0);

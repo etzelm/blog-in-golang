@@ -8,12 +8,12 @@ afterEach(() => vi.restoreAllMocks());
 
 // the page with the animation on, the quality button and the detail and fine mesh addresses
 const HTML = MARKUP.replace('data-world-animate="0"', 'data-world-animate="1"')
-  .replace('data-world-peaks="/t/peaks.json"', 'data-world-peaks="/t/peaks.json" data-world-core-fine="/t/core-fine.bin" data-world-detail-t2="/d/t2.jpg" data-world-detail-t3="/d/t3.jpg" data-world-detail-next="/d/t3-next.avif"')
+  .replace('data-world-peaks="/t/peaks.json"', 'data-world-peaks="/t/peaks.json" data-world-core-fine="/t/core-fine.bin" data-world-detail-t2="/d/t2.jpg" data-world-detail-t3="/d/t3.jpg" data-world-detail-next="/d/t3-next.avif" data-world-detail-next-t2="/d/t2-next.avif"')
   .replace("<p data-world-hud></p>", '<p data-world-hud></p><button data-world-quality hidden>Auto</button>');
 
 const file = (name) => () => Promise.resolve({ arrayBuffer: async () => bin(name) });
 const jpg = () => Promise.resolve({ blob: async () => ({ size: 1 }) });
-const OVER = { "/t/core.bin": file("terrain-core.bin"), "/t/core-fine.bin": file("terrain-core-fine.bin"), "/d/t2.jpg": jpg, "/d/t3.jpg": jpg, "/d/t3-next.avif": jpg };
+const OVER = { "/t/core.bin": file("terrain-core.bin"), "/t/core-fine.bin": file("terrain-core-fine.bin"), "/d/t2.jpg": jpg, "/d/t3.jpg": jpg, "/d/t3-next.avif": jpg, "/d/t2-next.avif": jpg };
 const deferred = () => { let resolve; const p = new Promise((r) => (resolve = r)); return { p, resolve }; };
 const memory = (init = {}) => {
   const m = { ...init };
@@ -238,7 +238,7 @@ describe("detail maps and the fine mesh", () => {
     warm(t);
     await flush(t);
     const urls = t.requests.map((r) => r[0]);
-    expect(urls).toEqual(["/t/wide.bin", "/t/peaks.json", "/t/core.bin", "/d/t3.jpg", "/t/core-fine.bin"]);
+    expect(urls).toEqual(["/t/wide.bin", "/t/peaks.json", "/t/core.bin", "/d/t3-next.avif", "/t/core-fine.bin"]);
     expect(t.requests[3][1]).toMatchObject({ priority: "low" });
     expect(t.requests[3][1].signal).toBeInstanceOf(AbortSignal);
     expect(t.root.dataset.worldDetail).toBe("t3");
@@ -269,7 +269,7 @@ describe("detail maps and the fine mesh", () => {
     const t = await boot({ session: { "terrain-tier": JSON.stringify({ tier: 2, reason: "probe" }) } });
     warm(t);
     await flush(t);
-    expect(t.requests.map((r) => r[0])).toEqual(["/t/wide.bin", "/t/peaks.json", "/t/core.bin", "/d/t2.jpg"]);
+    expect(t.requests.map((r) => r[0])).toEqual(["/t/wide.bin", "/t/peaks.json", "/t/core.bin", "/d/t2-next.avif"]);
     expect(t.root.dataset.worldDetail).toBe("t2");
     expect(t.root.dataset.worldFine).toBeUndefined();
     // a lower tier drops the maps and asks for nothing
@@ -308,7 +308,7 @@ describe("detail maps and the fine mesh", () => {
   });
 
   it("asks for the smaller file on High also when the 25 m maps failed on the way", async () => {
-    const t = await boot({ session: { "terrain-tier": JSON.stringify({ tier: 2, reason: "probe" }) }, fetchOver: { ...OVER, "/d/t2.jpg": () => Promise.reject(new Error("offline")) } });
+    const t = await boot({ session: { "terrain-tier": JSON.stringify({ tier: 2, reason: "probe" }) }, fetchOver: { ...OVER, "/d/t2-next.avif": () => Promise.reject(new Error("offline")), "/d/t2.jpg": () => Promise.reject(new Error("offline")) } });
     warm(t);
     await flush(t);
     expect(t.root.dataset.worldDetail).toBeUndefined();
@@ -319,8 +319,8 @@ describe("detail maps and the fine mesh", () => {
     expect(t.requests.map((r) => r[0])).not.toContain("/d/t3.jpg");
   });
 
-  it("takes the smaller file again on the next page view of the session, from the cache", async () => {
-    const t = await boot({ store: { "terrain-quality": "high" }, session: { "terrain-mid-maps": "1" } });
+  it("takes the smaller file on a page view of its own, too", async () => {
+    const t = await boot({ store: { "terrain-quality": "high" } });
     warm(t);
     await flush(t);
     expect(t.requests.map((r) => r[0])).toContain("/d/t3-next.avif");
@@ -329,7 +329,7 @@ describe("detail maps and the fine mesh", () => {
 
   it("starts no other download when the smaller file fails after the visitor lowered the quality", async () => {
     const d = deferred();
-    const t = await boot({ store: { "terrain-quality": "high" }, session: { "terrain-mid-maps": "1" }, fetchOver: { ...OVER, "/d/t3-next.avif": () => d.p } });
+    const t = await boot({ store: { "terrain-quality": "high" }, fetchOver: { ...OVER, "/d/t3-next.avif": () => d.p } });
     warm(t);
     await flush(t);
     const btn = t.doc.querySelector("[data-world-quality]");
@@ -372,7 +372,7 @@ describe("detail maps and the fine mesh", () => {
 
   it("stays with the old picture when the detail download fails, and tries again later", async () => {
     let n = 0;
-    const t = await boot({ store: { "terrain-quality": "high" }, fetchOver: { ...OVER, "/d/t3.jpg": () => (n++ ? jpg() : Promise.reject(new Error("offline"))) } });
+    const t = await boot({ store: { "terrain-quality": "high" }, fetchOver: { ...OVER, "/d/t3-next.avif": () => Promise.reject(new Error("offline")), "/d/t3.jpg": () => (n++ ? jpg() : Promise.reject(new Error("offline"))) } });
     warm(t);
     await flush(t);
     expect(t.root.dataset.worldDetail).toBeUndefined();
@@ -401,11 +401,11 @@ describe("detail maps and the fine mesh", () => {
 
   it("drops the maps when the world stops first, and aborts the download", async () => {
     const d = deferred();
-    const t = await boot({ store: { "terrain-quality": "high" }, fetchOver: { ...OVER, "/d/t3.jpg": () => d.p } });
+    const t = await boot({ store: { "terrain-quality": "high" }, fetchOver: { ...OVER, "/d/t3-next.avif": () => d.p } });
     warm(t);
     await flush(t);
     expect(t.root.dataset.worldDetail).toBeUndefined();
-    const signal = t.requests.find((r) => r[0] === "/d/t3.jpg")[1].signal;
+    const signal = t.requests.find((r) => r[0] === "/d/t3-next.avif")[1].signal;
     t.fire("pagehide", { persisted: false });
     expect(signal.aborted).toBe(true);
     d.resolve({ blob: async () => ({}) });

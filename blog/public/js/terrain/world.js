@@ -1226,10 +1226,6 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   // 12.5 m maps and the 30 m core mesh. Nothing for tier 1, Save-Data or
   // phones' coarse pointers at tier 3; all of it stops with the world.
   let detailAbort = null;
-  // whether this session asked for the 25 m maps (kept over page views, so that
-  // the finer ones come from the browser's cache the next time)
-  const MID = "terrain-mid-maps";
-  try { st.midMaps = !!win.sessionStorage.getItem(MID); } catch (e) { /* storage blocked */ }
   function loadDetail() {
     const tier = TIERS[st.tier];
     if (st.lost || !coreT || !tier.detail || env.saveData || !detailMatches(coreT) || st.detailTier >= tier.detail) return;
@@ -1254,14 +1250,9 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       })
       .then((b) => win.createImageBitmap(b, plan.decode));
     const src = root.dataset["worldDetail" + name.toUpperCase()];
-    // the 12.5 m maps after the 25 m ones (High picked, or the frame rate
-    // allows more): in a smaller file, because two sets in one visit are too
-    // heavy. A browser that cannot read it gets the usual one
-    const next = name === "t3" && st.midMaps && root.dataset.worldDetailNext;
-    if (name === "t2") {
-      st.midMaps = true;
-      try { win.sessionStorage.setItem(MID, "1"); } catch (e) { /* storage blocked */ }
-    }
+    // the same maps in a smaller file first; a browser that cannot read it gets
+    // the usual one
+    const next = root.dataset[name === "t3" ? "worldDetailNext" : "worldDetailNextT2"];
     const orUsual = (e) => {
       if (signal.aborted) throw e;
       return load(src);

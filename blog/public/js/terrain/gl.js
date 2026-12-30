@@ -440,7 +440,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uSeason, land.season);
     const T = f.trees;
     gl.uniform1f(u.uStand, T && T.stand ? T.stand : 0);
-    gl.uniform1f(u.uTreePx, T && T.pxKm ? TREE_KM * T.pxKm : 0);
+    gl.uniform1f(u.uTreePx, T && T.pxKm ? (TREE_KM * T.pxKm) / T.fine : 0);
   }
 
   // standing trees (trees.js createForest): f.trees = { list, gone, pxKm },
@@ -473,6 +473,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uLin, L.lin || 0);
     setHaze(u, f, L);
     gl.uniform1f(u.uPxKm, T.pxKm);
+    gl.uniform1f(u.uFine, T.fine);
     gl.uniform1f(u.uCast, cast ? 1 : 0);
     // a shadow is worth its pixels only under trees tall enough to see it
     const castKm = (TREE_KM * f.exag * T.pxKm) / CAST_PX;

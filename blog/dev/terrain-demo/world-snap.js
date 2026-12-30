@@ -63,10 +63,10 @@ document.body.appendChild(canvas);
 // cover more than half of what the line of sight crosses
 const classes = q.get("class") === "1";
 function classShader(src) {
-  const is = src.includes("gFineLand") && src.includes("uTreePx") ? "gTree > 0.5 ? 1.0 : 2.0" : src.includes("vCrowns") ? "1.0" : src.includes("uRiver") ? "4.0" : src.includes("vHalf") ? "2.0" : /varying vec3 vCol;\s*void main\(\) \{ gl_FragColor = vec4\(vCol, 1\.0\)/.test(src) ? "3.0" : "0.0";
+  const is = src.includes("gFineLand") && src.includes("uTreePx") ? "gTree > 0.5 ? 1.0 : 2.0" : src.includes("vGroup") ? "1.0" : src.includes("uRiver") ? "4.0" : src.includes("vHalf") ? "2.0" : /varying vec3 vCol;\s*void main\(\) \{ gl_FragColor = vec4\(vCol, 1\.0\)/.test(src) ? "3.0" : "0.0";
   let out = src.replace("void main()", (is[0] === "g" ? "float gTree;\n" : "") + "void mainOf()");
   if (is[0] === "g") out = out.replace("  float slope = ", "  gTree = 0.0;\n  float slope = ").replace("gCanopy = land.a * mix(1.0, far, gFineLand);", "gCanopy = land.a * mix(1.0, far, gFineLand);\n    gTree = far * (1.0 - pow(1.0 - min(land.a, 0.98), min(gLook, 3.0)));");
-  return `${out}\nvoid main() { ${src.includes("vCrowns") ? "if (uCast > 0.5) discard; " : ""}mainOf(); if (gl_FragColor.a < 0.5) discard; gl_FragColor = vec4((${is}) / 255.0, 0.0, 0.0, 1.0); }`;
+  return `${out}\nvoid main() { ${src.includes("vGroup") ? "if (uCast > 0.5) discard; " : ""}mainOf(); if (gl_FragColor.a < 0.5) discard; gl_FragColor = vec4((${is}) / 255.0, 0.0, 0.0, 1.0); }`;
 }
 if (classes) {
   const get = canvas.getContext.bind(canvas);

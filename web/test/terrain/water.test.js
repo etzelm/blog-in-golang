@@ -191,7 +191,7 @@ describe("the banks of the Deschutes (river.bin)", () => {
       const low = (1100 + Math.min(...n) * 10) / 1000;
       for (let i = 0; i < l.nv; i += 7) {
         const want = l.heightM === 65535 ? slope(0, n[i]) / 1000 : low;
-        expect(y(l.v0 + i) - want).toBeCloseTo(0.002, 5);
+        expect(y(l.v0 + i) - want).toBeCloseTo(0.0012, 5);
       }
     }
   });

@@ -92,7 +92,7 @@ export function lakeMesh(w) {
 // ground of its shore
 const DRAPED = 65535, LOWEST = 65534;
 // what the river lies under its drawn ground, km: the grid is coarser than it
-const LIFT = 0.002;
+const LIFT = 0.0012;
 export function banksMesh(w, height) {
   const m = lakeMesh(w);
   const y = (k) => (height(w.xy[2 * k] / 1000, w.xy[2 * k + 1] / 1000) ?? 0) / 1000;
