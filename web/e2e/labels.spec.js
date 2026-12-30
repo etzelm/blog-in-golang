@@ -94,6 +94,22 @@ test.describe("a tall phone", () => {
   });
 });
 
+// On a low laptop window the lines of readings lay on Middle and North Sister.
+test.describe("a low laptop window", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 1280, height: 665 } });
+  test("keeps the panel off the mountains @no-wk", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1}'));
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    const box = (q) => page.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => [r.top, r.bottom]), q);
+    await expect.poll(async () => (await box(".peak.is-near .peak-dot")).length).toBe(6);
+    const low = Math.max(...(await box(".peak.is-near .peak-dot")).map((r) => r[1]));
+    const top = Math.min(...(await box(".world-buttons .btn, .world-readouts > *, .world-hud")).map((r) => r[0]));
+    expect(low).toBeLessThan(top);
+  });
+});
+
 // Around a setting sun two colours ran into their stops: a neon yellow patch.
 test.describe("a clear sunset", () => {
   test.use({ reducedMotion: "no-preference", viewport: { width: 2300, height: 970 } });
