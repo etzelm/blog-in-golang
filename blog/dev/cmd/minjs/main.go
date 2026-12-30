@@ -1,9 +1,10 @@
 // Command minjs takes the comments and spare white space out of the browser
-// scripts, in place. The images run it on their own copy of public/js (blog/
-// Dockerfile and web/e2e/Dockerfile), so the files in the repository stay
-// readable and visitors don't download the notes in them: that is a third of
-// the scripts' compressed size. Names and code are left as they are. The shaders
-// are text to esbuild: their own comment lines go too.
+// scripts and shortens the names inside them, in place. The images run it on
+// their own copy of public/js (blog/Dockerfile and web/e2e/Dockerfile), so the
+// files in the repository stay readable and visitors don't download the notes
+// in them. That and the names are two fifths of the scripts' compressed size.
+// The code stays as it is, and so does every name another file or the page
+// uses. The shaders are text to esbuild: their own comment lines go too.
 //
 //	go run ./dev/cmd/minjs public/js
 package main
@@ -64,13 +65,13 @@ var (
 	shaderIndent = regexp.MustCompile("\\n[ \\t]+")
 )
 
-// strip returns src without comments and spare white space. Imports, exports,
-// names and the text of strings stay, and of templates (the shaders) all but
-// comment lines and indents.
+// strip returns src without comments and spare white space, its own names cut
+// short. Imports, exports and the text of strings stay, and of templates (the
+// shaders) all but comment lines and indents.
 func strip(src string) (string, error) {
 	r := api.Transform(src, api.TransformOptions{
 		Loader: api.LoaderJS, Target: api.ESNext, Charset: api.CharsetUTF8,
-		MinifyWhitespace: true, LegalComments: api.LegalCommentsInline,
+		MinifyWhitespace: true, MinifyIdentifiers: true, LegalComments: api.LegalCommentsInline,
 	})
 	if len(r.Errors) > 0 {
 		return "", fmt.Errorf("%s", r.Errors[0].Text)

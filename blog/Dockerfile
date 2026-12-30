@@ -40,8 +40,8 @@ ARG TARGETOS
 ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -a -installsuffix cgo -o blog-in-golang .
 
-# Take the comments out of the browser scripts that ship (a third of their
-# compressed size). Runs on the build platform, after the tests.
+# Take the comments and long names out of the browser scripts that ship (two
+# fifths of their compressed size). Runs on the build platform, after the tests.
 RUN go run ./dev/cmd/minjs public/js
 
 # Stage 2: React Builder

@@ -19,24 +19,29 @@ func write(t *testing.T, dir, name, src string) string {
 	return p
 }
 
-func TestRunStripsCommentsOnly(t *testing.T) {
+func TestRunStripsCommentsAndShortensNames(t *testing.T) {
 	dir := t.TempDir()
-	js := write(t, dir, "terrain/a.js", "// a note\nimport { b } from \"./b.js\";\n/* more */\nexport const longName = `void main() {\n  // goes: a note\n  // and one more\n  float a = 1.0; // stays\n#define X 1\n  // ${1}\n}`;\nexport function pick(first) { return b(first) + \"é\"; }\n")
+	js := write(t, dir, "terrain/a.js", "// a note\nimport { b } from \"./b.js\";\n/* more */\nexport const longName = `void main() {\n  // goes: a note\n  // and one more\n  float a = 1.0; // stays\n#define X 1\n  // ${1}\n}`;\nconst kept = { deep: 1 };\nexport function pick(first) { return b(first) + kept.deep + \"é\"; }\n")
+	// what a plain script puts on the page is for other scripts too
+	plain := write(t, dir, "b.js", "function shared(argument) { return argument; }\n")
 	css := write(t, dir, "a.css", "/* stays */")
 	files, before, after, err := run(dir)
-	if err != nil || files != 1 || after >= before {
+	if err != nil || files != 2 || after >= before {
 		t.Fatalf("run = %d files, %d to %d bytes, %v", files, before, after, err)
 	}
 	got, _ := os.ReadFile(js)
-	for _, want := range []string{`import{b}from"./b.js"`, "longName", "{\nfloat a = 1.0; // stays\n#define X 1\n// ${1}\n}", "pick(first)", "é"} {
+	for _, want := range []string{`import{b as `, `from"./b.js"`, "longName", "{\nfloat a = 1.0; // stays\n#define X 1\n// ${1}\n}", "function pick(", ".deep", "é"} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("lost %q in %s", want, got)
 		}
 	}
-	for _, gone := range []string{"a note", "more", "goes"} {
+	for _, gone := range []string{"a note", "more", "goes", "first", "kept"} {
 		if strings.Contains(string(got), gone) {
 			t.Errorf("kept %q", gone)
 		}
+	}
+	if b, _ := os.ReadFile(plain); !strings.HasPrefix(string(b), "function shared(") || strings.Contains(string(b), "argument") {
+		t.Errorf("plain script: %s", b)
 	}
 	if b, _ := os.ReadFile(css); string(b) != "/* stays */" {
 		t.Error("touched a file that is not a script")
@@ -53,15 +58,15 @@ func TestRunFailsLoudly(t *testing.T) {
 	}
 }
 
-// Every script of the site goes through, and the whole set loses at least a
-// quarter: what the change is for.
+// Every script of the site goes through, and the whole set loses at least
+// two fifths: what the change is for.
 func TestSiteScripts(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS("../../../public/js")); err != nil {
 		t.Fatal(err)
 	}
 	files, before, after, err := run(dir)
-	if err != nil || files < 10 || float64(after) > 0.75*float64(before) {
+	if err != nil || files < 10 || float64(after) > 0.6*float64(before) {
 		t.Errorf("run = %d files, %d to %d bytes, %v", files, before, after, err)
 	}
 }
