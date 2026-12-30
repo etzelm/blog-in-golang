@@ -284,8 +284,8 @@ export function initSliders(doc, win) {
 
 /* ---------- command palette (button, Cmd/Ctrl+K) ---------- */
 export const PALETTE_ITEMS = [
-  { group: "Pages", title: "Résumé", hint: "/", href: "/", icon: "page" },
-  { group: "Pages", title: "Experience", hint: "/#experience", href: "/#experience", icon: "page" },
+  { group: "Pages", title: "Home", hint: "/", href: "/", icon: "page" },
+  { group: "Pages", title: "Résumé: experience", hint: "/#experience", href: "/#experience", icon: "page" },
   { group: "Pages", title: "Posts", hint: "/posts", href: "/posts", icon: "page" },
   { group: "Pages", title: "Contact", hint: "/contact", href: "/contact", icon: "page" },
   { group: "Links", title: "Download résumé (PDF)", hint: "PDF", href: "https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf", icon: "link", external: true },

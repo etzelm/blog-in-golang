@@ -151,7 +151,7 @@ test.describe("chrome", () => {
     // The terrain data credit links to the committed notice (content hashed).
     const notice = hrefs.filter((h) => h.startsWith("/public/terrain/NOTICE.md?v="));
     expect(notice).toHaveLength(1);
-    expect([...new Set(hrefs.filter((h) => !notice.includes(h)))].sort()).toEqual(["/", "/contact", "/posts"]);
+    expect([...new Set(hrefs.filter((h) => !notice.includes(h)))].sort()).toEqual(["/", "/#experience", "/contact", "/posts"]);
     await expect(page.locator(".footer-wordmark")).toHaveCount(0);
   });
 });
