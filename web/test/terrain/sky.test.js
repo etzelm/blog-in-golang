@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { resolveSky, resolve, PRESETS, daylight, dirFrom } from "../../../blog/public/js/terrain/light.js";
-import { animPlan, bendDay0, sceneMs, readout, effects, angle, WIND, TIME_MODES, IDLE_MS, SLOW_MS, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
-import { skyState, sunTimes, BEND } from "../../../blog/public/js/terrain/astro.js";
+import { animPlan, bendDay0, readout, effects, angle, WIND, IDLE_MS, SLOW_MS, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
+import { skyState } from "../../../blog/public/js/terrain/astro.js";
 
 const utc = (s) => Date.parse(s + "Z");
 const sky = (sunAlt, sunAz, moonAlt, moonAz, frac, dayK, state = "day") => ({ sun: { alt: sunAlt, az: sunAz }, moon: { alt: moonAlt, az: moonAz, frac, waxing: true }, dayK, state });
@@ -78,24 +78,13 @@ describe("scene time", () => {
     expect(bendDay0(utc("2026-07-01T07:30:00"))).toBe(utc("2026-07-01T00:00:00"));
   });
 
-  it("maps the time control to moments on the same Bend day", () => {
-    const now = utc("2026-12-26T22:14:00");
-    const t = sunTimes(utc("2026-12-26T00:00:00"), BEND.lat, BEND.lon);
-    expect(TIME_MODES).toEqual(["now", "day", "golden", "night"]);
-    expect(sceneMs("now", now)).toBe(now);
-    expect(sceneMs("day", now)).toBe(t.noon);
-    expect(sceneMs("golden", now)).toBe(t.set - 20 * 60000);
-    expect(sceneMs("night", now)).toBe(t.noon + 10 * 3600000);
-    expect(skyState(sceneMs("day", now)).state).toBe("day");
-    expect(skyState(sceneMs("golden", now)).state).toBe("golden");
-    expect(skyState(sceneMs("night", now)).state).toBe("night");
-  });
-
   it("writes the readout from the computation", () => {
     const at = (s) => readout(utc(s), skyState(utc(s)));
     expect(at("2026-12-26T22:14:00")).toBe("Bend 2:14 PM, sun 17° above the horizon");
     expect(at("2026-12-27T00:50:00")).toBe("Bend 4:50 PM, sun 3° below the horizon");
     expect(at("2026-12-27T06:00:00")).toMatch(/^Bend 10:00 PM, sun \d+° below the horizon, moon \d+% lit$/);
+    // any day but today carries its date
+    expect(readout(utc("2024-05-11T06:45:00"), skyState(utc("2024-05-11T06:45:00")), undefined, true)).toBe("Bend May 10, 2024, 11:45 PM, sun 25° below the horizon, moon 12% lit");
     // night with the moon down: no moon clause
     expect(readout(utc("2026-12-27T06:00:00"), sky(-50, 0, -5, 0, 0.5, 0, "night"))).toBe("Bend 10:00 PM, sun 50° below the horizon");
   });

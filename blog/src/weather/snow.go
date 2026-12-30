@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -113,14 +112,12 @@ const snodasPosted = 15 * time.Hour
 // the version (YYYYMMDD) the fetch layer keys it by.
 func snodasDay(now time.Time) (string, string) {
 	d := now.UTC().Add(-snodasPosted)
-	y, m, day := d.Date()
-	return fmt.Sprintf(urlSnodas, y, int(m), monthAbbr[m-1], y, int(m), day), fmt.Sprintf("%04d%02d%02d", y, int(m), day)
+	return SnodasURL(d), d.Format("20060102")
 }
 
 func snotelURL(now time.Time) string {
 	end := now.In(snotelZone).Truncate(time.Hour)
-	f := func(t time.Time) string { return strings.ReplaceAll(t.Format("2006-01-02 15:04"), " ", "%20") }
-	return fmt.Sprintf(urlSnotel, snow.Triplets(), f(end.Add(-snow.MaxReadingAge)), f(end))
+	return SnotelURL(end.Add(-snow.MaxReadingAge), end, false)
 }
 
 // snotelZone: AWDB takes and gives station local standard time.

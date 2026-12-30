@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<kml><Document><!-- synthetic -->
+<Placemark><description><![CDATA[Start Time: 2024254 1500 UTC End Time: 2024254 1700 UTC Density: Light]]></description><Polygon><outerBoundaryIs><LinearRing><coordinates>-140,30,0 -90,30,0 -90,55,0 -140,55,0 -140,30,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+<Placemark><description><![CDATA[Start Time: 2024254 1500 UTC End Time: 2024254 1700 UTC Density: Heavy]]></description><Polygon><outerBoundaryIs><LinearRing><coordinates>-121.6,43.9 -121.0,43.9 -121.0,44.3 -121.6,44.3 -121.6,43.9</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+<Placemark><description><![CDATA[Start Time: 2024254 1500 UTC End Time: 2024254 1700 UTC Density: Heavy]]></description><Polygon><outerBoundaryIs><LinearRing><coordinates>-90,30 -80,30 -80,40 -90,40 -90,30</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+<Placemark><description><![CDATA[Start Time: 2024255 0000 UTC End Time: 2024255 0100 UTC Density: Medium]]></description><Polygon><outerBoundaryIs><LinearRing><coordinates>-140,30,0 -90,30,0 -90,55,0 -140,55,0 -140,30,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+</Document></kml>

@@ -1,17 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { start } from "../../../blog/public/js/terrain/world.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "../../../blog/public/js/terrain/stars.js";
 import { planetsAt, planetsUp } from "../../../blog/public/js/terrain/planets.js";
 import { skyState, sunTimes, BEND } from "../../../blog/public/js/terrain/astro.js";
 import { bendDay0 } from "../../../blog/public/js/terrain/anim.js";
 import { bin } from "./data.js";
-import { build, MARKUP } from "./harness.js";
+import { build, fakePast, withPast, MARKUP, start } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
 
 // the live page with the animation on, the controls and a star catalogue address
-const ANIM = MARKUP.replace('data-world-animate="0"', 'data-world-animate="1"')
-  .replace("<p data-world-hud></p>", '<p data-world-time></p><p data-world-hud></p><button data-world-time-mode hidden>Now</button><button data-world-pause aria-pressed="false" hidden>Pause</button>')
+const ANIM = withPast(MARKUP).replace('data-world-animate="0"', 'data-world-animate="1"')
+  .replace("<p data-world-hud></p>", '<p data-world-time></p><p data-world-hud></p><button data-world-time-mode hidden>Time machine</button><button data-world-pause aria-pressed="false" hidden>Pause</button>')
   .replace('data-world-peaks="/t/peaks.json"', 'data-world-peaks="/t/peaks.json" data-stars-src="/t/stars.bin"');
 const NOSRC = ANIM.replace(' data-stars-src="/t/stars.bin"', "");
 const pin = (time) => ({ "terrain-freeze": JSON.stringify({ y: 1, time }) });
@@ -19,8 +18,9 @@ const starFile = () => ({ "/t/stars.bin": () => Promise.resolve({ arrayBuffer: a
 
 async function boot(o = {}) {
   const t = build({ html: ANIM, fetchOver: starFile(), ...o });
-  const w = await start(t.root, t.win);
-  return { ...t, w, st: w.state };
+  const past = fakePast();
+  const w = await start(t.root, t.win, past.load);
+  return { ...t, w, st: w.state, past };
 }
 const warm = (t) => { t.frame(700); t.run(9); };
 const points = (t) => t.calls("drawArrays").filter((c) => c[1] === "POINTS");
@@ -164,13 +164,13 @@ describe("the star sky in the world", () => {
     expect(points(t)).toHaveLength(0);
   });
 
-  it("takes the stars away when the time control moves the scene into the day", async () => {
+  it("takes the stars away when the time machine moves the scene into the day", async () => {
     const t = await boot({ store: pin("2026-12-28T05:00:00Z") });
     warm(t);
     await load(t);
     expect(Number(t.root.dataset.worldStars)).toBeGreaterThan(300);
-    const btn = t.doc.querySelector("[data-world-time-mode]");
-    btn.click();
+    const o = await t.past.open(t);
+    o.travel(Date.parse("2026-12-27T20:00:00Z"), null);
     t.at.now += 400;
     t.fire("scroll");
     t.run(1);

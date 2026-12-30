@@ -12,14 +12,16 @@ package terrain
 // 3.8 degrees brings them all within 0.5 (rms 0.27). PanoramaRotation is that
 // fit; every output cell is sampled where the rotation puts it in the picture.
 //
-// File format MWY1 (little endian):
+// File format MWY2 (little endian):
 //
-//	0  4   magic "MWY1"
+//	0  4   magic "MWY2"
 //	4  2   width w
 //	6  2   height h
 //	8  wh  one byte a cell, rows from b = +90 down, the same layout as the source;
 //	       the display brightness of the diffuse light above the sky floor,
-//	       255 at its 99.9th percentile
+//	       255 at its 99.9th percentile. Stored as the difference (mod 256) from
+//	       the mean, rounded down, of the cells left and above (0 off the map),
+//	       which gzip packs a quarter smaller
 
 import (
 	"encoding/binary"
@@ -63,7 +65,7 @@ type MilkyWayOptions struct {
 	Log      io.Writer
 }
 
-// BuildMilkyWay reads the panorama and writes the MWY1 file.
+// BuildMilkyWay reads the panorama and writes the MWY2 file.
 func BuildMilkyWay(o MilkyWayOptions) error {
 	f, err := os.Open(o.Src)
 	if err != nil {
@@ -173,11 +175,21 @@ func median(a []float64) float64 {
 	return a[len(a)/2]
 }
 
-// EncodeMilkyWay writes the MWY1 layout.
+// EncodeMilkyWay writes the MWY2 layout.
 func EncodeMilkyWay(m []byte, w, h int) []byte {
 	out := make([]byte, 8, 8+len(m))
-	copy(out, "MWY1")
+	copy(out, "MWY2")
 	binary.LittleEndian.PutUint16(out[4:], uint16(w))
 	binary.LittleEndian.PutUint16(out[6:], uint16(h))
-	return append(out, m...)
+	for i, v := range m {
+		left, above := 0, 0
+		if i%w > 0 {
+			left = int(m[i-1])
+		}
+		if i >= w {
+			above = int(m[i-w])
+		}
+		out = append(out, v-byte((left+above)/2))
+	}
+	return out
 }

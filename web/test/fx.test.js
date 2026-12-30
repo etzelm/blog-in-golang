@@ -770,7 +770,7 @@ describe("initTerrain", () => {
     await settle();
     expect(ric).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 });
     expect(load).toHaveBeenCalledWith("/js/terrain/hero.js");
-    expect(start).toHaveBeenCalledWith(root, win, "now", { rest: expect.any(Function), longTasks: expect.any(Function) });
+    expect(start).toHaveBeenCalledWith(root, win, { rest: expect.any(Function), longTasks: expect.any(Function) });
   });
 
   it("waits for the load event while the page is loading, and falls back to setTimeout", async () => {
@@ -809,7 +809,7 @@ describe("initTerrain", () => {
     expect(root.dataset.terrainReason).toBe("error");
   });
 
-  it("lets go of the scene with its frame when the page is kept, and starts a new one from the same time of day", async () => {
+  it("lets go of the scene with its frame when the page is kept, and starts a new one when it is shown again", async () => {
     const doc = makeDoc(html);
     setReady(doc, "complete");
     const starts = [], drop = vi.fn();
@@ -818,15 +818,15 @@ describe("initTerrain", () => {
     initTerrain(doc, win, load);
     await settle();
     expect(drop).not.toHaveBeenCalled();
-    starts[0][3].rest("night");
-    expect(starts[0][3].longTasks(() => {})).toBeNull();
+    starts[0][2].rest();
+    expect(starts[0][2].longTasks(() => {})).toBeNull();
     expect(drop).toHaveBeenCalledTimes(1);
     expect(load).toHaveBeenCalledTimes(1);
     expect(doc.documentElement.dataset.worldResting).toBe("1");
     win.dispatchEvent(new Event("pageshow"));
     await settle();
     expect(load).toHaveBeenCalledTimes(2);
-    expect(starts[1][2]).toBe("night");
+    expect(starts).toHaveLength(2);
     // once per return
     win.dispatchEvent(new Event("pageshow"));
     await settle();

@@ -28,19 +28,25 @@ test("@desktop-only the scene follows the pinned Bend clock: day at noon, night 
   await expect(page.locator("p[data-world-time]")).toHaveText(/^Bend 10:00 PM, sun \d+° below the horizon/);
 });
 
-test("@desktop-only the time control steps through the day by pointer and by keyboard", async ({ page }) => {
+test("@desktop-only the time machine's slider goes through today by keyboard, and back to now", async ({ page }) => {
   if ((await open(page, { y: 1, time: "2026-12-26T22:14:00Z" })) !== "live") return staticOnly(page);
-  const btn = page.getByRole("button", { name: /^Scene time:/ });
-  await expect(btn).toHaveAccessibleName("Scene time: Now");
-  await btn.click();
-  await expect(btn).toHaveAccessibleName("Scene time: Midday");
-  await expect(page.locator("html")).toHaveAttribute("data-world-clock", "day");
-  await btn.focus();
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-world-clock", "now");
+  await page.getByRole("button", { name: "Time machine" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator("html")).toHaveAttribute("data-world-clock", "golden");
-  await expect(page.locator("html")).toHaveAttribute("data-world-sky", "golden");
-  await page.keyboard.press("Space");
-  await expect(page.locator("html")).toHaveAttribute("data-world-sky", "night");
+  const slider = page.getByRole("slider", { name: "Time in Bend" });
+  await expect(slider).toBeFocused();
+  // opening it changes nothing in the picture
+  await expect(html).toHaveAttribute("data-world-clock", "now");
+  await page.keyboard.press("End");
+  await expect(html).toHaveAttribute("data-world-clock", "moment");
+  await expect(html).toHaveAttribute("data-world-sky", "night");
+  await expect(slider).toHaveAttribute("aria-valuetext", /^Today, 11:[45]\d PM$/);
+  await page.keyboard.press("Escape");
+  const btn = page.getByRole("button", { name: "Time machine" });
+  await expect(btn).toBeFocused();
+  await expect(html).toHaveAttribute("data-world-clock", "now");
+  await expect(html).toHaveAttribute("data-world-sky", "day");
   const box = await btn.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(44);
 });

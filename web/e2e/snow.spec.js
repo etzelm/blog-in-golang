@@ -3,7 +3,7 @@
 // with recorded snow (the SNODAS depth of 2026-12-26 and the SNOTEL answer of
 // that day) and nothing reaches NSIDC or NRCS. Each test asserts the state
 // the world publishes and the readout, never pixels.
-import { test, expect } from "./fixtures.js";
+import { test, expect, otherHour } from "./fixtures.js";
 
 const PIN = { y: 1, time: "2026-12-21T20:03:00Z" };
 
@@ -63,12 +63,11 @@ test("unavailable: the fixed snow line, readout hidden @no-wk", async ({ page, b
   await expect(readout(page)).toBeHidden();
 });
 
-test("a time other than Now keeps the fixed snow line @no-wk", async ({ page, baseURL }) => {
+test("another hour of today keeps the fixed snow line @no-wk", async ({ page, baseURL }) => {
   const urls = await open(page, baseURL, "clear");
   if (!urls) return;
   await expect(hero(page)).toHaveAttribute("data-world-snow-cover", "snodas");
-  const btn = page.getByRole("button", { name: /^Scene time:/ });
-  await btn.click();
+  await otherHour(page);
   await expect(hero(page)).toHaveAttribute("data-world-snow-cover", "moment");
   expect(await readout(page).textContent()).not.toContain("snow:");
 });
