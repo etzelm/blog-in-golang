@@ -463,9 +463,9 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
   }
   return mix(wet, ice, kind.x);
 }
-// how far z is over or under a layer (km); far where it has no cloud
 // under a hole the cloud beside it may be near: not over it in one stride
 float hole(vec3 c, float up) { return 0.5 * max(c.y - c.x, 0.2) / (abs(up) + 0.07); }
+// how far z is over or under a layer (km); far where it has no cloud
 float apart(vec3 c, float z) { return c.z < 0.02 ? 9.0 : max(max(c.x - 0.28 - z, z - c.y), 0.0); }
 // a slow wave in the underside, a few hundred metres at most
 float dip(vec2 p, vec3 c, float cell, float ds) { return (nz(vec3(p, 1.7), cell, ds).a - 0.5) * min(0.55, 0.45 * (c.y - c.x)); }
