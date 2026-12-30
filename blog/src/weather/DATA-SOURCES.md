@@ -330,8 +330,10 @@ where they stand (the satellite looks 53 degrees off vertical). Filled in by the
 page: all detail finer than 2 km, and the sky between two scans.
 
 Limits: the top of thin cloud is off by a kilometre or two, so it is levelled
-into one sheet. At night there is no optical depth: opaque cloud gets 16. Cloud
-under a thick deck is not seen unless an airport reports it. An airport's "CLR"
+into one sheet. At night there is no optical depth: it is worked out from
+the infrared, and opaque cloud gets 16. Cloud under a thick deck is not seen
+unless an airport reports it; in the dark such a deck is taken to go on for some
+90 km under high cloud, since nothing says where it ends. An airport's "CLR"
 only means nothing below 12,000 ft.
 
 ## Build-time data (no runtime calls)
