@@ -1,0 +1,12 @@
+// Bytes of forest.bin and homes.bin that each view of the page asks for: node weigh.mjs <tier> <width> <height> [cloud base, km]
+import fs from "node:fs"; const J="/home/claude/blog-in-golang/blog/public/js/terrain/", D="/home/claude/blog-in-golang/blog/public/terrain/";
+const {createForest,TILE_KM}=await import(J+"trees.js"); const {ranged}=await import(J+"ranged.js"); const {createTown}=await import(J+"town.js"); const {compose}=await import(J+"world.js"); const {sectionShots,climbShot,underClouds}=await import(J+"shots.js"); const {decode,heightAt}=await import(J+"format.js"); const {ROUTE_PTS,catmull,drape,waypoints}=await import(J+"route.js");
+const buf=(n)=>{const b=fs.readFileSync(D+n);return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)}; const g=(n)=>decode(buf(`terrain-${n}.bin`)); const wide=g("wide"),core=g("core-fine"),town=g("town"); const h=(x,n)=>heightAt(core,x,n)||heightAt(town,x,n)||heightAt(wide,x,n);
+const pk=JSON.parse(fs.readFileSync(D+"peaks.json")).peaks, S=sectionShots(pk), wps=waypoints(drape(catmull(ROUTE_PTS,.08),h),9);
+const N={}; const src=(f)=>{const b=buf(f); N[f]=[0,0]; return ranged(async(a,z)=>{const p=b.slice(a,z); N[f][0]+=p.byteLength; N[f][1]++; return {buf:p,at:a}})};
+const [tier,W,H,base]=process.argv.slice(2).map(Number); const under=(q)=>base?underClouds(q,{baseKm:base,over:()=>1},h):q;
+const forest=createForest(src("forest.bin"),h), tw=createTown(src("homes.bin"),TILE_KM); await forest.open; await tw.open; forest.setTown(tw);
+const names=["hero","featured",...Array.from({length:9},(_,i)=>"climb-"+(8-i)),"education","skills","writing","about"]; let t0=performance.now();
+for(const n of names){ const shot=n.startsWith("climb-")?climbShot(wps[+n.slice(6)],+n.slice(6)):S[n]; const c=compose(under(shot),{w:W,h:H},{}); let got,k=0; for(;k<300;k++){got=forest.pick(c,h(c.eyeR[0],c.eyeR[1])/1000,tier,H,k*1000,true); if(!got.asked)break; do await new Promise(r=>setTimeout(r)); while(!forest.idle()||!tw.idle())}
+ console.log(n.padEnd(10),"trees",String(got.total).padStart(6),"homes",String(got.homes).padStart(6),"tiles",got.tiles,"KiB so far forest",(N["forest.bin"][0]/1024).toFixed(0),"in",N["forest.bin"][1],"homes",(N["homes.bin"][0]/1024).toFixed(0),"in",N["homes.bin"][1]); }
+console.log("ms",(performance.now()-t0).toFixed(0),"heap",(process.memoryUsage().heapUsed/1e6).toFixed(0),"buffers",(process.memoryUsage().arrayBuffers/1e6).toFixed(0));
