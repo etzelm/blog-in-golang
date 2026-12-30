@@ -1,4 +1,4 @@
-# ground.webp: the colours of the ground, calibrated to Sentinel-2 surface reflectance, slope shading divided out (public/js/terrain/groundcolor.js says where the parts lie)
+# ground.webp: the colours of the ground, calibrated to Sentinel-2 surface reflectance, slope shading divided out (public/js/terrain/shaders.js says where the parts lie)
 import sys;sys.path.insert(0,'/home/claude/work/src')
 from ground import *; from PIL import Image
 enc=lambda v:np.where(v<=.0031308,12.92*v,1.055*np.maximum(v,1e-9)**(1/2.4)-.055)

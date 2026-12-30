@@ -1,6 +1,6 @@
-// The adaptive range coder (rangecoder.js): what the writer puts in comes out.
+// The adaptive range coder (format.js): what the writer puts in comes out.
 import { describe, expect, it } from "vitest";
-import { decoder, flat } from "../../../blog/public/js/terrain/rangecoder.js";
+import { decoder, flat } from "../../../blog/public/js/terrain/format.js";
 import { encoder } from "./coder.js";
 
 // a repeatable stream of numbers 0..1

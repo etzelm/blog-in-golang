@@ -411,7 +411,7 @@ What it holds (blog/dev/ground/groundcolor.py): for 25 m cells round Bend and 25
 colour of the open ground between the trees, the colour of all of it seen from above, and the
 share under crowns. The photos give the detail, Sentinel-2 the level; the shading of slopes is
 divided out. The months change only green open ground (fields, lawns), by what one clear scene of
-each month shows around Bend (groundcolor.js MONTHS).
+each month shows around Bend (shaders.js MONTHS).
 
 Drawing choices: the picture is shown about a third lighter than the ground is, as a camera set
 for it would; edges of meadows are ragged by up to 12 m of noise; brush and tracks vary the tone

@@ -38,17 +38,13 @@ https://mitchelletzel.com/public/js/terrain/interact.js
 https://mitchelletzel.com/public/js/terrain/inversion.js
 https://mitchelletzel.com/public/js/terrain/labels.js
 https://mitchelletzel.com/public/js/terrain/labelsolve.js
-https://mitchelletzel.com/public/js/terrain/groundcolor.js
 https://mitchelletzel.com/public/js/terrain/light.js
 https://mitchelletzel.com/public/js/terrain/lights.js
 https://mitchelletzel.com/public/js/terrain/mat.js
 https://mitchelletzel.com/public/js/terrain/mesh.js
 https://mitchelletzel.com/public/js/terrain/milkyway.js
 https://mitchelletzel.com/public/js/terrain/moon.js
-https://mitchelletzel.com/public/js/terrain/pack.js
 https://mitchelletzel.com/public/js/terrain/planets.js
-https://mitchelletzel.com/public/js/terrain/rangecoder.js
-https://mitchelletzel.com/public/js/terrain/ranged.js
 https://mitchelletzel.com/public/js/terrain/route.js
 https://mitchelletzel.com/public/js/terrain/sat.js
 https://mitchelletzel.com/public/js/terrain/shaders.js

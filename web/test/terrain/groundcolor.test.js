@@ -1,9 +1,9 @@
-// The ground's colour from the pictures (groundcolor.js, ground.webp): where
+// The ground's colour from the pictures (shaders.js, ground.webp): where
 // its parts lie, what the months do to it, and how the renderer uses it.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve as path } from "node:path";
-import { EDGES, FADE_PX, FINE, FINE_COVER, FINE_WHOLE, GLSL, matches, MONTHS, season, SIZE, TREE_KM, WIDE, WIDE_COVER } from "../../../blog/public/js/terrain/groundcolor.js";
+import { EDGES, FADE_PX, FINE, FINE_COVER, FINE_WHOLE, LAND, landMatches, MONTHS, season, LAND_SIZE, TREE_KM, WIDE, WIDE_COVER } from "../../../blog/public/js/terrain/shaders.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
 import { meshOf } from "../../../blog/public/js/terrain/mesh.js";
@@ -22,17 +22,17 @@ const webp = (name) => {
 
 describe("the picture of the ground", () => {
   it("comes in two sizes that the code knows, and no other", () => {
-    expect(webp("ground.webp")).toEqual({ width: SIZE[0], height: SIZE[1] });
-    expect(matches(webp("ground.webp")) && matches(webp("ground-small.webp"))).toBe(true);
-    expect(webp("ground-small.webp").width).toBe(SIZE[0] / 2);
-    expect(matches({ width: SIZE[0], height: SIZE[1] / 2 })).toBe(false);
+    expect(webp("ground.webp")).toEqual({ width: LAND_SIZE[0], height: LAND_SIZE[1] });
+    expect(landMatches(webp("ground.webp")) && landMatches(webp("ground-small.webp"))).toBe(true);
+    expect(webp("ground-small.webp").width).toBe(LAND_SIZE[0] / 2);
+    expect(landMatches({ width: LAND_SIZE[0], height: LAND_SIZE[1] / 2 })).toBe(false);
   });
 
   it("holds its parts side by side", () => {
     const list = Object.values(PARTS);
     for (const [i, a] of list.entries()) {
-      expect(a.at[0] + a.size[0]).toBeLessThanOrEqual(SIZE[0]);
-      expect(a.at[1] + a.size[1]).toBeLessThanOrEqual(SIZE[1]);
+      expect(a.at[0] + a.size[0]).toBeLessThanOrEqual(LAND_SIZE[0]);
+      expect(a.at[1] + a.size[1]).toBeLessThanOrEqual(LAND_SIZE[1]);
       for (const b of list.slice(i + 1)) {
         expect([0, 1].some((k) => a.at[k] + a.size[k] <= b.at[k] || b.at[k] + b.size[k] <= a.at[k])).toBe(true);
       }
@@ -89,7 +89,7 @@ describe("the ground's colour in the renderer", () => {
     gl.calls.length = 0;
     return { gl, r };
   }
-  const land = { img: { width: SIZE[0], height: SIZE[1] }, season: [1.4, 1, 1.1] };
+  const land = { img: { width: LAND_SIZE[0], height: LAND_SIZE[1] }, season: [1.4, 1, 1.1] };
 
   it("stays off until there is a picture, then binds it on unit 7 with the season", () => {
     const { gl, r } = setup();
@@ -134,7 +134,7 @@ describe("the ground's colour in the renderer", () => {
 
   it("is applied before the snow, the shadows and the fog, and feeds the snow's canopy", () => {
     const { fs } = source("surface", true);
-    expect(fs).toContain(GLSL);
+    expect(fs).toContain(LAND);
     const at = (s) => fs.indexOf(s, fs.indexOf("void main"));
     expect(at("vec4 land = landAt(landEdge(xn));")).toBeGreaterThan(0);
     expect(at("vec4 land = landAt(landEdge(xn));")).toBeLessThan(at("snowCover(xn"));

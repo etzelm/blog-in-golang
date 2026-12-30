@@ -2,13 +2,12 @@
 // All maths lives in the pure modules; this file only talks to the GPU.
 
 import { nearDeck } from "./wx.js";
-import { header, source, starsSource, thinAir } from "./shaders.js";
+import { header, source, starsSource, thinAir, TREE_KM } from "./shaders.js";
 import { discRad, pixelRad } from "./moon.js";
 import { IDENTITY } from "./sky.js";
 import { waterSource } from "./water.js";
 import { inversionSource } from "./inversion.js";
 import { treeSource, CAST_PX, STRIDE as TREE_STRIDE } from "./trees.js";
-import { TREE_KM } from "./groundcolor.js";
 import { milkyWaySource } from "./milkyway.js";
 import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { houseSource, roadSource, HOUSE_VERTS, HOUSE_FAR, HOUSE_STRIDE, ROAD_FLOATS } from "./town.js";
@@ -892,7 +891,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   }
   const setFront = (f) => record && record.setFires(f);
 
-  // the picture of the ground's colour (groundcolor.js) and what the month does
+  // the picture of the ground's colour (shaders.js) and what the month does
   // to it: { img, season }; null removes it
   function setLand(d) {
     if (land) gl.deleteTexture(land.tex);

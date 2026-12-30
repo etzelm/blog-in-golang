@@ -1,7 +1,7 @@
-// The measured trees in forest.bin (pack.js): the whole committed file, block
+// The measured trees in forest.bin (format.js): the whole committed file, block
 // by block, and what happens with bytes that no writer made.
 import { describe, expect, it } from "vitest";
-import { BLOCK, decodeBlock, decodeHead, FIELDS, HEAD_BYTES, HIGH, order, TOP, WIDE } from "../../../blog/public/js/terrain/pack.js";
+import { BLOCK, decodeBlock, decodeHead, FIELDS, HEAD_BYTES, HIGH, order, TOP, WIDE } from "../../../blog/public/js/terrain/format.js";
 import { bin } from "./data.js";
 
 const file = bin("forest.bin");
@@ -16,8 +16,8 @@ describe("the header", () => {
     expect(Math.min(...[...head.at.values()].map((v) => v[0])) + sum).toBe(head.size);
   });
   it("refuses other files and a cut one", () => {
-    expect(() => decodeHead(new ArrayBuffer(4))).toThrow("not a tree file");
-    expect(() => decodeHead(bin("roads.bin"))).toThrow("not a tree file");
+    expect(() => decodeHead(new ArrayBuffer(4))).toThrow("not a file of TRE1");
+    expect(() => decodeHead(bin("roads.bin"))).toThrow("not a file of TRE1");
     expect(() => decodeHead(file.slice(0, 40))).toThrow("cut short");
   });
   it("orders blocks so that neighbours lie together, each once", () => {

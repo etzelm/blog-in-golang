@@ -7,10 +7,8 @@
 // (trees.js), which picks the ones in the picture. Pure: numbers and GLSL, no
 // DOM, no GL.
 
-import { FormatError, viewOf } from "./format.js";
+import { FormatError, viewOf, decoder, order, readHead, WEST, SOUTH } from "./format.js";
 import { header, grid, coreGrid, HAZE, THROUGH, SHADE, SHINE } from "./shaders.js";
-import { decoder, flat } from "./rangecoder.js";
-import { order, WEST, SOUTH } from "./pack.js";
 
 export const HIGHWAY = 0;
 export const STREET = 1;
@@ -139,25 +137,7 @@ const HOMES_WIDE = 20, HOMES_HIGH = 16, HOMES_KM = 2.56, STEPS = 2048;
 export const HOMES_HEAD = 2048;
 const CNT = 0, DIR = 256, LEN = DIR + 192, DEP = LEN + 192, WALL = DEP + 128, RISE = WALL + 384, COL = RISE + 96, HOMES_ALL = COL + 192;
 export const LENGTH = 1.13;
-export function decodeHomesHead(buf) {
-  const u8 = new Uint8Array(buf);
-  if (u8.length < 6 || String.fromCharCode(...u8.subarray(0, 4)) !== "HOM1") throw new FormatError("not a file of buildings");
-  const size = u8[4] | (u8[5] << 8);
-  if (size > u8.length) throw new FormatError("buildings: header cut short");
-  const d = decoder(u8.subarray(6, size), flat(1024));
-  const start = new Uint16Array(HOMES_ALL);
-  for (let i = 0; i < HOMES_ALL; i++) start[i] = d.tree(0, 8) * 16 + 8;
-  const at = new Map();
-  let from = size;
-  for (let k = 0; k < CLASSES.length; k++) {
-    for (const [x, y] of order(HOMES_WIDE, HOMES_HIGH)) {
-      const hi = d.tree(256, 8) * 256, len = hi + d.tree(512, 8);
-      if (len) at.set(k + "," + x + "," + y, [from, from + len]);
-      from += len;
-    }
-  }
-  return { start, at, size: from };
-}
+export const decodeHomesHead = (buf) => readHead(buf, "HOM1", HOMES_ALL, CLASSES.flatMap((c, k) => order(HOMES_WIDE, HOMES_HIGH).map((p) => k + "," + p)));
 // the buildings of a block of class k: { x, y (steps from its corner), dir (of
 // 48 to the half turn), long, deep (m), wall, rise (m), roof (palette) }
 export function decodeHomes(u8, start, k) {
@@ -256,7 +236,7 @@ export const METAL = 8;
 const KEPT = ["x", "y", "dir", "long", "deep", "wall", "rise", "roof"];
 
 // as many pieces of the file as are asked for together. Many: most are smaller
-// than the headers of a request, and neighbours travel as one (ranged.js)
+// than the headers of a request, and neighbours travel as one (format.js ranged)
 export const ROOM = 40;
 
 // createTown reads the buildings of the tiles (size km a side) that a view

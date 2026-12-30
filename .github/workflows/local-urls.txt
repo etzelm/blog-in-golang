@@ -38,17 +38,13 @@ http://$STUDIO_ADDR:85/public/js/terrain/interact.js
 http://$STUDIO_ADDR:85/public/js/terrain/inversion.js
 http://$STUDIO_ADDR:85/public/js/terrain/labels.js
 http://$STUDIO_ADDR:85/public/js/terrain/labelsolve.js
-http://$STUDIO_ADDR:85/public/js/terrain/groundcolor.js
 http://$STUDIO_ADDR:85/public/js/terrain/light.js
 http://$STUDIO_ADDR:85/public/js/terrain/lights.js
 http://$STUDIO_ADDR:85/public/js/terrain/mat.js
 http://$STUDIO_ADDR:85/public/js/terrain/mesh.js
 http://$STUDIO_ADDR:85/public/js/terrain/milkyway.js
 http://$STUDIO_ADDR:85/public/js/terrain/moon.js
-http://$STUDIO_ADDR:85/public/js/terrain/pack.js
 http://$STUDIO_ADDR:85/public/js/terrain/planets.js
-http://$STUDIO_ADDR:85/public/js/terrain/rangecoder.js
-http://$STUDIO_ADDR:85/public/js/terrain/ranged.js
 http://$STUDIO_ADDR:85/public/js/terrain/route.js
 http://$STUDIO_ADDR:85/public/js/terrain/sat.js
 http://$STUDIO_ADDR:85/public/js/terrain/shaders.js

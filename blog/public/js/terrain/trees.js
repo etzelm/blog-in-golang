@@ -1,7 +1,7 @@
 // The trees around Bend as measured: every tree drawn here was found by the
 // 2009 to 2011 laser scan of Deschutes County, or in the aerial photos of 2024
 // where the scan has a gap, and stands at its measured place with its measured
-// height and crown (forest.bin, built by dev/ground, read by pack.js). Nothing
+// height and crown (forest.bin, built by dev/ground, read by format.js). Nothing
 // is scattered.
 //
 // From far away not every tree can be drawn. The file is a pyramid: the tallest
@@ -11,11 +11,10 @@
 // (their measured cover). Coming closer only ever adds trees; none moves or
 // changes its height. Pure, apart from the GLSL.
 
-import { header, grid, coreGrid, SHINE, HAZE, SHADE, THROUGH } from "./shaders.js";
-import { TREE_KM, FADE_PX } from "./groundcolor.js";
+import { header, grid, coreGrid, SHINE, HAZE, SHADE, THROUGH, TREE_KM, FADE_PX } from "./shaders.js";
 import { frustum, inView } from "./mesh.js";
 import { hash, houseKeep, HOUSE_KM, HOUSE_STRIDE, NEAR_PX } from "./town.js";
-import { decodeHead, decodeBlock, FIELDS, HEAD_BYTES, TILES, TOP, UNIT_KM, WEST, SOUTH } from "./pack.js";
+import { decodeHead, decodeBlock, FIELDS, HEAD_BYTES, TILES, TOP, UNIT_KM, WEST, SOUTH } from "./format.js";
 
 export const TILE_KM = 1.28;
 export const STRIDE = 20;
@@ -54,7 +53,7 @@ export const KEEP_TILES = 800;
 const NONE = new Uint16Array(0);
 
 // A tree as a tile keeps it: x, y, and in 16 bits the rest of its FIELDS
-// (pack.js): level 3, height 6, kind 2, crown class 2, cover class 3
+// (format.js): level 3, height 6, kind 2, crown class 2, cover class 3
 export const tight = (list, o) => [list[o + 1], list[o + 2], (list[o] << 13) | (list[o + 3] << 7) | (list[o + 4] << 5) | (list[o + 5] << 3) | list[o + 6]];
 // and the trees of some levels as FIELDS numbers each again
 export function loose(raw) {
@@ -87,7 +86,7 @@ export const KINDS = [
 export const crownOf = (h) => 1.2 + 0.17 * h;
 export const CROWNS = [0.58, 0.85, 1.16, 1.6];
 
-// instances: trees (pack.js decodeBlock) of one level as STRIDE bytes each: x
+// instances: trees (format.js decodeBlock) of one level as STRIDE bytes each: x
 // km, height km, z km (= -north) as floats, then eight bytes: rank, height
 // (0.2 m), half crown as a share of the height, spire; red, green, blue (at
 // half scale), cover of its cell. Sorted by rank, coarse levels first

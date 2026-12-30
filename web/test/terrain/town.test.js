@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as T from "../../../blog/public/js/terrain/town.js";
 import { decodeLamps, lampPoints } from "../../../blog/public/js/terrain/lights.js";
-import { SIZE } from "../../../blog/public/js/terrain/groundcolor.js";
+import { LAND_SIZE } from "../../../blog/public/js/terrain/shaders.js";
 import { TILE_KM } from "../../../blog/public/js/terrain/trees.js";
 import { start } from "../../../blog/public/js/terrain/world.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
@@ -133,8 +133,8 @@ describe("the buildings", () => {
 
   it("have a header that fits in the first request and accounts for every byte", () => {
     expect(head.size).toBe(FILE.byteLength);
-    expect(() => T.decodeHomesHead(new ArrayBuffer(3))).toThrow("not a file of buildings");
-    expect(() => T.decodeHomesHead(bin("roads.bin"))).toThrow("not a file of buildings");
+    expect(() => T.decodeHomesHead(new ArrayBuffer(3))).toThrow("not a file of HOM1");
+    expect(() => T.decodeHomesHead(bin("roads.bin"))).toThrow("not a file of HOM1");
     expect(() => T.decodeHomesHead(FILE.slice(0, 40))).toThrow("cut short");
   });
   it("lie inside their block with sizes that buildings have", () => {
@@ -328,7 +328,7 @@ describe("the town in the world", () => {
   const boot = async (quality, { off, roads = file("roads.bin"), core = file("terrain-core.bin"), homes = file("homes.bin"), attr = "", before } = {}) => {
     const html = MARKUP.replace('data-world-peaks="/t/peaks.json"', `data-world-peaks="/t/peaks.json" data-world-land-src="/t/ground.webp" ${off ? attr : 'data-world-roads="/t/roads.bin" data-world-homes="/t/homes.bin" ' + attr}`);
     const t = build({ html, store: { "terrain-quality": quality }, fetchOver: { "/t/ground.webp": () => Promise.resolve({ blob: async () => ({}) }), "/t/homes.bin": homes, "/t/roads.bin": roads, "/t/core.bin": core } });
-    t.win.createImageBitmap = async () => ({ width: SIZE[0], height: SIZE[1] });
+    t.win.createImageBitmap = async () => ({ width: LAND_SIZE[0], height: LAND_SIZE[1] });
     if (before) before(t);
     const w = await start(t.root, t.win);
     t.frame(700);

@@ -18,7 +18,7 @@ import { planetsAt, planetData } from "/public/js/terrain/planets.js";
 import { compose, SNOW_KM } from "/public/js/terrain/world.js";
 import { decodeWater, lakeMesh, riverMesh, banksMesh, banksAt } from "/public/js/terrain/water.js";
 import { decodeLamps, lampPoints, glowSources, glowProfile, lampsOn, glowOn } from "/public/js/terrain/lights.js";
-import { season } from "/public/js/terrain/groundcolor.js";
+import { season } from "/public/js/terrain/shaders.js";
 import { perspective, multiply, invert } from "/public/js/terrain/mat.js";
 
 const q = new URLSearchParams(location.search);

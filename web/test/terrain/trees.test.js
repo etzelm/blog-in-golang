@@ -2,8 +2,8 @@
 // how the renderer draws them, and when the page asks.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { count, createForest, CROWNS, crownOf, FOREST, instances, KEEP_TILES, KINDS, loose, MAKE, MAX_ABOVE_KM, REACH_KM, STRIDE, THIN_ABOVE_KM, tight, TILE_KM, treeSource } from "../../../blog/public/js/terrain/trees.js";
-import { FADE_PX, SIZE, TREE_KM } from "../../../blog/public/js/terrain/groundcolor.js";
-import { SOUTH, UNIT_KM, WEST } from "../../../blog/public/js/terrain/pack.js";
+import { FADE_PX, LAND_SIZE, TREE_KM } from "../../../blog/public/js/terrain/shaders.js";
+import { SOUTH, UNIT_KM, WEST } from "../../../blog/public/js/terrain/format.js";
 import { compose, start } from "../../../blog/public/js/terrain/world.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { decode } from "../../../blog/public/js/terrain/format.js";
@@ -351,7 +351,7 @@ describe("trees in the world", () => {
       .replace('data-world-peaks="/t/peaks.json"', 'data-world-peaks="/t/peaks.json" data-world-land-src="/t/ground.webp" data-world-forest="/t/forest.bin"');
     const ground = () => Promise.resolve({ blob: async () => ({}) });
     const t = build({ html, store: { "terrain-quality": quality, "terrain-freeze": JSON.stringify({ y: 1, animate: true }) }, fetchOver: { "/t/ground.webp": ground, "/t/core.bin": () => Promise.resolve({ arrayBuffer: async () => bin("terrain-core.bin") }), "/t/forest.bin": o.forest ?? (() => Promise.resolve({ status: 200, arrayBuffer: async () => bin("forest.bin") })) } });
-    t.win.createImageBitmap = async () => ({ width: SIZE[0], height: SIZE[1], close() {} });
+    t.win.createImageBitmap = async () => ({ width: LAND_SIZE[0], height: LAND_SIZE[1], close() {} });
     const w = await start(t.root, t.win);
     t.frame(700);
     // a pinned page draws when asked: the probe frames, then some with the trees

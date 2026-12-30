@@ -17,7 +17,7 @@ import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { start } from "../../../blog/public/js/terrain/world.js";
 import { BEND, sunPosition } from "../../../blog/public/js/terrain/astro.js";
-import { SIZE } from "../../../blog/public/js/terrain/groundcolor.js";
+import { LAND_SIZE } from "../../../blog/public/js/terrain/shaders.js";
 import { build, MARKUP } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -109,7 +109,7 @@ async function visit(time, { tier = 3, press = false, early = false } = {}) {
   const t = build({ html: HTML, fetchOver: files, width: 1440, height: 900, store });
   t.win.Date = { now: () => Date.parse(time) };
   t.win.AbortController = AbortController;
-  t.win.createImageBitmap = async () => ({ width: SIZE[0], height: SIZE[1], close() {} });
+  t.win.createImageBitmap = async () => ({ width: LAND_SIZE[0], height: LAND_SIZE[1], close() {} });
   t.win.sessionStorage = { getItem: (k) => session[k] ?? null, setItem() {}, removeItem() {} };
   t.win.localStorage.setItem = (k, v) => { store[k] = v; };
   const param = t.gl.getParameter;

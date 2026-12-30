@@ -2,7 +2,7 @@
 // Loaded with a dynamic import after first paint; static section images stay
 // until the first frame is drawn.
 
-import { decoding, heightAt, parsePeaks } from "./format.js";
+import { decoding, heightAt, parsePeaks, ranged } from "./format.js";
 import { buildMesh } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
 import { decide, readEnv, pixelRatio, HARD_FRAME_MS } from "./caps.js";
@@ -19,7 +19,7 @@ import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh, banksMesh, banksAt } from "./water.js";
 import { decodeMilkyWay, galacticFrame, mwStrength } from "./milkyway.js";
 import { decodeLamps, lampPoints, lampSteps, glowSources, glowProfile, glowTowns, lampsOn, glowOn } from "./lights.js";
-import { season, matches as landMatches } from "./groundcolor.js";
+import { season, landMatches } from "./shaders.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
@@ -34,7 +34,6 @@ import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
 import { createForest, TILE_KM } from "./trees.js";
 import { decodeRoads, cut, roadData, createTown, streetLights, ROAD_FLOATS } from "./town.js";
-import { ranged } from "./ranged.js";
 import { waterScene, riverAttr, lakeState, iceLine, snowAt, validFlow, validTemps } from "./flow.js";
 import { auroraScene, auroraLight, auroraState, validAurora } from "./aurora.js";
 import { createOrbit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "./interact.js";
@@ -291,7 +290,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     if (r.ok === false) throw new Error("HTTP " + r.status);
     return kind === "json" ? r.json() : r.arrayBuffer();
   });
-  // a file read piece by piece (ranged.js); a server that sends all of it at
+  // a file read piece by piece (format.js ranged); a server that sends all of it at
   // once is fine too
   const pieces = (u) => ranged((from, to) => win.fetch(u, { priority: "low", headers: { Range: `bytes=${from}-${to - 1}` }, signal: until(ASSET_TIMEOUT_MS) }).then(async (r) => {
     if (r.ok === false) throw new Error("HTTP " + r.status);
@@ -1707,7 +1706,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       kick();
     }).catch(() => {});
   }
-  // the ground's colour from the pictures (groundcolor.js; data-world-land-src
+  // the ground's colour from the pictures (shaders.js; data-world-land-src
   // on the hero), asked for once after the probe on every live tier. Above the
   // lowest one the trees, buildings and streets come with it. No picture, or
   // another one than the code knows: the height bands stay.

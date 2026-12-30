@@ -1,6 +1,6 @@
-// The writing half of rangecoder.js, for building small files in the tests:
+// The writing half of format.js, for building small files in the tests:
 // the same coder as dev/ground/rc.py and dev/terrain/pack.go.
-import { flat } from "../../../blog/public/js/terrain/rangecoder.js";
+import { flat } from "../../../blog/public/js/terrain/format.js";
 
 export function encoder(start) {
   const p = Uint16Array.from(start);

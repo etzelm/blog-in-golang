@@ -1,6 +1,6 @@
-// Reading a large file piece by piece (ranged.js).
+// Reading a large file piece by piece (format.js).
 import { describe, expect, it, vi } from "vitest";
-import { GAP, ranged } from "../../../blog/public/js/terrain/ranged.js";
+import { GAP, ranged } from "../../../blog/public/js/terrain/format.js";
 
 const FILE = Uint8Array.from({ length: 20000 }, (_, i) => i % 251).buffer;
 const part = vi.fn(async (from, to) => ({ buf: FILE.slice(from, to), at: from }));

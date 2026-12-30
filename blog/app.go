@@ -71,7 +71,7 @@ var pagePaths = []string{"/", "/posts", "/article/:article_id", "/category/:cate
 var pageGzipExclusions = []string{`^/$`, `^/posts$`, `^/article/`, `^/category/`, `^/search\.json$`}
 
 // piecewiseFiles are packed already and read piece by piece with HTTP ranges
-// (public/js/terrain/ranged.js), which a gzipped body has no room for.
+// (public/js/terrain/format.js), which a gzipped body has no room for.
 var piecewiseFiles = []string{`^/public/terrain/(forest|homes)\.bin$`}
 
 // newPageCache builds the page cache with the server's settings. One hour

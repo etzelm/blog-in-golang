@@ -2,7 +2,7 @@
 // tier, and any failure leaves the scene as it was.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { start } from "../../../blog/public/js/terrain/world.js";
-import { SIZE } from "../../../blog/public/js/terrain/groundcolor.js";
+import { LAND_SIZE } from "../../../blog/public/js/terrain/shaders.js";
 import { build, MARKUP } from "./harness.js";
 import { bin } from "./data.js";
 
@@ -15,7 +15,7 @@ const OVER = { "/t/ground.webp": picture(), "/t/ground-small.webp": picture(2), 
 async function boot(o = {}) {
   const t = build({ html: HTML, ...o, fetchOver: { ...OVER, ...o.fetchOver } });
   t.closed = 0;
-  t.win.createImageBitmap = async ({ k }) => ({ ground: true, width: SIZE[0] / k, height: SIZE[1] / k, ...(o.plain ? {} : { close: () => { t.closed++; } }) });
+  t.win.createImageBitmap = async ({ k }) => ({ ground: true, width: LAND_SIZE[0] / k, height: LAND_SIZE[1] / k, ...(o.plain ? {} : { close: () => { t.closed++; } }) });
   const w = await start(t.root, t.win);
   return { ...t, w, st: w ? w.state : null, closed: () => t.closed };
 }
