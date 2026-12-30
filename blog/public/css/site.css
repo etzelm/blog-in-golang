@@ -921,6 +921,10 @@ html[data-world-resting]:not([data-world="live"]) .route-strip { display: block;
   html[data-theme="dark"][data-still="light"]:is([data-world="static"], :not([data-world-wait]):not([data-world])) .vista .still { top: var(--space-3); bottom: var(--space-3); }
 }
 .vista-caption { position: absolute; left: max(var(--edge), (100vw - var(--container)) / 2 + var(--gutter)); bottom: var(--space-4); margin: 0; display: flex; gap: var(--space-3); font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.35rem 0.5rem; }
+/* they name what a still shows. Over the live scene, with the names on the peaks
+   themselves, they name a mountain that is not in view, and the little skyline
+   on each card is a scribble in front of the real one */
+@media screen { html[data-world="live"] :is(.vista-caption, .section > .profile) { display: none; } }
 /* the lead section: a short list of linked cards */
 .featured-intro { color: var(--text-2); margin-bottom: var(--space-5); }
 .featured-list { list-style: none; margin: var(--space-5) 0 0; padding: 0; display: grid; gap: var(--space-3); }

@@ -94,6 +94,40 @@ test.describe("a tall phone", () => {
   });
 });
 
+// Around a setting sun two colours ran into their stops: a neon yellow patch.
+test.describe("a clear sunset", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 2300, height: 970 } });
+  test("is no neon yellow @no-wk", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1,"time":"2026-08-01T03:22:00Z"}'));
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    await page.waitForTimeout(1500);
+    const shot = (await page.screenshot()).toString("base64");
+    const neon = await page.evaluate(async (b64) => {
+      const im = new Image();
+      im.src = "data:image/png;base64," + b64;
+      await im.decode();
+      const c = Object.assign(document.createElement("canvas"), { width: im.width, height: im.height }).getContext("2d");
+      c.drawImage(im, 0, 0);
+      const d = c.getImageData(0, 0, im.width, im.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 225 && d[i + 1] > 200 && d[i + 2] < 90) n++;
+      return n / (d.length / 4);
+    }, shot);
+    expect(neon).toBeLessThan(0.002);
+  });
+  // a still has its caption; over the scene it named a mountain out of view
+  test("no tag of a still stays over the live scene @no-wk", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1}'));
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    await expect(page.locator(".vista-caption").first()).toBeHidden();
+    await expect(page.locator(".section > .profile").first()).toBeHidden();
+  });
+});
+
 // The route's markers follow the ground, the cards lie over it: a marker behind
 // a card shone through it as a pale dot and a line of ghostly letters.
 test.describe("the route beside the jobs", () => {

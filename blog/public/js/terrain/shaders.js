@@ -605,6 +605,7 @@ vec3 atmosphere(vec3 dir) {
   // the eye adapts to the bright rim of the sky by itself (sky.js rimGain)
   float gain = 1.0 + uLow * exp(-degrees(asin(clamp(dir.y, 0.0, 1.0))) / ${RIM_DEG.toFixed(1)});
   vec3 c = 1.0 - exp(-uAtmE * gain * max(L, 0.0));
+  c += 0.45 * pow(min(c.r, c.g), 3.0) * (max(max(c.r, c.g), c.b) - c);
   return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }`;
 

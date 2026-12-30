@@ -229,9 +229,9 @@ test("on a phone the name is light on the still's deep blue sky @no-wk", async (
   await page.goto("/");
   const color = () => page.evaluate(() => getComputedStyle(document.querySelector(".hero-title")).color);
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await color()).toBe("rgb(243, 245, 249)");
+  await expect.poll(color).toBe("rgb(243, 245, 249)");
   await page.setViewportSize({ width: 1440, height: 900 });
-  expect(await color()).toBe("rgb(12, 14, 18)");
+  await expect.poll(color).toBe("rgb(12, 14, 18)");
 });
 
 // the pinned chart took the place of the job's name on a low screen, and the

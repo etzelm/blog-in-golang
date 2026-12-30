@@ -278,8 +278,15 @@ export function bake(sunAlt, w, h, steps) {
 
 export const toSrgb = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
 const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
-// linear radiance to the screen: exposure, soft shoulder, sRGB (skyFS does the same)
-export const display = (L, exposure) => L.map((v) => toSrgb(1 - Math.exp(-exposure * Math.max(0, v))));
+// linear radiance to the screen: exposure, soft shoulder, sRGB (skyFS does the
+// same). Around a setting sun red and green run into their stops and leave a neon
+// yellow that no eye or camera sees: very bright light pales toward white
+const PALE = 0.45;
+export const display = (L, exposure) => {
+  const c = L.map((v) => 1 - Math.exp(-exposure * Math.max(0, v)));
+  const k = PALE * Math.min(c[0], c[1]) ** 3, top = Math.max(...c);
+  return c.map((v) => toSrgb(v + k * (top - v)));
+};
 
 // the exposure that shows radiance L at display luminance y: the eye's (and a
 // camera's) adaptation, so the zenith is as bright as the scene's palette asks
