@@ -44,11 +44,12 @@ const CELL_KM = 0.08;
 const LEVELS = TOP + 1;
 
 // the kinds: how much of a spire the crown is (else round), and the colour of
-// its needles in the photos, sunlit and without the haze
+// its needles in the photos, a quarter lighter because those see half of every
+// crown in its own shade
 export const KINDS = [
-  { name: "ponderosa", spire: 0.48, rgb: [0.25, 0.283, 0.21] },
-  { name: "juniper", spire: 0.05, rgb: [0.262, 0.288, 0.236] },
-  { name: "conifer", spire: 1, rgb: [0.2, 0.245, 0.19] },
+  { name: "ponderosa", spire: 0.48, rgb: [0.265, 0.29, 0.235] },
+  { name: "juniper", spire: 0.05, rgb: [0.285, 0.31, 0.26] },
+  { name: "conifer", spire: 1, rgb: [0.212, 0.25, 0.21] },
 ];
 // crown width (m) of a tree h metres tall, and what the four classes of the
 // file stand for as a share of it (dev/ground/pack.py)

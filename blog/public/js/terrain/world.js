@@ -1418,8 +1418,9 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     kick();
   }
   function loadLand() {
-    if (!root.dataset.worldLandSrc) return;
-    win.fetch(root.dataset.worldLandSrc, { priority: "low", signal: until(ASSET_TIMEOUT_MS) }).then((r) => {
+    const src = (small && root.dataset.worldLandSmall) || root.dataset.worldLandSrc;
+    if (!src) return;
+    win.fetch(src, { priority: "low", signal: until(ASSET_TIMEOUT_MS) }).then((r) => {
       if (r.ok === false) throw new Error("HTTP " + r.status);
       return r.blob();
     }).then((b) => win.createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none" })).then((img) => {

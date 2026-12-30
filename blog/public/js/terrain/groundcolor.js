@@ -1,6 +1,6 @@
 // The colour of the ground from pictures of it (ground.webp, built once by
 // dev/ground/groundcolor.py). Around Bend it is the open ground between the
-// trees, 50 m a cell, from the aerial photos of summer 2024 with the trees and
+// trees, 25 m a cell, from the aerial photos of summer 2024 with the trees and
 // their shadows left out, and beside it (100 m a cell) the colour of the whole
 // land there, trees and shade too, and how much of it the crowns cover.
 // Beyond, it is the whole land as Sentinel-2 sees it in July, 250 m a
@@ -9,16 +9,17 @@
 // out, so the scene's own light falls on it. Pure: no GL, no DOM.
 
 // where the parts lie in the picture (pixels: x, y of the corner, width,
-// height) and on the ground (km: middle of the north west cell, cell size)
-export const SIZE = [1024, 1408];
-export const FINE = { at: [0, 0], size: [1024, 704], geo: [-15.335, 14.695, 0.05] };
-export const FINE_COVER = { at: [0, 704], size: [512, 352], geo: [-15.31, 14.67, 0.1] };
-export const FINE_WHOLE = { at: [512, 1056], size: [512, 352], geo: [-15.31, 14.67, 0.1] };
-export const WIDE = { at: [512, 704], size: [464, 334], geo: [-62.316, 42.254, 0.25] };
-export const WIDE_COVER = { at: [0, 1056], size: [232, 167], geo: [-62.191, 42.129, 0.5] };
+// height) and on the ground (km: middle of the north west cell, cell size). The
+// small picture for phones is the same at half the size
+export const SIZE = [2048, 1760];
+export const FINE = { at: [0, 0], size: [2048, 1408], geo: [-15.3475, 14.7075, 0.025] };
+export const FINE_COVER = { at: [0, 1408], size: [512, 352], geo: [-15.31, 14.67, 0.1] };
+export const FINE_WHOLE = { at: [512, 1408], size: [512, 352], geo: [-15.31, 14.67, 0.1] };
+export const WIDE = { at: [1024, 1408], size: [464, 334], geo: [-62.316, 42.254, 0.25] };
+export const WIDE_COVER = { at: [1488, 1408], size: [232, 167], geo: [-62.191, 42.129, 0.5] };
 
 // matches: is this the picture the numbers above belong to?
-export const matches = (img) => img.width === SIZE[0] && img.height === SIZE[1];
+export const matches = (img) => [1, 2].some((k) => img.width * k === SIZE[0] && img.height * k === SIZE[1]);
 
 // What the months do to green open ground (fields, lawns, meadows, not trees):
 // red, green and blue against July, from the irrigated fields around Bend in one
@@ -47,7 +48,7 @@ export const FADE_PX = [1, 2.2];
 
 // sunlit needles in the photos: the pines and junipers of the lower ground, the
 // firs and hemlocks above
-export const CROWN_LOW = [0.27, 0.3, 0.22], CROWN_HIGH = [0.2, 0.25, 0.19];
+export const CROWN_LOW = [0.24, 0.265, 0.215], CROWN_HIGH = [0.19, 0.225, 0.185];
 
 // how much lighter or darker the open ground is inside a cell, light to dark, at
 // 30 m and at 7 m, and the places along a pixel it is averaged over
@@ -69,7 +70,7 @@ float gFineLand = 0.0;
 vec3 gWhole;
 // one part of the picture, kept off its rim so the parts never bleed
 vec3 landPart(vec2 xn, vec4 at, vec3 geo) {
-  vec2 cr = clamp(vec2(xn.x - geo.x, geo.y - xn.y) / geo.z, vec2(0.0), at.zw - 1.0);
+  vec2 cr = clamp(vec2(xn.x - geo.x, geo.y - xn.y) / geo.z, vec2(0.5), at.zw - 1.5);
   return texture2D(uLand, (at.xy + cr + 0.5) / ${vec(SIZE)}).rgb;
 }
 vec4 landAt(vec2 xn) {
@@ -88,12 +89,11 @@ vec4 landAt(vec2 xn) {
   gWhole *= turn;
   return land;
 }
-// the edge of a stand is ragged, not a row of 50 m squares: the place looked
-// up is moved by up to 25 m by noise finer than a cell
+// the edge of a meadow is ragged, not a row of 25 m squares: the place looked
+// up is moved by up to 12 m by noise finer than a cell
 vec2 landEdge(vec2 xn) {
-  vec2 a = vec2(vnoise(xn * 17.0), vnoise(xn * 17.0 + 37.2)) - 0.5;
-  vec2 b = vec2(vnoise(xn * 47.0 + 9.1), vnoise(xn * 47.0 + 71.7)) - 0.5;
-  return xn + a * 0.034 + b * 0.016;
+  vec2 a = vec2(vnoise(xn * 47.0), vnoise(xn * 47.0 + 37.2)) - 0.5;
+  return xn + a * 0.024;
 }
 // inside a cell the ground is not one flat colour: brush, bare soil and tracks
 // make it lighter or darker over 30 and, near the eye, 7 m, by as much as the

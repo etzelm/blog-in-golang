@@ -17,8 +17,8 @@
       "w": 2172,
       "h": 2490,
       "cellM": 12.5,
-      "bytes": 1445057,
-      "gzip": 1440548,
+      "bytes": 1041438,
+      "gzip": 1040713,
       "gpuMiBMipped": 27.51
     },
     {
@@ -27,9 +27,10 @@
       "w": 1086,
       "h": 1245,
       "cellM": 25,
-      "bytes": 347200,
-      "gzip": 346409,
+      "bytes": 332946,
+      "gzip": 332918,
       "gpuMiBMipped": 6.88
     }
-  ]
+  ],
+  "smoothed": "where forest covers the ground (NLCD 2024 and LANDFIRE classes) the maps are smoothed over about 40 m: crowns hide what is finer"
 }
