@@ -1,7 +1,7 @@
 // The measured trees (trees.js): which of them a camera gets, how they come in,
 // how the renderer draws them, and when the page asks.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { count, createForest, CROWNS, crownOf, FOREST, instances, KEEP_TILES, KINDS, loose, MAX_ABOVE_KM, REACH_KM, STRIDE, THIN_ABOVE_KM, tight, TILE_KM, treeSource } from "../../../blog/public/js/terrain/trees.js";
+import { count, createForest, CROWNS, crownOf, FOREST, instances, KEEP_TILES, KINDS, loose, MAKE, MAX_ABOVE_KM, REACH_KM, STRIDE, THIN_ABOVE_KM, tight, TILE_KM, treeSource } from "../../../blog/public/js/terrain/trees.js";
 import { FADE_PX, SIZE, TREE_KM } from "../../../blog/public/js/terrain/groundcolor.js";
 import { SOUTH, UNIT_KM, WEST } from "../../../blog/public/js/terrain/pack.js";
 import { compose, start } from "../../../blog/public/js/terrain/world.js";
@@ -158,6 +158,21 @@ describe("the forest over time", () => {
     expect(grew).toBeGreaterThan(10);
     expect(arrived.mock.calls.length).toBeGreaterThan(3);
     expect(got.total).toBe((await full(createForest(read, flat), c)).total);
+  });
+  it("are made ready a few thousand a frame on new ground, and keep what they show until then", async () => {
+    const f = createForest(read, flat), c = cam();
+    const was = await full(f, c);
+    was.list.forEach((x) => { x.tile.gpu = {}; });
+    f.reground();
+    let frames = 0, got;
+    do {
+      got = pick(f, c, { all: false, now: 1000 + 16 * ++frames });
+      expect(got.gone.length).toBeGreaterThan(0);
+      expect(got.gone.length).toBeLessThan(was.list.length / 2);
+      expect(got.total).toBe(was.total);
+    } while (got.pending);
+    expect(frames).toBeGreaterThan(5);
+    expect(frames).toBeLessThan(was.total / MAKE + 10);
   });
   it("answers a still view from the last frame, and works again when anything changes", async () => {
     const height = vi.fn(flat);

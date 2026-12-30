@@ -42,6 +42,9 @@ export const THIN_ABOVE_KM = 2.1;
 export const SPARE = 0.3;
 // trees that come nearer than their level was shown grow over this long
 export const GROW_MS = 700;
+// as many trees may be made ready for the graphics card in one frame (some
+// 5 ms), the nearest first; the others keep what they show until their turn
+export const MAKE = 6000;
 // as many trees as one drawn group may show
 export const GROUP = 7;
 // tiles kept with the graphics card: all that the page's own views show, and
@@ -153,7 +156,7 @@ export function createForest(read, height, arrived = () => {}) {
   const horizon = new Float64Array(720);
   const tileAt = (ti, tj) => {
     const key = ti + "," + tj;
-    if (!tiles.has(key)) tiles.set(key, { ti, tj, raw: [], n: 0, data: null, rank: null, have: 0, shown: 0, since: -Infinity, homes: null, used: 0 });
+    if (!tiles.has(key)) tiles.set(key, { ti, tj, raw: [], n: 0, data: null, rank: null, have: 0, made: 0, shown: 0, since: -Infinity, homes: null, used: 0 });
     return tiles.get(key);
   };
   const T0 = Math.round(WEST / TILE_KM), T1 = Math.round(SOUTH / TILE_KM);
@@ -295,7 +298,7 @@ export function createForest(read, height, arrived = () => {}) {
     const fine = Math.max(1, screenH / 1000);
     const seen = look(cam, F, pxKm, fine);
     const list = [], gone = [];
-    let pending = 0, total = 0, homes = 0, asked = 0;
+    let pending = 0, total = 0, homes = 0, asked = 0, making = 0;
     for (const s of seen) {
       const t = tileAt(s.ti, s.tj);
       t.used = frame;
@@ -311,12 +314,14 @@ export function createForest(read, height, arrived = () => {}) {
       if (!head || thin <= 0 || s.size === Infinity) continue;
       const want = depth(s.size);
       if (want * LEVELS > t.have + (t.have ? SPARE : 0) && ask(t, busy < F.ask)) asked++;
-      if (t.stale) {
+      if (t.stale && !all && making >= MAKE) pending++;
+      else if (t.stale) {
         const made = instances(loose(t.raw), height);
         if (t.gpu) gone.push({ gpu: t.gpu });
-        Object.assign(t, made, { gpu: null, stale: false });
+        Object.assign(t, made, { gpu: null, stale: false, made: t.have });
+        making += t.n;
       }
-      const goal = Math.min(want, t.have / LEVELS);
+      const goal = Math.min(want, t.made / LEVELS);
       // what a tile shows follows the distance at once; levels that came in
       // later grow into it
       if (all || goal <= t.shown) t.shown = goal;
@@ -351,7 +356,7 @@ export function createForest(read, height, arrived = () => {}) {
       const old = kept.filter((v) => v.used !== frame).sort((a, b) => a.used - b.used);
       for (const v of old.slice(0, kept.length - KEEP_TILES)) {
         gone.push(v);
-        again(v);
+        forget(v);
       }
     }
     const got = { list, pending, gone, total, homes, pxKm, fine, tiles: tiles.size, asked, stand: head ? Math.max(0, thin) : 0 };
@@ -373,6 +378,11 @@ export function createForest(read, height, arrived = () => {}) {
     t.stale = t.raw.length > 0;
     if (t.homes) t.homes.have = 0;
   }
+  // the same for a tile whose picture goes: until then it shows nothing
+  function forget(t) {
+    again(t);
+    t.n = t.made = 0;
+  }
   // the ground changed (a finer grid landed): every tree is stood on it again
   function reground() {
     last = null;
@@ -389,7 +399,7 @@ export function createForest(read, height, arrived = () => {}) {
     const gone = [...tiles.values()].map((t) => ({ gpu: t.gpu, homes: t.homes }));
     for (const t of tiles.values()) {
       t.gpu = null;
-      again(t);
+      forget(t);
     }
     return gone;
   }
