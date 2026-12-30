@@ -5,6 +5,8 @@
 import { test, expect } from "./fixtures.js";
 
 test.use({ reducedMotion: "no-preference" });
+// high quality without a graphics card: half a minute a visit, more beside others
+test.beforeEach(() => test.setTimeout(90_000));
 
 // the picture is asked for after the ten probe frames; a pinned page draws only
 // on demand, so the test asks for those frames (one scroll event a frame)
