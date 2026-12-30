@@ -257,10 +257,11 @@ func ContactPage(numOne *int, numTwo *int) gin.HandlerFunc {
 			"contact.html",
 			// Pass the data that the page uses
 			gin.H{
-				"title":     "Contact Me",
-				"RandomOne": *numOne,
-				"RandomTwo": *numTwo,
-				"nav":       "contact",
+				"title":       "Contact Me",
+				"RandomOne":   *numOne,
+				"RandomTwo":   *numTwo,
+				"nav":         "contact",
+				"description": "Send Mitchell Etzel a message, or reach him by email or on LinkedIn.",
 			},
 		)
 	}
