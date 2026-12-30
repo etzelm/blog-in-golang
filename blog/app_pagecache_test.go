@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -69,5 +71,40 @@ func TestPageRoutes_SessionBypass(t *testing.T) {
 	}
 	if f := fetch(t, srv.URL, "/posts", false); f.header.Get("X-Page-Cache") != "miss" {
 		t.Errorf("first anonymous request after a session request: %q, want miss", f.header.Get("X-Page-Cache"))
+	}
+}
+
+// The trees and the buildings are read piece by piece: a browser that accepts
+// gzip must still get the bytes it asked for, not a gzipped file.
+func TestPiecewiseFilesKeepRanges(t *testing.T) {
+	r, _ := integrationServer(t)
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	for _, name := range []string{"forest.bin", "homes.bin"} {
+		file, err := os.ReadFile("public/terrain/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequest(http.MethodGet, srv.URL+"/public/terrain/"+name+"?v=0123456789", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Accept-Encoding", "gzip")
+		req.Header.Set("Range", "bytes=100-299")
+		resp, err := rawClient().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusPartialContent || resp.Header.Get("Content-Encoding") != "" {
+			t.Errorf("%s: status %d, encoding %q, want 206 and none", name, resp.StatusCode, resp.Header.Get("Content-Encoding"))
+		}
+		if !bytes.Equal(got, file[100:300]) {
+			t.Errorf("%s: %d bytes that are not bytes 100 to 299 of the file", name, len(got))
+		}
 	}
 }

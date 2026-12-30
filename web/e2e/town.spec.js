@@ -17,7 +17,7 @@ async function open(page, quality) {
   await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
   if ((await page.evaluate(() => document.documentElement.dataset.world)) !== "live") return null;
   await page.waitForFunction(() => !!document.querySelector("[data-hero]").dataset.worldShot, null, { timeout: 30_000 });
-  // a paused page draws on demand, and the land cover arrives after its
+  // a paused page draws on demand, and the ground picture arrives after its
   // first frames
   await page.evaluate(async () => {
     const h = document.querySelector("[data-hero]");
