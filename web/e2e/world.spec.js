@@ -198,6 +198,18 @@ test.describe("the hero card reads on every sky", () => {
   }
 });
 
+// Reduced motion: every gap has a still picture. Where the hero's meets the first
+// gap's, and at every other end, the picture has faded into the page.
+test("the still pictures end softly, not in a line across the page @no-wk", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("static");
+  const masks = await page.evaluate(() => [...document.querySelectorAll(".hero .still, .vista .still")].map((e) => getComputedStyle(e).maskImage));
+  expect(masks).toHaveLength(7);
+  expect(masks[0]).toMatch(/^linear-gradient\(rgb\(0, 0, 0\) \d+%, (transparent|rgba\(0, 0, 0, 0\))\)$/);
+  for (const m of masks.slice(1)) expect(m).toMatch(/^linear-gradient\((transparent|rgba\(0, 0, 0, 0\)), .*(transparent|rgba\(0, 0, 0, 0\))\)$/);
+});
+
 // ---------- the path of this project ----------
 test.describe("world path", () => {
   test.use(LIVE);
