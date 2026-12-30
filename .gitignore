@@ -12,3 +12,5 @@ coverage.out
 # Generated résumé PDF — compiled from blog/data/resume.typ by the publish-resume
 # CI job (and local preview); the published copy lives in S3, never in git.
 blog/Mitchell-Etzel's-Resume.pdf
+# local preview fixture (blog/dev/fixture)
+articles.json

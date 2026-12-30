@@ -1,0 +1,8 @@
+﻿feature_id|feature_name|feature_class|state_name|state_numeric|county_name|county_numeric|map_name|date_created|date_edited|bgn_type|bgn_authority|bgn_date|prim_lat_dms|prim_long_dms|prim_lat_dec|prim_long_dec|source_lat_dms|source_long_dms|source_lat_dec|source_long_dec
+1|Test Peak|Summit|Oregon|41|Deschutes|017|Nowhere|01/01/1980|01/01/2000||||||44.0200|-121.5700|||0.0|0.0
+2|Test Peak|Summit|Oregon|41|Lake|037|Elsewhere|01/01/1980|01/01/2000||||||43.4000|-120.0900|||0.0|0.0
+3|Test Town|Populated Place|Oregon|41|Deschutes|017|Nowhere|01/01/1980|01/01/2000||||||44.0500|-121.5200|||0.0|0.0
+4|Northern Knob|Summit|Oregon|41|Deschutes|017|Nowhere|01/01/1980|01/01/2000||||||44.0700|-121.5500|||0.0|0.0
+5|No Coordinates|Summit|Oregon|41|Deschutes|017|Nowhere|01/01/1980|01/01/2000|||||||||||
+6|Twin|Summit|Oregon|41|Deschutes|017|Nowhere|01/01/1980|01/01/2000||||||44.0100|-121.5500|||0.0|0.0
+7|Twin|Summit|Oregon|41|Deschutes|017|Nowhere|01/01/1980|01/01/2000||||||44.0300|-121.5500|||0.0|0.0

@@ -1,0 +1,12 @@
+**/node_modules
+**/.git
+.git
+**/.yarn
+**/build
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+monitoring
+web/test
+web/e2e/shots

@@ -3,6 +3,7 @@ package models
 import (
 	"encoding/json"
 	"os"
+	"strings"
 )
 
 // Resume is the single source of truth for both the public "about" page
@@ -14,6 +15,10 @@ type Resume struct {
 	Education []ResumeEducation `json:"education"`
 	Skills    []ResumeSkill     `json:"skills"`
 	Work      []ResumeWorkEntry `json:"work"`
+	Summary   string            `json:"summary"`
+	// Featured is an optional lead section shown first after the hero (and
+	// after the summary in the PDF). Nil when resume.json has no "featured".
+	Featured *ResumeFeatured `json:"featured"`
 }
 
 // ResumeBasics holds name + contact details. Used by the PDF header; the web
@@ -45,6 +50,37 @@ type ResumeSkill struct {
 
 // ResumeMeta is one right-aligned "Label: Value" row under a work entry on the
 // web page (Department, Main Languages, Operating Costs Reduced, …).
+// List splits Items ("Go, Kubernetes (AKS, GKE), Docker") into trimmed
+// entries. Only commas outside parentheses separate entries, so
+// "Kubernetes (AKS, GKE)" stays one entry. A stray ")" never takes the depth
+// below zero, and an unclosed "(" keeps the rest of the string in one entry.
+func (s ResumeSkill) List() []string {
+	out := []string{}
+	depth, start := 0, 0
+	add := func(item string) {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	for i, r := range s.Items {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				add(s.Items[start:i])
+				start = i + 1
+			}
+		}
+	}
+	add(s.Items[start:])
+	return out
+}
+
 type ResumeMeta struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
@@ -79,6 +115,31 @@ type ResumePDF struct {
 // the process working directory — the same convention LoadHTMLGlob("templates/*")
 // and ./public use (blog/ in dev and tests, /app in the container).
 const ResumeDataPath = "data/resume.json"
+
+// ResumeFeatured is the optional lead section: a title, an optional intro
+// and a short list of items, each with a title, meta (role), detail and link.
+type ResumeFeatured struct {
+	Title string               `json:"title"`
+	Intro string               `json:"intro"`
+	Items []ResumeFeaturedItem `json:"items"`
+}
+
+// ResumeFeaturedItem is one entry of the lead section.
+type ResumeFeaturedItem struct {
+	Title  string `json:"title"`
+	Meta   string `json:"meta"`
+	Detail string `json:"detail"`
+	Link   string `json:"link"`
+	// PDF optionally carries a shorter wording of Detail for the one-page PDF.
+	// The website always shows Detail.
+	PDF *ResumeFeaturedPDF `json:"pdf"`
+}
+
+// ResumeFeaturedPDF is the PDF-only short form of a featured item. Detail must
+// be Detail with words removed, never new wording (see the model tests).
+type ResumeFeaturedPDF struct {
+	Detail string `json:"detail"`
+}
 
 // LoadResume reads and parses the résumé data file from ResumeDataPath.
 func LoadResume() (*Resume, error) {

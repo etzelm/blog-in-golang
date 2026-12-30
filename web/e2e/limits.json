@@ -1,0 +1,24 @@
+{
+  "about": "What a pull request may not exceed. limits.mjs measures each page type in the e2e image and fails the build on a miss. Tightening is fine; loosening needs a reason in the pull request.",
+  "runs": 3,
+  "pages": {
+    "home": "/",
+    "posts": "/posts",
+    "category": "first category link",
+    "article": "first article link",
+    "contact": "/contact"
+  },
+  "limits": {
+    "performance": { "min": 90, "unit": "of 100" },
+    "accessibility": { "min": 90, "unit": "of 100" },
+    "best-practices": { "min": 90, "unit": "of 100" },
+    "seo": { "min": 90, "unit": "of 100" },
+    "lcp": { "max": 2500, "unit": "ms" },
+    "cls": { "max": 0.1, "unit": "" },
+    "tbt": { "max": 200, "unit": "ms" },
+    "js": { "max": 170, "unit": "KiB" },
+    "weight": { "max": 1000, "unit": "KiB", "home": { "mobile": 1600, "desktop": 2667 } },
+    "heap": { "max": 50, "unit": "MB" },
+    "rest": { "max": 1, "unit": "% of a core", "home": { "mobile": 2, "desktop": 2 } }
+  }
+}

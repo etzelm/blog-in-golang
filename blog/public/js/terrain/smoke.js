@@ -1,0 +1,73 @@
+// Smoke aloft for the world, from the `smoke` field of our /api/weather
+// snapshot (NOAA HMS smoke polygons: smoke analysts see from above in
+// satellite images, not air quality at the ground). Denser smoke over more
+// of the box tints the sky and thickens the distance haze. With no data, or
+// no smoke, the sky stays clear and the readout says nothing. Pure.
+
+// haze strength per HMS density (a look, not a measured quantity)
+export const WEIGHT = { none: 0, light: 0.3, medium: 0.6, heavy: 0.9 };
+// the newest analysis that still counts (smoke is not mapped at night)
+export const MAX_SMOKE_MS = 12 * 3600000;
+const SKEW_MS = 5 * 60000;
+const DENSITIES = ["none", "light", "medium", "heavy"];
+
+const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+
+function when(x) {
+  const ms = typeof x === "string" && x.length < 40 ? Date.parse(x) : NaN;
+  return ms > Date.UTC(2000, 0, 1) && ms < Date.UTC(2100, 0, 1) ? ms : NaN;
+}
+
+// validSmoke: the snapshot's smoke field checked, or null
+export function validSmoke(raw, serverMs, fixture) {
+  if (!isObj(raw) || raw.source !== "hms" || !DENSITIES.includes(raw.density) || !DENSITIES.includes(raw.bend)) return null;
+  if (!(typeof raw.coverage === "number" && raw.coverage >= 0 && raw.coverage <= 1)) return null;
+  const out = { density: raw.density, bend: raw.bend, coverage: raw.coverage, time: null, stale: raw.stale === true };
+  if (raw.density === "none") return out;
+  const t = when(raw.time);
+  if (!(t <= serverMs + SKEW_MS) || (!fixture && serverMs - t > MAX_SMOKE_MS)) return null;
+  out.time = new Date(t).toISOString();
+  return out;
+}
+
+const hhmm = new Map();
+function clock(ms, zone) {
+  if (!hhmm.has(zone)) hhmm.set(zone, new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }));
+  return hhmm.get(zone).format(ms);
+}
+
+const CLEAR = { k: 0, line: "" };
+
+// scene state: k (0..1) is the haze strength. opts: { enabled, mode, zone }
+export function smokeScene(snap, opts) {
+  if (!opts.enabled) return { ...CLEAR, state: "off" };
+  if (opts.mode && opts.mode !== "now") return { ...CLEAR, state: "moment" };
+  const s = snap && snap.smoke;
+  if (!s) return { ...CLEAR, state: "missing" };
+  if (s.density === "none") return { ...CLEAR, state: "none" };
+  const k = WEIGHT[s.density] * (0.5 + 0.5 * s.coverage);
+  return { k, state: s.density, line: `smoke aloft: ${s.density} (NOAA HMS, ${clock(Date.parse(s.time), opts.zone || "America/Los_Angeles")})${s.stale ? " (stale)" : ""}` };
+}
+
+const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+// toward a darker warm brown of the same hue family: smoke dims, dulls and
+// browns the sky without lighting up a night sky
+const toward = (v, k) => {
+  const m = lum(v) * (1 - 0.3 * k);
+  const t = [m * 1.06, m * 0.94, m * 0.76];
+  return v.map((x, i) => x + (t[i] - x) * k);
+};
+
+// light under smoke: duller, warmer sky and fog, a weaker and redder sun,
+// fewer stars; unchanged when k is 0
+export function smokeLight(L, k) {
+  if (!(k > 0)) return L;
+  const sun = (v) => v.map((x, i) => x * (1 - 0.35 * k) * [1, 0.94, 0.82][i]);
+  return { ...L, ...(L.sunOpen && { sunOpen: sun(L.sunOpen) }), zenith: toward(L.zenith, k * 0.7), horizon: toward(L.horizon, k), fog: toward(L.fog, k), sun: sun(L.sun), sunK: L.sunK * (1 - 0.5 * k), stars: L.stars * (1 - 0.8 * k) };
+}
+
+// distance haze under smoke: it starts nearer and grows faster
+export function smokeFog(fogK, k) {
+  if (!(k > 0)) return fogK;
+  return [fogK[0] * (1 - 0.45 * k), fogK[1] * (1 + 1.6 * k)];
+}

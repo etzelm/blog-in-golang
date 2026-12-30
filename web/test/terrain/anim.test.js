@@ -1,0 +1,54 @@
+import { describe, it, expect } from "vitest";
+import { animPlan, paceMs, due, moveScale, STILL_MS, WX_FPS, IDLE_MS, SLOW_MS, MOVE_DPR } from "../../../blog/public/js/terrain/anim.js";
+
+describe("paceMs", () => {
+  it("draws a picture without weather every five seconds: the sky turns less than a pixel meanwhile", () => {
+    expect(paceMs(null)).toBe(STILL_MS);
+    // the sky turns once a day; a 4K screen across 60 degrees
+    const pxPerRad = 3840 / (Math.PI / 3);
+    expect(((2 * Math.PI) / 86164) * pxPerRad * (STILL_MS / 1000)).toBeLessThan(1.5);
+  });
+  it("follows the wind, between one frame a second and WX_FPS", () => {
+    expect(paceMs([0, 0])).toBe(1000);
+    expect(paceMs([0.006, 0.008])).toBeCloseTo(500, 9);
+    expect(paceMs([0, -0.2])).toBeCloseTo(1000 / WX_FPS, 9);
+  });
+});
+
+describe("animPlan", () => {
+  const base = { enabled: true, paused: false, hidden: false, reducedMotion: false, saveData: false, weak: false, focused: true, idleMs: 0, pace: 500 };
+  it("stops when paused, hidden, off or asked to save", () => {
+    for (const k of ["paused", "hidden", "reducedMotion", "saveData", "weak"]) expect(animPlan({ ...base, [k]: true })).toEqual({ mode: "stop", every: 0 });
+    expect(animPlan({ ...base, enabled: false })).toEqual({ mode: "stop", every: 0 });
+  });
+  it("takes the pace while in use and a quarter of it when nobody looks", () => {
+    expect(animPlan({ ...base, idleMs: IDLE_MS })).toEqual({ mode: "run", every: 500 });
+    expect(animPlan({ ...base, idleMs: IDLE_MS + 1 })).toEqual({ mode: "slow", every: 2000 });
+    expect(animPlan({ ...base, focused: false, pace: STILL_MS })).toEqual({ mode: "slow", every: SLOW_MS });
+  });
+});
+
+describe("due", () => {
+  // frames drawn in one second of moving, on a screen of hz refreshes a second
+  const drawn = (hz, hand) => {
+    let n = 0, last = -1e9;
+    for (let i = 0; i < hz; i++) if (due((i * 1000) / hz, last, hand)) { n++; last = (i * 1000) / hz; }
+    return n;
+  };
+  it("draws about 60 frames a second under the hand and about 30 while easing, on any screen", () => {
+    for (const hz of [60, 75, 120, 144, 165, 240]) {
+      expect([hz, drawn(hz, true) >= 55 && drawn(hz, true) <= 83, drawn(hz, false) >= 28 && drawn(hz, false) <= 41]).toEqual([hz, true, true]);
+    }
+    expect([drawn(60, true), drawn(60, false)]).toEqual([60, 30]);
+  });
+  it("never holds back a frame at an unknown time", () => {
+    expect(due(NaN, 0, true)).toBe(true);
+  });
+});
+
+describe("moveScale", () => {
+  it("cuts the pixels of a dense screen only", () => {
+    expect([moveScale(1), moveScale(MOVE_DPR)]).toEqual([1, 1]);
+    expect(moveScale(2)).toBeCloseTo(0.7, 9);
+  });
+});

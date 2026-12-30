@@ -1,7 +1,7 @@
 {
   "basics": {
     "name": "Mitchell Edward Etzel",
-    "label": "Senior Cloud Engineer / CloudOps Leader",
+    "label": "AI Engineering Leader / OpenClaw Maintainer",
     "email": "etzelm@live.com",
     "blog": "mitchelletzel.com",
     "linkedin": "linkedin.com/in/etzelm",
@@ -345,5 +345,37 @@
       }
     }
   ],
-  "summary": "Lead-level cloud and software engineer with 8 years building, securing, and operating SaaS platforms across AWS, Azure, and GCP; writing Go since 2018; focused on reliability, automation, and AI-assisted engineering."
+  "summary": "Engineering leader building AI agent systems and the cloud platforms that run them. Maintainer of OpenClaw, an open-source AI agent, with over 170 merged pull requests since September 2026. 10 years building, securing, and operating SaaS platforms across AWS, Azure, and GCP; writing Go since 2017.",
+  "featured": {
+    "title": "AI & Open Source",
+    "items": [
+      {
+        "title": "OpenClaw",
+        "meta": "Maintainer",
+        "detail": "Maintainer of OpenClaw, an open-source AI agent. Over 170 merged pull requests since September 2026.",
+        "link": "https://github.com/openclaw/openclaw/pulls?q=is%3Apr+is%3Amerged+author%3Aetzelm",
+        "pdf": {
+          "detail": "An open-source AI agent. Over 170 merged pull requests since September 2026."
+        }
+      },
+      {
+        "title": "openclaw-memory-hindsight",
+        "meta": "Author",
+        "detail": "Native Hindsight memory engine for OpenClaw.",
+        "link": "https://github.com/etzelm/openclaw-memory-hindsight"
+      },
+      {
+        "title": "openclaw-pentest-cage",
+        "meta": "Author",
+        "detail": "OpenClaw agent that runs a scoped pentest inside an NVIDIA OpenShell sandbox, with rules of engagement compiled into kernel-enforced policy.",
+        "link": "https://github.com/etzelm/openclaw-pentest-cage"
+      },
+      {
+        "title": "vulnerability-patching-harness",
+        "meta": "Author",
+        "detail": "Agentic dependency-vulnerability patching harness: real-tool evidence gathering and a single OPA/Rego policy deciding auto-accept, human review or refuse.",
+        "link": "https://github.com/etzelm/vulnerability-patching-harness"
+      }
+    ]
+  }
 }

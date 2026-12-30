@@ -1,0 +1,35 @@
+{
+  "format": "jpeg 4:4:4 (ffmpeg mjpeg) or stdlib jpeg when no ffmpeg is given",
+  "channels": "R,G: slope residual east,north = (v-128)/127*rangeS; B: sky view = v/255",
+  "rangeS": 0.6,
+  "vexag": 1.25,
+  "lon0": -121.62,
+  "lat0": 44.07,
+  "x0M": -23967.78515625,
+  "y0M": 15567.3115234375,
+  "extentXM": 27150,
+  "extentYM": 31125,
+  "horizonRadiusM": 1500,
+  "tiers": [
+    {
+      "name": "t3",
+      "file": "detail/terrain-detail-t3.jpg",
+      "w": 2172,
+      "h": 2490,
+      "cellM": 12.5,
+      "bytes": 1445057,
+      "gzip": 1440548,
+      "gpuMiBMipped": 27.51
+    },
+    {
+      "name": "t2",
+      "file": "detail/terrain-detail-t2.jpg",
+      "w": 1086,
+      "h": 1245,
+      "cellM": 25,
+      "bytes": 347200,
+      "gzip": 346409,
+      "gpuMiBMipped": 6.88
+    }
+  ]
+}

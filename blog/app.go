@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -8,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caddyserver/certmagic"
 	"github.com/etzelm/blog-in-golang/src/handlers"
-	"github.com/gin-contrib/cache"
-	"github.com/gin-contrib/cache/persistence"
+	"github.com/etzelm/blog-in-golang/src/models"
+	"github.com/etzelm/blog-in-golang/src/pagecache"
+	"github.com/etzelm/blog-in-golang/src/weather"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-contrib/static"
 	"github.com/gin-gonic/gin"
@@ -24,8 +25,8 @@ import (
 // Prometheus metrics. Labels:
 //   - method:   HTTP method (GET, POST, …)
 //   - route:    c.FullPath() — the route TEMPLATE (e.g. /article/:article_id),
-//               never the raw path. Keeps label cardinality bounded and prevents
-//               path parameters / query values from leaking into Prometheus.
+//     never the raw path. Keeps label cardinality bounded and prevents
+//     path parameters / query values from leaking into Prometheus.
 //   - status:   HTTP status code as string.
 var (
 	httpRequestsTotal = prometheus.NewCounterVec(
@@ -43,11 +44,55 @@ var (
 		},
 		[]string{"method", "route", "status"},
 	)
+	pageCacheRequests = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "blog_page_cache_requests_total",
+			Help: "Page route requests by page cache result: hit, coalesced, miss, stale, bypass.",
+		},
+		[]string{"result"},
+	)
+	pageCacheEntries = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "blog_page_cache_entries",
+		Help: "Pages held in the in-memory page cache.",
+	})
+	pageCacheBytes = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "blog_page_cache_bytes",
+		Help: "Bytes held in the in-memory page cache (plain plus gzip bodies).",
+	})
 )
+
+// pagePaths are the route templates served through the page cache. They are
+// compressed by the page cache itself (after the cache), so the global gzip
+// middleware skips them.
+var pagePaths = []string{"/", "/posts", "/article/:article_id", "/category/:category"}
+
+// pageGzipExclusions matches the request paths of pagePaths.
+var pageGzipExclusions = []string{`^/$`, `^/posts$`, `^/article/`, `^/category/`}
+
+// newPageCache builds the page cache with the server's settings. One hour
+// fresh, seven days stale-on-error, at most 128 pages or 16 MiB. Requests with
+// the realtor session cookies skip it. No query parameter is part of the key.
+func newPageCache() *pagecache.Cache {
+	return pagecache.New(pagecache.Options{
+		TTL:           time.Hour,
+		MaxStale:      7 * 24 * time.Hour,
+		MaxEntries:    128,
+		MaxBytes:      16 << 20,
+		BypassCookies: []string{"userToken", "user"},
+		Observe:       func(r pagecache.Result) { pageCacheRequests.WithLabelValues(string(r)).Inc() },
+		OnSize: func(entries, bytes int) {
+			pageCacheEntries.Set(float64(entries))
+			pageCacheBytes.Set(float64(bytes))
+		},
+	})
+}
+
+// lokiHook is the background Loki delivery, nil when LOKI_URL is unset.
+var lokiHook *asyncHook
 
 type envHook struct{ env string }
 
-func (h *envHook) Levels() []log.Level { return log.AllLevels }
+func (h *envHook) Levels() []log.Level     { return log.AllLevels }
 func (h *envHook) Fire(e *log.Entry) error { e.Data["env"] = h.env; return nil }
 
 func init() {
@@ -71,73 +116,57 @@ func init() {
 				"service": "blog-in-golang-gcp",
 				"env":     "gcp",
 				"source":  "lokirus",
-			})
+			}).
+			WithHttpClient(&http.Client{Timeout: logSendTimeout})
 		hook := lokirus.NewLokiHookWithOpts(
 			lokiURL,
 			opts,
 			log.InfoLevel, log.WarnLevel, log.ErrorLevel, log.FatalLevel, log.PanicLevel,
 		)
-		log.AddHook(hook)
+		// Shipped in the background: see loghook.go.
+		lokiHook = newAsyncHook(hook, logQueueSize)
+		log.AddHook(lokiHook)
 	}
 
-	prometheus.MustRegister(httpRequestsTotal, httpRequestDuration)
+	prometheus.MustRegister(httpRequestsTotal, httpRequestDuration, pageCacheRequests, pageCacheEntries, pageCacheBytes)
 }
 
 var RandomOne int = randRange(1, 9)
 var RandomTwo int = randRange(1, 9)
 
+// exit is os.Exit; tests replace it so a failed start does not end the test
+// binary.
+var exit = os.Exit
+
+// main starts the server (see run in server.go). A configuration or start
+// failure exits non-zero with a clear message, so the container restart
+// policy and the deploy smoke test see it.
+//
+// Notes kept from the earlier main:
+//   - gin.New() instead of gin.Default(): Default() adds Gin's text-format
+//     access logger, which Loki's `| json` parser can't read. The JSON access
+//     log lives in accessLogMiddleware; recoveryMiddleware logs panics.
+//   - Template helpers (asset cache busting, lazy images) must be registered
+//     before the templates are parsed (newEngine does that).
 func main() {
-
 	log.Info("Server is starting...")
-	gin.SetMode(gin.ReleaseMode)
-	// gin.New() instead of gin.Default() — Default() auto-registers Gin's
-	// own text-format access logger and writes lines like
-	//   [GIN] 2026/05/28 - 20:15:28 | 200 | 64.417µs | ::1 | GET "/healthz"
-	// which Loki's `| json` parser can't read, defeating the structured-log
-	// work in init(). Recovery() still gets us panic protection; the
-	// equivalent of Default()'s Logger() lives in accessLogMiddleware below
-	// and emits one JSON line per request via logrus.
-	httpServer := gin.New()
-	httpServer.Use(gin.Recovery())
-	httpServer.LoadHTMLGlob("templates/*")
-	// Middlewares MUST be registered before routes — Gin snapshots
-	// engine.Handlers into each route's frozen handler chain at registration
-	// time (combineHandlers). Use() called AFTER routes are registered only
-	// affects the 404/405 handlers (rebuild404Handlers / rebuild405Handlers),
-	// not the real routes — which is why CSP, X-Frame-Options, Permissions-
-	// Policy, etc. were silently NOT being applied to any 200 response.
-	//
-	// metricsMiddleware is registered FIRST (in LoadMiddlewares) so it
-	// observes total end-to-end request time, including downstream middleware.
-	LoadMiddlewares(httpServer)
-	LoadStaticFileRoutes(httpServer)
-	LoadServerRoutes(httpServer)
-	// Don't log the *gin.Engine as a structured field — it embeds
-	// `gin.HandlerFunc` slices that json.Marshal can't serialize, so
-	// JSONFormatter / lokirus drop the line with
-	//   "failed to marshal fields to JSON, json: unsupported type: gin.HandlerFunc".
-	log.Info("Gin server created.")
-
-	go func() {
-		for range time.Tick(time.Hour * 3) {
-			go func() {
-				RandomOne = randRange(1, 9)
-				RandomTwo = randRange(1, 9)
-			}()
-		}
-	}()
-
-	env := os.Getenv("DEPLOYMENT")
-	domain := os.Getenv("DOMAIN")
-	if env == "NAS" || env == "GCP" {
-		certmagic.DefaultACME.Agreed = true
-		certmagic.DefaultACME.Email = "etzelm@live.com"
-		log.Info(certmagic.HTTPS([]string{domain}, httpServer))
-	} else {
-		httpServer.Run()
+	if err := run(context.Background(), os.Getenv); err != nil {
+		log.WithError(err).Error("server stopped")
+		exit(1)
 	}
-
 }
+
+// Middlewares MUST be registered before routes — Gin snapshots
+// engine.Handlers into each route's frozen handler chain at registration
+// time (combineHandlers). Use() called AFTER routes are registered only
+// affects the 404/405 handlers (rebuild404Handlers / rebuild405Handlers),
+// not the real routes — which is why CSP, X-Frame-Options, Permissions-
+// Policy, etc. were silently NOT being applied to any 200 response.
+//
+// metricsMiddleware is registered FIRST (in LoadMiddlewares) so it
+// observes total end-to-end request time, including downstream middleware.
+// Don't log the *gin.Engine as a structured field: it embeds gin.HandlerFunc
+// slices that json.Marshal can't serialize.
 
 // LoadStaticFileRoutes loads all api routes that serve static paths to server files.
 func LoadStaticFileRoutes(server *gin.Engine) {
@@ -156,13 +185,15 @@ func LoadStaticFileRoutes(server *gin.Engine) {
 }
 
 // LoadServerRoutes loads all the custom api calls I've written for the server.
-func LoadServerRoutes(server *gin.Engine) {
+// It returns the page cache so the caller can purge it.
+func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 
-	store := persistence.NewInMemoryStore(365 * 24 * time.Hour)
-	server.GET("/", cache.CachePage(store, 365*24*time.Hour, handlers.AboutPage))
-	server.GET("/posts", cache.CachePage(store, 365*24*time.Hour, handlers.PostPage))
-	server.GET("/article/:article_id", cache.CachePage(store, 365*24*time.Hour, handlers.ArticlePage))
-	server.GET("/category/:category", cache.CachePage(store, 365*24*time.Hour, handlers.CategoryPage))
+	pages := newPageCache()
+	pageHandlers := []gin.HandlerFunc{handlers.AboutPage, handlers.PostPage, handlers.ArticlePage, handlers.CategoryPage}
+	for i, p := range pagePaths {
+		server.GET(p, pages.Handler(), pageHandlers[i])
+		server.HEAD(p, pages.Handler(), pageHandlers[i])
+	}
 	server.GET("/contact", handlers.ContactPage(&RandomOne, &RandomTwo))
 	server.POST("/contact", handlers.ContactResponse(&RandomOne, &RandomTwo))
 	server.GET("/listing/:listing", handlers.ListingGETAPI)
@@ -172,6 +203,12 @@ func LoadServerRoutes(server *gin.Engine) {
 	server.GET("/secure", handlers.SecurePage)
 	server.POST("/listings/add/:key", handlers.ListingPOSTAPI)
 	server.POST("/upload/image/:user", handlers.UploadImagePOSTAPI)
+
+	// Live weather for the terrain scene. Our own small cache, not
+	// cache.CachePage (see weather.Service); upstream calls only on demand.
+	server.GET("/api/weather", weatherService().Handler)
+
+	server.NoRoute(handlers.NotFoundPage)
 
 	// Liveness probe — used by the container healthcheck and any external
 	// uptime monitors. Deliberately cheap: no DynamoDB / S3 / external calls.
@@ -185,12 +222,14 @@ func LoadServerRoutes(server *gin.Engine) {
 	// gin.WrapH because promhttp.Handler() is a stdlib http.Handler.
 	server.GET("/metrics", metricsAuth(), gin.WrapH(promhttp.Handler()))
 
+	return pages
 }
 
 // LoadMiddlewares loads third party and custom gin middlewares the server uses.
 func LoadMiddlewares(server *gin.Engine) {
 
 	server.Use(metricsMiddleware())
+	server.Use(bodyLimitMiddleware())
 	server.Use(accessLogMiddleware())
 	server.Use(securityHeadersMiddleware())
 	server.Use(staticCacheMiddleware())
@@ -200,7 +239,9 @@ func LoadMiddlewares(server *gin.Engine) {
 	// gzip the response a second time, and Prometheus's single decompression
 	// pass would leave it staring at "\x1f" (inner gzip magic) and emit:
 	//   "expected a valid start token, got \"\\x1f\" (\"INVALID\")"
-	server.Use(gzip.Gzip(gzip.BestCompression, gzip.WithExcludedPaths([]string{"/metrics"})))
+	// The page routes are compressed by the page cache, after the cache.
+	server.Use(gzip.Gzip(gzip.BestCompression, gzip.WithExcludedPaths([]string{"/metrics"}),
+		gzip.WithExcludedPathsRegexs(pageGzipExclusions)))
 
 }
 
@@ -289,8 +330,14 @@ func staticCacheMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		for _, prefix := range staticPrefixes {
 			if strings.HasPrefix(c.Request.URL.Path, prefix) {
-				// Enhanced caching with ETag support
-				c.Header("Cache-Control", "public, max-age=31536000, immutable")
+				// Enhanced caching with ETag support. The terrain modules import
+				// each other by relative path, so only the entry carries the ?v=
+				// content hash; unversioned requests there must revalidate.
+				if strings.HasPrefix(c.Request.URL.Path, "/public/js/terrain/") && c.Query("v") == "" {
+					c.Header("Cache-Control", "no-cache")
+				} else {
+					c.Header("Cache-Control", "public, max-age=31536000, immutable")
+				}
 				c.Header("Vary", "Accept-Encoding")
 				// Add security headers for static assets
 				c.Header("X-Content-Type-Options", "nosniff")
@@ -343,6 +390,17 @@ func securityHeadersMiddleware() gin.HandlerFunc {
 
 		c.Next()
 	}
+}
+
+// weatherService builds the weather endpoint. The User-Agent names the site
+// and its public contact, both read from resume.json (the same data the
+// site prints), so they are not written down twice.
+func weatherService() *weather.Service {
+	ua := ""
+	if r, err := models.LoadResume(); err == nil && r.Basics.Blog != "" && r.Basics.Email != "" {
+		ua = "(" + r.Basics.Blog + ", " + r.Basics.Email + ")"
+	}
+	return weather.FromEnv(ua)
 }
 
 // randRange generates a random integer between min and max, inclusive.

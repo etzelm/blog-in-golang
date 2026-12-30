@@ -1,0 +1,52 @@
+{
+ "type": "Feature",
+ "geometry": {
+  "type": "Point",
+  "coordinates": [
+   -121.2,
+   44.09
+  ]
+ },
+ "properties": {
+  "station": "https://api.weather.gov/stations/KBDN",
+  "timestamp": "2026-12-27T00:35:00+00:00",
+  "textDescription": "",
+  "rawMessage": "KBDN 270035Z AUTO 21010KT 10SM CLR 03/M02 A2991 RMK AO2 LTG DSNT SW",
+  "temperature": {
+   "unitCode": "wmoUnit:degC",
+   "value": 3,
+   "qualityControl": "V"
+  },
+  "dewpoint": {
+   "unitCode": "wmoUnit:degC",
+   "value": -2,
+   "qualityControl": "V"
+  },
+  "windDirection": {
+   "unitCode": "wmoUnit:degree_(angle)",
+   "value": 210,
+   "qualityControl": "V"
+  },
+  "windSpeed": {
+   "unitCode": "wmoUnit:km_h-1",
+   "value": 18.36,
+   "qualityControl": "V"
+  },
+  "windGust": {
+   "unitCode": "wmoUnit:km_h-1",
+   "value": null,
+   "qualityControl": "Z"
+  },
+  "visibility": {
+   "unitCode": "wmoUnit:m",
+   "value": 16090,
+   "qualityControl": "C"
+  },
+  "cloudLayers": [],
+  "presentWeather": [],
+  "elevation": {
+   "unitCode": "wmoUnit:m",
+   "value": 1055
+  }
+ }
+}

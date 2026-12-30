@@ -2,42 +2,50 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"net/http"
-	"os"
 	"regexp"
 	"strconv"
+	"strings"
+	"sync/atomic"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/etzelm/blog-in-golang/src/models"
+	"github.com/etzelm/blog-in-golang/src/pagecache"
+	"github.com/etzelm/blog-in-golang/src/pulls"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
 
-// createAWSConfig creates AWS configuration with proper credentials
+// HTMLCacheControl is sent with the cached HTML pages. Browsers revalidate
+// every time (max-age=0), so a deploy shows up on the next visit; the CDN may
+// keep a copy until the deploy's CloudFront invalidation (/*). The long CDN
+// lifetime is safe because only complete 200 renders are cached (see
+// src/pagecache) and degraded pages are sent with no-store; it also keeps the
+// site up at the edge while the origin is down. The server's own page cache
+// keeps a page for an hour. Static files under /public keep their one-year
+// immutable caching (content-hashed URLs).
+const HTMLCacheControl = "public, max-age=0, s-maxage=31536000, must-revalidate"
+
+// HomeCacheControl is HTMLCacheControl for the home page, whose text carries a
+// number that changes between deploys (MergedPulls). The CDN asks again after
+// an hour. stale-if-error keeps the page up at the edge for the same year
+// while the origin is down, which must-revalidate would forbid.
+const HomeCacheControl = "public, max-age=0, s-maxage=3600, stale-if-error=31536000"
+
+// MergedPulls is the current number of merged pull requests for the résumé
+// text, 0 while unknown (the text in resume.json is shown then). Package
+// pulls keeps it current; the server connects the two.
+var MergedPulls atomic.Int64
+
+// createAWSConfig creates the AWS configuration with the shared bounded
+// retry and timeout settings (see models.AWSConfigOptions).
 func createAWSConfig(ctx context.Context) (aws.Config, error) {
-	aid := os.Getenv("AWS_ACCESS_KEY_ID")
-	key := os.Getenv("AWS_SECRET_ACCESS_KEY")
-
-	var cfg aws.Config
-	var err error
-
-	if aid != "" && key != "" {
-		cfg, err = config.LoadDefaultConfig(ctx,
-			config.WithRegion("us-west-1"),
-			config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(aid, key, "")),
-		)
-	} else {
-		cfg, err = config.LoadDefaultConfig(ctx,
-			config.WithRegion("us-west-1"),
-		)
-	}
-
-	return cfg, err
+	return config.LoadDefaultConfig(ctx, models.AWSConfigOptions()...)
 }
 
 // createDynamoDBClient creates a DynamoDB client with proper configuration
@@ -51,8 +59,13 @@ func createDynamoDBClient(ctx context.Context) (*dynamodb.Client, error) {
 
 // PostPage : Gets All Article Panels and Dynamically Displays index.html Template
 func PostPage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
-	panels := models.GetArticlePanels()
+	c.Header("Cache-Control", HTMLCacheControl)
+	panels, err := models.ArticlePanels(c.Request.Context())
+	if err != nil {
+		log.WithError(err).Error("PostPage: articles unavailable")
+		renderUnavailable(c)
+		return
+	}
 
 	// Call the HTML method of the Context to render a template
 	c.HTML(
@@ -62,8 +75,11 @@ func PostPage(c *gin.Context) {
 		"index.html",
 		// Pass the data that the page uses
 		gin.H{
-			"title":   "Blog Posts",
-			"payload": panels,
+			"title":       "Blog Posts",
+			"payload":     panels,
+			"nav":         "posts",
+			"categories":  uniqueCategories(panels),
+			"description": "Writing by Mitchell Etzel on distributed systems, cloud infrastructure and the projects behind this site.",
 		},
 	)
 
@@ -71,10 +87,14 @@ func PostPage(c *gin.Context) {
 
 // CategoryPage : Gets Category Article Panels and Dynamically Displays index.html Template
 func CategoryPage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HTMLCacheControl)
 	if category := c.Param("category"); category != "" {
-		panels := models.GetCategoryPageArticlePanels(category)
-
+		panels, err := models.CategoryArticlePanels(c.Request.Context(), category)
+		if err != nil {
+			log.WithError(err).Error("CategoryPage: articles unavailable")
+			renderUnavailable(c)
+			return
+		}
 		if len(panels) <= 0 {
 			// If an invalid category is specified in the URL, abort with an error
 			renderErrorPage(c, 404, "404 (Not Found)", "Please provide a valid category")
@@ -89,10 +109,13 @@ func CategoryPage(c *gin.Context) {
 			"index.html",
 			// Pass the data that the page uses
 			gin.H{
-				"payload":    panels,
-				"category":   category,
-				"title":      category,
-				"IsCategory": true,
+				"payload":     panels,
+				"category":    category,
+				"title":       category,
+				"IsCategory":  true,
+				"nav":         "posts",
+				"categories":  uniqueCategories(allPanelsOrDegrade(c)),
+				"description": "Posts by Mitchell Etzel in the " + category + " category.",
 			},
 		)
 
@@ -103,15 +126,51 @@ func CategoryPage(c *gin.Context) {
 
 }
 
+// ReactRealtorPostID is the stable PostID of the reactRealtor article (see
+// daemon/articles/reactRealtor). Only that post carries the live demo links.
+const ReactRealtorPostID = 3
+
+// LiveDemo describes the call to action shown on the reactRealtor article.
+type LiveDemo struct {
+	Href    string
+	Label   string
+	Heading string
+	Text    string
+}
+
+// liveDemoFor returns the live demo call to action for the reactRealtor
+// article and nil for every other post.
+func liveDemoFor(postID int) *LiveDemo {
+	if postID != ReactRealtorPostID {
+		return nil
+	}
+	return &LiveDemo{
+		Href:    "/realtor",
+		Label:   "Open the live demo",
+		Heading: "Realtor web app",
+		Text:    "React and Vite front end served by this site's Go server.",
+	}
+}
+
 // ArticlePage : Queries DynamoDB for a Specific Article and Dynamically Displays article.html
 func ArticlePage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HTMLCacheControl)
 	// Check if the article ID is valid
 	if articleID, err := strconv.Atoi(c.Param("article_id")); err == nil {
 		// Check if the article exists
-		if article, err := models.GetArticleByID(articleID); err == nil {
+		article, err := models.ArticleByID(c.Request.Context(), articleID)
+		if err != nil && !errors.Is(err, models.ErrNotFound) {
+			// The source could not answer, so the article may well exist:
+			// 503, not 404. The page cache serves a stored copy instead when
+			// it has one.
+			log.WithError(err).Error("ArticlePage: article source unavailable")
+			renderUnavailable(c)
+			return
+		}
+		if err == nil {
 			// Check the post type for appropriateness
 			if article.PostType != "quote" && article.PostType != "" {
+				newer, older := neighbors(allPanelsOrDegrade(c), article.PostID)
 				// Call the HTML method of the Context to render a template
 				c.HTML(
 					// Set the HTTP status to 200 (OK)
@@ -120,8 +179,15 @@ func ArticlePage(c *gin.Context) {
 					"article.html",
 					// Pass the data that the page uses
 					gin.H{
-						"title":   article.ShortTitle,
-						"payload": article,
+						"title":          article.ShortTitle,
+						"payload":        article,
+						"nav":            "posts",
+						"ogType":         "article",
+						"description":    article.Excerpt,
+						"readingMinutes": readingMinutes(string(article.HTMLHold)),
+						"newer":          newer,
+						"older":          older,
+						"liveDemo":       liveDemoFor(article.PostID),
 					},
 				)
 			} else {
@@ -141,7 +207,7 @@ func ArticlePage(c *gin.Context) {
 // AboutPage : Renders the about.html résumé page from the resume.json single
 // source of truth (shared with the distributed PDF — see blog/data/resume.json).
 func AboutPage(c *gin.Context) {
-	c.Header("Cache-Control", "public, max-age=31536000")
+	c.Header("Cache-Control", HomeCacheControl)
 	// Load the résumé data. On failure, log and fall back to an empty Resume so
 	// the home page still renders (degraded) rather than 500-ing — the static
 	// intro/photo/headers come from the template, not the data file.
@@ -150,6 +216,17 @@ func AboutPage(c *gin.Context) {
 		log.WithError(err).Error("AboutPage: failed to load resume data; rendering without work history")
 		resume = &models.Resume{}
 	}
+	pulls.FillResume(resume, int(MergedPulls.Load()))
+	// The hero terrain is decoration: without its data the page renders the
+	// plain round 2 hero.
+	terrain, err := models.LoadTerrain(models.TerrainDir)
+	if err != nil {
+		log.WithError(err).Warn("AboutPage: no terrain data; rendering the hero without it")
+		terrain = nil
+	}
+	// The writing section needs the article source; without it the résumé
+	// still renders, marked no-store so the full page returns with the data.
+	posts := allPanelsOrDegrade(c)
 	// Call the HTML method of the Context to render a template
 	c.HTML(
 		// Set the HTTP status to 200 (OK)
@@ -158,8 +235,12 @@ func AboutPage(c *gin.Context) {
 		"about.html",
 		// Pass the data that the page uses
 		gin.H{
-			"title":  "Mitchell Etzel",
-			"Resume": resume,
+			"title":       "Mitchell Etzel",
+			"Resume":      resume,
+			"Terrain":     terrain,
+			"nav":         "resume",
+			"posts":       posts,
+			"description": resume.Summary,
 		},
 	)
 }
@@ -179,10 +260,21 @@ func ContactPage(numOne *int, numTwo *int) gin.HandlerFunc {
 				"title":     "Contact Me",
 				"RandomOne": *numOne,
 				"RandomTwo": *numTwo,
+				"nav":       "contact",
 			},
 		)
 	}
 	return gin.HandlerFunc(fn)
+}
+
+// PreviousSum is the answer the contact form asked for before its last change,
+// 0 before the first one. It still counts, so that a visitor who had the page
+// open while the sum changed is not refused with the right answer.
+var PreviousSum atomic.Int64
+
+func rightAnswer(answer, sum int) bool {
+	before := int(PreviousSum.Load())
+	return answer == sum || (before != 0 && answer == before)
 }
 
 // ContactResponse : Saves the user's data in DynamoDB and displays static response.html
@@ -195,7 +287,7 @@ func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 			return
 		}
 
-		if form.RobotCheck != 1 || form.RobotNum != *numOne+*numTwo {
+		if form.RobotCheck != 1 || !rightAnswer(form.RobotNum, *numOne+*numTwo) {
 			renderErrorPage(c, 401, "401 (Unauthorized)", "Don't be a robot please!")
 			return
 		}
@@ -207,18 +299,19 @@ func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 			return
 		}
 
-		ctx := context.TODO()
+		ctx, cancel := context.WithTimeout(c.Request.Context(), models.DataTimeout)
+		defer cancel()
 		dbSvc, err := createDynamoDBClient(ctx)
 		if err != nil {
 			log.Error("Unable to create DynamoDB client:", err)
-			renderErrorPage(c, 500, "500 Internal Server Error", err.Error())
+			renderErrorPage(c, 500, "500 Internal Server Error", contactUnavailable)
 			return
 		}
 
 		av, err := attributevalue.MarshalMap(form)
 		if err != nil {
 			log.Error("Error marshalling form:", err)
-			renderErrorPage(c, 500, "500 Internal Server Error", err.Error())
+			renderErrorPage(c, 500, "500 Internal Server Error", "The message could not be saved.")
 			return
 		}
 
@@ -232,7 +325,7 @@ func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 		if err != nil {
 			log.Error("Got error calling PutItem:")
 			log.Error(err.Error())
-			renderErrorPage(c, 500, "500 Internal Server Error", err.Error())
+			renderErrorPage(c, 500, "500 Internal Server Error", contactUnavailable)
 			return
 		}
 
@@ -251,7 +344,65 @@ func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 	return gin.HandlerFunc(fn)
 }
 
+// NotFoundPage renders the styled 404 page for unmatched routes.
+func NotFoundPage(c *gin.Context) {
+	renderErrorPage(c, http.StatusNotFound, "404 (Not Found)", "There is no page at this address.")
+}
+
+// contactUnavailable is shown when the contact form cannot be saved. The
+// underlying error goes to the log, never to the visitor.
+const contactUnavailable = "Your message could not be saved right now. Please try again in a few minutes."
+
+// ServerErrorPage renders the 500 page (used by the panic recovery).
+func ServerErrorPage(c *gin.Context) {
+	renderErrorPage(c, http.StatusInternalServerError, "500 (Internal Server Error)", "Something went wrong on our side. Please try again.")
+}
+
+// allPanelsOrDegrade returns every article panel for a page's secondary
+// content (navigation, the home page's writing section). When the source is
+// unavailable it returns none and marks the response degraded, so the page
+// cache serves a stored copy or sends this one with no-store.
+func allPanelsOrDegrade(c *gin.Context) []models.Article {
+	panels, err := models.ArticlePanels(c.Request.Context())
+	if err != nil {
+		log.WithError(err).Warn("rendering without the article list")
+		pagecache.MarkDegraded(c)
+		return []models.Article{}
+	}
+	return panels
+}
+
+// UnavailableRetryAfter is the Retry-After value, in seconds, sent with the
+// temporarily unavailable page.
+const UnavailableRetryAfter = "60"
+
+// renderUnavailable answers 503 with the "temporarily unavailable" page when
+// the article source cannot be read. It only reaches the visitor when the
+// page cache holds no copy of the page (with a copy, stored or stale, the
+// cache serves that instead). It is never stored: no-store for CDNs and
+// browsers, and MarkDegraded keeps it out of the page cache.
+func renderUnavailable(c *gin.Context) {
+	pagecache.MarkDegraded(c)
+	c.Header("Cache-Control", "no-store")
+	c.Header("Retry-After", UnavailableRetryAfter)
+	c.HTML(
+		http.StatusServiceUnavailable,
+		"unavailable.html",
+		gin.H{
+			"title": "503 (Service Unavailable)",
+			"error": "The articles cannot be loaded right now. Please try again in a minute.",
+			"retry": c.Request.URL.Path,
+		},
+	)
+}
+
+// renderErrorPage renders error.html. An error page never keeps the long
+// HTML lifetime: a 404 or 503 must not outlive its cause. A handler that
+// already chose a non-cacheable policy (no-cache) keeps it.
 func renderErrorPage(c *gin.Context, statusCode int, title, message string) {
+	if cc := c.Writer.Header().Get("Cache-Control"); cc == "" || cc == HTMLCacheControl {
+		c.Header("Cache-Control", "no-store")
+	}
 	c.HTML(
 		statusCode,
 		"error.html",
@@ -260,4 +411,49 @@ func renderErrorPage(c *gin.Context, statusCode int, title, message string) {
 			"error": message,
 		},
 	)
+}
+
+// uniqueCategories lists each category once, in first-seen order.
+func uniqueCategories(panels []models.Article) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, p := range panels {
+		for _, c := range p.Categories {
+			name := strings.TrimSpace(c.Category)
+			if name != "" && !seen[name] {
+				seen[name] = true
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+var tagPattern = regexp.MustCompile(`<[^>]*>`)
+
+// readingMinutes estimates reading time at 220 words a minute, at least 1.
+func readingMinutes(body string) int {
+	words := len(strings.Fields(tagPattern.ReplaceAllString(body, " ")))
+	if m := (words + 219) / 220; m > 1 {
+		return m
+	}
+	return 1
+}
+
+// neighbors returns the standard posts with the next higher (newer) and next
+// lower (older) PostID around id; either may be nil.
+func neighbors(panels []models.Article, id int) (newer, older *models.Article) {
+	for i := range panels {
+		p := &panels[i]
+		if p.PostType != "standard" || p.PostID == id {
+			continue
+		}
+		if p.PostID > id && (newer == nil || p.PostID < newer.PostID) {
+			newer = p
+		}
+		if p.PostID < id && (older == nil || p.PostID > older.PostID) {
+			older = p
+		}
+	}
+	return newer, older
 }

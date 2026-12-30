@@ -32,6 +32,16 @@ afterEach(() => {
 });
 
 describe('NavBar', () => {
+  it('points the menu button at the menu it opens', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <NavBar loggedIn={false} user={null} onLoginSuccess={() => {}} onLoginError={() => {}} onSignOut={() => {}} authLoading={false} />
+      </MemoryRouter>
+    );
+    const button = container.querySelector('.navbar-toggler');
+    expect(container.querySelector(`#${button.getAttribute('aria-controls')}`)).toHaveClass('navbar-collapse');
+  });
+
   it('renders Google Login button when not logged in', () => {
     render(
       <MemoryRouter>
@@ -98,5 +108,21 @@ describe('NavBar', () => {
     );
     expect(screen.getByText('Search Listings')).toBeInTheDocument();
     expect(screen.getByText('List Your Property')).toBeInTheDocument();
+  });
+
+  it('renders a link to the reactRealtor article at "/article/3"', () => {
+    render(
+      <MemoryRouter>
+        <NavBar
+          loggedIn={false}
+          user={null}
+          onLoginSuccess={() => {}}
+          onLoginError={() => {}}
+          onSignOut={() => {}}
+          authLoading={false}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('link', { name: 'Blog' })).toHaveAttribute('href', '/article/3');
   });
 });

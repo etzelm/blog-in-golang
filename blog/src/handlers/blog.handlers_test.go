@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/etzelm/blog-in-golang/src/ddbfake"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
@@ -207,6 +208,9 @@ func TestPostPage_Simple(t *testing.T) {
 	silenceLogrus(t)
 	originalArticlesEnv, articlesEnvIsSet := os.LookupEnv("ARTICLES")
 	os.Setenv("ARTICLES", "dummy-test-articles-table-for-postpage")
+	// Hermetic: the dummy table does not exist on the fake, so the list is
+	// empty (a definite answer), with or without AWS credentials.
+	useFakeDynamo(t, nil, "Test-Articles")
 	defer func() {
 		if articlesEnvIsSet {
 			os.Setenv("ARTICLES", originalArticlesEnv)
@@ -242,7 +246,7 @@ func TestPostPage_Simple(t *testing.T) {
 		t.Errorf("Expected 'No Posts' or post content, but found neither. Body: %s", recorder.Body.String())
 	}
 
-	expectedCacheControl := "public, max-age=31536000"
+	expectedCacheControl := HTMLCacheControl
 	actualCacheControl := recorder.Header().Get("Cache-Control")
 	if actualCacheControl != expectedCacheControl {
 		t.Errorf("Expected Cache-Control header %q, got %q", expectedCacheControl, actualCacheControl)
@@ -253,6 +257,8 @@ func TestCategoryPage_ErrorOnNoPanels(t *testing.T) {
 	silenceLogrus(t)
 	originalArticlesEnv, articlesEnvIsSet := os.LookupEnv("ARTICLES")
 	os.Setenv("ARTICLES", "dummy-test-articles-table-for-categoryerror")
+	// Hermetic: the dummy table does not exist on the fake (no articles).
+	useFakeDynamo(t, nil, "Test-Articles")
 	defer func() {
 		if articlesEnvIsSet {
 			os.Setenv("ARTICLES", originalArticlesEnv)
@@ -324,7 +330,8 @@ func TestCategoryPage_MissingCategoryParam(t *testing.T) {
 
 func TestCategoryPage_RealPanels(t *testing.T) {
 	silenceLogrus(t)
-	os.Setenv("ARTICLES", "Test-Articles")
+	useFakeDynamo(t, []ddbfake.Record{ddbfake.Article(2, "Two", "standard", "Disciplines")})
+	t.Setenv("ARTICLES", "Test-Articles")
 
 	dummyTemplates := map[string]string{
 		"index.html": "<html><head><title>{{.title}}</title></head><body>Category: {{.category}} {{if .payload}}Have Payload{{else}}No Payload{{end}}</body></html>",
@@ -479,6 +486,8 @@ func TestArticlePage_ArticleNotFound(t *testing.T) {
 	silenceLogrus(t)
 	originalArticlesEnv, articlesEnvIsSet := os.LookupEnv("ARTICLES")
 	os.Setenv("ARTICLES", "dummy-test-articles-table-for-articlenotfound")
+	// Hermetic: the source answers, and has no article 9999.
+	useFakeDynamo(t, []ddbfake.Record{ddbfake.Article(2, "Two", "standard", "Disciplines")})
 	defer func() {
 		if articlesEnvIsSet {
 			os.Setenv("ARTICLES", originalArticlesEnv)
@@ -527,12 +536,14 @@ func TestArticlePage_InvalidPostType(t *testing.T) {
 
 	router.GET("/article/:article_id", ArticlePage)
 
+	// Hermetic: article 1 exists and is a quote.
+	useFakeDynamo(t, []ddbfake.Record{ddbfake.Article(1, "A quote", "quote", "Disciplines")})
 	req, _ := http.NewRequest(http.MethodGet, "/article/1", nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, req)
 
-	if recorder.Code != http.StatusUnauthorized && recorder.Code != http.StatusNotFound {
-		t.Errorf("Expected status %d (or %d if article 1 not found/misconfigured); got %d. Response body: %s", http.StatusUnauthorized, http.StatusNotFound, recorder.Code, recorder.Body.String())
+	if recorder.Code != http.StatusUnauthorized {
+		t.Errorf("Expected status %d for a quote post; got %d. Response body: %s", http.StatusUnauthorized, recorder.Code, recorder.Body.String())
 	}
 
 	if recorder.Code == http.StatusUnauthorized {
@@ -571,7 +582,7 @@ func TestAboutPage_Simple(t *testing.T) {
 		t.Errorf("Expected body to contain %q, got %q", expectedBodySubstring, recorder.Body.String())
 	}
 
-	expectedCacheControl := "public, max-age=31536000"
+	expectedCacheControl := HomeCacheControl
 	actualCacheControl := recorder.Header().Get("Cache-Control")
 	if actualCacheControl != expectedCacheControl {
 		t.Errorf("Expected Cache-Control header %q, got %q", expectedCacheControl, actualCacheControl)
@@ -671,13 +682,10 @@ func TestCreateAWSConfig(t *testing.T) {
 func TestCreateDynamoDBClient_Success(t *testing.T) {
 	silenceLogrus(t)
 
-	// Set up AWS credentials for testing
-	os.Setenv("AWS_ACCESS_KEY_ID", "test_access_key")
-	os.Setenv("AWS_SECRET_ACCESS_KEY", "test_secret_key")
-	defer func() {
-		os.Unsetenv("AWS_ACCESS_KEY_ID")
-		os.Unsetenv("AWS_SECRET_ACCESS_KEY")
-	}()
+	// Set up AWS credentials for testing; t.Setenv restores the originals,
+	// so later tests keep the credentials the run started with.
+	t.Setenv("AWS_ACCESS_KEY_ID", "test_access_key")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "test_secret_key")
 
 	client, err := createDynamoDBClient(context.Background())
 
@@ -772,17 +780,14 @@ func TestArticlePage_ValidArticleID(t *testing.T) {
 
 	router.GET("/article/:article_id", ArticlePage)
 
-	// Test with a valid numeric article ID (will fail at DynamoDB call but tests validation)
+	// Hermetic: article 1 exists as a standard post.
+	useFakeDynamo(t, []ddbfake.Record{ddbfake.Article(1, "One", "standard", "Disciplines")})
 	req, _ := http.NewRequest(http.MethodGet, "/article/1", nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, req)
 
-	// The request should proceed past ID validation and hit AWS error or article retrieval
-	// Status could be 500 (AWS error), 404 (not found), or 401 (invalid post type)
-	if recorder.Code != http.StatusInternalServerError &&
-		recorder.Code != http.StatusNotFound &&
-		recorder.Code != http.StatusUnauthorized {
-		t.Errorf("Expected status 500, 404, or 401 for valid ID format, got %d. Response: %s", recorder.Code, recorder.Body.String())
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "One") {
+		t.Errorf("Expected status 200 with the article for a valid ID, got %d. Response: %s", recorder.Code, recorder.Body.String())
 	}
 }
 
@@ -808,8 +813,13 @@ func TestCategoryPage_ValidCategory(t *testing.T) {
 
 	router.GET("/category/:category", CategoryPage)
 
-	// Test with categories that should pass validation but likely won't have data
 	testCases := []string{"technology", "programming", "web-development"}
+	// Hermetic: one article in each category.
+	useFakeDynamo(t, []ddbfake.Record{
+		ddbfake.Article(1, "One", "standard", "technology"),
+		ddbfake.Article(2, "Two", "standard", "programming"),
+		ddbfake.Article(3, "Three", "standard", "web-development"),
+	})
 
 	for _, category := range testCases {
 		t.Run("Category_"+category, func(t *testing.T) {
@@ -817,11 +827,8 @@ func TestCategoryPage_ValidCategory(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, req)
 
-			// Should either succeed with empty results or fail at AWS level
-			if recorder.Code != http.StatusOK &&
-				recorder.Code != http.StatusNotFound &&
-				recorder.Code != http.StatusInternalServerError {
-				t.Errorf("Expected status 200, 404, or 500 for category %s, got %d. Response: %s", category, recorder.Code, recorder.Body.String())
+			if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "Category: "+category) {
+				t.Errorf("Expected status 200 for category %s, got %d. Response: %s", category, recorder.Code, recorder.Body.String())
 			}
 		})
 	}

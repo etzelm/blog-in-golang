@@ -7,10 +7,11 @@ const NavBar = ({ loggedIn, user, onLoginSuccess, onLoginError, onSignOut, authL
       <Container>
         <Navbar.Brand href="/realtor">realtor webpage.</Navbar.Brand>
         <Navbar.Toggle aria-controls="responsive-navbar-nav" />
-        <Navbar.Collapse>
+        <Navbar.Collapse id="responsive-navbar-nav">
           <Nav>
             <Nav.Link href="/realtor/search">Search Listings</Nav.Link>
             <Nav.Link href="/realtor/new">List Your Property</Nav.Link>
+            <Nav.Link href="/article/3">Blog</Nav.Link>
           </Nav>
           <Nav className="ml-auto">
             {loggedIn ? (

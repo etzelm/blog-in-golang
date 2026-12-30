@@ -14,9 +14,16 @@
 # session's exported environment, set by the deploy job before `up -d`.
 services:
   blog-in-golang:
-    image: blog:latest
+    image: blog:${BLOG_TAG:-latest}
     container_name: blog-in-golang
     restart: unless-stopped
+    # Rotate container logs so they cannot fill the host disk (the json-file
+    # driver keeps them forever by default).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     # Cap memory so a leak/runaway restarts THIS container instead of tripping
     # the host OOM-killer (the GCP box has only ~1 GB RAM). The binary idles at
     # ~20 MiB, so 512m is generous headroom; memswap_limit allows 512m of swap
@@ -32,6 +39,9 @@ services:
       AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID}"
       AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY}"
       ENV_NAME: "gcp"
+      # Soft heap target below mem_limit, so the Go runtime collects harder
+      # before the kernel kills the container.
+      GOMEMLIMIT: "400MiB"
       ARTICLES: "Live-Articles"
       DEPLOYMENT: "GCP"
       DOMAIN: "gcp.mitchelletzel.com"

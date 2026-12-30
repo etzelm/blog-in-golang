@@ -1,26 +1,12 @@
 <!--response.html-->
-
-<!--Embed the header.html template at this location-->
 {{ template "header.html" .}}
 
-        <!-- site content
-        ================================================== -->
-        <div class="s-content content">
-            <main class="row content__page">
-                
-                <section class="column large-full entry format-standard">
+        <section class="container status">
+            <span class="status-code">Message sent</span>
+            <img src="/public/images/awesome.png" alt="Kitty" height="225" width="300">
+            <h1>You're Awesome!!!</h1>
+            <p>Thanks for reaching out to me, I'll be in touch as soon as I get around to reading the DynamoDB table!</p>
+            <div class="cta-row"><a class="btn" href="/">Back to the résumé</a><a class="btn btn-ghost" href="/posts">Read the posts</a></div>
+        </section>
 
-                    <div align="center">
-                        <img src="https://files.mitchelletzel.com/public/images/awesome.png" alt="Kitty" height="225" width="300">
-                        <h2>You're Awesome!!!</h2>
-                        Thanks for reaching out to me, I'll be in touch as soon as I get around to reading the DynamoDB table!
-                    </div>
-
-                </section>
-
-            </main>
-
-        </div> <!-- end s-content -->
-
-<!--Embed the footer.html template at this location-->
 {{ template "footer.html" .}}

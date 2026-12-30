@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { validSmoke, smokeScene, smokeLight, smokeFog, WEIGHT, MAX_SMOKE_MS } from "../../../blog/public/js/terrain/smoke.js";
+
+const NOW = Date.parse("2026-12-27T00:47:00Z");
+const H = 3600000;
+const iso = (ms) => new Date(ms).toISOString();
+const raw = (o = {}) => ({ source: "hms", density: "medium", bend: "heavy", coverage: 0.5, time: iso(NOW - H), stale: false, credit: "x", ...o });
+
+describe("validSmoke", () => {
+  it("keeps a good field, cut to what the scene reads", () => {
+    expect(validSmoke(raw(), NOW, false)).toEqual({ density: "medium", bend: "heavy", coverage: 0.5, time: iso(NOW - H), stale: false });
+    expect(validSmoke(raw({ stale: true }), NOW, false).stale).toBe(true);
+  });
+  it("keeps 'none' without a time", () => {
+    expect(validSmoke(raw({ density: "none", bend: "none", time: undefined }), NOW, false)).toEqual({ density: "none", bend: "none", coverage: 0.5, time: null, stale: false });
+  });
+  it("drops wrong shapes, values, old and future analyses", () => {
+    for (const o of [{ source: "airnow" }, { density: "thick" }, { bend: 3 }, { coverage: 2 }, { coverage: -0.1 }, { coverage: "0.5" }, { time: "x" }, { time: "2026-12-27T00:00:00.000000000000000000000Z" }, { time: "1999-12-31T00:00:00Z" }, { time: 5 }, { time: iso(NOW + 6 * 60000) }, { time: iso(NOW - MAX_SMOKE_MS - 1) }]) {
+      expect(validSmoke(raw(o), NOW, false), JSON.stringify(o)).toBeNull();
+    }
+    expect(validSmoke(null, NOW, false)).toBeNull();
+    expect(validSmoke([], NOW, false)).toBeNull();
+    // recorded fixtures keep their age
+    expect(validSmoke(raw({ time: iso(NOW - 13 * H) }), NOW, true)).not.toBeNull();
+  });
+});
+
+describe("smokeScene", () => {
+  const on = { enabled: true, mode: "now", zone: "America/Los_Angeles" };
+  it("is clear when off, at another moment, without data or without smoke", () => {
+    expect(smokeScene({ smoke: validSmoke(raw(), NOW) }, { enabled: false })).toEqual({ k: 0, line: "", state: "off" });
+    expect(smokeScene({ smoke: validSmoke(raw(), NOW) }, { enabled: true, mode: "dusk" }).state).toBe("moment");
+    expect(smokeScene(null, on)).toEqual({ k: 0, line: "", state: "missing" });
+    expect(smokeScene({ smoke: validSmoke(raw({ density: "none" }), NOW) }, on)).toEqual({ k: 0, line: "", state: "none" });
+  });
+  it("scales the haze by density and coverage and names smoke aloft in the readout", () => {
+    const a = smokeScene({ smoke: validSmoke(raw(), NOW) }, on);
+    expect(a.state).toBe("medium");
+    expect(a.k).toBeCloseTo(WEIGHT.medium * 0.75, 9);
+    expect(a.line).toBe("smoke aloft: medium (NOAA HMS, 3:47 PM)");
+    expect(smokeScene({ smoke: validSmoke(raw({ density: "heavy", coverage: 1 }), NOW) }, { enabled: true }).k).toBeCloseTo(0.9, 9);
+    expect(smokeScene({ smoke: validSmoke(raw({ stale: true }), NOW) }, on).line).toMatch(/\(stale\)$/);
+    expect(WEIGHT).toEqual({ none: 0, light: 0.3, medium: 0.6, heavy: 0.9 });
+  });
+});
+
+describe("smokeLight and smokeFog", () => {
+  const L = { zenith: [0.2, 0.4, 0.8], horizon: [0.6, 0.7, 0.9], fog: [0.6, 0.7, 0.85], sun: [1, 1, 1], sunK: 1, stars: 1, amb: [0.3, 0.3, 0.3] };
+  it("changes nothing without smoke", () => {
+    expect(smokeLight(L, 0)).toBe(L);
+    expect(smokeFog([12, 0.014], 0)).toEqual([12, 0.014]);
+  });
+  it("dulls and warms the sky, weakens and reddens the sun, hides stars, keeps brightness", () => {
+    const S = smokeLight(L, 0.9);
+    // warmer: red over blue grows
+    expect(S.horizon[0] / S.horizon[2]).toBeGreaterThan(L.horizon[0] / L.horizon[2]);
+    const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    // darker, never brighter
+    expect(lum(S.horizon)).toBeLessThan(lum(L.horizon));
+    expect(S.sun[2]).toBeLessThan(S.sun[0]);
+    expect(S.sun[0]).toBeCloseTo(1 - 0.35 * 0.9, 9);
+    expect(S.sunK).toBeCloseTo(0.55, 9);
+    expect(S.stars).toBeCloseTo(0.28, 9);
+    expect(S.amb).toBe(L.amb);
+  });
+  it("brings the haze nearer and thicker", () => {
+    const [a, b] = smokeFog([12, 0.014], 0.5);
+    expect(a).toBeCloseTo(12 * (1 - 0.45 * 0.5), 9);
+    expect(b).toBeCloseTo(0.014 * (1 + 1.6 * 0.5), 9);
+  });
+});
