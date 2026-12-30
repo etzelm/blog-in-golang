@@ -627,7 +627,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (starsUp) renderer.setPlanets(planetData(planets));
       st.planetsUp = starsUp ? planetsUp(planets, starFrame(ms), st.lim.lim).join(" ") : "";
     }
-    const glow = freeze ? 0 : firstLight(sec) * (1 - st.sky.dayK);
+    const glow = freeze ? 0 : firstLight(sec, st.sky.sun.alt) * (1 - st.sky.dayK);
     // the sky's colours from the atmosphere model; the lowest tier bakes a small table
     const L = { ...atmosphere(resolveSky(st.sky, shot.dusk, glow), st.sky.sun, shot.dusk * st.sky.dayK, DUSK_DIR, st.tier < 2, freeze && !freeze.animate ? undefined : now), ...effects(st.sky) };
     st.bakeDue = !st.baked || L.bake.some((d, i) => angle(d, st.baked[i]) > Math.max(BAKE_DEG, TIERS[st.tier].rebakeDeg));
