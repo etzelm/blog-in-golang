@@ -11,13 +11,14 @@ const snap = (o = {}) => ({ v: 1, status: "live", now: iso(NOW), bend: { name: "
 const page = (extra = "") => MARKUP.replace('data-world-animate="0"', 'data-world-animate="1" data-world-weather="1"' + extra)
   .replace("<p data-world-hud></p>", '<p data-world-hud></p><p data-world-wx-text hidden></p>');
 
-async function boot({ vistas = 0, tier = 3, extra = "", body = snap(), grid = { low: [3, 4.5, 30] } } = {}) {
+async function boot({ vistas = 0, tier = 3, extra = "", body = snap(), grid = { low: [3, 4.5, 30] }, hold } = {}) {
   const asked = [];
+  let answer;
   const t = build({
     html: page(extra) + '<div class="vista" data-near></div>'.repeat(vistas), store: { "terrain-freeze": JSON.stringify({ y: 1, animate: true }), "terrain-quality": tier > 1 ? "high" : "low" },
     fetchOver: {
       "/api/weather": () => Promise.resolve({ ok: true, json: async () => body }),
-      "/api/clouds": () => { asked.push(1); return Promise.resolve(grid ? { ok: true, status: 200, arrayBuffer: async () => gridBody({ time: iso(NOW - 360000), ...grid }) } : { ok: true, status: 204 }); },
+      "/api/clouds": () => { asked.push(1); const r = grid ? { ok: true, status: 200, arrayBuffer: async () => gridBody({ time: iso(NOW - 360000), ...grid }) } : { ok: true, status: 204 }; return hold ? new Promise((ok) => { answer = () => ok(r); }) : Promise.resolve(r); },
     },
   });
   const short = t.win.setTimeout;
@@ -34,7 +35,7 @@ async function boot({ vistas = 0, tier = 3, extra = "", body = snap(), grid = { 
     }
   };
   await go();
-  return { ...t, w, asked, go };
+  return { ...t, w, asked, go, answer: () => answer() };
 }
 const text = (t) => t.doc.querySelector("[data-world-wx-text]").textContent;
 const shaded = (t) => t.calls("uniform1f").filter((c) => c[1] && c[1].name === "uShadeOn").at(-1)[2];
@@ -52,6 +53,18 @@ describe("clouds as volumes in the world", () => {
     await t.go(2);
     expect(shaded(t)).toBe(0);
     expect(text(t)).toContain("cloud cover: forecast");
+    t.w.stop("test");
+  });
+  it("lays the view with the sheet over the scene when the volumes come in", async () => {
+    const drawn = [];
+    const t = await boot({ hold: true });
+    const real = HTMLCanvasElement.prototype.getContext;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (kind) {
+      return kind === "2d" ? { drawImage: (...a) => drawn.push([a[0].className, t.root.dataset.worldCloudVolumes || "none"]) } : real.call(this, kind);
+    });
+    t.answer();
+    await vi.waitFor(async () => { await t.go(1); expect(t.root.dataset.worldCloudVolumes).toBe("live"); });
+    expect(drawn).toEqual([["world-canvas", "none"]]);
     t.w.stop("test");
   });
   it("takes the camera under a low deck, by the deck's own base", async () => {

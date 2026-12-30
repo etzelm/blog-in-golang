@@ -7,7 +7,7 @@ export const FADE_MS = 20000;
 export const FEED_TIMEOUT_MS = 10000;
 const POLL_MS = 60, BUILD_MS = 20000;
 
-export function createFeed({ win, renderer, later, onChange, url, ground, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
+export function createFeed({ win, renderer, later, before, onChange, url, ground, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
   const s = { state: "off", cur: null, next: null, since: 0, busy: null, lib: null };
   const drop = () => {
     if (s.cur) renderer.setVolumes(null);
@@ -72,8 +72,11 @@ export function createFeed({ win, renderer, later, onChange, url, ground, load =
     if (!d || (s.cur && d.time <= (s.next || s.cur).time)) return;
     if (s.next) s.cur = s.next;
     const first = !s.cur;
-    if (first) s.cur = d;
-    else s.next = d;
+    // the first grid takes the flat sheet's place
+    if (first) {
+      before();
+      s.cur = d;
+    } else s.next = d;
     s.since = win.performance.now();
     renderer.setVolumes(s.cur, first ? null : d);
     say("live");

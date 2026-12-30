@@ -14,7 +14,7 @@ function rig(o = {}) {
   const renderer = { addVolumes: vi.fn(), setVolumes: vi.fn(), compiled: vi.fn(() => true), ...o.renderer };
   const win = { performance: { now: () => now }, AbortController, setTimeout: (f, ms) => timers.push([f, ms]), clearTimeout: (id) => { timers[id - 1] = null; }, fetch: vi.fn((url, opt) => { const a = answers.shift(); return typeof a === "function" ? a(opt) : Promise.resolve(a); }) };
   const said = [];
-  const feed = createFeed({ win, renderer, later: (f) => { now += 60; Promise.resolve().then(f); }, onChange: () => said.push(feed.state()), url: "/api/clouds", load: o.load || (async () => [{}, lib]) });
+  const feed = createFeed({ win, renderer, later: (f) => { now += 60; Promise.resolve().then(f); }, before: () => said.push("before"), onChange: () => said.push(feed.state()), url: "/api/clouds", load: o.load || (async () => [{}, lib]) });
   const ask = (a) => { answers.push(a); return feed.ask(); };
   return { feed, renderer, win, said, ask, timers, pass: (ms) => { now += ms; } };
 }
@@ -32,7 +32,7 @@ describe("the cloud feed", () => {
     await t.ask(ok(deck));
     await t.ask(ok(next));
     expect(load).toHaveBeenCalledTimes(1);
-    expect(t.said).toEqual(["live", "live"]);
+    expect(t.said).toEqual(["before", "live", "live"]);
     expect(t.win.fetch.mock.calls[0][0]).toBe("/api/clouds");
   });
   it("fades a new scan in and then lets the old one go", async () => {
@@ -127,7 +127,7 @@ describe("the cloud feed", () => {
   });
   it("loads its own code by default", async () => {
     const t = rig();
-    const feed = createFeed({ win: t.win, renderer: t.renderer, later: (f) => f(), onChange: () => {}, url: "/x" });
+    const feed = createFeed({ win: t.win, renderer: t.renderer, later: (f) => f(), before: () => {}, onChange: () => {}, url: "/x" });
     t.win.fetch.mockResolvedValueOnce(ok(deck));
     await feed.ask();
     expect(feed.state()).toBe("live");
