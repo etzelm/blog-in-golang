@@ -464,6 +464,8 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
   return mix(wet, ice, kind.x);
 }
 // how far z is over or under a layer (km); far where it has no cloud
+// under a hole the cloud beside it may be near: not over it in one stride
+float hole(vec3 c, float up) { return 0.5 * max(c.y - c.x, 0.2) / (abs(up) + 0.07); }
 float apart(vec3 c, float z) { return c.z < 0.02 ? 9.0 : max(max(c.x - 0.28 - z, z - c.y), 0.0); }
 // a slow wave in the underside, a few hundred metres at most
 float dip(vec2 p, vec3 c, float cell, float ds) { return (nz(vec3(p, 1.7), cell, ds).a - 0.5) * min(0.55, 0.45 * (c.y - c.x)); }
@@ -473,20 +475,23 @@ float dip(vec2 p, vec3 c, float cell, float ds) { return (nz(vec3(p, 1.7), cell,
 // satellite's finest picture shows it uneven (kind.w)
 vec4 puffs(vec4 kind, float tau) { return vec4(kind.x, max(kind.y, kind.w * (1.0 - kind.x) * (1.0 - smoothstep(0.4, 2.5, tau))), kind.zw); }
 float fibres(float base) { return smoothstep(4.0, 6.5, base); }
+// the thinnest veil fades out: a cut would show the steps the grid is stored in
+// as square corners
+float thinOut(vec3 c) { return c.z * smoothstep(0.02, 0.045, c.z); }
 // density of one layer (1/km) at P
 float densU(vec3 P, vec3 c, float ds, bool all, out float h) {
   vec4 kind = vec4(uKindU.x * fibres(c.x), uKindU.yzw);
   float b = c.x + dip(P.xy - uBlow.xy, c, 19.0, ds);
   h = (P.z - b) / (c.y - b);
   if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
-  return c.z / (c.y - c.x) * shapeOf(P, h, c, puffs(kind, c.z), uFlow.xy, uBlow.xy, ds, all);
+  return thinOut(c) / (c.y - c.x) * shapeOf(P, h, c, puffs(kind, c.z), uFlow.xy, uBlow.xy, ds, all);
 }
 // waves smooth the cloud over the range, not the low deck in the basins
 float densL(vec3 P, vec3 c, float ds, bool all, out float h) {
   float b = c.x + dip(P.xy - uBlow.zw, c, 11.0, ds);
   h = (P.z - b) / (c.y - b);
   if (c.z < 0.02 || h <= 0.0 || h >= 1.0) return 0.0;
-  return c.z / (c.y - c.x) * shapeOf(P, h, c, puffs(uKindL * vec4(1.0, 1.0, smoothstep(2.6, 4.0, c.y), 1.0), c.z), uFlow.zw, uBlow.zw, ds, all);
+  return thinOut(c) / (c.y - c.x) * shapeOf(P, h, c, puffs(uKindL * vec4(1.0, 1.0, smoothstep(2.6, 4.0, c.y), 1.0), c.z), uFlow.zw, uBlow.zw, ds, all);
 }
 float enc(float tau) { return clamp(log2(1.0 + tau * 10.0) / 11.0, 0.0, 1.0); }
 float dec(float v) { return (exp2(v * 11.0) - 1.0) * 0.1; }
@@ -801,8 +806,8 @@ void main() {
       float least = min(ds, 0.4 * max(min(cu.y - cu.x, cl.y - cl.x), 0.2) / (abs(up) + 0.07));
       float side = 1.2 + 0.12 * length(far2), steep = abs(up) + 0.9;
       float hop = max(least, 0.8 * min(
-        cu.z < 0.02 ? max(textureLod(uUk, gridUv(P.xy - uMove.xy), 0.0).g * 63.75, 0.3 + 0.022 * t) : min(apart(cu, P.z) / steep, side),
-        cl.z < 0.02 ? max(textureLod(uLk, gridUv(P.xy - uMove.zw), 0.0).g * 63.75, 0.3 + 0.022 * t) : min(apart(cl, P.z) / steep, side)));
+        cu.z < 0.02 ? max(textureLod(uUk, gridUv(P.xy - uMove.xy), 0.0).g * 63.75, min(0.3 + 0.022 * t, hole(cu, up))) : min(apart(cu, P.z) / steep, side),
+        cl.z < 0.02 ? max(textureLod(uLk, gridUv(P.xy - uMove.zw), 0.0).g * 63.75, min(0.3 + 0.022 * t, hole(cl, up))) : min(apart(cl, P.z) / steep, side)));
       came = hop > ds * 1.5 && t >= slow ? hop * (0.85 + 0.15 * jit) : 0.0;
       t += came > 0.0 ? came : hop;
       continue;
