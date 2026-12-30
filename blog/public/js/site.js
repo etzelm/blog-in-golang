@@ -282,6 +282,23 @@ export function initSliders(doc, win) {
   }).filter(Boolean);
 }
 
+/* ---------- contact form: the red border, for screen readers ---------- */
+// The styles mark a wrong field with :user-invalid, which only the eye gets.
+// aria-invalid says the same, from the same moments on.
+export function initForm(doc) {
+  const form = $("#contactForm", doc);
+  if (!form) return null;
+  const mark = (e) => {
+    if (e.target.validity.valid) e.target.removeAttribute("aria-invalid");
+    else e.target.setAttribute("aria-invalid", "true");
+  };
+  form.addEventListener("change", mark);
+  form.addEventListener("input", (e) => { if (e.target.hasAttribute("aria-invalid")) mark(e); });
+  // a try to send names every wrong field; the event does not bubble
+  form.addEventListener("invalid", mark, true);
+  return form;
+}
+
 /* ---------- command palette (button, Cmd/Ctrl+K) ---------- */
 export const PALETTE_ITEMS = [
   { group: "Pages", title: "Home", hint: "/", href: "/", icon: "page" },
@@ -455,6 +472,7 @@ export function init(doc, win) {
     toc: g("toc", () => initToc(doc, win)),
     copy: g("copy", () => initCopy(doc, win)),
     sliders: g("sliders", () => initSliders(doc, win)),
+    form: g("form", () => initForm(doc)),
     palette: g("palette", () => initPalette(doc, win)),
   };
 }
