@@ -3,10 +3,12 @@ package handlers
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -35,14 +37,11 @@ func TestContactNames(t *testing.T) {
 		if !strings.HasSuffix(r.Header.Get("X-Amz-Target"), ".PutItem") || in.TableName != "Contact" {
 			t.Errorf("asked for %s on %q", r.Header.Get("X-Amz-Target"), in.TableName)
 		}
-		for k, v := range in.Item {
-			if strings.EqualFold(k, "name") {
-				stored = v["S"]
-			}
-			if strings.EqualFold(k, "email") {
-				email = v["S"]
-			}
+		// exactly the names the table knows, "name" its key
+		if got := slices.Sorted(maps.Keys(in.Item)); !slices.Equal(got, []string{"email", "message", "name", "number", "robot", "website"}) {
+			t.Errorf("stored under %v", got)
 		}
+		stored, email = in.Item["name"]["S"], in.Item["email"]["S"]
 		_, _ = w.Write([]byte("{}"))
 	}))
 	defer srv.Close()
