@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { decode, heightAt, HEADER_BYTES } from "../../../blog/public/js/terrain/format.js";
+import { decode, decoding, heightAt, HEADER_BYTES, withTown } from "../../../blog/public/js/terrain/format.js";
 import { buildMesh, chunksFor, frustum, inView, meshOf, CHUNK, ERROR_PX, STRIDES } from "../../../blog/public/js/terrain/mesh.js";
 import { lookAt, multiply, perspective } from "../../../blog/public/js/terrain/mat.js";
-import { bin, trn } from "./data.js";
+import { bin, packed, trn } from "./data.js";
 
 describe("format.decode", () => {
   it("decodes deltas: first cell absolute, column 0 against the cell above, others against the left", () => {
@@ -30,6 +30,35 @@ describe("format.decode", () => {
       expect(Math.min(...t.heights)).toBeGreaterThanOrEqual(t.minM - 1);
       expect(Math.max(...t.heights)).toBeLessThanOrEqual(t.maxM + t.stepM);
     }
+  });
+});
+
+describe("packed grids", () => {
+  const bumps = (n, wild) => Array.from({ length: n }, (_, i) => ((i * 7919) % 13) - 6 + (i % 97 === 0 ? wild : i % 97 === 1 ? -wild : 0));
+
+  it("give the heights of the plain ones, whatever the shape", () => {
+    for (const [w, h, wild] of [[1, 1, 0], [9, 1, 3], [1, 9, 3], [2, 2, 9], [40, 31, 0], [40, 31, 3000]]) {
+      const plain = trn(w, h, [500, ...bumps(w * h - 1, wild)]);
+      const small = packed(plain);
+      expect(decode(small), `${w}x${h}`).toEqual(decode(plain));
+      if (w * h > 1000) expect(small.byteLength).toBeLessThan(plain.byteLength);
+    }
+  });
+
+  it("can be read a few rows at a time", () => {
+    const small = packed(trn(3, 60, [500, ...bumps(179, 0)]));
+    const it = decoding(small);
+    let n = 0, s = it.next();
+    for (; !s.done; s = it.next()) n++;
+    expect(n).toBe(2);
+    expect(s.value).toEqual(decode(small));
+  });
+
+  it("refuse a cell no writer makes, and a grid without cells", () => {
+    const bad = new Uint8Array(packed(trn(3, 3, [500, ...bumps(8, 0)])));
+    expect(() => decode(new Uint8Array([...bad.slice(0, 56), ...new Array(60).fill(255)]).buffer)).toThrow("bad cell");
+    bad[6] = 0;
+    expect(() => decode(bad.buffer)).toThrow("bad size");
   });
 });
 

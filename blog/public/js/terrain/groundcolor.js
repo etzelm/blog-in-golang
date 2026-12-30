@@ -39,7 +39,7 @@ export function season(ms) {
 
 // the mean ground colour and height (km) of the map's west and east edges, for
 // the land drawn beyond them (shaders.js beyond); measured from the picture
-export const EDGES = { west: { rgb: [0.183, 0.243, 0.17], km: 0.76 }, east: { rgb: [0.473, 0.44, 0.382], km: 1.2 } };
+export const EDGES = { west: { rgb: [0.236, 0.281, 0.217], km: 0.76 }, east: { rgb: [0.394, 0.36, 0.311], km: 1.2 } };
 
 // a mean tree (km) and the sizes on screen (pixels) between which the far trees
 // (trees.js) melt into the ground colour

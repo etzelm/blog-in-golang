@@ -1,10 +1,10 @@
 // Command landcover pulls land cover (Annual NLCD 2024, LANDFIRE 2024
 // vegetation types) and one orthoimage of the terrain box once (-fetch) and
-// turns the saved files into blog/public/terrain/landcover.bin (-src).
+// turns the saved files into blog/dev/ground/landcover.bin (-src).
 // Examples, from the blog directory:
 //
 //	go run ./dev/cmd/landcover -fetch ../dl/landcover
-//	go run ./dev/cmd/landcover -src ../dl/landcover -out public/terrain/landcover.bin
+//	go run ./dev/cmd/landcover -src ../dl/landcover -out dev/ground/landcover.bin
 package main
 
 import (
