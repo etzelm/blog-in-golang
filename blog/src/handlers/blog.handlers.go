@@ -8,11 +8,13 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/etzelm/blog-in-golang/src/pagecache"
 	"github.com/etzelm/blog-in-golang/src/pulls"
@@ -319,12 +321,22 @@ func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 			return
 		}
 
+		// The name is in the table's key, and a plain write replaces what is
+		// stored under the same key without a word. So write only where nothing
+		// is, and give a second message from the same name its time as well.
 		input := &dynamodb.PutItemInput{
-			Item:      av,
-			TableName: aws.String("Contact"),
+			Item:                     av,
+			TableName:                aws.String("Contact"),
+			ConditionExpression:      aws.String("attribute_not_exists(#name)"),
+			ExpressionAttributeNames: map[string]string{"#name": "name"},
 		}
 
 		_, err = dbSvc.PutItem(ctx, input)
+		var taken *types.ConditionalCheckFailedException
+		if errors.As(err, &taken) {
+			av["name"] = &types.AttributeValueMemberS{Value: form.Name + time.Now().UTC().Format(" (2006-01-02 15:04:05.000000 UTC)")}
+			_, err = dbSvc.PutItem(ctx, input)
+		}
 
 		if err != nil {
 			log.Error("Got error calling PutItem:")
