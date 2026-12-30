@@ -34,6 +34,9 @@ test.describe("realtor demo", () => {
     // the note wraps beside the name; it does not push the menu to a second line
     const bar = await page.locator("nav.navbar").boundingBox();
     expect(bar.height).toBeLessThanOrEqual(72);
+    // nor does it grow over the page on the smallest phones
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect((await page.locator("nav.navbar").boundingBox()).height).toBeLessThanOrEqual(72);
   });
 
   test("the bar leads back to the home page", async ({ page, isMobile }) => {
