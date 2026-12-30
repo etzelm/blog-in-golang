@@ -36,6 +36,14 @@ describe('Home Component', () => {
     expect(tiles.length).toBe(0);
   });
 
+  it('has a title and one heading per home for a screen reader', async () => {
+    const { listings } = await import('../../../test-data');
+    fetchMock.mockImplementation(() => Promise.resolve({ json: () => Promise.resolve(listings), ok: true }));
+    render(<BrowserRouter><Home /></BrowserRouter>);
+    expect(screen.getByRole('heading', { level: 1, name: 'Listings' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(5));
+  });
+
   it('renders listings when API returns data', async () => {
     const { listings } = await import('../../../test-data');
     fetchMock.mockImplementation(() =>

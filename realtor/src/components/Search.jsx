@@ -155,6 +155,7 @@ export default class Search extends React.Component {
 
         return (
             <div style={homeStyle}>
+                <h1 className="sr-only">Search Listings</h1>
                 <br/><br/><br/>
                 <Card style={cardStyle}>
                     <Form onSubmit={this.onSubmit}>
