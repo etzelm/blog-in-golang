@@ -113,7 +113,7 @@ test.describe("a low laptop window", () => {
 // Around a setting sun two colours ran into their stops: a neon yellow patch.
 test.describe("a clear sunset", () => {
   test.use({ reducedMotion: "no-preference", viewport: { width: 2300, height: 970 } });
-  test("is no neon yellow @no-wk", async ({ page }) => {
+  test("is no neon yellow @desktop-only @no-wk", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1,"time":"2026-08-01T03:22:00Z"}'));
     await page.goto("/");
     await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
