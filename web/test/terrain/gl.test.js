@@ -115,6 +115,9 @@ describe("createRenderer", () => {
     const strip = called(gl, "drawArrays").find((c) => c[1] === "TRIANGLE_STRIP");
     expect(strip.slice(1)).toEqual(["TRIANGLE_STRIP", 0, 4]);
     expect(called(gl, "uniform1f").find((c) => c[1].name === "uProgress")[2]).toBe(0.5);
+    // faint where a ridge hides it, whole where it is in view
+    const order = gl.calls.filter(([n, a]) => n === "depthFunc" || (n === "uniform1f" && a.name === "uSeen") || (n === "drawArrays" && a === "TRIANGLE_STRIP")).map(([n, a, b]) => (n === "depthFunc" ? a : n === "uniform1f" ? b : "strip"));
+    expect(order.slice(-6)).toEqual(["GREATER", 0.35, "strip", "LEQUAL", 1, "strip"]);
     gl.calls.length = 0;
     r.draw(frame({ route: 0 }), L);
     expect(called(gl, "drawArrays").find((c) => c[1] === "TRIANGLE_STRIP")).toBeUndefined();

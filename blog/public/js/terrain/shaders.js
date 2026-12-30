@@ -800,10 +800,11 @@ void main() { vK = aK; gl_Position = uMVP * vec4(aPos.x, aPos.y * uExag + 0.012,
 const routeFS = `
 uniform vec3 uRouteCol;
 uniform float uProgress;
+uniform float uSeen;
 varying float vK;
 void main() {
   float done = step(vK, uProgress);
-  gl_FragColor = vec4(uRouteCol * mix(0.55, 1.0, done), 1.0);
+  gl_FragColor = vec4(uRouteCol * mix(0.55, 1.0, done), uSeen);
 }`;
 
 
