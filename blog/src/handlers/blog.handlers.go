@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"html/template"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -277,6 +276,12 @@ func rightAnswer(answer, sum int) bool {
 	return answer == sum || (before != 0 && answer == before)
 }
 
+// contactName is a person's name as they write it: letters of any language with
+// their accents (and the joiners some scripts spell with), numbers, spaces,
+// hyphens, both apostrophes and periods, with a letter or a number among
+// them. The pattern in templates/contact.html says the same to the browser.
+var contactName = regexp.MustCompile(`^[\p{L}\p{M}\x{200C}\x{200D}0-9\p{Zs}.'’-]*[\p{L}0-9][\p{L}\p{M}\x{200C}\x{200D}0-9\p{Zs}.'’-]*$`)
+
 // ContactResponse : Saves the user's data in DynamoDB and displays static response.html
 func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 	fn := func(c *gin.Context) {
@@ -292,10 +297,8 @@ func ContactResponse(numOne *int, numTwo *int) gin.HandlerFunc {
 			return
 		}
 
-		name := template.HTMLEscapeString(form.Name)
-		m, err := regexp.MatchString("^[ a-zA-Z0-9]+( +[a-zA-Z0-9]+)*$", name)
-		if err != nil || !m {
-			renderErrorPage(c, 401, "401 (Unauthorized)", "Name should contain only alphanumeric characters & spaces!")
+		if !contactName.MatchString(form.Name) {
+			renderErrorPage(c, 401, "401 (Unauthorized)", "Name can have letters, numbers, spaces, hyphens, apostrophes and periods only.")
 			return
 		}
 
