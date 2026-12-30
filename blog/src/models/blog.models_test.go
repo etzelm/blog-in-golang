@@ -596,10 +596,11 @@ func TestGetArticlePanels_SortingAndFiltering(t *testing.T) {
 
 	// Test that results are properly sorted and filtered
 	if len(panels) > 1 {
-		// Verify descending PostID order
+		// Newest first by the date each one shows, the later PostID first on the same day
 		for i := 0; i < len(panels)-1; i++ {
-			assert.GreaterOrEqual(t, panels[i].PostID, panels[i+1].PostID,
-				"Articles should be sorted by PostID in descending order")
+			a, b := shownDate(panels[i]), shownDate(panels[i+1])
+			assert.True(t, a.After(b) || (a.Equal(b) && panels[i].PostID >= panels[i+1].PostID),
+				"%d (%s) is listed before %d (%s)", panels[i].PostID, panels[i].ModifiedDate, panels[i+1].PostID, panels[i+1].ModifiedDate)
 		}
 	}
 
