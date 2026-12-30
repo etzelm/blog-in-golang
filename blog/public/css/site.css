@@ -880,6 +880,7 @@ html[data-world-resting] .map-btn { display: inline-flex; visibility: hidden; }
    next section's shot, rendered by the same renderer */
 .vista { position: relative; height: 55svh; pointer-events: none; }
 .still { display: none; }
+.still picture { display: contents; }
 .still img { display: block; width: 100%; height: 100%; object-fit: cover; }
 html:not([data-world="live"]) .vista .still { display: block; position: absolute; inset: 0; }
 /* not yet known whether the scene covers them: they would load for nothing,
@@ -887,6 +888,12 @@ html:not([data-world="live"]) .vista .still { display: block; position: absolute
    Phones, whose scene takes longest to start, show them at once */
 @media (min-width: 761px) { html[data-world-wait]:not([data-world]) .vista:not([data-near]) .still { display: none; } }
 html:not([data-world="live"]) .hero.has-world .still { display: block; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); z-index: -1; }
+/* the sky of the hero's still at the name, by day and by night: there before the
+   picture is, so that the page never opens dark by day (theme-init.js) */
+html[data-still="light"] { --still-sky: #82a9d1; }
+html[data-still="dark"] { --still-sky: #101014; }
+@media (max-width: 760px) { html[data-still="light"] { --still-sky: #5474a2; } html[data-still="dark"] { --still-sky: #08080b; } }
+.hero.has-world .still { background: var(--still-sky, none); }
 html:not([data-world="live"]) .route-strip { display: none; }
 html[data-world-resting]:not([data-world="live"]) .route-strip { display: block; visibility: hidden; }
 .vista-caption { position: absolute; left: max(var(--edge), (100vw - var(--container)) / 2 + var(--gutter)); bottom: var(--space-4); margin: 0; display: flex; gap: var(--space-3); font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.35rem 0.5rem; }
@@ -986,15 +993,18 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   .world-hud, .world-time { display: none; }
   .world-quality, .world-wx .wx-src { display: none; }
 }
-/* the hero title stands on the live sky, which follows the real time of day
-   in Bend, not the theme: dark ink on a bright sky, light ink on a dark one
-   (world.js sets data-world-ink from the sky colour it draws) */
-html[data-world="live"] .hero.has-world .hero-title { transition: color 400ms linear; }
-/* the sky's colour behind the name, for contrast checks, which can't see into
-   the drawing: painted in the shape of the letters only, under their ink */
-html[data-world="live"] .hero.has-world .hero-title { background-color: var(--name-sky, transparent); -webkit-background-clip: text; background-clip: text; }
-html[data-world="live"][data-world-ink="dark"] .hero.has-world .hero-title { color: #0c0e12; }
-html[data-world="live"][data-world-ink="light"] .hero.has-world .hero-title { color: #f3f5f9; }
+/* the hero title stands on the sky, which follows the real time of day in Bend,
+   not the theme: dark ink on a bright sky, light ink on a dark one (world.js
+   sets data-world-ink from the sky colour it draws, theme-init.js data-still
+   from the sun). On paper it is black. */
+@media screen {
+  html[data-world="live"] .hero.has-world .hero-title { transition: color 400ms linear; }
+  /* the sky's colour behind the name, for contrast checks, which can't see into
+     the drawing: painted in the shape of the letters only, under their ink */
+  html[data-world="live"] .hero.has-world .hero-title { background-color: var(--name-sky, transparent); -webkit-background-clip: text; background-clip: text; }
+  html:not([data-world="live"])[data-still="light"] .hero.has-world .hero-title, html[data-world="live"][data-world-ink="dark"] .hero.has-world .hero-title { color: #0c0e12; }
+  html:not([data-world="live"])[data-still="dark"] .hero.has-world .hero-title, html[data-world="live"][data-world-ink="light"] .hero.has-world .hero-title { color: #f3f5f9; }
+}
 
 /* ---------- motion: few, short, one easing ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }

@@ -5,7 +5,7 @@ const fx = await import("../../blog/public/js/fx.js");
 const {
   reducedMotion, finePointer, rafThrottle, parseCount, formatNumber, countText, easeOutExpo,
   initCountUp, initOffscreen, timelineProgress, initTimeline, initSpotlight,
-  initNavScroll, initSlideGroups, initCardTransitions, init, syncTerrainTheme, initTerrain, frameLoad,
+  initNavScroll, initSlideGroups, initCardTransitions, init, initTerrain, frameLoad,
 } = fx;
 
 const { dropRoom } = fx;
@@ -720,37 +720,12 @@ describe("auto init on import", () => {
   });
 });
 
-describe("syncTerrainTheme", () => {
-  const html = `<picture class="still">
-    <source data-theme="dark" data-media="(prefers-color-scheme: dark)" media="not all">
-    <source data-theme="light" data-media="(prefers-color-scheme: light)" media="not all">
-    <img alt=""></picture><source data-theme="dark" data-media="x">`;
-
-  it("enables the sources for the dark theme by default", () => {
-    const doc = makeDoc(html);
-    expect(syncTerrainTheme(doc)).toBe("dark");
-    const [d, l] = doc.querySelectorAll(".still source");
-    expect(d.media).toBe("(prefers-color-scheme: dark)");
-    expect(l.media).toBe("not all");
-  });
-
-  it("switches to the light sources and leaves sources outside the picture alone", () => {
-    const doc = makeDoc(html);
-    doc.documentElement.dataset.theme = "light";
-    expect(syncTerrainTheme(doc)).toBe("light");
-    const [d, l] = doc.querySelectorAll(".still source");
-    expect(d.media).toBe("not all");
-    expect(l.media).toBe("(prefers-color-scheme: light)");
-    expect(doc.body.lastElementChild.getAttribute("media")).toBeNull();
-  });
-});
-
 describe("initTerrain", () => {
   class FakeMO {
     constructor(cb) { this.cb = cb; this.observed = []; FakeMO.last = this; }
     observe(node, opts) { this.observed.push([node, opts]); }
   }
-  const html = '<div data-terrain-src="/js/terrain/hero.js"></div><picture class="still"><source data-theme="light" data-media="m" media="not all"></picture>';
+  const html = '<div data-terrain-src="/js/terrain/hero.js"></div>';
   const settle = () => new Promise((r) => setTimeout(r, 0));
   const setReady = (doc, v) => Object.defineProperty(doc, "readyState", { value: v, configurable: true });
 
@@ -758,29 +733,12 @@ describe("initTerrain", () => {
     expect(initTerrain(makeDoc(), makeWin())).toBeNull();
   });
 
-  it("leaves a picture's media alone when it is right: setting it again loads the picture again", () => {
-    const doc = makeDoc(html);
-    const set = vi.spyOn(HTMLSourceElement.prototype, "media", "set");
-    doc.documentElement.dataset.theme = "light";
-    syncTerrainTheme(doc);
-    expect(set).toHaveBeenCalledTimes(1);
-    syncTerrainTheme(doc);
-    expect(set).toHaveBeenCalledTimes(1);
-    set.mockRestore();
-  });
-
-  it("syncs the theme on data-theme changes", () => {
+  it("watches for the scene, not for the theme: the stills follow the sun (theme-init.js)", () => {
     const doc = makeDoc(html);
     setReady(doc, "loading");
-    const win = makeWin({ MutationObserver: FakeMO });
-    const r = initTerrain(doc, win, () => new Promise(() => {}));
+    const r = initTerrain(doc, makeWin({ MutationObserver: FakeMO }), () => new Promise(() => {}));
     expect(r.root).toBe(doc.querySelector("[data-terrain-src]"));
-    expect(FakeMO.last.observed).toEqual([[doc.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["data-theme", "data-world"] }]]);
-    const src = doc.querySelector("source");
-    expect(src.media).toBe("not all");
-    doc.documentElement.dataset.theme = "light";
-    FakeMO.last.cb();
-    expect(src.media).toBe("m");
+    expect(FakeMO.last.observed).toEqual([[doc.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["data-world"] }]]);
   });
 
   it.each([

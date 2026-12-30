@@ -27,15 +27,19 @@
 {{- end -}}
 
 {{- define "still" -}}
-{{- /* a pre-rendered still of a section's shot: the page for visitors without
-   WebGL, scripts or with reduced motion. Dict: .S section, .Eager */ -}}
-<picture class="still" aria-hidden="true">
-    <source data-theme="light" data-media="(max-width: 760px)" media="(max-width: 760px) and (prefers-color-scheme: light)" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-narrow-light.avif" .S) }}">
-    <source data-theme="dark" data-media="(max-width: 760px)" media="(max-width: 760px)" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-narrow-dark.avif" .S) }}">
-    <source data-theme="light" data-media="all" media="(prefers-color-scheme: light)" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-wide-light.avif" .S) }}">
-    <source data-theme="dark" data-media="all" media="all" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-wide-dark.avif" .S) }}">
+{{- /* a pre-rendered still of a section's shot: what shows until the live scene
+   does, and the whole page for visitors without WebGL, scripts or with reduced
+   motion. Two of each: by day (light) and by night (dark). <bend-still>
+   (theme-init.js) puts in the one for the light over Bend right now, so that a
+   cached page never opens on the wrong one and only one is loaded. Without
+   scripts the theme picks. Dict: .S section, .Eager */ -}}
+<div class="still" aria-hidden="true"><noscript><picture>
+    <source media="(max-width: 760px) and (prefers-color-scheme: light)" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-narrow-light.avif" .S) }}">
+    <source media="(max-width: 760px)" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-narrow-dark.avif" .S) }}">
+    <source media="(prefers-color-scheme: light)" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-wide-light.avif" .S) }}">
+    <source media="all" type="image/avif" srcset="{{ asset (printf "/public/terrain/stills/%s-wide-dark.avif" .S) }}">
     <img src="{{ asset "/public/terrain/stills/hero-wide-dark.webp" }}" width="1600" height="900" alt="" decoding="async"{{ if .Eager }} fetchpriority="high"{{ else }} loading="lazy"{{ end }}>
-</picture>
+</picture></noscript><bend-still{{ if .Eager }} eager{{ end }} narrow-light="{{ asset (printf "/public/terrain/stills/%s-narrow-light.avif" .S) }}" narrow-dark="{{ asset (printf "/public/terrain/stills/%s-narrow-dark.avif" .S) }}" wide-light="{{ asset (printf "/public/terrain/stills/%s-wide-light.avif" .S) }}" wide-dark="{{ asset (printf "/public/terrain/stills/%s-wide-dark.avif" .S) }}" other="{{ asset "/public/terrain/stills/hero-wide-dark.webp" }}"></bend-still></div>
 {{- end -}}
 
 {{- define "vista" -}}
