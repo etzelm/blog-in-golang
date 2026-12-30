@@ -980,6 +980,11 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   .world-readouts { min-height: 1.75rem; justify-content: flex-end; }
 }
 @media (max-width: 1199.98px) and (pointer: coarse) { .world-readouts { min-height: 2.6rem; } }
+/* phones: the three buttons in one row leave the mountains above them in view */
+@media (max-width: 760px) {
+  .world-buttons { gap: 0.375rem; }
+  .world-buttons .btn { padding-inline: 0.625rem; font-size: 0.8125rem; }
+}
 /* laptops: the sources would push the readouts up into the hero card. They show
    in explore, where the card steps aside; so does the clock beside the readings */
 @media (min-width: 1200px) and (max-height: 860px) {

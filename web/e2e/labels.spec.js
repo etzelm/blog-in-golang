@@ -70,3 +70,26 @@ test("@mobile-only peak labels stay clear on a phone and a tucked peak shows its
     await expect(p.locator(".peak-label")).toHaveCSS("opacity", "1");
   }
 });
+
+// On a phone the controls lie across the whole foot of the first screen. Where
+// that screen has room under the card, the summits stand between the two.
+test.describe("a tall phone", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 390, height: 844 } });
+  test("shows the mountains between the card and the buttons @no-wk", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1}'));
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    const at = () => page.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const buttons = [...document.querySelectorAll(".world-buttons .btn")].filter((b) => b.offsetWidth > 0).map(box);
+      const dots = [...document.querySelectorAll(".peak.is-near .peak-dot")].map(box).filter((r) => r.right > 0 && r.left < innerWidth);
+      return { card: box(document.querySelector(".hero-text")).bottom, buttons: Math.min(...buttons.map((b) => b.top)), rows: new Set(buttons.map((b) => Math.round(b.top))).size, top: Math.min(...dots.map((r) => r.top)), low: Math.max(...dots.map((r) => r.bottom)), n: dots.length };
+    });
+    await expect.poll(async () => (await at()).n).toBeGreaterThan(1);
+    const m = await at();
+    expect(m.rows, "one row of buttons").toBe(1);
+    expect(m.top, "under the card").toBeGreaterThan(m.card);
+    expect(m.low, "above the buttons, with the mountain itself in view").toBeLessThan(m.buttons - 20);
+  });
+});

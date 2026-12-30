@@ -95,6 +95,8 @@ export const FREEZE_TIMES = { dark: "2026-12-22T06:00:00Z", light: "2026-12-21T2
 // space the hero framing keeps above the summits besides the label height:
 // leader, the solver gap and its hysteresis margin, and a little air
 const LABEL_ROOM = 14 + 8 + 6 + 12;
+// what a phone keeps open for the summits above its controls (px)
+const PEAK_PX = 40;
 
 // software rasterisers draw the scene on the CPU; they get the stills
 export const isSoftwareGL = (name) => /swiftshader|llvmpipe|softpipe|software/i.test(name);
@@ -425,7 +427,10 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     if (heroCard) {
       const r = heroCard.getBoundingClientRect();
       const h = (uiEl && uiEl.offsetHeight) || 44;
-      doc.documentElement.style.setProperty("--world-ui-top", `${Math.round(Math.max(win.innerHeight - 16 - h, r.bottom + win.scrollY + 16))}px`);
+      const top = Math.round(Math.max(win.innerHeight - 16 - h, r.bottom + win.scrollY + 16));
+      doc.documentElement.style.setProperty("--world-ui-top", `${top}px`);
+      // on a phone they cover the whole width: the summits stand clear of them
+      st.uiTop = win.innerWidth <= 760 ? top : null;
     }
     const items = [];
     doc.querySelectorAll("[data-shot]").forEach((el) => {
@@ -568,7 +573,9 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     if (st.mode === "story" && shot.frame > 0) {
       let lh = 0;
       st.labelSize.forEach((m) => (lh = Math.max(lh, m.h)));
-      const drop = frameDrop(summitTop(c), panelBottom, st.h, LABEL_ROOM + (lh || 38), 90, shot.frame);
+      // between the card and the controls, where both are over the picture
+      const floor = st.uiTop && panelBottom !== null && st.uiTop < st.h ? Math.min(st.h - panelBottom - 14, st.h - st.uiTop + PEAK_PX) : 0;
+      const drop = frameDrop(summitTop(c), panelBottom, st.h, LABEL_ROOM + (lh || 38), Math.max(90, floor), shot.frame);
       if (Math.abs(drop) > 0.5) c = compose(shot, { w: st.w, h: st.h }, { ...opts, drop });
     }
     const climbing = shot.waypoint !== undefined;
