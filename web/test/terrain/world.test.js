@@ -442,6 +442,13 @@ describe("frames", () => {
       t.scrollTo(t.climbY(i) + 1);
       t.run(1);
       expect(place().left, `${i} beside the panel`).toBeCloseTo(edge + 8, 0);
+      // one that ends above the label, or starts below its marker, is no matter
+      for (const [top, height] of [[0, 1], [899, 1]]) {
+        panel.getBoundingClientRect = () => ({ left: 0, top, right: edge, bottom: top + height, width: edge, height });
+        t.scrollTo(t.climbY(i) + (top ? 0 : 2));
+        t.run(1);
+        expect(place().left, `${i} beside something at ${top}`).toBeLessThan(edge);
+      }
     }
     expect(seen).toBeGreaterThan(1);
   });
