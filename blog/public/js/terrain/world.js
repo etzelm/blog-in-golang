@@ -2,7 +2,7 @@
 // Loaded with a dynamic import after first paint; static section images stay
 // until the first frame is drawn.
 
-import { decode, heightAt, parsePeaks } from "./format.js";
+import { decoding, heightAt, parsePeaks } from "./format.js";
 import { buildMesh } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
 import { decide, readEnv, pixelRatio, HARD_FRAME_MS } from "./caps.js";
@@ -265,8 +265,6 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   const prep = prepare(gl);
   const [wideBuf, peaksDoc] = await Promise.all([get(small ? root.dataset.worldWideSmall : root.dataset.worldWide), get(root.dataset.worldPeaks, "json")]);
   const peaks = parsePeaks(peaksDoc);
-  const wideT = decode(wideBuf);
-  await pause();
   // a row of ground chunks at a time, with room for the page in between
   // steps runs a generator, with a pause whenever ms are used up: on a slow page
   // every pause can cost a whole frame
@@ -280,6 +278,8 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     }
     return s.value;
   };
+  const wideT = await steps(decoding(wideBuf));
+  await pause();
   const build = (t) => steps(buildMesh(t), 0);
   const wideMesh = await build(wideT);
   // the sky's lookup tables, in short steps
@@ -1207,10 +1207,10 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     get(small ? root.dataset.worldCoreSmall : root.dataset.worldCore),
     // the ground around Bend, as fine as the mountains: without it that part
     // stays at 250 m
-    small || !root.dataset.worldTownGround ? null : get(root.dataset.worldTownGround).then(decode).catch(() => null),
+    small || !root.dataset.worldTownGround ? null : get(root.dataset.worldTownGround).then((b) => steps(decoding(b))).catch(() => null),
   ]).then(async ([buf, townT]) => {
     if (st.lost || !buf) return;
-    const t = decode(buf);
+    const t = await steps(decoding(buf));
     const m = await build(t);
     const town = townT && { t: townT, mesh: await build(townT) };
     if (st.lost) return;
@@ -1276,7 +1276,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
         kick();
         if (tier.fineCore && !small && root.dataset.worldCoreFine) return get(root.dataset.worldCoreFine).then(async (buf) => {
           if (signal.aborted || !buf || TIERS[st.tier].fineCore !== true) return;
-          const ft = decode(buf);
+          const ft = await steps(decoding(buf));
           const m = await build(ft);
           if (signal.aborted) return;
           renderer.setFine(m);

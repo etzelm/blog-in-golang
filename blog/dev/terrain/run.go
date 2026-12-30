@@ -223,6 +223,9 @@ func Run(o Options) error {
 		if gz := gzipSize(b); gz < v.lowGz || gz > v.hiGz {
 			logf("WARNING: %s gzip size %d is outside the %d..%d target", v.name, gz, v.lowGz, v.hiGz)
 		}
+		if b, err = Pack(b); err != nil {
+			return err
+		}
 		if err := write("terrain-"+v.name+".bin", b); err != nil {
 			return err
 		}
@@ -375,6 +378,9 @@ func writeExtraGrids(o Options, centre Proj, fine *Mosaic, logf func(string, ...
 			logf("%s grid %dx%d (%d vertices, %d triangles) cell %g m, step %g m, elevation %.1f..%.1f m", gs.Name, g.W, g.H, g.W*g.H, 2*(g.W-1)*(g.H-1), gs.CellM, step, lo, hi)
 			b, err := g.Encode(step)
 			if err != nil {
+				return fmt.Errorf("grid %s: %w", gs.Name, err)
+			}
+			if b, err = Pack(b); err != nil {
 				return fmt.Errorf("grid %s: %w", gs.Name, err)
 			}
 			if err := write("terrain-"+gs.Name+".bin", b); err != nil {

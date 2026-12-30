@@ -179,8 +179,14 @@ func predict(q []uint16, w, i int) uint16 {
 	return left + up - corner
 }
 
-// Decode parses TRN1 bytes written by Encode.
+// Decode parses TRN1 bytes written by Encode, or TRN2 bytes written by Pack.
 func Decode(b []byte) (*Grid, error) {
+	if len(b) > HeaderSize && string(b[:4]) == "TRN2" {
+		var err error
+		if b, err = unpack(b); err != nil {
+			return nil, err
+		}
+	}
 	if len(b) < HeaderSize || string(b[:4]) != "TRN1" {
 		return nil, errors.New("terrain: not a TRN1 file")
 	}

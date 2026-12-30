@@ -1,9 +1,13 @@
-// Decoder for the TRN1 height grid written by blog/dev/cmd/terrain.
-// Layout (little-endian): "TRN1", u16 version, u16 w, u16 h, u16 reserved,
-// f32 cellM, f32 minM, f32 stepM, f32 maxM, u32 pad, f64 lon0, f64 lat0,
-// f32 x0M, f32 y0M (56 bytes), then the w*h low bytes and the w*h high bytes
-// of the folded residuals: each cell against left + above - above left. Rows
-// run north to south. Height = minM + q * stepM.
+// Decoder for the height grids written by blog/dev/cmd/terrain. Layout
+// (little-endian): "TRN2", u16 version, u16 w, u16 h, u16 reserved, f32 cellM,
+// f32 minM, f32 stepM, f32 maxM, u32 pad, f64 lon0, f64 lat0, f32 x0M, f32 y0M
+// (56 bytes), then the cells from north to south, range coded (dev/terrain/
+// pack.go): what each differs from a guess made of the cells west and north of
+// it. Height = minM + q * stepM. "TRN1" is the same grid before Pack: w*h low
+// bytes, then w*h high bytes of the folded residuals against left + above -
+// above left.
+
+import { decoder, flat } from "./rangecoder.js";
 
 export const HEADER_BYTES = 56;
 // the largest grid a reader accepts (the finest shipped grid is under 1M cells)
@@ -27,14 +31,25 @@ export function viewOf(buf) {
 }
 
 export function decode(buf) {
+  const it = decoding(buf);
+  let s = it.next();
+  while (!s.done) s = it.next();
+  return s.value;
+}
+
+// the same a few rows at a time (it yields in between), for a page that has
+// something else to do
+export function* decoding(buf) {
   const v = viewOf(buf);
-  if (buf.byteLength < HEADER_BYTES || v.getUint32(0, false) !== 0x54524e31) throw new FormatError("terrain: bad magic");
+  const kind = buf.byteLength < HEADER_BYTES ? 0 : v.getUint32(0, false);
+  if (kind !== 0x54524e31 && kind !== 0x54524e32) throw new FormatError("terrain: bad magic");
   if (v.getUint16(4, true) !== 2) throw new FormatError("terrain: unsupported version");
   const w = v.getUint16(6, true);
   const h = v.getUint16(8, true);
-  if (w < 1 || h < 1 || w * h > MAX_CELLS) throw new FormatError("terrain: bad size");
-  if (buf.byteLength < HEADER_BYTES + w * h * 2) throw new FormatError("terrain: truncated");
-  if (buf.byteLength > HEADER_BYTES + w * h * 2) throw new FormatError("terrain: wrong length");
+  const n = w * h;
+  if (n < 1 || n > MAX_CELLS) throw new FormatError("terrain: bad size");
+  if (kind === 0x54524e31 && buf.byteLength < HEADER_BYTES + n * 2) throw new FormatError("terrain: truncated");
+  if (kind === 0x54524e31 && buf.byteLength > HEADER_BYTES + n * 2) throw new FormatError("terrain: wrong length");
   const t = {
     w,
     h,
@@ -51,7 +66,14 @@ export function decode(buf) {
   if (!(t.cell > 0 && t.cell <= 1e5 && t.stepM > 0 && t.stepM <= 1000 && inside(t.minM, -1e5, 1e5) && inside(t.maxM, -1e5, 1e5) && inside(t.lon0, -180, 180) && inside(t.lat0, -90, 90) && inside(t.x0, -1e8, 1e8) && inside(t.y0, -1e8, 1e8))) {
     throw new FormatError("terrain: bad header");
   }
-  const n = w * h;
+  const q = kind === 0x54524e31 ? plain(buf, w, n) : yield* packed(new Uint8Array(buf, HEADER_BYTES), w, h);
+  const heights = new Float32Array(n);
+  for (let i = 0; i < n; i++) heights[i] = t.minM + q[i] * t.stepM;
+  t.heights = heights;
+  return t;
+}
+
+function plain(buf, w, n) {
   const lo = new Uint8Array(buf, HEADER_BYTES, n);
   const hi = new Uint8Array(buf, HEADER_BYTES + n, n);
   // the Uint16Array wraps the sums as the writer did
@@ -61,10 +83,45 @@ export function decode(buf) {
     const west = i % w > 0;
     q[i] = ((z >> 1) ^ -(z & 1)) + (west ? q[i - 1] : 0) + (i >= w ? q[i - w] - (west ? q[i - w - 1] : 0) : 0);
   }
-  const heights = new Float32Array(w * h);
-  for (let i = 0; i < q.length; i++) heights[i] = t.minM + q[i] * t.stepM;
-  t.heights = heights;
-  return t;
+  return q;
+}
+
+// contexts as in pack.go: 16 classes of how far off the guesses beside a cell
+// were, 32 for the number of bits, then 16 for each class and number
+const CTX = 512 + 16 * 20 * 16;
+const STEPS = [0, 1, 2, 3, 5, 7, 10, 14, 20, 28, 40, 60, 90, 140, 260];
+const ROWS = 24;
+function* packed(u8, w, h) {
+  const d = decoder(u8, flat(CTX));
+  const cls = new Uint8Array(262);
+  for (let s = 0, k = 0; s < cls.length; s++) {
+    while (k < 15 && s > STEPS[k]) k++;
+    cls[s] = k;
+  }
+  // what lies outside the grid is filled in as the writer did
+  const q = new Int32Array(w * h), off = new Int32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    if (y % ROWS === ROWS - 1) yield;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x, up = i - w, last = x === w - 1;
+      let n = y ? q[up] : 0;
+      const west = x ? q[i - 1] : n;
+      if (!y) n = west;
+      const nw = x && y ? q[up - 1] : n, ne = y && !last ? q[up + 1] : n;
+      const ww = x > 1 ? q[i - 2] : west, nne = y > 1 && !last ? q[up - w + 1] : ne;
+      const guess = (4 * (west + n - nw) + 2 * (west + ne - n) + 2 * west - ww + n + ne - nne + 4) >> 3;
+      const eu = y ? Math.abs(off[up]) : 0;
+      const s = 2 * (x ? Math.abs(off[i - 1]) : 0) + 2 * eu + (y && !last ? Math.abs(off[up + 1]) : eu) + (x && y ? Math.abs(off[up - 1]) : eu);
+      const c = cls[Math.min(s, 261)];
+      const k = d.tree(c * 32, 5);
+      if (k > 18) throw new FormatError("terrain: bad cell");
+      const top = Math.min(k, 3);
+      const z = (1 << k) + (d.tree(512 + (c * 20 + k) * 16, top) << (k - top)) + d.raw(k - top) - 1;
+      off[i] = (z >> 1) ^ -(z & 1);
+      q[i] = guess + off[i];
+    }
+  }
+  return q;
 }
 
 // heightAt samples the grid bilinearly at local km (x east, north). Null
