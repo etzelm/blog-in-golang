@@ -69,10 +69,13 @@ try {
     // seconds, because a start is what takes processor time.
     const waiting = [
       ...["phone", "desktop"].map((form) => [form, "ten visits", () => visits(site, form)]),
-      ...FIRST.map(([form, name, o]) => [form, name, () => firstVisit(site, form, liveLimits[form].rest.max, o)]),
+      ...FIRST.filter(([form]) => form !== "phone").map(([form, name, o]) => [form, name, () => firstVisit(site, form, liveLimits[form].rest.max, o)]),
       ...["phone", "tablet", "desktop"].map((form) => [form, "slow line, reading", () => reading(site, form)]),
     ];
     await Promise.all(waiting.map(async (j, i) => { await sleep(i * 3000); await job(...j); }));
+    // A phone's first scroll plants the town's trees. With other visits beside it
+    // that can happen before the scroll, and the memory it keeps is not seen.
+    for (const [form, name, o] of FIRST.filter(([f]) => f === "phone")) await job(form, name, () => firstVisit(site, form, liveLimits[form].rest.max, o));
     // this one is timed, so nothing runs beside it
     for (const form of ["phone", "tablet", "desktop"]) await job(form, "every control", () => using(site, form));
   }
