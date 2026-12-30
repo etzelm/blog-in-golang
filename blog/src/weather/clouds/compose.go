@@ -104,6 +104,7 @@ const (
 	overheadKm = 12.0  // how far it is still as good as straight up
 	crestKm    = 9.0   // how far from the crest line its own cloud reaches
 	summitM    = 3100  // the Sisters
+	hiddenKm   = 90.0  // the same in the dark under high cloud, where nothing says that it ends
 	stationKm  = 32.0  // how far an airport's layer is taken to reach
 )
 
@@ -392,7 +393,16 @@ func Compose(in Input) *Field {
 			reach := 0.0
 			if sw > 0 {
 				scover, sbase = scover/sw, sbase/sw
-				reach = math.Min(1, sw*1.5) * ramp(crestX-6, crestX+6, x)
+				holds := sw
+				if ok && !in.day() && (c.top >= lowTopM || c.ice >= 0.5) {
+					// no light to measure depth by, and a high layer over it: a low deck
+					// goes on until something says otherwise. To end it where the report
+					// ends would open a clear strip along the horizon
+					for _, l := range lows {
+						holds = math.Max(holds, math.Exp(-((x-l.x)*(x-l.x)+(n-l.n)*(n-l.n))/(hiddenKm*hiddenKm)))
+					}
+				}
+				reach = math.Min(1, holds*1.5) * ramp(crestX-6, crestX+6, x)
 			}
 			// nothing below this height near an airport that reports no cloud
 			floor := 0.0

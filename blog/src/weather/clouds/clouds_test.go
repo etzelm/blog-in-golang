@@ -511,6 +511,9 @@ func TestAnAirportsDeckEndsWhereTheSatelliteSeesTheLand(t *testing.T) {
 	if off := Compose(in).Above(bendLat+0.25, bendLon, false); off.Tau < 1 {
 		t.Errorf("at night the airport is all there is: %+v", off)
 	}
+	if off := Compose(in).Above(bendLat+0.63, bendLon, false); off.Tau < 1 {
+		t.Errorf("70 km off, hidden in the dark, nothing says the deck has ended: %+v", off)
+	}
 }
 
 func TestLowDeckIsLevel(t *testing.T) {
