@@ -121,8 +121,8 @@ export const smokeWind = (w) => {
 // ink for text drawn straight on the sky: dark on a bright zenith
 export const inkFor = (z) => (0.2126 * z[0] + 0.7152 * z[1] + 0.0722 * z[2] > 0.3 ? "dark" : "light");
 // The zenith says little about the sky behind the name on a tall screen: where
-// that ink is too close to the colour drawn there (a contrast under 3.5, large
-// text needs 3), the other one takes over if it reads better
+// that ink is too close to the colour drawn there (a contrast under 4.5: a deep
+// blue sky), the other one takes over if it reads better
 const INKS = { dark: [12, 14, 18], light: [243, 245, 249] };
 const light = (rgb) => rgb.reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * (v > 10 ? ((v / 255 + 0.055) / 1.055) ** 2.4 : v / 3294.6), 0);
 export function readableInk(ink, sky) {
@@ -130,7 +130,7 @@ export function readableInk(ink, sky) {
     const [x, y] = [light(INKS[k]), light(sky)].sort((m, n) => n - m);
     return (x + 0.05) / (y + 0.05);
   });
-  return a < 3.5 && b > a ? { dark: "light", light: "dark" }[ink] : ink;
+  return a < 4.5 && b > a ? { dark: "light", light: "dark" }[ink] : ink;
 }
 
 // the visitor's choice to pause the animation, remembered across visits

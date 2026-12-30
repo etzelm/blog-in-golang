@@ -222,6 +222,32 @@ test("a still picture unlike the page around it has clean edges and a gap to the
   expect(d.gap).toBeGreaterThanOrEqual(8);
 });
 
+// black on deep blue read badly, and turned to white and back as the scene came up
+test("on a phone the name is light on the still's deep blue sky @no-wk", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-09T20:43:00Z"));
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+  await page.goto("/");
+  const color = () => page.evaluate(() => getComputedStyle(document.querySelector(".hero-title")).color);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await color()).toBe("rgb(243, 245, 249)");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await color()).toBe("rgb(12, 14, 18)");
+});
+
+// the pinned chart took the place of the job's name on a low screen, and the
+// search button of a phone alone among its neighbours stood on a white square
+test("low screens and phones keep the top of the page clear @no-wk", async ({ page }) => {
+  await page.goto("/");
+  const css = (q, k) => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s))[p], [q, k]);
+  await page.setViewportSize({ width: 1280, height: 665 });
+  expect(await css(".route-strip", "position")).toBe("static");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await css(".route-strip", "position")).toBe("sticky");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.mouse.move(5, 500);
+  await expect.poll(() => css(".search-btn", "backgroundColor")).toBe("rgba(0, 0, 0, 0)");
+});
+
 test("the still pictures end softly, not in a line across the page @no-wk", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-10-09T20:43:00Z"));
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });

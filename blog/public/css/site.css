@@ -1034,6 +1034,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   html[data-world="live"] .hero.has-world .hero-title { background-color: var(--name-sky, transparent); -webkit-background-clip: text; background-clip: text; }
   html:not([data-world="live"])[data-still="light"] .hero.has-world .hero-title, html[data-world="live"][data-world-ink="dark"] .hero.has-world .hero-title { color: #0c0e12; }
   html:not([data-world="live"])[data-still="dark"] .hero.has-world .hero-title, html[data-world="live"][data-world-ink="light"] .hero.has-world .hero-title { color: #f3f5f9; }
+  /* a phone's still shows the deep blue higher up in the sky: dark ink is hard to read there */
+  @media (max-width: 760px) { html:not([data-world="live"])[data-still="light"] .hero.has-world .hero-title { color: #f3f5f9; } }
   /* a white card on a night sky, or a black one on a bright sky, turns to grey
      mud under its text when the sky shines through: there it is nearly solid */
   html[data-theme="light"]:is([data-world="live"][data-world-ink="light"], :not([data-world="live"])[data-still="dark"]) .hero.has-world .hero-text,

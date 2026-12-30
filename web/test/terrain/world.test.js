@@ -1406,7 +1406,7 @@ describe("page life and layout helpers", () => {
   // measured behind the name: a phone's sky at noon and just before sunset, a
   // desktop's at noon, dawn and night
   it.each([
-    ["dark", [103, 112, 125], "dark"], ["dark", [88, 92, 102], "light"], ["dark", [150, 170, 190], "dark"],
+    ["dark", [103, 112, 125], "light"], ["dark", [84, 116, 162], "light"], ["dark", [122, 134, 150], "dark"], ["dark", [88, 92, 102], "light"], ["dark", [150, 170, 190], "dark"],
     ["light", [105, 105, 118], "light"], ["light", [140, 140, 150], "dark"], ["light", [2, 4, 9], "light"],
   ])("%s ink on %j reads as %s", (ink, sky, want) => {
     expect(readableInk(ink, sky)).toBe(want);
