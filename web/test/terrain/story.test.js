@@ -81,7 +81,8 @@ describe("shots", () => {
     expect(shots.featured).toMatchObject({ name: "summit-light", labels: true, dusk: 0 });
     expect(shots.hero.name).toBe("hero");
     expect(shots.hero).toMatchObject({ labels: true, center: true, frame: 1, hfovPhone: 38, phoneLift: 0.29, dusk: 0 });
-    expect(shots.writing.dusk).toBe(1);
+    // no section has an evening of its own: the scene shows Bend now
+    for (const s of Object.values(shots)) expect(s.dusk).toBe(0);
     expect(shots.skills.route).toBe(true);
     // every shot carries the phone defaults so blends stay smooth
     expect(shots.about).toMatchObject({ hfovPhone: 46, phoneLift: 0 });

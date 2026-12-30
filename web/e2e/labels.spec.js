@@ -70,3 +70,55 @@ test("@mobile-only peak labels stay clear on a phone and a tucked peak shows its
     await expect(p.locator(".peak-label")).toHaveCSS("opacity", "1");
   }
 });
+
+// On a phone the controls lie across the whole foot of the first screen. Where
+// that screen has room under the card, the summits stand between the two.
+test.describe("a tall phone", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 390, height: 844 } });
+  test("shows the mountains between the card and the buttons @no-wk", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1}'));
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    const at = () => page.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const buttons = [...document.querySelectorAll(".world-buttons .btn")].filter((b) => b.offsetWidth > 0).map(box);
+      const dots = [...document.querySelectorAll(".peak.is-near .peak-dot")].map(box).filter((r) => r.right > 0 && r.left < innerWidth);
+      return { card: box(document.querySelector(".hero-text")).bottom, buttons: Math.min(...buttons.map((b) => b.top)), rows: new Set(buttons.map((b) => Math.round(b.top))).size, top: Math.min(...dots.map((r) => r.top)), low: Math.max(...dots.map((r) => r.bottom)), n: dots.length };
+    });
+    await expect.poll(async () => (await at()).n).toBeGreaterThan(1);
+    const m = await at();
+    expect(m.rows, "one row of buttons").toBe(1);
+    expect(m.top, "under the card").toBeGreaterThan(m.card);
+    expect(m.low, "above the buttons, with the mountain itself in view").toBeLessThan(m.buttons - 20);
+  });
+});
+
+// The route's markers follow the ground, the cards lie over it: a marker behind
+// a card shone through it as a pale dot and a line of ghostly letters.
+test.describe("the route beside the jobs", () => {
+  test.use({ reducedMotion: "no-preference" });
+  test("shows no marker behind a card @no-wk", async ({ page }) => {
+    await page.addInitScript(() => { if (!localStorage.getItem("terrain-freeze")) localStorage.setItem("terrain-freeze", '{"y":1}'); });
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    let seen = 0;
+    for (const id of ["job-1", "job-3", "job-5"]) {
+      const y = await page.evaluate((i) => { document.documentElement.style.scrollBehavior = "auto"; const e = document.getElementById(i); return Math.round(e.getBoundingClientRect().top + scrollY - innerHeight * 0.16); }, id);
+      await page.evaluate((v) => { localStorage.setItem("terrain-freeze", JSON.stringify({ y: v + innerHeight / 2 })); }, y);
+      await page.reload();
+      await page.waitForFunction(() => document.documentElement.dataset.world === "live", null, { timeout: 30_000 });
+      await page.evaluate((v) => { document.documentElement.style.scrollBehavior = "auto"; scrollTo(0, v); }, y);
+      await page.waitForTimeout(1500);
+      const found = await page.evaluate(() => {
+        const cards = [...document.querySelectorAll("main > .section")].map((e) => e.getBoundingClientRect());
+        const dots = [...document.querySelectorAll(".wp.is-on .wp-dot")].map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+        return { on: dots.length, under: dots.filter(([x, v]) => cards.some((b) => x > b.left + 2 && x < b.right - 2 && v > b.top + 2 && v < b.bottom - 2)).length };
+      });
+      seen += found.on;
+      expect(found.under, id).toBe(0);
+    }
+    if (page.viewportSize().width > 1000) expect(seen).toBeGreaterThan(0);
+  });
+});

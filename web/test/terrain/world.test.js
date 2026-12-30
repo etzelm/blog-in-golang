@@ -1020,6 +1020,30 @@ describe("peak label layout", () => {
     undo();
   });
 
+  it("on a phone the summits stand clear of the controls, and only there", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(80);
+    let controls;
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function () { return this.closest(".peak-label") ? 38 : controls; });
+    const top = async (width, bottom, h) => {
+      controls = h;
+      const t = await boot({ html: HTML.replace("<h1", '<div class="world-ui"></div><h1'), width, height: 900 });
+      const undo = rectsFor([[".hero-text", { top: 100, left: 0, width, height: bottom - 100, right: width, bottom }]]);
+      t.fire("resize");
+      warm(t);
+      const y = Math.min(...dotsY(t));
+      undo();
+      return y;
+    };
+    // controls 150 high start at 900 - 16 - 150: the highest summit is 40 above them
+    const low = await top(500, 660, 44), clear = await top(500, 660, 150);
+    expect(clear).toBeLessThanOrEqual(694);
+    expect(low).toBeGreaterThan(clear + 20);
+    // elsewhere the controls stand in a corner
+    expect(await top(1280, 660, 150)).toBe(await top(1280, 660, 44));
+    // under a card that fills the screen they are off it, and count for nothing
+    expect(await top(500, 890, 150)).toBe(await top(500, 890, 44));
+  });
+
   it("drops the elevation line when two-line labels do not fit, then tucks labels that cannot fit at all", async () => {
     sizes(5000, 60);
     const t = await boot({ html: HTML });
