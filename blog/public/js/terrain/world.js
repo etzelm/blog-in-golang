@@ -498,13 +498,28 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.w = win.innerWidth;
     st.h = win.innerHeight;
     st.dpr = Math.min(st.dprCap || 3, TIERS[st.tier].dpr, pixelRatio(win.devicePixelRatio, env.coarse), Math.max(1, Math.sqrt(MAX_PIXELS / Math.max(1, st.w * st.h))));
-    canvas.width = Math.round(st.w * st.dpr);
-    canvas.height = Math.round(st.h * st.dpr);
+    const w = Math.round(st.w * st.dpr), h = Math.round(st.h * st.dpr);
+    // setting a size empties the canvas, even the size it has
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      st.empty = true;
+    }
     measure();
     measureLabels();
-    // the canvas is empty now: the next frame does not wait for its turn
+    // the canvas may be empty now: the next frame does not wait for its turn
     st.drawnAt = -1e9;
     st.dirty = true;
+  }
+  // a size that changes after this frame's picture was drawn would show an empty
+  // canvas, a black screen for one frame: draw again before the page is painted
+  function refill() {
+    if (!st.empty || !st.draws || !st.visible || st.lost) return;
+    try {
+      draw(perf.now());
+    } catch (e) {
+      stop("error");
+    }
   }
 
   // the highest summit on screen for a camera, or null
@@ -620,6 +635,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
 
   function draw(now) {
     st.draws++;
+    st.empty = false;
     // layout reads first, before this frame writes anything
     const avoid = keepOut();
     const fr = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
@@ -836,6 +852,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
           st.dprCap = 1;
           st.probe = [];
           resize();
+          refill();
           set("worldQuality", "1x");
           return loop(true);
         }
@@ -1450,6 +1467,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     else loadDetail();
     if (!TIERS[t].milkyWay && st.mwReq) { renderer.setMilkyWay(null); st.mw = false; st.mwReq = false; }
+    refill();
     kick();
   }
   st.setTier = setTier;
