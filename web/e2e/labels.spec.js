@@ -93,3 +93,32 @@ test.describe("a tall phone", () => {
     expect(m.low, "above the buttons, with the mountain itself in view").toBeLessThan(m.buttons - 20);
   });
 });
+
+// The route's markers follow the ground, the cards lie over it: a marker behind
+// a card shone through it as a pale dot and a line of ghostly letters.
+test.describe("the route beside the jobs", () => {
+  test.use({ reducedMotion: "no-preference" });
+  test("shows no marker behind a card @no-wk", async ({ page }) => {
+    await page.addInitScript(() => { if (!localStorage.getItem("terrain-freeze")) localStorage.setItem("terrain-freeze", '{"y":1}'); });
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    let seen = 0;
+    for (const id of ["job-1", "job-3", "job-5"]) {
+      const y = await page.evaluate((i) => { document.documentElement.style.scrollBehavior = "auto"; const e = document.getElementById(i); return Math.round(e.getBoundingClientRect().top + scrollY - innerHeight * 0.16); }, id);
+      await page.evaluate((v) => { localStorage.setItem("terrain-freeze", JSON.stringify({ y: v + innerHeight / 2 })); }, y);
+      await page.reload();
+      await page.waitForFunction(() => document.documentElement.dataset.world === "live", null, { timeout: 30_000 });
+      await page.evaluate((v) => { document.documentElement.style.scrollBehavior = "auto"; scrollTo(0, v); }, y);
+      await page.waitForTimeout(1500);
+      const found = await page.evaluate(() => {
+        const cards = [...document.querySelectorAll("main > .section")].map((e) => e.getBoundingClientRect());
+        const dots = [...document.querySelectorAll(".wp.is-on .wp-dot")].map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+        return { on: dots.length, under: dots.filter(([x, v]) => cards.some((b) => x > b.left + 2 && x < b.right - 2 && v > b.top + 2 && v < b.bottom - 2)).length };
+      });
+      seen += found.on;
+      expect(found.under, id).toBe(0);
+    }
+    if (page.viewportSize().width > 1000) expect(seen).toBeGreaterThan(0);
+  });
+});

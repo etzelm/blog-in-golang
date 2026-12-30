@@ -754,7 +754,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       const i = Number(el.dataset.wpMarker);
       const w = wps[i];
       const s = w && vis(toWorld([w.x, w.n, w.h + 0.03], c.exag));
-      const on = !!s && (climbing || shot.name === "high-vista");
+      // a marker under a card would shine through it, behind the text
+      const on = !!s && (climbing || shot.name === "high-vista") && !covered(s, avoid);
       if (on) {
         el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
         // keep the job label inside the screen, and out from under the panel
