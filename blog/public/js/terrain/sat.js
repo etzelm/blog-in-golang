@@ -73,6 +73,16 @@ export function satBox(s, lon0, lat0) {
   return [x(s.west), (s.south - lat0) * k, x(s.east), (s.north - lat0) * k];
 }
 
+// the share of the sky covered over a grid point (km), from the satellite's
+// field; nothing is known outside its box
+export function satOver(s, box) {
+  const { w, h, px } = satTexture(s);
+  return (x, n) => {
+    const i = Math.floor(((x - box[0]) / (box[2] - box[0])) * w), j = Math.floor(((box[3] - n) / (box[3] - box[1])) * h);
+    return i >= 0 && i < w && j >= 0 && j < h ? px[(j * w + i) * 4] / 255 : 0;
+  };
+}
+
 // the readout's words about the satellite; ageMs is the image's age
 export function satLine(s, ageMs, ago) {
   const age = `${ago(ageMs)}${s.stale ? " (stale)" : ""}`;

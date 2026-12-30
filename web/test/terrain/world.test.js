@@ -419,6 +419,33 @@ describe("frames", () => {
     expect(seen.length).toBeGreaterThan(0);
   });
 
+  it("keeps each job's label, at its own width, out from under a panel to the left of its marker", async () => {
+    // labels as wide as their words, and a panel that ends just before the marker
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () { return this.classList.contains("wp-label") ? this.textContent.length * 7 : 0; });
+    const t = await boot({ html: MARKUP.replace('<header class="site-header">', '<p class="vista-caption"></p><header class="site-header">'), width: 1440, height: 900 });
+    warm(t);
+    const place = () => {
+      const el = t.doc.querySelector(".wp.is-active"), x = Number(el.style.transform.match(/translate\(([\d.]+)px/)[1]);
+      return { x, left: x + parseFloat(el.style.getPropertyValue("--wx")) - el.querySelector(".wp-label").offsetWidth / 2 };
+    };
+    let seen = 0;
+    for (let i = 0; i < 5; i++) {
+      const panel = t.doc.querySelector(".vista-caption");
+      panel.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
+      t.scrollTo(t.climbY(i));
+      t.run(1);
+      if (!t.doc.querySelector(".wp.is-active")) continue;
+      seen++;
+      const free = place(), edge = Math.floor(free.x) - 5;
+      expect(free.left, `${i} centred`).toBeCloseTo(free.x - t.doc.querySelector(".wp.is-active .wp-label").offsetWidth / 2, 0);
+      panel.getBoundingClientRect = () => ({ left: 0, top: 0, right: edge, bottom: 900, width: edge, height: 900 });
+      t.scrollTo(t.climbY(i) + 1);
+      t.run(1);
+      expect(place().left, `${i} beside the panel`).toBeCloseTo(edge + 8, 0);
+    }
+    expect(seen).toBeGreaterThan(1);
+  });
+
   it("shows route markers in the high vista but no active one, and none elsewhere", async () => {
     const t = await boot();
     warm(t);
@@ -1343,6 +1370,10 @@ describe("page life and layout helpers", () => {
     expect(clampShift(200, 50, 400, 8)).toBe(0);
     expect(clampShift(20, 50, 400, 8)).toBe(38);
     expect(clampShift(390, 50, 400, 8)).toBe(-48);
+    // clear of a panel that ends at 150, if it fits beside it
+    expect(clampShift(160, 50, 400, 8, 150)).toBe(48);
+    expect(clampShift(250, 50, 400, 8, 150)).toBe(0);
+    expect(clampShift(310, 50, 400, 8, 300)).toBe(0);
   });
 
   it("picks dark ink on a bright sky and light ink on a dark one", () => {

@@ -6,7 +6,7 @@ import { decode, heightAt, parsePeaks } from "./format.js";
 import { buildMesh } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
 import { decide, readEnv, pixelRatio, HARD_FRAME_MS } from "./caps.js";
-import { sectionShots, climbShot, cameraAt, toWorld, orbit, EXAG } from "./shots.js";
+import { sectionShots, climbShot, cameraAt, mixShot, underClouds, toWorld, orbit, EXAG } from "./shots.js";
 import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
 import { resolve, resolveSky, themeBlend, firstLight, dirFrom, PRESETS } from "./light.js";
 import { skyState, BEND } from "./astro.js";
@@ -24,8 +24,8 @@ import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { TIERS, FLOOR, budgetMs, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
-import { satBox } from "./sat.js";
-import { scene as wxScene, dim as wxDim, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
+import { satBox, satOver } from "./sat.js";
+import { scene as wxScene, dim as wxDim, overDeck, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow, CREST_LON as SHADOW_LON } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
@@ -57,6 +57,8 @@ const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
 const BAKE_DEG = 1.5;
 const BAKE_MS = 250;
 const TIME_EASE_MS = 1500;
+// and the camera takes this long to come down under clouds, or back up
+export const SKY_EASE_MS = 2500;
 // a scroll or a turn of the wheel counts as a move this long; the picture is
 // drawn sharp this long after the last frame of a move
 const HAND_MS = 250;
@@ -89,8 +91,9 @@ export const isSoftwareGL = (name) => /swiftshader|llvmpipe|softpipe|software/i.
 
 export const themeK = (doc) => (doc.documentElement.dataset.theme === "light" ? 1 : 0);
 
-// how far to move a label centred on x so it stays margin px inside 0..w
-export const clampShift = (x, half, w, margin) => Math.max(0, margin + half - x) - Math.max(0, x + half - (w - margin));
+// how far to move a label centred on x so it stays margin px inside from..w;
+// where it does not fit there, inside 0..w
+export const clampShift = (x, half, w, margin, from = 0) => Math.max(0, margin + half - x + (w - from < 2 * (half + margin) ? 0 : from)) - Math.max(0, x + half - (w - margin));
 
 // ink for text drawn straight on the sky: dark on a bright zenith
 export const inkFor = (z) => (0.2126 * z[0] + 0.7152 * z[1] + 0.0722 * z[2] > 0.3 ? "dark" : "light");
@@ -360,7 +363,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   const frozenAt = freeze && !freeze.animate ? Date.parse(freeze.time || FREEZE_TIMES[themeK(doc) ? "light" : "dark"]) : 0;
   const wallNow = () => (freeze && !freeze.animate ? frozenAt : (win.Date || Date).now());
   const fine = !!(win.matchMedia && win.matchMedia("(pointer: fine)").matches);
-  const st = { w: 0, h: 0, dpr: 1, anchors: [], y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
+  const st = { w: 0, h: 0, dpr: 1, anchors: [], items: [], shots, climb, before: null, skyAt: -1e9, placed: JSON.stringify([shots, climb]), lowSky: null, y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
     anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode, timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
@@ -391,7 +394,34 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       const r = el.getBoundingClientRect();
       items.push({ waypoint: wpEls.length - 1 - p, top: r.top + win.scrollY, height: r.height });
     });
-    st.anchors = anchorsFrom(items, shots, climb, win.innerHeight);
+    st.items = items;
+    st.before = null;
+    st.anchors = anchorsFrom(items, st.shots, st.climb, win.innerHeight);
+  }
+
+  // the page's shots under this sky (underClouds): the camera eases over to the
+  // new ones. sky: { baseKm, over(x, n) }, or null for no layer to go under
+  function placeCamera(sky) {
+    st.lowSky = sky;
+    const under = (s) => underClouds(s, sky, hAt);
+    const next = Object.fromEntries(Object.entries(shots).map(([k, s]) => [k, under(s)])), up = climb.map(under);
+    const key = JSON.stringify([next, up]);
+    if (key === st.placed) return;
+    st.placed = key;
+    st.shots = next;
+    st.climb = up;
+    set("worldUnder", [...Object.values(next), ...up].filter((s) => s.under).map((s) => s.name).join(" "));
+    const before = st.anchors;
+    st.anchors = anchorsFrom(st.items, next, up, win.innerHeight);
+    st.before = freeze ? null : before;
+    st.skyAt = perf.now();
+    if (st.visible) kick();
+  }
+  // the shot for the reader's place in the page
+  function shotAt(y, now) {
+    const to = cameraAt(st.anchors, y);
+    const k = (now - st.skyAt) / SKY_EASE_MS;
+    return st.before && k < 1 ? mixShot(cameraAt(st.before, y), to, k) : to;
   }
 
   // label boxes measured once per layout: full (name over elevation) and
@@ -449,7 +479,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     const dt = st.prevNow ? Math.min(100, now - st.prevNow) : 16;
     st.prevNow = now;
     const y = freeze ? freeze.y || 0 : win.scrollY + st.h * 0.5;
-    const shot = st.mode === "explore" && st.base ? st.base : cameraAt(st.anchors, y);
+    const shot = st.mode === "explore" && st.base ? st.base : shotAt(y, now);
     // a new section eases any drag offset home so the story carries on
     if (st.mode === "story" && shot.name !== st.last) {
       if (st.last) st.homeUntil = now + 1600;
@@ -549,7 +579,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     }
     // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
     if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
-    L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W, W.baseKm != null && c.eye[1] > W.baseKm * c.exag), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
+    L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W, W.baseKm != null ? overDeck(c.eye[1] / c.exag - W.baseKm) : 0), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
     // the moon at its true size and phase, dimmed by cloud and smoke like the sun
@@ -615,15 +645,17 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       const s = project(c.mvp, p, st.w, st.h);
       return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !occluded(c.eye, p, hAt, 0, c.exag, 48) ? s : null;
     };
-    markerEls.forEach((el) => {
+    markerEls.forEach((el, p) => {
       const i = Number(el.dataset.wpMarker);
       const w = wps[i];
       const s = w && vis(toWorld([w.x, w.n, w.h + 0.03], c.exag));
       const on = !!s && (climbing || shot.name === "high-vista");
       if (on) {
         el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
-        // keep the job label inside the screen
-        el.style.setProperty("--wx", `${clampShift(s.x, st.wpHalf[i] || 0, st.w, 8).toFixed(1)}px`);
+        // keep the job label inside the screen, and out from under the panel
+        // to the left of its marker
+        const from = avoid.reduce((m, b) => (b.x + b.w <= s.x && b.y < s.y - 14 && b.y + b.h > s.y - 36 ? Math.max(m, b.x + b.w) : m), 0);
+        el.style.setProperty("--wx", `${clampShift(s.x, st.wpHalf[p], st.w, 8, from).toFixed(1)}px`);
       }
       el.classList.toggle("is-on", on);
       el.classList.toggle("is-active", on && climbing && shot.waypoint === i);
@@ -791,7 +823,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     }
     // keep animating while something moves; otherwise wait for an event, or
     // for the animation budget's next frame
-    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || st.planting || st.bakeDue || atmosphere.busy();
+    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || (st.before && now - st.skyAt < SKY_EASE_MS) || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || st.planting || st.bakeDue || atmosphere.busy();
     st.moving = moving || hand || st.moved;
     // fewer pixels from the second frame of a move on, all of them once it ends
     // (not in the slow sway of the start, which is looked at)
@@ -976,7 +1008,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     kick();
   };
   const headingArgs = () => {
-    const c = compose(st.base || cameraAt(st.anchors, win.scrollY + st.h * 0.5), { w: st.w, h: st.h }, st.orbit);
+    const c = compose(st.base || shotAt(win.scrollY + st.h * 0.5, perf.now()), { w: st.w, h: st.h }, st.orbit);
     return [c.eye, c.target];
   };
   const onWheel = (e) => {
@@ -992,7 +1024,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   };
   const setMode = (mode, base = null) => {
     st.mode = mode;
-    st.base = mode === "explore" ? base || cameraAt(st.anchors, win.scrollY + st.h * 0.5) : null;
+    st.base = mode === "explore" ? base || shotAt(win.scrollY + st.h * 0.5, perf.now()) : null;
     reset(st.orbit);
     set("explore", mode === "explore" ? "1" : "0");
     if (exploreBtn) {
@@ -1203,6 +1235,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     coreT = t;
     renderer.setGrid("core", t, m, EXAG);
     newGround(hAt);
+    placeCamera(st.lowSky);
     if (renderer.oom()) return stop("gpu-oom");
     kick();
     loadDetail();
@@ -1467,6 +1500,10 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     set("worldFires", fi.state);
     set("worldFireCount", String(fi.count));
     // a valley inversion (data-world-inversion="0" turns it off)
+    // a layer whose height nobody measured is not drawn from above, so there is
+    // nothing to go under
+    placeCamera(wx.active && wx.cover > 0 && wx.baseKm != null && !wx.floor
+      ? { baseKm: wx.baseKm, over: wx.sat ? satOver(wx.satField, satBox(wx.satField, wideT.lon0, wideT.lat0)) : () => wx.cover } : null);
     const iv = inversionScene(snap, { enabled: wx.active && root.dataset.worldInversion !== "0", mode: st.timeMode });
     const ivWas = st.inv;
     st.inv = iv;

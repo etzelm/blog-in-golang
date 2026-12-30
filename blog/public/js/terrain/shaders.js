@@ -445,6 +445,7 @@ uniform vec3 uAmb;
 varying vec2 vTo;
 ${HAZE}
 uniform float uBelow;
+uniform float uNear;
 uniform sampler2D uSat;
 uniform float uSatOn;
 uniform float uSatDetail;
@@ -491,7 +492,7 @@ void main() {
     solid = 0.95;
   }
   col = hazed(col, vDist, vTo);
-  gl_FragColor = vec4(col, a * solid);
+  gl_FragColor = vec4(col, a * solid * uNear);
 }`;
 
 // precipitation curtains: one camera-facing vertical quad per radar block
