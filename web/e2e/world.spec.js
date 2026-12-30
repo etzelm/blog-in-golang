@@ -174,6 +174,30 @@ test.describe("the opening picture shows Bend as it is now", () => {
   }
 });
 
+// The hero card lets the sky shine through. A card of the other shade than the
+// sky (white at night, black by day) must stay its own shade under its text.
+test.describe("the hero card reads on every sky", () => {
+  for (const theme of ["dark", "light"]) {
+    for (const [when, time] of [["by day", "2026-12-30T20:00:00Z"], ["at night", "2026-12-31T06:00:00Z"]]) {
+      test(`${theme} theme, ${when}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.addInitScript((now) => { Date.now = () => now; }, Date.parse(time));
+        await page.goto("/");
+        const ratio = await page.evaluate((night) => {
+          const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+          const paint = (...colors) => { for (const v of colors) { c.fillStyle = v; c.fillRect(0, 0, 1, 1); } return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+          const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const card = getComputedStyle(document.querySelector(".hero-text")).backgroundColor;
+          const text = getComputedStyle(document.querySelector(".hero-summary")).color;
+          const a = lum(paint(night ? "#08080b" : "#9fc0e0", card)), b = lum(paint(text));
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        }, when === "at night");
+        expect(ratio).toBeGreaterThan(6.5);
+      });
+    }
+  }
+});
+
 // ---------- the path of this project ----------
 test.describe("world path", () => {
   test.use(LIVE);
