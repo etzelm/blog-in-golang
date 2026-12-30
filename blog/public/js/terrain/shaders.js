@@ -1,5 +1,5 @@
 import { GLSL as DETAIL } from "./detail.js";
-import { GLSL as LAND, EDGES, CROWN_LOW, CROWN_HIGH, FADE_PX } from "./groundcolor.js";
+import { GLSL as LAND, EDGES, CROWN_LOW, CROWN_HIGH, FADE_PX, UNDER, EXPOSE, exposed } from "./groundcolor.js";
 import { HALO } from "./moon.js";
 import { MAG_NORTH_DEG } from "./aurora.js";
 import { EXTINCTION_GLSL, K_EYE } from "./extinction.js";
@@ -375,10 +375,14 @@ void main() {
   if (uLandOn > 0.5) {
     vec4 land = landAt(landEdge(xn));
     float px = uTreePx / max(length(uEye - vPos), 1e-3);
-    float far = gFineLand * (1.0 - uStand * smoothstep(${FADE_PX[0].toFixed(1)}, ${FADE_PX[1].toFixed(1)}, px));
+    // of a closed forest much is finer than what is drawn, less of it near: as
+    // much of the ground takes on the forest's colour as crowns hide of it
+    float seen = 1.0 - pow(1.0 - min(land.a, 0.98), min(gLook, 3.0));
+    float stand = (1.0 - ${UNDER.toFixed(2)} * seen * (1.0 - smoothstep(4.0, 24.0, px))) * smoothstep(${FADE_PX[0].toFixed(1)}, ${FADE_PX[1].toFixed(1)}, px);
+    float far = gFineLand * (1.0 - uStand * stand);
     vec3 crowns = mix(vec3(${CROWN_LOW.join(", ")}), vec3(${CROWN_HIGH.join(", ")}), smoothstep(1.35, 1.75, h));
-    float more = max(0.0, 1.0 - pow(1.0 - min(land.a, 0.98), min(gLook, 3.0)) - land.a);
-    alb = mix(land.rgb, mix(gWhole, crowns, more), far);
+    float more = max(0.0, seen - land.a);
+    alb = mix(land.rgb, mix(gWhole, crowns, more), far) * vec3(${EXPOSE.join(", ")});
     gCanopy = land.a * mix(1.0, far, gFineLand);
   }
   if (uFireOn > 0.5) alb = burnt(alb, xn);
@@ -713,7 +717,7 @@ vec3 beyond(vec3 dir, vec3 col) {
   float east = smoothstep(-0.4, 0.4, dir.x / max(length(dir.xz), 1e-5));
   float above = max(uEye.y - mix(${EDGES.west.km.toFixed(2)}, ${EDGES.east.km.toFixed(2)}, east) * uExag, 0.0);
   float d = above / max(-dir.y, 1e-5);
-  vec3 alb = mix(vec3(${EDGES.west.rgb.join(", ")}), vec3(${EDGES.east.rgb.join(", ")}), east);
+  vec3 alb = mix(vec3(${exposed(EDGES.west.rgb).join(", ")}), vec3(${exposed(EDGES.east.rgb).join(", ")}), east);
   vec2 q = uEye.xz + dir.xz * d;
   alb *= 1.0 + 0.5 * (vnoise(q * 0.07) - 0.5) + 0.4 * (vnoise(q * 0.21 + 5.0) - 0.5) * (1.0 - smoothstep(60.0, 160.0, d));
   return mix(col, alb * shine(max(uLight.y, 0.0), 1.0), clearAir(d));

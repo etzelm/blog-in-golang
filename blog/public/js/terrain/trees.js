@@ -12,7 +12,7 @@
 // changes its height. Pure, apart from the GLSL.
 
 import { header, grid, coreGrid, SHINE, HAZE } from "./shaders.js";
-import { TREE_KM, FADE_PX } from "./groundcolor.js";
+import { TREE_KM, FADE_PX, EXPOSE } from "./groundcolor.js";
 import { frustum, inView } from "./mesh.js";
 import { hash, houseKeep, HOUSE_KM, HOUSE_STRIDE, NEAR_PX } from "./town.js";
 import { decodeHead, decodeBlock, FIELDS, HEAD_BYTES, TILES, TOP, UNIT_KM, WEST, SOUTH } from "./pack.js";
@@ -24,8 +24,8 @@ export const STRIDE = 20;
 // once. The lowest tier has no trees.
 export const FOREST = {
   1: null,
-  2: { area: 26, max: 40000, ask: 3 },
-  3: { area: 11, max: 90000, ask: 4 },
+  2: { area: 16, max: 60000, ask: 3 },
+  3: { area: 6, max: 160000, ask: 4 },
 };
 // and never farther than this, whatever the screen
 export const REACH_KM = 36;
@@ -37,6 +37,8 @@ export const MAX_ABOVE_KM = 2.6;
 export const THIN_ABOVE_KM = 2.1;
 // trees that come nearer than their level was shown grow over this long
 export const GROW_MS = 700;
+// as many crowns side by side as one drawn tree may show
+export const WIDEST = 2.2;
 // kept tiles; the ones longest out of the picture go first
 export const KEEP_TILES = 400;
 // the cells of level 4 (km)
@@ -84,7 +86,7 @@ export function instances(list, height) {
     u8[b + 1] = Math.min(255, tall * 5);
     u8[b + 2] = Math.min(255, ((crownOf(tall) * CROWNS[list[o + 5]]) / 2 / tall) * 400);
     u8[b + 3] = 255 * Math.min(1, Math.max(0, kind.spire + (r - 0.5) * 0.1));
-    for (let q = 0; q < 3; q++) u8[b + 4 + q] = Math.min(255, 255 * kind.rgb[q] * tone * (1 + [warm, 0, -warm][q]) * 2);
+    for (let q = 0; q < 3; q++) u8[b + 4 + q] = Math.min(255, 255 * kind.rgb[q] * EXPOSE[q] * tone * (1 + [warm, 0, -warm][q]) * 2);
     // at the fine levels a tree stands for little more than itself
     u8[b + 7] = list[o] >= 2 ? ((list[o + 6] + 0.5) / 8) * 255 : 90;
     lo = Math.min(lo, h);
@@ -390,10 +392,12 @@ void main() {
     return;
   }
   // a tree that stands for a whole cell is as wide as the crowns the cell holds
-  // side by side (from their cover), up to the cell; vCrowns says how many
+  // side by side (from their cover), up to WIDEST of its own: more would be a
+  // dash, not a tree, and the ground carries the rest; vCrowns says how many
   float own = tall * aTree.z * 0.6375;
   float cell = uKeep.y;
   float half_ = max(own, 0.5 * min(cell * 0.95, aCol.a * cell * cell / max(1.57 * own, 1e-5)));
+  half_ = min(half_, own * ${WIDEST.toFixed(1)});
   vCrowns = half_ / max(own, 1e-5);
   // never thinner than most of a pixel, but fainter by as much
   float wide = max(half_, 0.45 * dist / uPxKm);

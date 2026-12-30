@@ -45,10 +45,19 @@ export const EDGES = { west: { rgb: [0.236, 0.281, 0.217], km: 0.76 }, east: { r
 // (trees.js) melt into the ground colour
 export const TREE_KM = 0.018;
 export const FADE_PX = [1, 2.2];
+// where trees are drawn but small, this much of what the crowns hide of the
+// ground keeps the forest's colour: the trees between and under them
+export const UNDER = 0.95;
 
 // sunlit needles in the photos: the pines and junipers of the lower ground, the
 // firs and hemlocks above
 export const CROWN_LOW = [0.24, 0.265, 0.215], CROWN_HIGH = [0.19, 0.225, 0.185];
+
+// The picture holds how much light the land gives back. A camera set for this
+// land, not for the snow above it, shows it lighter and a little greener: how
+// much, from the 2024 photos laid over the same view. A drawing choice
+export const EXPOSE = [1.21, 1.22, 1.15];
+export const exposed = (rgb) => rgb.map((v, i) => v * EXPOSE[i]);
 
 // how much lighter or darker the open ground is inside a cell, light to dark, at
 // 30 m and at 7 m, and the places along a pixel it is averaged over

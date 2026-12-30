@@ -462,7 +462,7 @@ varying float vShare;
 varying float vLit;
 void main() {
   // asphalt gone grey with age, sidewalks and drives; cleared of snow
-  vec3 col = shoulder(vec3(0.5, 0.5, 0.505) * shine(max(normalize(uLight).y, 0.0) * vLit, 1.0));
+  vec3 col = shoulder(vec3(0.66, 0.65, 0.63) * shine(max(normalize(uLight).y, 0.0) * vLit, 1.0));
   col = mix(vAir, col, vThru);
   // one soft pixel at the edge
   float a = vShare * clamp(vHalf - abs(vEdge), 0.0, 1.0);
