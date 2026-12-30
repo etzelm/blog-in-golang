@@ -233,7 +233,7 @@ func TestWorldVistasHoldStillsAndCaptions(t *testing.T) {
 
 func TestWorldHeroStillIsEagerAndVistasAreLazy(t *testing.T) {
 	body, _ := renderWorldHome(t)
-	stills := regexp.MustCompile(`(?s)<picture class="still".*?</picture>`).FindAllString(body, -1)
+	stills := regexp.MustCompile(`(?s)<div class="still".*?</picture>.*?</div>`).FindAllString(body, -1)
 	if len(stills) != 7 {
 		t.Fatalf("%d stills, want 1 hero + 6 vistas", len(stills))
 	}
@@ -258,6 +258,11 @@ func TestWorldHeroStillIsEagerAndVistasAreLazy(t *testing.T) {
 		}
 		if !regexp.MustCompile(`<img src="/public/terrain/stills/hero-wide-dark\.webp\?v=[0-9a-f]{10}"`).MatchString(s) {
 			t.Errorf("still lacks its hashed fallback image: %s", s)
+		}
+		// a browser with scripts on must see no picture before theme-init.js has
+		// put in the one for the light over Bend now: the page may be an old copy
+		if !strings.Contains(s, `<noscript><picture>`) || !strings.HasSuffix(s, `</picture></noscript><bend-still></bend-still></div>`) {
+			t.Errorf("a still's pictures must wait in <noscript> for <bend-still>: %s", s)
 		}
 	}
 }

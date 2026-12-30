@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { decide, readEnv } from "../../blog/public/js/terrain/caps.js";
+import { BEND, sunPosition } from "../../blog/public/js/terrain/astro.js";
 
 const SCRIPT_PATH = resolve(process.cwd(), "../blog/public/js/theme-init.js");
 
@@ -27,9 +28,16 @@ async function run({ stored, media, storageThrows = false } = {}) {
   return root;
 }
 
+// An element's name can be registered once per page, and every test runs the
+// script again
+const registry = window.customElements;
+let names = 0;
+const once = (seen = () => {}) => ({ define: (n, C) => seen((registry.define(`${n}-${++names}`, C), `${n}-${names}`)) });
+
 describe("theme-init.js", () => {
   beforeEach(() => {
     delete window.matchMedia;
+    vi.stubGlobal("customElements", once());
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -205,5 +213,66 @@ describe("theme-init.js", () => {
     fn(doc, { matchMedia: () => ({ matches: true }) }, { getItem: () => null }, {}, { pathname: "/" });
     expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
     expect(doc.documentElement.classList.contains("js")).toBe(true);
+  });
+
+  // Mitchell, Dec 30: "seems like it loads into a dark night each time and then
+  // goes to time of day". The first picture has to show the light the live
+  // scene comes up with, in both themes and from a page cached hours ago.
+  describe("the opening picture", () => {
+    const about = readFileSync(resolve(process.cwd(), "../blog/templates/about.html"), "utf8");
+    const still = (s) => about.split('{{- define "still" -}}')[1].split("{{- end -}}")[0]
+      .replace(/\{\{- \/\*[\s\S]*?\*\/ -\}\}/, "")
+      .replace(/\{\{ asset \(printf "([^"]+)" \.S\) \}\}/g, (_, path) => path.replace("%s", s))
+      .replace(/\{\{ asset "([^"]+)" \}\}/g, "$1").replace(/\{\{[^}]*\}\}/g, "");
+    const open = async (theme, time, html = still("hero")) => {
+      vi.useFakeTimers({ now: Date.parse(time), toFake: ["Date"] });
+      let tag;
+      vi.stubGlobal("customElements", once((name) => { tag = name; }));
+      const root = await run({ stored: theme });
+      document.body.innerHTML = html.replaceAll("bend-still", tag);
+      vi.useRealTimers();
+      return { by: root.dataset.still, sources: [...document.querySelectorAll(".still > picture > source")].map((s) => [s.media, s.getAttribute("srcset")]), img: document.querySelector(".still > picture > img") };
+    };
+    afterEach(() => { document.body.innerHTML = ""; });
+
+    it.each([
+      ["dark", "a winter morning", "2026-12-30T17:25:57Z", "light"],
+      ["light", "a winter morning", "2026-12-30T17:25:57Z", "light"],
+      ["dark", "ten in the evening", "2026-12-31T06:00:00Z", "dark"],
+      ["light", "ten in the evening", "2026-12-31T06:00:00Z", "dark"],
+      ["dark", "a summer evening", "2026-06-22T03:00:00Z", "light"],
+      ["light", "a summer night", "2026-06-22T05:00:00Z", "dark"],
+    ])("%s theme, %s: the picture shows Bend's light, not the theme's", async (theme, _, time, want) => {
+      const p = await open(theme, time);
+      expect(p.by).toBe(want);
+      // one picture for phones and one for the rest, and nothing that could load the other
+      expect(p.sources).toEqual([["(max-width: 760px)", `/public/terrain/stills/hero-narrow-${want}.avif`], ["all", `/public/terrain/stills/hero-wide-${want}.avif`]]);
+      expect(p.img.getAttribute("src")).toBe(want === "dark" ? "/public/terrain/stills/hero-wide-dark.webp" : null);
+      expect(document.documentElement.dataset.theme).toBe(theme);
+    });
+
+    it("is the only picture in the page that a browser with scripts can see", () => {
+      expect(still("hero").replace(/<noscript>[\s\S]*?<\/noscript>/, "")).not.toMatch(/<(img|source|picture)/);
+    });
+
+    it("changes from night to day with the sun 3 degrees below the horizon, all year and for years", async () => {
+      for (const day of ["2026-12-31", "2027-03-20", "2027-06-21", "2029-10-02", "2036-02-29"]) {
+        const at = (m) => Date.parse(`${day}T08:00:00Z`) + m * 60000;
+        const alt = (m) => sunPosition(at(m), BEND.lat, BEND.lon).alt;
+        for (const [from, to] of [[0, 720], [1440, 720]]) {
+          const step = Math.sign(to - from);
+          let m = from;
+          while (alt(m) < -3) m += step;
+          expect((await open("dark", new Date(at(m + 3 * step)).toISOString())).by, `${day} ${m}`).toBe("light");
+          expect((await open("dark", new Date(at(m - 3 * step)).toISOString())).by, `${day} ${m}`).toBe("dark");
+        }
+      }
+    });
+
+    it("leaves the plain page to browsers without custom elements", async () => {
+      vi.stubGlobal("customElements", undefined);
+      delete document.documentElement.dataset.still;
+      expect((await run({ stored: "dark" })).dataset.still).toBeUndefined();
+    });
   });
 });
