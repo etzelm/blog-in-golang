@@ -563,4 +563,28 @@ describe('Search.jsx', () => {
     // This test covers the branch where cardValue is falsy for numeric fields (line ~89 in Search.jsx)
     // The cardValue ? Number(cardValue) : null branch is exercised for null, empty, and undefined values
   });
+
+  it('finds the test homes by size and by half bathrooms', async () => {
+    const { listings } = await import('../../../test-data');
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve([...listings, { ...listings[0], MLS: '77', 'Square Feet': '1,250' }]) });
+    render(<MemoryRouter><Search /></MemoryRouter>);
+    await waitFor(() => expect(screen.getAllByTestId(/^tile-\d+/)).toHaveLength(6));
+    const homes = () => screen.queryAllByTestId(/^tile-\d+/).map((tile) => tile.dataset.testid);
+    const search = (label, value) => {
+      fireEvent.click(screen.getByRole('button', { name: /reset/i }));
+      const box = screen.getByLabelText(label);
+      fireEvent.change(box, { target: { value } });
+      expect(box).toBeValid();
+      fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+    };
+
+    // "1200 sqft" is not a number, so no home was ever found by its size
+    search('Square Feet', '1200');
+    await waitFor(() => expect(homes()).toEqual(['tile-1234567890']));
+    search('Square Feet', '1250');
+    await waitFor(() => expect(homes()).toEqual(['tile-77']));
+    // the box took whole numbers only, and one home has 2.5
+    search('Bathrooms', '2.5');
+    await waitFor(() => expect(homes()).toEqual(['tile-1234567891']));
+  });
 });

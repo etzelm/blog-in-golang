@@ -586,6 +586,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uK, f.lamps);
     gl.uniform1f(u.uScale, Math.min(2, Math.max(1, vh / 900)));
     gl.uniform2fv(u.uFogK, f.fogK);
+    const I = mist && f.inversion;
+    gl.uniform4f(u.uMist, ...(I ? [I.topKm, I.sigma, mist.west] : [0, 0, 0]), vh / 2 / Math.tan((f.fovY || 1) / 2));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.depthMask(false);
