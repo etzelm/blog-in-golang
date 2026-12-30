@@ -61,7 +61,8 @@ export function snowLineM(s, heightAt, lon0, lat0) {
   return best;
 }
 
-const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+// the airport's words come in capitals: "Freezing Fog"
+const lower = (s) => s.toLowerCase();
 
 // readings(snap, opts): [{ id, text, more, detail }]. text is always shown,
 // more only where there is room. opts: { now (ms), line (snow line in m, or
@@ -134,6 +135,19 @@ export function renderReadings(el, list, label) {
     b.dataset.detail = r.detail;
   }
   show(el);
+  fitReadings(el);
+}
+
+// one row: where the readings need two, on a phone, the remark about the valley, the
+// smoke or the lights goes first, then the airport's words. The box would grow
+// over the mountains
+export function fitReadings(el) {
+  const line = el.firstElementChild;
+  if (!line || el.hidden) return;
+  const high = () => line.offsetHeight > 1.5 * line.firstElementChild.offsetHeight;
+  line.classList.remove("is-short", "is-shortest");
+  if (high()) line.classList.add("is-short");
+  if (high()) line.classList.add("is-shortest");
 }
 
 // a press on a reading shows its detail under the line, a second one hides it.

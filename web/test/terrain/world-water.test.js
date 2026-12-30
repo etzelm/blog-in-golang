@@ -151,8 +151,9 @@ describe("water in the renderer", () => {
     expect(lake).toBeLessThan(river);
     expect(river).toBeLessThan(order.indexOf("arrays:TRIANGLE_STRIP"));
     expect(order.indexOf("polygonOffset")).toBeLessThan(lake);
-    expect(called(gl, "depthMask").map((c) => c[1])).toEqual([false, true]);
-    expect(called(gl, "blendFunc").at(-1).slice(1)).toEqual(["ONE", "ONE_MINUS_SRC_ALPHA"]);
+    // once for the rivers, once for the part of the route behind a ridge
+    expect(called(gl, "depthMask").map((c) => c[1])).toEqual([false, true, false, true]);
+    expect(called(gl, "blendFunc")[0].slice(1)).toEqual(["ONE", "ONE_MINUS_SRC_ALPHA"]);
     // 800 px tall: the rivers are 1.1 px either side of the line
     expect(called(gl, "uniform1f").filter((c) => c[1].name === "uWidth").map((c) => c[2])).toEqual([1.1]);
     expect(called(gl, "uniform2f").filter((c) => c[1].name === "uView").map((c) => c.slice(2))).toEqual([[640, 400]]);

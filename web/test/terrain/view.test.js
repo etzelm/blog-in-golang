@@ -190,5 +190,9 @@ describe("light", () => {
     expect(firstLight(2)).toBeCloseTo(0.9);
     expect(firstLight(4.5)).toBeCloseTo(0.45);
     expect(firstLight(9)).toBe(0);
+    // no summit glows at midnight
+    expect(firstLight(2, -6)).toBeCloseTo(0.9);
+    expect(firstLight(2, -10)).toBeCloseTo(0.45);
+    expect(firstLight(2, -60)).toBe(0);
   });
 });

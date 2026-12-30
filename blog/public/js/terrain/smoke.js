@@ -58,12 +58,18 @@ const toward = (v, k) => {
   return v.map((x, i) => x + (t[i] - x) * k);
 };
 
+const SMOKY_SUN = [1, 0.45, 0.16];
+
 // light under smoke: duller, warmer sky and fog, a weaker and redder sun,
 // fewer stars; unchanged when k is 0
 export function smokeLight(L, k) {
   if (!(k > 0)) return L;
   const sun = (v) => v.map((x, i) => x * (1 - 0.35 * k) * [1, 0.94, 0.82][i]);
-  return { ...L, ...(L.sunOpen && { sunOpen: sun(L.sunOpen) }), zenith: toward(L.zenith, k * 0.7), horizon: toward(L.horizon, k), fog: toward(L.fog, k), sun: sun(L.sun), sunK: L.sunK * (1 - 0.5 * k), stars: L.stars * (1 - 0.8 * k) };
+  // the sun's disc goes orange: a white dot looked like a hole in the sky. The
+  // sky shader adds it to the sky behind it
+  const sunK = L.sunK * (1 - 0.5 * k), sky = toward(L.horizon, k);
+  const atm = L.atm && sunK > 0.05 && { atm: { ...L.atm, disc: L.atm.disc.map((x, i) => x + ((SMOKY_SUN[i] - sky[i]) / sunK - x) * k) } };
+  return { ...L, ...atm, ...(L.sunOpen && { sunOpen: sun(L.sunOpen) }), zenith: toward(L.zenith, k * 0.7), horizon: toward(L.horizon, k), fog: toward(L.fog, k), sun: sun(L.sun), sunK, stars: L.stars * (1 - 0.8 * k) };
 }
 
 // distance haze under smoke: it starts nearer and grows faster

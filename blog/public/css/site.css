@@ -306,7 +306,7 @@ kbd, .kbd {
 @media (max-width: 760px) {
   .nav-links, .search-btn kbd, .nav-gh { display: none; }
   .search-btn .search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .search-btn { width: 2rem; padding: 0; justify-content: center; border-color: transparent; color: var(--text-2); }
+  .search-btn { width: 2rem; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: var(--text-2); }
   .mobile-menu { display: block; }
 }
 
@@ -473,9 +473,9 @@ a.chip:hover { color: var(--heading); background: var(--hover); }
 .skill-card:nth-last-child(-n + 3):nth-child(3n + 1), .skill-card:nth-last-child(-n + 3):nth-child(3n + 1) ~ .skill-card { border-bottom: 0; }
 .skill-card h3 { margin-bottom: var(--space-3); }
 .skill-card .chips { display: block; line-height: 1.75; }
-.skill-card .chip { display: inline; height: auto; padding: 0; border: 0; border-radius: 0; font-family: var(--font-sans); font-size: var(--text-md); color: var(--text); white-space: nowrap; }
-/* the separator carries the break opportunity, each item stays whole */
-.skill-card .chip:not(:last-child)::after { content: "\00A0\00B7\2002"; white-space: normal; color: var(--muted); }
+.skill-card .chip { display: inline-block; max-width: 100%; height: auto; padding: 0; border: 0; border-radius: 0; font-family: var(--font-sans); font-size: var(--text-md); color: var(--text); }
+/* an item stays whole on its line, and wraps only when it is wider than the column */
+.skill-card .chip:not(:last-child)::after { content: "\00A0\00B7\2002"; color: var(--muted); }
 
 /* ---------- about ---------- */
 .about-label { margin-bottom: var(--space-5); }
@@ -832,6 +832,7 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .now-place { padding: 0.3rem 0; color: var(--muted); }
 .now-line button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0.3rem 0; cursor: pointer; text-decoration: underline dotted transparent; text-underline-offset: 3px; }
 .now-line button:hover, .now-line button[aria-expanded="true"] { color: var(--heading); text-decoration-color: currentColor; }
+.now-line.is-short [data-reading="extra"], .now-line.is-shortest .now-more { display: none; }
 .now-detail { margin: 0; padding: 0.3rem 0 0.4rem; border-top: 1px solid var(--border); max-width: 24rem; margin-left: auto; }
 html[data-explore="1"] .world-now, html:not([data-explore="1"]) .world-wx { display: none; }
 /* the readings name the place: its own line at the foot of the hero gives way */
@@ -910,7 +911,20 @@ html[data-world-resting]:not([data-world="live"]) .route-strip { display: block;
    page where they end, or one's ground stood on the next one's sky in a hard line */
 :is(html[data-world="static"], html:not([data-world-wait]):not([data-world])) .hero.has-world .still { -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
 :is(html[data-world="static"], html:not([data-world-wait]):not([data-world])) .vista .still { -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+/* a night picture on a white page, or a bright one on a black page, does not fade
+   into it: the fade is a thick band of grey smoke. It ends in a clean edge, with
+   a strip of the page between it and the next one */
+@media screen {
+  html[data-theme="light"][data-still="dark"]:is([data-world="static"], :not([data-world-wait]):not([data-world])) :is(.hero.has-world, .vista) .still,
+  html[data-theme="dark"][data-still="light"]:is([data-world="static"], :not([data-world-wait]):not([data-world])) :is(.hero.has-world, .vista) .still { -webkit-mask-image: none; mask-image: none; }
+  html[data-theme="light"][data-still="dark"]:is([data-world="static"], :not([data-world-wait]):not([data-world])) .vista .still,
+  html[data-theme="dark"][data-still="light"]:is([data-world="static"], :not([data-world-wait]):not([data-world])) .vista .still { top: var(--space-3); bottom: var(--space-3); }
+}
 .vista-caption { position: absolute; left: max(var(--edge), (100vw - var(--container)) / 2 + var(--gutter)); bottom: var(--space-4); margin: 0; display: flex; gap: var(--space-3); font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.35rem 0.5rem; }
+/* they name what a still shows. Over the live scene, with the names on the peaks
+   themselves, they name a mountain that is not in view, and the little skyline
+   on each card is a scribble in front of the real one */
+@media screen { html[data-world="live"] :is(.vista-caption, .section > .profile) { display: none; } }
 /* the lead section: a short list of linked cards */
 .featured-intro { color: var(--text-2); margin-bottom: var(--space-5); }
 .featured-list { list-style: none; margin: var(--space-5) 0 0; padding: 0; display: grid; gap: var(--space-3); }
@@ -955,6 +969,9 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 .route-strip { position: sticky; top: 3.75rem; z-index: 2; margin: 0 0 var(--space-6); padding: var(--space-3) var(--space-4); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 /* between the menu bar and the chart no sliver of the text passing under shows */
 .route-strip::before { content: ""; position: absolute; left: -1px; right: -1px; bottom: calc(100% + 1px); height: 0.5rem; background: var(--bg); }
+/* on a low screen it would take a quarter of the page along, and the name of the
+   job with it */
+@media (max-height: 719.98px) { .route-strip { position: relative; top: 0; } }
 .route-strip svg { display: block; width: 100%; height: 4rem; overflow: visible; }
 .route-strip path { fill: none; stroke: var(--text-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .route-strip circle { fill: var(--bg); stroke: var(--text-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -1003,8 +1020,10 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 @media (min-width: 1200px) and (min-height: 500.02px) and (max-height: 767.98px) {
   html:not([data-explore="1"]) .world-readouts:has(.world-now:not([hidden])) ~ .world-hud { display: none; }
 }
-@media (min-width: 1200px) and (min-height: 500.02px) and (max-height: 639.98px) {
-  html:not([data-explore="1"]) :is(.world-now, .world-hud) { display: none; }
+/* under 720px the hero card ends where the mountains stand: the lines of readings
+   would lie on Middle and North Sister */
+@media (min-width: 1200px) and (min-height: 500.02px) and (max-height: 719.98px) {
+  html:not([data-explore="1"]) :is(.world-now, .world-hud, .world-time) { display: none; }
 }
 /* the page's last lines end where the fixed controls begin */
 @media (min-width: 1200px) and (min-height: 500.02px) {
@@ -1025,6 +1044,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   html[data-world="live"] .hero.has-world .hero-title { background-color: var(--name-sky, transparent); -webkit-background-clip: text; background-clip: text; }
   html:not([data-world="live"])[data-still="light"] .hero.has-world .hero-title, html[data-world="live"][data-world-ink="dark"] .hero.has-world .hero-title { color: #0c0e12; }
   html:not([data-world="live"])[data-still="dark"] .hero.has-world .hero-title, html[data-world="live"][data-world-ink="light"] .hero.has-world .hero-title { color: #f3f5f9; }
+  /* a phone's still shows the deep blue higher up in the sky: dark ink is hard to read there */
+  @media (max-width: 760px) { html:not([data-world="live"])[data-still="light"] .hero.has-world .hero-title { color: #f3f5f9; } }
   /* a white card on a night sky, or a black one on a bright sky, turns to grey
      mud under its text when the sky shines through: there it is nearly solid */
   html[data-theme="light"]:is([data-world="live"][data-world-ink="light"], :not([data-world="live"])[data-still="dark"]) .hero.has-world .hero-text,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tinted } from "../../../blog/public/js/terrain/sky.js";
 import { validSmoke, smokeScene, smokeLight, smokeFog, WEIGHT, MAX_SMOKE_MS } from "../../../blog/public/js/terrain/smoke.js";
 
 const NOW = Date.parse("2026-12-27T00:47:00Z");
@@ -62,6 +63,19 @@ describe("smokeLight and smokeFog", () => {
     expect(S.sunK).toBeCloseTo(0.55, 9);
     expect(S.stars).toBeCloseTo(0.28, 9);
     expect(S.amb).toBe(L.amb);
+  });
+  it("shows an orange sun, not a white hole", () => {
+    const day = { ...L, atm: { disc: [3, 3, 2.8], sunDir: [0, 0, 1] } };
+    const on = (S) => S.atm.disc.map((x, i) => Math.min(1, S.horizon[i] + x * S.sunK));
+    expect(on(day)).toEqual([1, 1, 1]);
+    const [r, g, b] = on(smokeLight(day, 1));
+    expect(r).toBeCloseTo(1, 1);
+    expect(g).toBeLessThan(0.6);
+    expect(b).toBeLessThan(0.3);
+    expect(smokeLight(day, 1).atm.sunDir).toBe(day.atm.sunDir);
+    // and the picture gets it (sky.js puts the tints of the sky around it)
+    const full = { ...day, atm: { ...day.atm, sunK: 1 }, fogDir: Array(9).fill(0) };
+    expect(tinted(full, (x) => smokeLight(x, 1)).atm.disc).toEqual(smokeLight(day, 1).atm.disc);
   });
   it("brings the haze nearer and thicker", () => {
     const [a, b] = smokeFog([12, 0.014], 0.5);

@@ -1224,6 +1224,18 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.vertexAttribPointer(r.a.aPos, 3, gl.FLOAT, false, 16, 0);
       gl.enableVertexAttribArray(r.a.aK);
       gl.vertexAttribPointer(r.a.aK, 1, gl.FLOAT, false, 16, 12);
+      // what a ridge or a wood hides shows faintly through it, or the way falls
+      // into loose pieces
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.depthFunc(gl.GREATER);
+      gl.uniform1f(r.u.uSeen, 0.35);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, route.count);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.uniform1f(r.u.uSeen, 1);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, route.count);
       gl.disableVertexAttribArray(r.a.aPos);
       gl.disableVertexAttribArray(r.a.aK);
