@@ -51,9 +51,25 @@ iPhone: touch, Safari UI chrome and real-device performance are not covered.
 ## The limits gate
 
 `LIMITS=1 bash web/e2e/run.sh` runs `limits.mjs` in the same image instead of
-the suite: Lighthouse on every page type, phone and desktop, plus script weight,
-page weight, memory and processor use at rest, each checked against
-`limits.json`. The middle of three runs counts. A miss fails the build, so it
-blocks the merge. It can't see the live scene (no graphics card, so the still
-picture shows) or the weight of pictures on `files.mitchelletzel.com` (no
+the suite and checks every number against `limits.json`. A miss fails the build,
+so it blocks the merge. `LIMITS_PARTS=pages,seen,live` picks some of its parts:
+
+| Part | What it measures |
+|---|---|
+| pages | Lighthouse on every page type, phone and desktop (the middle of three runs), script weight, page weight, memory and processor use at rest. Home shows its still picture here: there is no graphics card |
+| seen | When the largest paint and the main text really show, on a line as slow as Lighthouse's. Lighthouse works its times out, so it misses text that a script holds back with a timer |
+| live | Home with the scene live: weight, memory, processor use at rest, memory after ten scrolls and after ten visits, layout shift over a visit, and how long scripts make a press wait |
+
+For `live`, `limits-live.mjs` replaces the calls that draw with nothing, says
+that the graphics card is a real one, and hands the scene its frame time, so that
+the quality doesn't depend on the machine. Everything else runs as it does for a
+visitor. A scene that isn't live fails the check, so it can't go back to measuring
+the still picture unnoticed. The weight is taken after dark in Bend, when the
+scene loads most: both themes, High pressed on a slower card, and a slow line.
+
+After a miss, `seen` and `live` measure that visit twice more and the middle
+counts. When all is well they take about three minutes.
+
+What it can't see: frame times, graphics memory, what painting adds to a press,
+real phones, and the weight of pictures on `files.mitchelletzel.com` (no
 network). `../test/limits.test.js` holds the tests of the verdicts.
