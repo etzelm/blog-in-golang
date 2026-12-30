@@ -251,6 +251,10 @@ export const STACKS = [[24.3503, -2.6388, 2.4, 61.3], [24.3593, -2.6288, 2.4, 62
 // drawn in bare metal instead of a roof's colour
 export const METAL = 8;
 
+// what a block keeps of each building (decodeHomes), as numbers in a row:
+// tens of thousands of objects would weigh several times as much
+const KEPT = ["x", "y", "dir", "long", "deep", "wall", "rise", "roof"];
+
 // createTown reads the buildings of the tiles (size km a side) that a view
 // shows. read(from, to): a promise of those bytes; arrived(): called when more
 // came in
@@ -273,7 +277,7 @@ export function createTown(read, size, arrived = () => {}) {
       blocks.set(key, b);
       if (at) {
         busy++;
-        read(at[0], at[1]).then((buf) => { b.list = decodeHomes(new Uint8Array(buf), head.start, k); }).catch(() => { b.list = []; }).then(() => {
+        read(at[0], at[1]).then((buf) => { b.list = Float32Array.from(decodeHomes(new Uint8Array(buf), head.start, k).flatMap((h) => KEPT.map((f) => h[f]))); }).catch(() => { b.list = []; }).then(() => {
           busy--;
           arrived();
         });
@@ -303,9 +307,10 @@ export function createTown(read, size, arrived = () => {}) {
     have = parts.length;
     const found = [];
     parts.forEach((list, k) => {
-      for (const h of list) {
-        const x = (h.x * HOMES_KM) / STEPS, y = (h.y * HOMES_KM) / STEPS;
+      for (let q = 0; q < list.length; q += KEPT.length) {
+        const x = (list[q] * HOMES_KM) / STEPS, y = (list[q + 1] * HOMES_KM) / STEPS;
         if (Math.floor(x / size) !== i % per || Math.floor(y / size) !== j % per) continue;
+        const h = Object.fromEntries(KEPT.map((f, n) => [f, list[q + n]]));
         const X = WEST + Math.floor(i / per) * HOMES_KM + x, N = SOUTH + Math.floor(j / per) * HOMES_KM + y;
         const seed = hash(Math.round(X * 1e4), Math.round(N * 1e4));
         found.push({ ...h, X, N, seed, rank: Math.min(254, ((k + hash(Math.round(N * 1e4), Math.round(X * 1e4))) / CLASSES.length) * 255) });

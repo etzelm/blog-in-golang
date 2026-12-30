@@ -49,6 +49,22 @@ export const GROUP = 7;
 // first
 export const KEEP_TILES = 1000;
 const NONE = new Uint16Array(0);
+
+// A tree as a tile keeps it: x, y, and in 16 bits the rest of its FIELDS
+// (pack.js): level 3, height 6, kind 2, crown class 2, cover class 3
+export const tight = (list, o) => [list[o + 1], list[o + 2], (list[o] << 13) | (list[o + 3] << 7) | (list[o + 4] << 5) | (list[o + 5] << 3) | list[o + 6]];
+// and the trees of some levels as FIELDS numbers each again
+export function loose(raw) {
+  const out = new Uint16Array((raw.reduce((n, r) => n + r.length, 0) / 3) * FIELDS);
+  let o = 0;
+  for (const r of raw) {
+    for (let i = 0; i < r.length; i += 3, o += FIELDS) {
+      const v = r[i + 2];
+      out.set([v >> 13, r[i], r[i + 1], (v >> 7) & 63, (v >> 5) & 3, (v >> 3) & 3, v & 7], o);
+    }
+  }
+  return out;
+}
 // the cells of level 4 (km)
 const CELL_KM = 0.08;
 const LEVELS = TOP + 1;
@@ -148,7 +164,7 @@ export function createForest(read, height, arrived = () => {}) {
     const parts = Array.from({ length: per * per }, () => []);
     for (let i = 0; i < list.length; i += FIELDS) {
       const k = (Math.floor(list[i + 2] / u) - by * per) * per + Math.floor(list[i + 1] / u) - bx * per;
-      for (let q = 0; q < FIELDS; q++) parts[k].push(list[i + q]);
+      parts[k].push(...tight(list, i));
     }
     parts.forEach((p, k) => {
       const t = tileAt(T0 + bx * per + (k % per), T1 + by * per + Math.floor(k / per));
@@ -296,7 +312,7 @@ export function createForest(read, height, arrived = () => {}) {
       const want = depth(s.size);
       if (want * LEVELS > t.have + (t.have ? SPARE : 0) && ask(t, busy < F.ask)) asked++;
       if (t.stale) {
-        const made = instances(Uint16Array.from(t.raw.flatMap((r) => [...r])), height);
+        const made = instances(loose(t.raw), height);
         if (t.gpu) gone.push({ gpu: t.gpu });
         Object.assign(t, made, { gpu: null, stale: false });
       }

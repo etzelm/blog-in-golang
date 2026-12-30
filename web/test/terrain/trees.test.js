@@ -1,7 +1,7 @@
 // The measured trees (trees.js): which of them a camera gets, how they come in,
 // how the renderer draws them, and when the page asks.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { count, createForest, CROWNS, crownOf, FOREST, instances, KEEP_TILES, KINDS, MAX_ABOVE_KM, REACH_KM, STRIDE, THIN_ABOVE_KM, TILE_KM, treeSource } from "../../../blog/public/js/terrain/trees.js";
+import { count, createForest, CROWNS, crownOf, FOREST, instances, KEEP_TILES, KINDS, loose, MAX_ABOVE_KM, REACH_KM, STRIDE, THIN_ABOVE_KM, tight, TILE_KM, treeSource } from "../../../blog/public/js/terrain/trees.js";
 import { FADE_PX, SIZE, TREE_KM } from "../../../blog/public/js/terrain/groundcolor.js";
 import { SOUTH, UNIT_KM, WEST } from "../../../blog/public/js/terrain/pack.js";
 import { compose, start } from "../../../blog/public/js/terrain/world.js";
@@ -67,6 +67,14 @@ describe("one tree", () => {
     expect(vs.startsWith("#version 300 es")).toBe(true);
     expect(vs).toContain("attribute vec4 aTree");
     expect(fs).toContain("vec3 shine(");
+  });
+});
+
+describe("what a tile keeps of its trees", () => {
+  it("gives every number back, the largest too", () => {
+    const list = [4, 20479, 14079, 63, 2, 3, 7, 0, 0, 1, 3, 0, 0, 0, 2, 65535, 9, 40, 1, 2, 5];
+    const raw = [Uint16Array.from(tight(list, 0)), new Uint16Array(0), Uint16Array.from([...tight(list, 7), ...tight(list, 14)])];
+    expect(Array.from(loose(raw))).toEqual(list);
   });
 });
 
