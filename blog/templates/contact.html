@@ -21,13 +21,13 @@
 
                     <div class="field">
                         <label for="cName">Name <span class="hint">(required)</span></label>
-                        <input name="name" id="cName" class="input" placeholder="Jane Doe" value="" type="text" maxlength="40" required pattern="[ a-zA-Z0-9]+" aria-describedby="cName-error">
-                        <p class="field-error" id="cName-error">Use letters, numbers and spaces only.</p>
+                        <input name="name" id="cName" class="input" placeholder="Jane Doe" value="" type="text" maxlength="40" required pattern="[\p{L}\p{M}\u200C\u200D0-9\p{Zs}.'’\-]*[\p{L}0-9][\p{L}\p{M}\u200C\u200D0-9\p{Zs}.'’\-]*" aria-describedby="cName-error">
+                        <p class="field-error" id="cName-error">Use letters, numbers, spaces, hyphens, apostrophes and periods only.</p>
                     </div>
 
                     <div class="field">
                         <label for="cEmail">Email <span class="hint">(required)</span></label>
-                        <input name="email" id="cEmail" class="input" placeholder="you@example.com" value="" type="email" maxlength="40" required aria-describedby="cEmail-error">
+                        <input name="email" id="cEmail" class="input" placeholder="you@example.com" value="" type="email" maxlength="254" required aria-describedby="cEmail-error">
                         <p class="field-error" id="cEmail-error">Enter a valid email address.</p>
                     </div>
 
