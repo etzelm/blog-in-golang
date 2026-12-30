@@ -105,6 +105,18 @@ describe("live weather in the world", () => {
     expect(ds(t).worldWx).toBe("live");
   });
 
+  it("has the same hour from the first section to the last", async () => {
+    const light = [];
+    for (const y of [1, 2900]) {
+      const t = await boot({ store: { "terrain-freeze": JSON.stringify({ y, animate: true }) } });
+      await flush(t);
+      redraw(t);
+      light.push([ds(t).worldShot, lastV(t, "uniform3fv", "uLight"), lastV(t, "uniform3fv", "uSun")]);
+    }
+    expect(light[0][0]).not.toBe(light[1][0]);
+    expect(light[1].slice(1)).toEqual(light[0].slice(1));
+  });
+
   it("lays the view as it was over the scene when the first weather comes in, and only then", async () => {
     let answer;
     const t = await boot({ fetchOver: { "/api/weather": () => new Promise((ok) => { answer = ok; }) } });

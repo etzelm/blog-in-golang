@@ -62,18 +62,26 @@ describe("satTexture, satBox and satLine", () => {
   });
 });
 
-describe("the sky in words, next to a newer satellite picture", () => {
+describe("the sky in words, next to the sky as drawn", () => {
   const all = (v) => enc(Array(6).fill(v));
-  const words = (text, cover, bendAt, o = {}) => at({ bend: { name: "Bend", station: "KBDN", time: iso(NOW - bendAt * MIN), text, tempF: 37, ...o }, satellite: field({ cover: all(cover) }) }).lines[0];
-  it("leaves out words the newer picture denies, and keeps the rest", () => {
+  const words = (text, cover, bendAt, o = {}) => at({ bend: { name: "Bend", station: "KBDN", time: iso(NOW - bendAt * MIN), text, tempF: 37, ...o }, satellite: field({ cover: all(cover), mean: cover / 255 }) }).lines[0];
+  it("leaves out words the drawn sky denies, and keeps the rest", () => {
     expect(words("Mostly Clear", 255, 90)).toBe("Bend: 37°F");
     expect(words("A Few Clouds", 255, 90)).toBe("Bend: 37°F");
     expect(words("Overcast", 0, 90)).toBe("Bend: 37°F");
+    // the airport's instrument sees no high cloud, however new its report is
+    expect(words("Clear", 255, 10)).toBe("Bend: 37°F");
+    expect(words("Clear", 140, 10)).toBe("Bend: 37°F");
+    expect(words("Mostly Cloudy", 40, 10)).toBe("Bend: 37°F");
+    expect(words("Partly Cloudy", 255, 10)).toBe("Bend: 37°F");
+    // the forecast's cloud, drawn where there is no picture
+    expect(at({ bend: { name: "Bend", station: "KBDN", time: iso(NOW - 4 * MIN), text: "Clear", tempF: 37 } }).lines[0]).toBe("Bend: 37°F");
     // nothing else reported: the line goes, not a name on its own
     expect(words("Clear", 255, 90, { tempF: undefined })).not.toContain("Bend:");
   });
-  it("keeps words that agree, and words that are newer than the picture", () => {
-    expect(words("Mostly Clear", 255, 10)).toBe("Bend: Mostly Clear, 37°F");
+  it("keeps words that agree", () => {
+    expect(words("Clear", 40, 10)).toBe("Bend: Clear, 37°F");
+    expect(words("Partly Cloudy", 120, 10)).toBe("Bend: Partly Cloudy, 37°F");
     expect(words("Mostly Clear", 120, 90)).toBe("Bend: Mostly Clear, 37°F");
     expect(words("Overcast", 255, 90)).toBe("Bend: Overcast, 37°F");
     expect(words("Light Snow", 0, 90)).toBe("Bend: Light Snow, 37°F");

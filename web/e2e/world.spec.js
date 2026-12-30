@@ -174,6 +174,49 @@ test.describe("the opening picture shows Bend as it is now", () => {
   }
 });
 
+// The hero card lets the sky shine through. A card of the other shade than the
+// sky (white at night, black by day) must stay its own shade under its text.
+test.describe("the hero card reads on every sky", () => {
+  for (const theme of ["dark", "light"]) {
+    for (const [when, time] of [["by day", "2026-12-30T20:00:00Z"], ["at night", "2026-12-31T06:00:00Z"]]) {
+      test(`${theme} theme, ${when}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.addInitScript((now) => { Date.now = () => now; }, Date.parse(time));
+        await page.goto("/");
+        const ratio = await page.evaluate((night) => {
+          const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+          const paint = (...colors) => { for (const v of colors) { c.fillStyle = v; c.fillRect(0, 0, 1, 1); } return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+          const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const card = getComputedStyle(document.querySelector(".hero-text")).backgroundColor;
+          const text = getComputedStyle(document.querySelector(".hero-summary")).color;
+          const a = lum(paint(night ? "#08080b" : "#9fc0e0", card)), b = lum(paint(text));
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        }, when === "at night");
+        expect(ratio).toBeGreaterThan(6.5);
+        // the menu bar is the same shade over the sky as over a card of the page
+        const bar = await page.evaluate((night) => {
+          const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+          const over = (under) => { for (const v of [under, getComputedStyle(document.querySelector(".site-header")).backgroundColor]) { c.fillStyle = v; c.fillRect(0, 0, 1, 1); } return c.getImageData(0, 0, 1, 1).data[1]; };
+          return Math.abs(over(night ? "#08080b" : "#9fc0e0") - over(getComputedStyle(document.body).backgroundColor));
+        }, when === "at night");
+        expect(bar).toBeLessThan(when === "at night" === (theme === "dark") ? 60 : 16);
+      });
+    }
+  }
+});
+
+// Reduced motion: every gap has a still picture. Where the hero's meets the first
+// gap's, and at every other end, the picture has faded into the page.
+test("the still pictures end softly, not in a line across the page @no-wk", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("static");
+  const masks = await page.evaluate(() => [...document.querySelectorAll(".hero .still, .vista .still")].map((e) => getComputedStyle(e).maskImage));
+  expect(masks).toHaveLength(7);
+  expect(masks[0]).toMatch(/^linear-gradient\(rgb\(0, 0, 0\) \d+%, (transparent|rgba\(0, 0, 0, 0\))\)$/);
+  for (const m of masks.slice(1)) expect(m).toMatch(/^linear-gradient\((transparent|rgba\(0, 0, 0, 0\)), .*(transparent|rgba\(0, 0, 0, 0\))\)$/);
+});
+
 // ---------- the path of this project ----------
 test.describe("world path", () => {
   test.use(LIVE);
@@ -405,6 +448,12 @@ test.describe("live world", () => {
           expect(m.spill, `${m.label}: inside its box`).toBeLessThanOrEqual(0);
         });
         await expect(page.locator("svg[data-route-profile] g[data-mark]")).toHaveCount(N);
+        // its dots are round and its years as wide as they are meant to be, on any screen
+        const [sx, sy] = await page.locator("svg[data-route-profile] g[data-mark]").first().evaluate((g) => { const m = g.getScreenCTM(); return [m.a, m.d]; });
+        expect(sx / sy).toBeCloseTo(1, 1);
+        // every year stays inside the chart's own box
+        const over = await page.locator(".route-strip").evaluate((f) => { const b = f.getBoundingClientRect(); return Math.max(...[...f.querySelectorAll("text")].map((t) => b.top - t.getBoundingClientRect().top)); });
+        expect(over).toBeLessThanOrEqual(0);
       });
 
       await test.step("the six peaks match peaks.json and show in the hero shot", async () => {
