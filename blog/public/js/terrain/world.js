@@ -12,7 +12,8 @@ import { resolve, resolveSky, themeBlend, firstLight, dirFrom, PRESETS } from ".
 import { skyState, BEND } from "./astro.js";
 import { createAtmosphere, prepareSky, tinted } from "./sky.js";
 import { moonLight } from "./moon.js";
-import { animPlan, paceMs, due, moveScale, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
+import { animPlan, paceMs, due, moveScale, readout, effects, angle, WIND, SWEEP_MS, SWEEP_SLOW_MS, sweepFrom, sweepSkip, easeStart } from "./anim.js";
+import { readings, renderReadings, pressReading, snowLineM } from "./readings.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh, banksMesh, banksAt } from "./water.js";
@@ -27,7 +28,7 @@ import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detail
 import { satBox, satOver } from "./sat.js";
 import { scene as wxScene, dim as wxDim, overDeck, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow, CREST_LON as SHADOW_LON } from "./snow.js";
-import { smokeScene, smokeLight, smokeFog, validSmoke } from "./smoke.js";
+import { smokeScene, smokeLight, smokeFog, validSmoke, sightFog, sightKm, SMOKY_KM } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
 import { inversionScene, validInversion, clearAbove, CREST_LON } from "./inversion.js";
 import { createForest, TILE_KM } from "./trees.js";
@@ -49,7 +50,7 @@ const BUILD_MS = 8000;
 const MAX_PIXELS = 3840 * 2160;
 // what peak labels must stay clear of; in explore the panels are gone
 // the controls one by one: their box spans the screen on phones and tablets
-const CONTROLS = ".world-ui .btn, .world-hud, .world-time, .world-wx";
+const CONTROLS = ".world-ui .btn, .world-hud, .world-time, .world-wx, .world-now, .world-past";
 const KEEP_OUT = `.site-header, .hero-title, .hero-text, .terrain-readout, ${CONTROLS}, main > .section, .vista-caption`;
 const KEEP_OUT_EXPLORE = `.site-header, ${CONTROLS}`;
 const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
@@ -58,6 +59,14 @@ const NO_SIZE = { w: 0, h: 0, cw: 0, ch: 0 };
 const BAKE_DEG = 1.5;
 const BAKE_MS = 250;
 const TIME_EASE_MS = 1500;
+// the opening plays only where a frame takes at most this long (GPU included),
+// and gives way to the visitor this fast
+const SWEEP_FRAME_MS = 8;
+const SETTLE_MS = 250;
+// how long the camera takes to a recorded day's place
+const VIEW_MS = 1400;
+// the lights and the smoke of a recorded day move slowly: this often is smooth
+const RECORD_MS = 250;
 // and the camera takes this long to come down under clouds, or back up
 export const SKY_EASE_MS = 2500;
 // a scroll or a turn of the wheel counts as a move this long; the picture is
@@ -82,7 +91,6 @@ const SWAY_S = 7;
 // terrain-freeze without a time pins one: Bend at night for the dark theme,
 // at midday for the light theme (the 2026 winter solstice)
 export const FREEZE_TIMES = { dark: "2026-12-22T06:00:00Z", light: "2026-12-21T20:03:00Z" };
-const TIME_LABEL = { now: "Now", day: "Midday", golden: "Golden hour", night: "Night" };
 // space the hero framing keeps above the summits besides the label height:
 // leader, the solver gap and its hysteresis margin, and a little air
 const LABEL_ROOM = 14 + 8 + 6 + 12;
@@ -95,6 +103,15 @@ export const themeK = (doc) => (doc.documentElement.dataset.theme === "light" ? 
 // how far to move a label centred on x so it stays margin px inside from..w;
 // where it does not fit there, inside 0..w
 export const clampShift = (x, half, w, margin, from = 0) => Math.max(0, margin + half - x + (w - from < 2 * (half + margin) ? 0 : from)) - Math.max(0, x + half - (w - margin));
+
+// how far off a lookout's camera looks (km), see turnTo
+const STAND_KM = 0.2;
+
+// how smoke leans: the wind's direction, all the way over from 6 m/s (km/s in)
+export const smokeWind = (w) => {
+  const v = w ? Math.hypot(w[0], w[1]) : 0;
+  return v > 0 ? [(w[0] / v) * Math.min(1, v / 0.006), (w[1] / v) * Math.min(1, v / 0.006)] : [0, 0];
+};
 
 // ink for text drawn straight on the sky: dark on a bright zenith
 export const inkFor = (z) => (0.2126 * z[0] + 0.7152 * z[1] + 0.0722 * z[2] > 0.3 ? "dark" : "light");
@@ -117,6 +134,16 @@ export function pausedPref(win) {
     return win.localStorage.getItem("terrain-anim") === "paused";
   } catch (e) {
     return false;
+  }
+}
+
+// the opening plays once a visit (a browser session)
+export function sweepSeen(win, mark) {
+  try {
+    if (mark) win.sessionStorage.setItem("terrain-opening", "1");
+    return win.sessionStorage.getItem("terrain-opening") === "1";
+  } catch (e) {
+    return true;
   }
 }
 
@@ -201,10 +228,11 @@ export function compose(shot, size, o = {}) {
   return { eye, target, exag, mvp, inv: invert(mvp), fovY, eyeR };
 }
 
-// page holds what fx.js does for the scene, from outside its frame: rest() is
-// called when the browser keeps the page for the back button, after this scene
-// has let go of everything, and longTasks() reports a busy main thread
-export async function start(root, win = window, timeMode = "now", page = {}) {
+// The last argument is what fx.js does for the scene, from outside its frame:
+// rest() is called when the browser keeps the page for the back button, after
+// this scene has let go of everything, and longTasks() reports a busy main
+// thread. load() fetches the time machine, into this same frame
+export async function start(root, win = window, { rest, longTasks, load = (u) => import(u) } = {}) {
   const doc = root.ownerDocument;
   const host = doc.querySelector(".world");
   // every listener of this scene, so that stop() takes all of them back
@@ -374,13 +402,25 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   const st = { w: 0, h: 0, dpr: 1, anchors: [], items: [], shots, climb, before: null, skyAt: -1e9, placed: JSON.stringify([shots, climb]), lowSky: null, y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, timeMode, timeFrom: 0, timeAt: -1e9, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
-    cat: null, built: false, starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
+    cat: null, built: false, night: "", starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
     lampsReq: false, lampGrid: null, sources: null, ground: hAt, grounds: 0, lampTurn: 0, town: null };
   root.__world = st;
   const atmosphere = createAtmosphere();
+  // terrain-freeze {"opening": true} lets a pinned page play it (e2e)
+  const sweepWhy = () => {
+    const nav = win.navigator || {};
+    return sweepSkip({ off: root.dataset.worldSweep !== "1" && !(freeze && freeze.opening), pinned: !st.anim || (!!freeze && !freeze.opening), seen: sweepSeen(win), paused: st.paused, hidden: doc.visibilityState === "hidden", touched: st.touched || !!(nav.userActivation && nav.userActivation.hasBeenActive), scrollY: win.scrollY, hash: win.location ? win.location.hash : "", sinceLoad: freeze ? 0 : perf.now(), now: wallNow() });
+  };
+  const skip = sweepWhy();
+  if (!skip) {
+    st.sweep = "wait";
+    st.timeFrom = sweepFrom(wallNow());
+    st.timeAt = Infinity;
+  }
+  set("worldOpening", skip || "wait");
   const DUSK_DIR = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
 
   function measure() {
@@ -403,7 +443,8 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       items.push({ waypoint: wpEls.length - 1 - p, top: r.top + win.scrollY, height: r.height });
     });
     st.items = items;
-    st.before = null;
+    // a camera on its way to a new sky's shots carries on in the new layout
+    if (st.before) st.before = anchorsFrom(items, ...st.placedWas, win.innerHeight);
     st.anchors = anchorsFrom(items, st.shots, st.climb, win.innerHeight);
   }
 
@@ -416,6 +457,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     const key = JSON.stringify([next, up]);
     if (key === st.placed) return;
     st.placed = key;
+    st.placedWas = [st.shots, st.climb];
     st.shots = next;
     st.climb = up;
     set("worldUnder", [...Object.values(next), ...up].filter((s) => s.under).map((s) => s.name).join(" "));
@@ -487,7 +529,20 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     const dt = st.prevNow ? Math.min(100, now - st.prevNow) : 16;
     st.prevNow = now;
     const y = freeze ? freeze.y || 0 : win.scrollY + st.h * 0.5;
-    const shot = st.mode === "explore" && st.base ? st.base : shotAt(y, now);
+    let shot = st.mode === "explore" && st.base ? st.base : shotAt(y, now);
+    // a recorded day may have its own place to stand: from the hero's view (or
+    // explore) the camera goes there and back; the other sections keep theirs
+    const page = shot;
+    // a recorded day is looked at with the card aside, from any section
+    if (st.view) shot = { ...mixShot(shot, st.view, 1), labels: true };
+    // on the way there, back, or from one such place to the next
+    if (st.viewFrom) {
+      const u = freeze ? 1 : (now - st.viewAt) / VIEW_MS;
+      if (u < 1) shot = mixShot(st.viewFrom, shot, u);
+      else st.viewFrom = null;
+    }
+    st.shown = shot;
+    if (shot !== page) shot = { ...shot, name: page.name };
     // a new section eases any drag offset home so the story carries on
     if (st.mode === "story" && shot.name !== st.last) {
       if (st.last) st.homeUntil = now + 1600;
@@ -496,6 +551,8 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     st.orbitMoving = step(st.orbit, dt, st.mode, st.mode === "story" && now < st.homeUntil);
     st.day = themeBlend(st.dayFrom, st.dayTo, now - st.themeAt);
     const o = st.orbit;
+    // a lookout is turned about, not left (turnTo)
+    if (st.view && st.view.stand) o.panX = o.panN = 0;
     const opts = { px: st.mode === "story" ? st.px : 0, py: st.mode === "story" ? st.py : 0, time: freeze || st.mode === "explore" ? 0 : Math.min(sec, SWAY_S), yaw: o.yaw, pitch: o.pitch, zoom: o.zoom, panX: o.panX, panN: o.panN, free: st.mode === "explore", ground: hAt };
     let c = compose(shot, { w: st.w, h: st.h }, opts);
     // hero: keep the summits (and their labels) below the panel and on screen
@@ -511,8 +568,9 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       return { shot, c, L: resolve(st.day, shot.dusk, glow), climbing, sec };
     }
     // the real sky over Bend for the time control's moment (eased when it changes)
-    const target = sceneMs(st.timeMode, wallNow());
-    const k = Math.min(1, Math.max(0, (now - st.timeAt) / TIME_EASE_MS));
+    const target = st.trip ? st.trip.ms : wallNow();
+    const k = Math.min(1, Math.max(0, (now - st.timeAt) / st.timeEase));
+    if (st.sweep === "on" && k === 1) endSweep();
     const ms = st.timeFrom + (target - st.timeFrom) * k * k * (3 - 2 * k);
     if (!(Math.abs(ms - st.skyMs) < 10000)) {
       st.sky = skyState(ms);
@@ -522,8 +580,8 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     }
     // the stars load only for a dark enough sky, once the probe frames are done
     // (a pinned clock measures nothing, so it asks at once; the fetch lands after the first paint)
-    if (st.sky.sun.alt < 0 && (freeze || st.built)) loadStars();
-    if (st.sky.sun.alt < -12 && (freeze || st.built)) loadMilkyWay();
+    if (st.sky.sun.alt < 0 && nightReady()) loadStars();
+    if (!st.sweep && st.sky.sun.alt < -12 && nightReady()) loadMilkyWay();
     const starsUp = st.cat && st.lim.lim > -1.5;
     if (starsUp) {
       c.starRot = starFrame(ms);
@@ -548,7 +606,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       st.baked = L.bake;
       st.bakedAt = now;
     }
-    if (lampsOn(st.sky.sun.alt) > 0 && (freeze || st.built)) loadLamps();
+    if (!st.sweep && lampsOn(st.sky.sun.alt) > 0 && nightReady()) loadLamps();
     c.time = freeze ? 0 : sec;
     return { shot, c, L, climbing, sec, ms };
   }
@@ -587,6 +645,11 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     }
     // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
     if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
+    // standing in the air that the airport measured, what lies beyond the sight
+    // it reported is gone (smoke.js)
+    st.sight = st.view && st.view.sight && W ? sightKm(W.visKm) : Infinity;
+    if (st.sight < Infinity) fogK = sightFog(st.sight);
+    else if (st.view && st.view.sight && st.smokeK > 0) fogK = sightFog(SMOKY_KM);
     L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W, W.baseKm != null ? overDeck(c.eye[1] / c.exag - W.baseKm) : 0), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
@@ -595,7 +658,9 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     if (st.anim) L = { ...L, ...moonLight(st.sky, cover, st.smokeK) };
     // northern lights: its own additive term in the sky pass (aurora.js)
     if (st.anim && st.aurora) {
-      L = { ...L, aurora: auroraLight(st.aurora, st.sky, cover, st.smokeK, st.tier) };
+      L = { ...L, aurora: auroraLight(st.aurora, st.sky, cover, st.smokeK, st.tier), auroraKm: st.aurora.reach };
+      // bright enough to colour the ground a little
+      if (st.aurora.reach) L.amb = L.amb.map((v, i) => v + [0.035, 0.018, 0.03][i] * L.aurora[0]);
       const a = auroraState(st.aurora, L.aurora, st.tier);
       if (root.dataset.worldAurora !== a) set("worldAurora", a);
     }
@@ -615,7 +680,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       st.scale = scale;
       canvas.style.transform = scale < 1 ? `scale(${canvas.width / Math.round(canvas.width * scale)}, ${canvas.height / Math.round(canvas.height * scale)})` : "";
     }
-    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
+    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: st.view && cover >= 0.99 ? -9 : c.starLim - (L.auroraKm ? 1.5 * L.aurora[0] : 0), starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind), baseKm: W && W.baseKm != null && cover > 0.5 ? W.baseKm : 99 } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     nameSky(scale, ink, [ink, Math.floor(ms / 300000), atmosphere.busy(), W && W.cover, st.smokeK, st.w, st.h].join());
@@ -628,10 +693,12 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       const mw = mwK > 0.005 ? "1" : "0";
       if (root.dataset.worldMilkyway !== mw) set("worldMilkyway", mw);
       // the readout changes once a minute at most
-      const minute = Math.floor(ms / 60000);
+      // (the opening shows the minute it is heading for)
+      const shown = st.sweep ? wallNow() : ms;
+      const minute = Math.floor(shown / 60000);
       if (timeEl && minute !== st.minute) {
         st.minute = minute;
-        timeEl.textContent = st.clock = readout(ms, st.sky);
+        timeEl.textContent = st.clock = readout(shown, st.sweep ? skyState(shown) : st.sky, undefined, !!(st.trip && st.trip.snap));
       }
     }
     if (hudEl) {
@@ -642,7 +709,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     }
     // DOM work only when the view moved: same camera, scroll and size means
     // the markers, labels and HUD are already right
-    const key = [st.w, st.h, win.scrollY, st.mode, ...c.mvp].join();
+    const key = [st.w, st.h, win.scrollY, st.mode, st.sight, ...c.mvp].join();
     st.moved = key !== st.domKey;
     if (!st.moved) return sec;
     st.domKey = key;
@@ -651,7 +718,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     const size = { w: st.w, h: st.h };
     const vis = (p) => {
       const s = project(c.mvp, p, st.w, st.h);
-      return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !occluded(c.eye, p, hAt, 0, c.exag, 48) ? s : null;
+      return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !(Math.hypot(p[0] - c.eye[0], p[2] - c.eye[2]) > st.sight) && !occluded(c.eye, p, hAt, 0, c.exag, 48) ? s : null;
     };
     markerEls.forEach((el, p) => {
       const i = Number(el.dataset.wpMarker);
@@ -808,6 +875,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
         if (st.afterProbe) {
           const f = st.afterProbe;
           st.afterProbe = null;
+          startSweep(med);
           f();
         }
       }
@@ -816,7 +884,11 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     // sync and let the rolling monitor move the tier (not when the visitor
     // chose one). At rest a frame says little, the GPU has to wake up for it:
     // there only a run of very slow ones counts
-    else if (!freeze && !forced && (!st.moving || ++st.frames % SAMPLE_EVERY === 0 || st.tierState.every === 1)) {
+    else if (st.sweep) {
+      // a machine that cannot keep up gets the present sky at once
+      st.sweepSlow = gap > SWEEP_SLOW_MS ? st.sweepSlow + 1 : 0;
+      if (st.sweepSlow > 2 && !freeze) settle(0, "slow");
+    } else if (!freeze && !forced && (!st.moving || ++st.frames % SAMPLE_EVERY === 0 || st.tierState.every === 1)) {
       renderer.sync();
       const tier = TIERS[st.tier];
       const r = adapt({ ...st.tierState, tier: st.tier }, st.movedMs, perf.now() - a, 1000 / (env.coarse ? tier.fpsPhone : tier.fps), st.moving && st.frames % SAMPLE_EVERY === 0);
@@ -831,7 +903,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     }
     // keep animating while something moves; otherwise wait for an event, or
     // for the animation budget's next frame
-    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < TIME_EASE_MS || (st.before && now - st.skyAt < SKY_EASE_MS) || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || st.planting || st.bakeDue || atmosphere.busy();
+    const moving = Math.abs(st.tx - st.px) + Math.abs(st.ty - st.py) > 0.002 || now - st.themeAt < 1200 || now - st.timeAt < st.timeEase || !!st.viewFrom || (st.before && now - st.skyAt < SKY_EASE_MS) || sec < 7 || n < PROBE_FRAMES || st.orbitMoving || st.orbit.dragging || st.planting || st.bakeDue || atmosphere.busy();
     st.moving = moving || hand || st.moved;
     // fewer pixels from the second frame of a move on, all of them once it ends
     // (not in the slow sway of the start, which is looked at)
@@ -844,14 +916,50 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
         kick();
       }, REST_MS);
     }
-    loop(moving && !freeze);
+    loop((moving && !freeze) || !!st.sweep);
     schedule(perf.now() - a, n >= PROBE_FRAMES);
+  }
+
+  // The opening (anim.js): once a visit, on a page nobody has touched yet, the
+  // sky runs from the last sunrise to this minute. The first frames wait at
+  // sunrise ("wait"); the measured frame time decides whether it plays. Any
+  // scroll, key, tap or press goes straight to the present, and what the scene
+  // still has to load waits until it is over.
+  function startSweep(ms) {
+    if (st.sweep !== "wait") return;
+    if (st.tier < 2 || ms > SWEEP_FRAME_MS || sweepWhy()) return settle(0, "slow");
+    st.sweep = "on";
+    st.timeAt = perf.now();
+    st.timeEase = SWEEP_MS;
+    sweepSeen(win, true);
+    set("worldOpening", "on");
+  }
+  function endSweep(why = "played") {
+    st.sweep = "";
+    // a slow card has shown its sunrise too: once a visit is enough
+    sweepSeen(win, true);
+    st.timeEase = TIME_EASE_MS;
+    set("worldOpening", why);
+    const f = st.afterSweep;
+    st.afterSweep = null;
+    if (f) win.setTimeout(f, 0);
+  }
+  // to the present in ms milliseconds (0: with the next frame)
+  function settle(ms, why = "cut") {
+    if (!st.sweep) return;
+    const from = st.skyMs;
+    endSweep(why);
+    st.timeFrom = Number.isFinite(from) ? from : wallNow();
+    st.timeEase = ms || 1;
+    // a pinned page has no next frame of its own to ease in
+    st.timeAt = freeze ? -1e9 : perf.now();
+    kick();
   }
 
   // the animation loop: a frame every plan.every ms while it runs
   function schedule(spent, armed) {
     // terrain-freeze {"animate": true} keeps the camera pinned but lets the loop run (e2e)
-    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, pace: paceMs(st.air) });
+    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, pace: st.trip && (st.front || (st.aurora && st.aurora.reach)) ? RECORD_MS : paceMs(st.air) });
     if (plan.mode !== st.plan) set("worldAnim", (st.plan = plan.mode));
     if (!armed || st.raf || st.timer || plan.mode === "stop") return;
     st.timer = win.setTimeout(() => {
@@ -896,6 +1004,14 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     if (ltObs) ltObs.disconnect();
     for (const off of offs.splice(0)) off();
     set("explore", "0");
+    // a load still under way ends with the scene's frame: the next scene of a
+    // page that is kept needs its button back
+    if (st.pastWait) st.pastWait();
+    if (st.pastOpen) {
+      st.pastOpen.drop();
+      st.pastOpen = null;
+      set("worldPast", "");
+    }
     mo.disconnect();
     ro.disconnect();
   }
@@ -917,13 +1033,16 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   };
   const onVis = () => {
     st.visible = doc.visibilityState !== "hidden";
-    if (!st.visible) park();
+    if (!st.visible) {
+      settle(0);
+      park();
+    }
     schedule(0, false);
     wxVisible();
     kick();
   };
   // any input restarts the full frame rate; focus and blur pick the budget
-  const onInput = () => { st.lastInput = perf.now(); };
+  const onInput = () => { st.touched = true; st.lastInput = perf.now(); settle(SETTLE_MS); };
   const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
   const mo = new win.MutationObserver(() => {
     const k = themeK(doc);
@@ -953,7 +1072,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     const lose = gl.getExtension("WEBGL_lose_context");
     if (lose) lose.loseContext();
     root.__world = null;
-    if (page.rest) page.rest(st.timeMode);
+    if (rest) rest();
   }
   on(win, "pagehide", onHide);
   on(win, "scroll", onScroll, { passive: true });
@@ -975,10 +1094,13 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   const exploreBtn = doc.querySelector("button[data-explore]");
   const resetBtn = doc.querySelector("[data-world-reset]");
   const blocked = (t) => !!(t && t.closest && t.closest(".section, .hero-text, .hero-title, a, button, input, textarea, select, label, .site-header, .site-footer, .palette, .terrain-readout, .world-ui"));
+  // in explore mode too, a press on a control is that control's: dragging the
+  // time machine's slider moves the hour, not the view
+  const onUi = (t) => !!(t && t.closest && t.closest("button, a, .world-ui"));
   const ptrs = new Map();
   let pinch = 0;
   const onDown = (e) => {
-    if (st.lost || (st.mode === "story" && blocked(e.target)) || (st.mode === "explore" && e.target.closest && e.target.closest("button, a"))) return;
+    if (st.lost || (st.mode === "story" && blocked(e.target)) || (st.mode === "explore" && onUi(e.target))) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, touch: e.pointerType === "touch", shift: e.shiftKey || e.button === 2 });
     st.orbit.dragging = true;
     if (ptrs.size === 2) {
@@ -1026,11 +1148,12 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     onScroll();
   };
   const onDbl = (e) => {
-    if (st.mode === "story" && blocked(e.target)) return;
+    if (st.mode === "story" ? blocked(e.target) : onUi(e.target)) return;
     reset(st.orbit);
     kick();
   };
   const setMode = (mode, base = null) => {
+    if (mode === "story" && st.pastOpen && (st.alone || st.w <= 760 || st.h <= 500 || (st.trip && st.trip.snap))) st.pastOpen.close();
     st.mode = mode;
     st.base = mode === "explore" ? base || shotAt(win.scrollY + st.h * 0.5, perf.now()) : null;
     reset(st.orbit);
@@ -1046,10 +1169,13 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   const onKey = (e) => {
     if (st.mode !== "explore" || (e.target && e.target.closest && e.target.closest("input, textarea, select"))) return;
     if (e.key === "Escape") {
+      const from = st.alone ? timeBtn : exploreBtn;
       setMode("story");
-      if (exploreBtn) exploreBtn.focus();
+      if (from) from.focus();
       return;
     }
+    // the arrows scroll the time machine's list of what is real
+    if (e.target && e.target.closest && e.target.closest(".world-past")) return;
     if (key(st.orbit, e.key, "explore")) {
       e.preventDefault();
       kick();
@@ -1073,15 +1199,12 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   // animation controls: pause (remembered) and the scene's time of day
   const pauseBtn = doc.querySelector("[data-world-pause]");
   const timeBtn = doc.querySelector("[data-world-time-mode]");
+  // by class: <html> carries data-world-past too
+  const pastEl = doc.querySelector(".world-past");
   const showPause = () => {
     pauseBtn.setAttribute("aria-pressed", String(st.paused));
     pauseBtn.textContent = st.paused ? "Play" : "Pause";
     pauseBtn.setAttribute("aria-label", st.paused ? "Play animation" : "Pause animation");
-  };
-  const showTime = () => {
-    timeBtn.textContent = TIME_LABEL[st.timeMode];
-    timeBtn.setAttribute("aria-label", `Scene time: ${TIME_LABEL[st.timeMode]}`);
-    set("worldClock", st.timeMode);
   };
   if (st.anim) {
     if (pauseBtn) {
@@ -1094,18 +1217,114 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
         kick();
       });
     }
-    if (timeBtn) {
+    set("worldClock", "now");
+    if (timeBtn && pastEl && root.dataset.worldMomentsSrc) {
       timeBtn.hidden = false;
-      showTime();
-      on(timeBtn, "click", () => {
-        const now = perf.now();
-        st.timeFrom = st.skyMs;
-        st.timeAt = freeze ? -1e9 : now;
-        st.timeMode = TIME_MODES[(TIME_MODES.indexOf(st.timeMode) + 1) % TIME_MODES.length];
-        showTime();
-        applyWx();
-        kick();
+      on(timeBtn, "click", timeMachine);
+    }
+  }
+  // the scene at another moment: a recorded snapshot of it, null for a moment
+  // of today without weather, or undefined to keep the one shown. ease in ms
+  function travel(ms, raw, ease = 0, view) {
+    if (view !== undefined) turnTo(view);
+    const was = st.trip;
+    const snap = raw === undefined && was ? was.snap : raw ? vet({ status: "fixture", ...raw }, ms) : null;
+    st.trip = { ms, snap };
+    if (raw !== undefined && st.aside) st.aside(!!raw);
+    st.timeFrom = easeStart(st.skyMs, ms);
+    st.timeAt = freeze || !ease ? -1e9 : perf.now();
+    st.timeEase = ease || 1;
+    if (!was || was.snap !== snap) showClock();
+    st.minute = NaN;
+    kick();
+  }
+  // view: { at, to: [lat, lon, km above the sea], fov }, or null for the page's own
+  function turnTo(view) {
+    const km = ([lat, lon, h]) => [...toKm(lon, lat, wideT.lon0, wideT.lat0), h];
+    if (!view && !st.view) return;
+    // another place starts straight ahead, not where the last one was turned to
+    reset(st.orbit);
+    st.viewFrom = st.shown;
+    // on a lookout the camera turns about the eye: it looks at a point close by
+    // in that direction, as a drag swings it around what it looks at
+    const eye = view && km(view.at), to = view && km(view.to);
+    const near = view && view.stand ? STAND_KM / Math.hypot(...to.map((v, i) => v - eye[i])) : 1;
+    st.view = view && { name: "record", eye, look: to.map((v, i) => eye[i] + (v - eye[i]) * near), fov: view.fov, dusk: 0, frame: 0, sight: !!view.sight, stand: !!view.stand, center: true, hfovPhone: 46, phoneLift: -0.15 };
+    st.viewAt = perf.now();
+    kick();
+  }
+  function comeBack() {
+    turnTo(null);
+    if (!st.trip) return;
+    st.trip = null;
+    st.timeFrom = easeStart(st.skyMs, wallNow());
+    st.timeAt = freeze ? -1e9 : perf.now();
+    st.timeEase = TIME_EASE_MS;
+    st.minute = NaN;
+    showClock();
+    kick();
+  }
+  function showClock() {
+    set("worldClock", !st.trip ? "now" : st.trip.snap ? "recorded" : "moment");
+    applyWx();
+  }
+  // the time machine (moments.js): its code and days load when it is opened
+  async function timeMachine() {
+    if (st.pastOpen) return st.pastOpen.close();
+    if (timeBtn.getAttribute("aria-busy") === "true") return;
+    settle(0);
+    timeBtn.setAttribute("aria-busy", "true");
+    // a slow line: the button says so, and a visitor who has moved on
+    // meanwhile is left alone
+    const name = timeBtn.textContent;
+    const at = win.scrollY;
+    const held = doc.activeElement;
+    const wait = win.setTimeout(() => { timeBtn.textContent = "Loading…"; }, 300);
+    const ready = () => {
+      win.clearTimeout(wait);
+      timeBtn.textContent = name;
+      timeBtn.removeAttribute("aria-busy");
+      st.pastWait = null;
+    };
+    st.pastWait = ready;
+    try {
+      const m = await load(root.dataset.worldMomentsSrc);
+      ready();
+      if (st.lost || doc.activeElement !== held || Math.abs(win.scrollY - at) > 100) return;
+      timeBtn.removeAttribute("title");
+      st.record = m;
+      renderer.setRecord(m.layer);
+      // the hero card lies over the sky a recorded day is about: it steps aside
+      // as in explore, on a phone from the start, and comes back with the present
+      const small = st.w <= 760 || st.h <= 500;
+      const story = st.mode === "story";
+      st.pastOpen = m.open({
+        panel: pastEl, button: timeBtn, get: (u) => get(u, "json"), index: root.dataset.worldMoments, now: wallNow, travel, alone: () => st.alone || (small && story),
+        closed: () => {
+          st.pastOpen = st.aside = null;
+          comeBack();
+          showClock();
+          set("worldPast", "");
+          if (st.alone) setMode("story");
+          st.alone = false;
+        },
       });
+      if (story) {
+        st.aside = (on) => {
+          if (st.alone === (on || small)) return;
+          st.alone = on || small;
+          set("worldPast", st.alone ? "alone" : "open");
+          setMode(st.alone ? "explore" : "story");
+        };
+      }
+      st.alone = small && !!st.aside;
+      set("worldPast", st.alone ? "alone" : "open");
+      if (st.alone) setMode("explore");
+      showClock();
+    } catch (e) {
+      // offline or blocked: the button stays and can be tried again
+      ready();
+      timeBtn.title = "The time machine could not be loaded";
     }
   }
   // town lights (VIIRS radiance, built once; data-world-lights on the hero),
@@ -1367,7 +1586,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   }
   // the looks and the readout lines for this snapshot
   function showWater(snap) {
-    live = waterScene(snap, { flow: wxOn && !st.wxBroken && root.dataset.worldFlow !== "0", ice: wxOn && !st.wxBroken && root.dataset.worldIce !== "0", low: st.tier === 1, mode: st.timeMode });
+    live = waterScene(snap, { flow: wxOn && !st.wxBroken && root.dataset.worldFlow !== "0", ice: wxOn && !st.wxBroken && root.dataset.worldIce !== "0", low: st.tier === 1, mode: clockMode() });
     const r = lookRivers();
     const l = lookLakes(snap && snap.snow);
     set("worldFlowState", live.flowState);
@@ -1475,11 +1694,16 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   // request to our own origin per WX_REFRESH_MS while visible; none when
   // hidden, stopped, off (data-world-weather="0") or without animation.
   const wxEl = doc.querySelector("[data-world-wx-text]");
+  const nowEl = doc.querySelector("[data-world-now]");
+  if (nowEl) on(nowEl, "click", (e) => pressReading(nowEl, e.target));
   const wxOn = st.anim && root.dataset.worldWeather === "1";
   let wxAbort = null;
   let wxTimer = 0;
   st.snap = null;
   st.wx = null;
+  // what the scene shows: now, a moment of today (no weather) or a recorded one
+  const clockMode = () => (st.trip && !st.trip.snap ? "moment" : "now");
+  const momentNow = () => (st.trip ? st.trip.ms : wallNow());
   // applyWx never throws out: a snapshot the scene cannot use (or weather
   // programs that do not compile) turns weather off for this page view
   function applyWx() {
@@ -1506,12 +1730,13 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   }
   function showWx() {
     // no copy yet and the request failed: unavailable (not "loading" forever)
-    const snap = st.snap || (st.wxFailed ? WX_UNAVAILABLE : null);
-    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode, now: wallNow() });
+    const past = st.trip && st.trip.snap;
+    const snap = past || st.snap || (st.wxFailed ? WX_UNAVAILABLE : null);
+    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow() });
     const was = st.wx;
     st.wx = wx;
     // snow on the ground (data-world-snow="0" keeps the fixed line)
-    const sn = snowScene(snap, { enabled: wxOn && !st.wxBroken && root.dataset.worldSnow !== "0", mode: st.timeMode });
+    const sn = snowScene(snap, { enabled: wxOn && !st.wxBroken && root.dataset.worldSnow !== "0", mode: clockMode() });
     const snWas = st.snow;
     st.snow = sn;
     set("worldSnowCover", sn.state);
@@ -1521,15 +1746,23 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     st.snowFrame = sn.mode ? { mode: sn.mode, fit: sn.fit, crest: toKm(SHADOW_LON, wideT.lat0, wideT.lon0, wideT.lat0)[0] } : null;
     // the snow line joins a shown readout; with the weather unavailable the
     // readout stays hidden (no box over the peak labels) and the snow is drawn
-    const sm = smokeScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode });
+    const sm = smokeScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode() });
     const smWas = st.smokeK;
     st.smokeK = sm.k;
     set("worldSmoke", sm.state);
     // active fires (NASA FIRMS): a glow at each detection's pixel
-    const fi = fireScene(snap, { enabled: wxOn && !st.wxBroken, mode: st.timeMode, now: wallNow(), lon0: wideT.lon0, lat0: wideT.lat0, tier: st.tier });
+    const fi = fireScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow(), lon0: wideT.lon0, lat0: wideT.lat0, tier: st.tier });
     const fiWas = st.fireTex || null;
     st.fireTex = fi.tex;
     if (fiWas !== fi.tex) renderer.setFires(fi.tex);
+    // a recorded day burns along the edge of the marks (record.js)
+    // rebuilt when the marks change, and when one is too old to burn
+    const alight = past && fi.tex && st.record ? past.fires.d.filter((v) => v[4] <= st.record.ACTIVE_MIN).length : -1;
+    if (st.record && (fiWas !== fi.tex || st.alight !== alight)) {
+      st.alight = alight;
+      st.front = alight >= 0 ? st.record.fronts(past.fires.d, wideT.lon0, wideT.lat0, hAt) : null;
+      renderer.setFront(st.front);
+    }
     set("worldFires", fi.state);
     set("worldFireCount", String(fi.count));
     // a valley inversion (data-world-inversion="0" turns it off)
@@ -1537,7 +1770,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     // nothing to go under
     placeCamera(wx.active && wx.cover > 0 && wx.baseKm != null && !wx.floor
       ? { baseKm: wx.baseKm, over: wx.sat ? satOver(wx.satField, satBox(wx.satField, wideT.lon0, wideT.lat0)) : () => wx.cover } : null);
-    const iv = inversionScene(snap, { enabled: wx.active && root.dataset.worldInversion !== "0", mode: st.timeMode });
+    const iv = inversionScene(snap, { enabled: wx.active && root.dataset.worldInversion !== "0", mode: clockMode() });
     const ivWas = st.inv;
     st.inv = iv;
     set("worldInversionState", iv.state);
@@ -1545,18 +1778,19 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     const wa = showWater(snap);
     // northern lights, only with live weather: without it the cloud over them is
     // unknown. The state is published with the next frame (draw)
-    const au = auroraScene(snap, { enabled: wx.active || wx.state === "moment", mode: st.timeMode });
+    const au = auroraScene(snap, { enabled: wx.active || wx.state === "moment" || !!past, mode: clockMode() });
     const auWas = st.aurora;
     st.aurora = au;
     const extra = [iv.line, sn.line, sm.line, fi.line, au.line, ...wa.lines].filter(Boolean);
     const lines = extra.length && wx.lines.length ? [...wx.lines, ...extra] : wx.lines;
-    set("worldWx", wx.state);
+    set("worldWx", past ? "recorded" : wx.state);
     root.dataset.worldWxPrecip = wx.active ? wx.precipSource : "none";
     root.dataset.worldWxEcho = String(wx.active ? wx.echo : 0);
     root.dataset.worldWxSky = wx.active ? wx.cloudSource || "none" : "none";
     root.dataset.worldWxCloud = wx.active && wx.cover > 0 ? `${Math.round(wx.cover * 100)}% ${wx.baseKm != null ? Math.round(wx.baseKm * 1000) + " m" : "base unknown"}` : "none";
     if (wxEl) {
-      wxEl.hidden = !lines.length;
+      // the time machine's own panel says what is known of its moment
+      wxEl.hidden = !lines.length || !!st.pastOpen;
       wxEl.replaceChildren(...lines.map((t, i) => {
         const sp = doc.createElement("span");
         sp.className = "wx-line" + (i ? " wx-src" : "");
@@ -1564,10 +1798,22 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
         return sp;
       }));
     }
+    if (nowEl) {
+      const live = !st.trip && !st.pastOpen && (wx.active || wx.state === "fixture");
+      const extra = [
+        // the lights only at an hour and under a sky that could show them
+        [au, "northern lights possible", au.line && st.sky.sun.alt < -8 && !(wx.cover > 0.5)],
+        [fi, "fires on the map", fi.line], [sm, "smoke aloft", sm.line, sm.line && snap.smoke.time], [iv, "cold air in the valley", iv.line, iv.line && snap.inversion.time],
+      ].find((x) => x[2]);
+      const high = nowEl.offsetHeight;
+      renderReadings(nowEl, live ? readings(snap, { now: wallNow(), denied: wx.denied, line: sn.mode ? snowLineM(snap.snow, (x, n) => heightAt(wideT, x, n), wideT.lon0, wideT.lat0) : null, extra: extra && { text: extra[1], time: extra[3], detail: extra[0].line.charAt(0).toUpperCase() + extra[0].line.slice(1) + "." } }) : [], wx.state === "fixture" ? "Test data" : "Bend now");
+      // the row takes its new place with the text, not a frame later
+      if (nowEl.offsetHeight !== high) measure();
+    }
     if (wx.active && (wx.tex || wx.sat)) {
       if (!was || was.tex !== wx.tex || was.sat !== wx.sat || st.wxTier !== st.tier) {
         st.wxTier = st.tier;
-        const geo = texGeo(st.snap, wideT.lon0, wideT.lat0);
+        const geo = texGeo(snap, wideT.lon0, wideT.lat0);
         const tier = TIERS[st.tier];
         const block = Math.max(tier.rainBlock, small ? 2 : 1);
         renderer.setWeather(wx.tex ? { tex: wx.tex, geo, curtains: curtains(wx.tex, geo, block, tier.rainMax), block } : null);
@@ -1592,6 +1838,19 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     if (st.visible && (!was || was.state !== wx.state || was.tex !== wx.tex || was.sat !== wx.sat || was.cover !== wx.cover || was.baseKm !== wx.baseKm || !snWas || snWas.state !== sn.state || snWas.tex !== sn.tex || String(snWas.fit) !== String(sn.fit)) || smWas !== sm.k || fiWas !== fi.tex || wa.changed || (ivWas && ivWas.line) !== iv.line) kick();
     else if (st.visible && (!auWas || auWas.state !== au.state || auWas.k !== au.k || auWas.green !== au.green)) kick();
   }
+  // a snapshot checked field by field, against its own time (now: ours); null
+  // when it cannot be used at all
+  function vet(raw, now) {
+    const v = validSnapshot(raw, now);
+    if (!v) return null;
+    const at = Date.parse(v.now);
+    const rec = raw.status === "fixture";
+    for (const [k, valid] of [["snow", validSnow], ["smoke", validSmoke], ["fires", validFires], ["inversion", validInversion], ["flow", validFlow], ["lakeTemp", validTemps], ["aurora", validAurora]]) {
+      const x = valid(raw[k], at, rec);
+      if (x) v[k] = x;
+    }
+    return v;
+  }
   function wxFetch() {
     wxTimer = 0;
     if (!wxOn || st.wxBroken || st.lost || !st.visible) return;
@@ -1607,24 +1866,10 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       .then((snap) => {
         done();
         if (st.lost) return;
-        const v = validSnapshot(snap, wallNow());
+        const v = vet(snap, wallNow());
         // a snapshot the client cannot use counts as a failed request: the
         // last good copy stays until it ages out
         if (!v) throw new Error("invalid weather snapshot");
-        const sv = validSnow(snap.snow, Date.parse(v.now), v.status === "fixture");
-        if (sv) v.snow = sv;
-        const smv = validSmoke(snap.smoke, Date.parse(v.now), v.status === "fixture");
-        if (smv) v.smoke = smv;
-        const fv = validFires(snap.fires, Date.parse(v.now), v.status === "fixture");
-        if (fv) v.fires = fv;
-        const ivv = validInversion(snap.inversion, Date.parse(v.now), v.status === "fixture");
-        if (ivv) v.inversion = ivv;
-        const fl = validFlow(snap.flow, Date.parse(v.now), v.status === "fixture");
-        if (fl) v.flow = fl;
-        const lt = validTemps(snap.lakeTemp, Date.parse(v.now), v.status === "fixture");
-        if (lt) v.lakeTemp = lt;
-        const auv = validAurora(snap.aurora, Date.parse(v.now), snap.status === "fixture");
-        if (auv) v.aurora = auv;
         st.snap = v;
         // age by our own monotonic clock as well as the server's
         st.snapAt = perf.now();
@@ -1675,30 +1920,57 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     st.wxStarted = true;
     if (wxOn) wxFetch();
   };
+  const nightPrograms = () => ["lamps", "stars", ...(TIERS[st.tier].milkyWay ? ["milkyway"] : [])];
+  // by day the night's programs are not built: they are when a night comes up,
+  // in the background, so that the first night picked in the time machine does
+  // not hold the page
+  const nightReady = () => {
+    if (freeze || st.night === "built") return true;
+    if (st.built && !st.night) {
+      st.night = "wait";
+      whenBuilt(nightPrograms(), () => {
+        st.night = "built";
+        kick();
+      });
+    }
+    return st.night === "built";
+  };
   // the later layers: first their programs, built in the background, then
   // their data, so that no upload keeps the page waiting for the driver
-  st.afterProbe = () => {
-    const night = st.sky && st.sky.sun.alt < 0;
-    renderer.compile(["lake", "river", "deck", "rain", ...(st.tier > 1 ? ["inversion", "trees", "roads", "homes"] : []), ...(night ? ["lamps", "stars", ...(TIERS[st.tier].milkyWay ? ["milkyway"] : [])] : [])]);
+  const whenBuilt = (names, go) => {
+    renderer.compile(names);
     const until = perf.now() + BUILD_MS;
-    const load = () => {
+    const wait = () => {
       if (st.lost) return;
-      if (!renderer.compiled() && perf.now() < until) return later(load, 16);
-      st.built = true;
-      loadCore();
-      loadWater();
-      loadLand();
-      if (!st.wxStarted) startWx();
-      watchLongTasks();
-      kick();
+      if (!renderer.compiled() && perf.now() < until) return later(wait, 16);
+      go();
     };
-    load();
+    wait();
+  };
+  st.afterProbe = () => {
+    // during the opening only the weather is asked for: building ground and
+    // houses would make it stutter
+    if (!st.wxStarted) whenBuilt(["deck", "rain"], startWx);
+    const rest = () => {
+      const night = st.sky && st.sky.sun.alt < 0;
+      whenBuilt(["lake", "river", ...(st.tier > 1 ? ["inversion", "trees", "roads", "homes"] : []), ...(night ? nightPrograms() : [])], () => {
+        st.built = true;
+        if (night) st.night = "built";
+        loadCore();
+        loadWater();
+        loadLand();
+        watchLongTasks();
+        kick();
+      });
+    };
+    if (st.sweep) st.afterSweep = rest;
+    else rest();
   };
   // a busy main thread (a slow CPU) shows as long tasks: too much blocking in
   // a window moves the tier down, and below tier 1 the still takes over
   function watchLongTasks() {
-    if (freeze || forced || !page.longTasks) return;
-    ltObs = page.longTasks((list) => {
+    if (freeze || forced || !longTasks) return;
+    ltObs = longTasks((list) => {
       if (st.lost) return;
       for (const [at, ms] of list) {
         const r = longTaskStep({ ...st.ltState, tier: st.tier }, at + ms, ms);

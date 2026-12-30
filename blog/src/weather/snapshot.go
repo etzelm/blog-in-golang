@@ -284,7 +284,12 @@ func Build(in Inputs, now time.Time) Snapshot {
 			c.GustMph = roundPtr(*bend.GustKmh / 1.609344)
 		}
 		if bend.VisM != nil {
-			v := math.Round(*bend.VisM/1609.344*10) / 10
+			// fog is reported in quarters of a mile
+			steps := 10.0
+			if *bend.VisM < 1609 {
+				steps = 20
+			}
+			v := math.Round(*bend.VisM/1609.344*steps) / steps
 			c.VisMi = &v
 		}
 		s.Bend = c
