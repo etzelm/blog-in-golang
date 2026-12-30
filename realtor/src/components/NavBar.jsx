@@ -6,12 +6,14 @@ const NavBar = ({ loggedIn, user, onLoginSuccess, onLoginError, onSignOut, authL
     <Navbar collapseOnSelect expand="lg" bg="dark" variant="dark" fixed="top">
       <Container>
         <Navbar.Brand href="/realtor">realtor webpage.</Navbar.Brand>
+        <Navbar.Text className="demo-note">Demo site. These homes are made up.</Navbar.Text>
         <Navbar.Toggle aria-controls="responsive-navbar-nav" />
         <Navbar.Collapse id="responsive-navbar-nav">
           <Nav>
             <Nav.Link href="/realtor/search">Search Listings</Nav.Link>
             <Nav.Link href="/realtor/new">List Your Property</Nav.Link>
             <Nav.Link href="/article/3">Blog</Nav.Link>
+            <Nav.Link href="/">Mitchell Etzel's site</Nav.Link>
           </Nav>
           <Nav className="ml-auto">
             {loggedIn ? (

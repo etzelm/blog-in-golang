@@ -67,3 +67,24 @@ func TestFeaturedPDFDetailOnlyShortens(t *testing.T) {
 		}
 	}
 }
+
+// The PDF has room for the four entries it was laid out with. What was added
+// for the website says so, or the one page overflows in the release.
+func TestFeaturedPDFKeepsItsFourEntries(t *testing.T) {
+	r, err := LoadResumeFrom("../../data/resume.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Featured == nil {
+		return
+	}
+	printed := []string{}
+	for _, it := range r.Featured.Items {
+		if it.PDF == nil || it.PDF.Include == nil || *it.PDF.Include {
+			printed = append(printed, it.Title)
+		}
+	}
+	if len(printed) != 4 {
+		t.Errorf("the PDF prints %d entries, want 4: %v", len(printed), printed)
+	}
+}

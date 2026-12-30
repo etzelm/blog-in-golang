@@ -24,8 +24,7 @@ func GraphStore() {
 		Categories:     "Distributed Systems,My Projects",
 		CreatedDate:    "April 10th, 2018",
 		Excerpt: "The goal of this project is to provide a REST-accessible graph storage service that " +
-			"is available as a resource named gs and would listen at: <br><a style=\"color:#9C6708;\" " +
-			"href=\"http://server-hostname:3000/gs\" target=\"_blank\">http://server-hostname:3000/gs</a>.",
+			"is available as a resource named gs and would listen at: <br>http://server-hostname:3000/gs.",
 		HTMLHold:     hh,
 		ModifiedDate: "August 10th, 2019",
 		PanelPicture: pp,

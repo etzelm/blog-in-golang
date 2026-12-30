@@ -47,4 +47,13 @@ func TestNeighbors(t *testing.T) {
 	if newer == nil || newer.PostID != 2 || older != nil {
 		t.Errorf("around 0: newer=%v older=%v", newer, older)
 	}
+	// the order of the list counts, not the numbers
+	byDate := []models.Article{{PostID: 5, PostType: "standard"}, {PostID: 2, PostType: "standard"}, {PostID: 4, PostType: "standard"}}
+	newer, older = neighbors(byDate, 2)
+	if newer == nil || newer.PostID != 5 || older == nil || older.PostID != 4 {
+		t.Errorf("around 2 by date: newer=%v older=%v", newer, older)
+	}
+	if newer, older = neighbors(byDate, 9); newer != nil || older != nil {
+		t.Errorf("a post that is not listed: newer=%v older=%v", newer, older)
+	}
 }
