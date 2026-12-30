@@ -27,6 +27,23 @@ test.describe("realtor demo", () => {
     await expect(page.locator("h1.article-title")).toHaveText("Go & React: A 1, 2 Punch Combo");
   });
 
+  test("it says it is a demo without opening the menu, in one bar", async ({ page }) => {
+    await page.goto("/realtor");
+    await expect(page.locator("nav .demo-note")).toBeInViewport();
+    await expect(page).toHaveTitle("Realtor demo · Mitchell Etzel");
+    // the note wraps beside the name; it does not push the menu to a second line
+    const bar = await page.locator("nav.navbar").boundingBox();
+    expect(bar.height).toBeLessThanOrEqual(72);
+  });
+
+  test("the bar leads back to the home page", async ({ page, isMobile }) => {
+    await page.goto("/realtor");
+    if (isMobile) await page.locator(".navbar-toggler").tap();
+    await page.getByRole("link", { name: "Mitchell Etzel's site" }).click();
+    await expect(page).toHaveURL((url) => url.pathname === "/");
+    await expect(page.locator("#hero-name")).toBeVisible();
+  });
+
   test("a listing opens from its tile", async ({ page }) => {
     await page.goto("/realtor");
     const l = listings[0];
