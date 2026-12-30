@@ -312,16 +312,16 @@ export function initTerrain(doc, win, load = (src) => frameLoad(doc, src)) {
   // which is what the CSS reads
   // a function of its own: what waits for the page to be shown again must not
   // hold on to m, the scene that is gone
-  const rest = (timeMode) => startOnShow(root, win, () => run(timeMode));
+  const rest = () => startOnShow(root, win, run);
   const watch = (seen) => longTasks(win, seen);
-  const run = (timeMode) => load(root.dataset.terrainSrc).then((m) => m.start(root, win, timeMode, {
-    rest: (mode) => {
+  const run = () => load(root.dataset.terrainSrc).then((m) => m.start(root, win, {
+    rest: () => {
       m.drop();
-      rest(mode);
+      rest();
     },
     longTasks: watch,
   }));
-  const go = () => run("now").catch(() => {
+  const go = () => run().catch(() => {
     root.dataset.terrain = "static";
     root.dataset.terrainReason = "error";
     if (doc.documentElement.dataset.world !== "live") {

@@ -2,19 +2,20 @@
 // whole, off the résumé's text, the hero card and the footer. Sizes sit on both sides of
 // each place where the layout changes. Live WebGL2 path only; a project on the
 // static path has no controls and stops.
-import { test, expect } from "./fixtures.js";
+import { test, expect, openPast } from "./fixtures.js";
 
 test.use({ reducedMotion: "no-preference" });
 // every new size is a full redraw, slow without a graphics card
 test.describe.configure({ timeout: 90_000 });
 
 // a full weather readout, the tallest the page shows
-async function live(page, baseURL, theme) {
+async function live(page, baseURL, theme, quality) {
   await page.route("**/api/weather*", (r) => r.continue({ url: `${baseURL}/api/weather?state=smoke-heavy` }));
-  await page.addInitScript((t) => {
+  await page.addInitScript(([t, q]) => {
     localStorage.setItem("theme", t);
+    if (q) localStorage.setItem("terrain-quality", q);
     localStorage.setItem("terrain-freeze", JSON.stringify({ y: 1, time: "2026-12-22T06:00:00Z" }));
-  }, theme);
+  }, [theme, quality]);
   await page.goto("/");
   await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
   if ((await page.evaluate(() => document.documentElement.dataset.world)) !== "live") return false;
@@ -30,30 +31,33 @@ async function resize(page, width, height) {
 }
 
 // every fault as a sentence, so a failure names the control and by how much
-const faults = (page) =>
-  page.evaluate(() => {
+const faults = (page, least = 4) =>
+  page.evaluate((least) => {
     const box = (el) => {
       const r = el.getBoundingClientRect();
       return { l: r.left, t: r.top + scrollY, r: r.right, b: r.bottom + scrollY };
     };
     const shown = (el) => el.checkVisibility() && el.getBoundingClientRect().width > 1;
     const over = (a, b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.5;
-    const ui = [...document.querySelectorAll(".world-ui .btn, .world-hud, .world-time, .world-wx")].filter(shown).map((el) => ({ name: el.className.split(" ").pop(), ...box(el) }));
+    const ui = [...document.querySelectorAll(".world-ui .btn, .world-hud, .world-time, .world-wx, .world-now, .world-past")].filter(shown).map((el) => ({ name: el.className.split(" ").pop(), ...box(el) }));
     const fixed = getComputedStyle(document.querySelector(".world-ui")).position === "fixed";
     const card = box(document.querySelector(".hero-text"));
     const panel = box(document.querySelector("#experience"));
     const place = document.querySelector(".terrain-readout");
-    const out = ui.length < 4 ? [`only ${ui.length} controls shown`] : [];
+    const out = ui.length < least ? [`only ${ui.length} controls shown`] : [];
+    // in explore, and with the time machine open on a phone, the page steps aside
+    const alone = document.documentElement.dataset.explore === "1";
     ui.forEach((a, i) => {
       if (a.l < 0 || a.r > innerWidth) out.push(`${a.name} runs off the screen: ${Math.round(a.l)} to ${Math.round(a.r)} of ${innerWidth}`);
-      if (over(a, card)) out.push(`${a.name} lies over the hero card by ${Math.round(card.b - a.t)}px`);
-      if (shown(place) && over(a, box(place))) out.push(`${a.name} lies over the place line`);
+      if (!alone && over(a, card)) out.push(`${a.name} lies over the hero card by ${Math.round(card.b - a.t)}px`);
+      if (!alone && shown(place) && over(a, box(place))) out.push(`${a.name} lies over the place line`);
       // a fixed row passes every line of the panel as the page scrolls
-      if (fixed ? a.l < panel.r : over(a, panel)) out.push(`${a.name} lies over the panel by ${Math.round(panel.r - a.l)}px`);
+      if (!alone && (fixed ? a.l < panel.r : over(a, panel))) out.push(`${a.name} lies over the panel by ${Math.round(panel.r - a.l)}px`);
       ui.slice(i + 1).forEach((b) => over(a, b) && out.push(`${a.name} lies over ${b.name}`));
     });
     // at the end of the page nothing more can scroll out from under a fixed row
-    if (fixed) {
+    // (what a visitor has opened may lie there until it is closed)
+    if (fixed && !alone && !document.documentElement.dataset.worldPast && !document.querySelector('.now-line [aria-expanded="true"]')) {
       const y = scrollY;
       scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
       const foot = [...document.querySelectorAll(".site-footer a, .site-footer p, .site-footer span:not(.profile)")].filter(shown).map((el) => ({ text: el.textContent.trim().slice(0, 30), ...box(el) }));
@@ -61,36 +65,48 @@ const faults = (page) =>
       scrollTo({ top: y, behavior: "instant" });
     }
     return out;
-  });
+  }, least);
 
-// sizes with the shortest label on the time button, then one size with the
-// longest ("Golden hour", two steps on), where the row needs the most room
-async function check(page, sizes, last) {
+async function check(page, sizes) {
   for (const [w, h] of sizes) {
     await resize(page, w, h);
     expect(await faults(page), `${w}x${h}`).toEqual([]);
   }
-  const btn = page.locator("[data-world-time-mode]");
-  await btn.dispatchEvent("click");
-  await btn.dispatchEvent("click");
-  await expect(btn).toHaveText("Golden hour");
-  await resize(page, ...last);
-  expect(await faults(page), `${last.join("x")}, Golden hour`).toEqual([]);
 }
 
 for (const theme of ["dark", "light"]) {
   test(`wide screens: the controls stay beside the résumé panel, ${theme} @desktop-only`, async ({ page, baseURL }) => {
     if (!(await live(page, baseURL, theme))) return;
-    await check(page, [[1101, 800], [1180, 820], [1280, 720], [1440, 900]], [1200, 861]);
+    await check(page, [[1101, 800], [1180, 820], [1280, 720], [1366, 657], [1440, 900], [1200, 861]]);
   });
 
   test(`tablets: no control runs off the screen, ${theme} @desktop-only`, async ({ page, baseURL }) => {
     if (!(await live(page, baseURL, theme))) return;
-    await check(page, [[761, 1000], [768, 1024], [1024, 600]], [820, 1180]);
+    await check(page, [[761, 1000], [768, 1024], [1024, 600], [820, 1180]]);
   });
 
   test(`phones: the readout stays off the hero card, ${theme} @mobile-only @no-wk`, async ({ page, baseURL }) => {
     if (!(await live(page, baseURL, theme))) return;
-    await check(page, [[360, 640], [393, 659], [844, 390], [659, 393]], [390, 844]);
+    await check(page, [[360, 640], [393, 659], [844, 390], [659, 393], [390, 844]]);
+  });
+}
+
+// what a visitor opens stays clear as well: a reading's source, the time
+// machine on its fullest day, and that day's list of sources. The lowest
+// quality has the same layout and draws faster
+for (const [w, h, tag] of [[1200, 861, "@desktop-only"], [820, 1180, "@desktop-only"], [390, 844, "@mobile-only @no-wk"]]) {
+  test(`${w}x${h}: a reading's source and the time machine open clear of the résumé ${tag}`, async ({ page, baseURL }) => {
+    if (!(await live(page, baseURL, "dark", "low"))) return;
+    await resize(page, w, h);
+    await page.locator(".now-line button").first().click();
+    await expect(page.locator("#now-detail")).toBeVisible();
+    expect(await faults(page), "a reading's source").toEqual([]);
+    await openPast(page);
+    expect(await faults(page, 2), "time machine").toEqual([]);
+    await page.locator(".past-day", { hasText: "Wildfires" }).click();
+    await expect(page.locator(".past-note")).toContainText("September 9, 2024");
+    await page.locator(".past-more summary").click();
+    await expect(page.locator(".past-facts a").first()).toBeVisible();
+    expect(await faults(page, 2), "what is real here").toEqual([]);
   });
 }

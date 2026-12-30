@@ -25,7 +25,9 @@ async function boot(o = {}) {
   const store = o.store ?? {};
   const cost = { syncCost: o.syncCost ?? 0 };
   const t = build({ html: HTML, fetchOver: OVER, ...o, store, get syncCost() { return cost.syncCost; } });
-  t.session = memory(o.session);
+  // the opening has played in this visit: what it holds back is asked for after
+  // the probe (world-opening.test.js has the first visit)
+  t.session = memory({ "terrain-opening": "1", ...o.session });
   if (!o.noSession) t.win.sessionStorage = t.session;
   t.win.localStorage.setItem = (k, v) => { store[k] = v; };
   t.win.AbortController = AbortController;

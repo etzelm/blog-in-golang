@@ -1,10 +1,9 @@
 // Live water in the world: river looks and lake ice from the snapshot,
 // plain water when switched off, on the lowest tier, or with no data.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { start } from "../../../blog/public/js/terrain/world.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
 import { mockGL } from "./mockgl.js";
-import { build, MARKUP } from "./harness.js";
+import { build, fakePast, withPast, MARKUP, start } from "./harness.js";
 import { bin } from "./data.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -13,9 +12,9 @@ const NOW = Date.parse("2026-12-27T00:47:00Z");
 const flow = { gauges: [{ id: "14064500", name: "Deschutes at Benham Falls", river: "Deschutes River", agency: "owrd", lat: 43.93, lon: -121.41, cfs: 1200, median: 555, pct: 92, time: "2026-12-27T00:30:00Z" }] };
 const lakeTemp = { from: "2026-10-01", refM: 1500, c: new Array(86).fill(-3) };
 const snap = (o = {}) => ({ v: 1, status: "partial", now: new Date(NOW).toISOString(), bend: { name: "Bend", station: "KBDN", time: new Date(NOW - 60000).toISOString(), text: "Clear", tempF: 30, stale: false }, precipSource: "none", localPrecip: [], fixture: "", flow, lakeTemp, ...o });
-const HTML = MARKUP.replace('data-world-animate="0"', 'data-world-animate="1" data-world-weather="1"')
+const HTML = withPast(MARKUP).replace('data-world-animate="0"', 'data-world-animate="1" data-world-weather="1"')
   .replace('data-world-peaks="/t/peaks.json"', 'data-world-peaks="/t/peaks.json" data-world-water="/t/water.bin"')
-  .replace("<p data-world-hud></p>", '<p data-world-hud></p><p data-world-wx-text hidden></p><button data-world-time-mode hidden>Now</button>');
+  .replace("<p data-world-hud></p>", '<p data-world-hud></p><p data-world-wx-text hidden></p><button data-world-time-mode hidden>Time machine</button>');
 
 async function boot(o = {}) {
   const t = build({ html: o.html || HTML, store: { ...o.store }, fetchOver: { "/t/water.bin": () => Promise.resolve({ arrayBuffer: async () => bin("water.bin") }), "/t/core.bin": () => Promise.resolve({ arrayBuffer: async () => bin("terrain-core.bin") }), "/api/weather": () => Promise.resolve({ ok: true, json: async () => snap(o.snap) }) } });
@@ -25,13 +24,14 @@ async function boot(o = {}) {
   t.win.setTimeout = (fn, ms) => (ms < 60000 ? short(fn, ms) : 0);
   t.win.clearTimeout = () => {};
   t.win.AbortController = AbortController;
-  const w = await start(t.root, t.win);
+  const past = fakePast();
+  const w = await start(t.root, t.win, past.load);
   t.frame(700);
   t.run(9);
   for (let i = 0; i < 5; i++) await t.settle();
   t.fire("scroll");
   t.run(2);
-  return { ...t, w };
+  return { ...t, w, past };
 }
 const lines = (t) => [...t.doc.querySelector("[data-world-wx-text]").children].map((c) => c.textContent);
 const looks = (t) => t.calls("vertexAttribPointer").filter((c) => c[2] === 2 && c[5] === 8);
@@ -54,17 +54,19 @@ describe("live water in the world", () => {
     expect(ice).toBeDefined();
   });
 
-  it("goes back to plain water at another moment of the time control", async () => {
+  it("goes back to plain water at another moment of today, and has the live water again with the present", async () => {
     const t = await boot();
     const before = looks(t).length;
-    t.doc.querySelector("[data-world-time-mode]").click();
-    for (let i = 0; i < 2; i++) await t.settle();
+    const o = await t.past.open(t);
+    o.travel(NOW - 6 * 3600000, null);
     t.calls("vertexAttrib2f").length = 0;
     t.fire("scroll");
     t.run(3);
     expect([t.root.dataset.worldFlowState, t.root.dataset.worldIceState, t.root.dataset.worldIceLakes]).toEqual(["moment", "moment", "0"]);
     expect(before).toBeGreaterThan(0);
     expect(lines(t).some((l) => /river|lake/.test(l))).toBe(false);
+    t.doc.querySelector("[data-world-time-mode]").click();
+    expect([t.root.dataset.worldFlowState, t.root.dataset.worldIceState]).toEqual(["on", "frozen"]);
   });
 
   it("says open water when nothing has frozen", async () => {

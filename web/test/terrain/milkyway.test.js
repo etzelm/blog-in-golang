@@ -70,8 +70,15 @@ describe("the map (milkyway.bin)", () => {
     }
   });
 
-  it("rejects anything that is not a whole MWY1 file", () => {
-    const head = (w, h, extra = 0, magic = 0x4d575931) => {
+  it("adds each cell's step to the mean of the cells left and above", () => {
+    const b = new Uint8Array(8 + 6);
+    b.set([0x4d, 0x57, 0x59, 0x32, 3, 0, 2, 0, 100, 20, 250, 7, 0, 1]);
+    // 100; 50+20; 35+250 past 255; then 50+7, (57+70)/2, (63+29)/2+1
+    expect([...decodeMilkyWay(b.buffer).data]).toEqual([100, 70, 29, 57, 63, 47]);
+  });
+
+  it("rejects anything that is not a whole MWY2 file", () => {
+    const head = (w, h, extra = 0, magic = 0x4d575932) => {
       const v = new DataView(new ArrayBuffer(8 + w * h + extra));
       v.setUint32(0, magic, false);
       v.setUint16(4, w, true);
