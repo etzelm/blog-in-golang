@@ -220,7 +220,8 @@ describe("the tiles a camera needs", () => {
 
 describe("a town in the forest", () => {
   // a stand-in for createTown: five houses on every tile, nothing grows east of 0
-  const homes = () => ({ n: 5, data: new Uint8Array(5 * 20), busy: (x) => x > 0 });
+  const homes = () => ({ n: 5, data: new Uint8Array(5 * 20), room: new Float64Array(3) });
+  const busy = vi.fn(() => (x) => x > 0);
   it("has trees in its yards, none where a house or a road is", () => {
     const all = trees(plant(landOf(URBAN), flat, 0, 0, 1));
     expect(all.length).toBeGreaterThan(1000);
@@ -233,10 +234,12 @@ describe("a town in the forest", () => {
     const built = vi.fn(homes);
     const c = cam();
     pick0(f, c);
-    f.setTown({ houses: built });
+    f.setTown({ houses: built, busy });
     const got = pick0(f, c);
     expect(got.homes).toBeGreaterThan(20);
     expect(got.list.every((t) => t.tile.homes)).toBe(true);
+    // no tree where the town says there is no room
+    expect(got.list.filter((t) => t.count).every((t) => new Float32Array(t.tile.data.buffer.slice(0, 4))[0] <= 0)).toBe(true);
     const n = built.mock.calls.length;
     // closer: more trees on the same tiles, the same houses
     const before = new Map(got.list.map((t) => [t.tile.data, t.tile.homes]));
@@ -252,7 +255,7 @@ describe("a town in the forest", () => {
   });
   it("stays in sight from higher up, where the trees thin out and stop", () => {
     const f = createForest(landOf(CONIFER), flat, () => 0);
-    f.setTown({ houses: homes });
+    f.setTown({ houses: homes, busy });
     const from = (up) => pick0(f, cam({ eye: [0, 0, 1 + up], look: [0, 12, 1] }));
     pick0(f, cam({ eye: [0, 0, 1 + THIN_ABOVE_KM], look: [0, 12, 1] }));
     const [low, mid, high] = [THIN_ABOVE_KM, (THIN_ABOVE_KM + MAX_ABOVE_KM) / 2, MAX_ABOVE_KM + 0.1].map(from);
@@ -265,8 +268,10 @@ describe("a town in the forest", () => {
   });
   it("stands without a forest too", () => {
     const f = createForest(landOf(CONIFER), flat, () => 0, false);
-    f.setTown({ houses: (i, j) => (i < 0 ? null : homes(i, j)) });
+    busy.mockClear();
+    f.setTown({ houses: (i, j) => (i < 0 ? null : homes(i, j)), busy });
     const got = pick0(f, cam());
+    expect(busy).not.toHaveBeenCalled();
     expect(got.total).toBe(0);
     expect(got.homes).toBeGreaterThan(20);
     expect(got.list.every((t) => t.tile.homes && t.count === 0)).toBe(true);
