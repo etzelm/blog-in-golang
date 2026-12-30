@@ -241,11 +241,12 @@ export function scene(raw, opts) {
     fixture: snap.fixture || "",
   };
   const lines = [];
+  let denied = false;
   if (b) {
     // "Mostly Clear" from an hour ago under the overcast the satellite has seen
     // since: the newer one is drawn, so the older words are left out
     const seen = placed && Date.parse(placed.time) > Date.parse(b.time) ? satOver(placed, [placed.west, placed.south, placed.east, placed.north])(BEND.lon, BEND.lat) : null;
-    const denied = seen !== null && b.text && ((seen > 0.8 && /\b(clear|sunny|fair|few clouds)\b/i.test(b.text)) || (seen < 0.1 && /\b(overcast|cloudy)\b/i.test(b.text)));
+    denied = seen !== null && b.text && ((seen > 0.8 && /\b(clear|sunny|fair|few clouds)\b/i.test(b.text)) || (seen < 0.1 && /\b(overcast|cloudy)\b/i.test(b.text)));
     const parts = denied ? [] : [b.text || "Conditions not reported"];
     if (b.tempF != null) parts.push(`${b.tempF}°F`);
     if (b.windMph != null) parts.push(b.windMph === 0 ? "calm" : `wind ${b.windDir ? b.windDir + " " : ""}${b.windMph} mph${b.gustMph ? ", gusts " + b.gustMph : ""}`);
@@ -262,6 +263,7 @@ export function scene(raw, opts) {
   if (!placed && c && c.source === "forecast") src.push("cloud cover: forecast");
   src.push("NOAA");
   lines.push((out.fixture ? `Fixture "${out.fixture}" · ` : "") + src.join(" · "));
+  out.denied = !!denied;
   out.lines = lines;
   return out;
 }

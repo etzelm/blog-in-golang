@@ -1757,7 +1757,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       const live = !st.trip && !st.pastOpen && (wx.active || wx.state === "fixture");
       const extra = [[au, "northern lights possible"], [fi, "fires on the map"], [sm, "smoke aloft"], [iv, "cold air in the valley"]].find(([x]) => x.line);
       const high = nowEl.offsetHeight;
-      renderReadings(nowEl, live ? readings(snap, { now: wallNow(), line: sn.mode ? snowLineM(snap.snow, (x, n) => heightAt(wideT, x, n), wideT.lon0, wideT.lat0) : null, extra: extra && { text: extra[1], detail: extra[0].line.charAt(0).toUpperCase() + extra[0].line.slice(1) + "." } }) : [], wx.state === "fixture" ? "Test data" : "Bend now");
+      renderReadings(nowEl, live ? readings(snap, { now: wallNow(), denied: wx.denied, line: sn.mode ? snowLineM(snap.snow, (x, n) => heightAt(wideT, x, n), wideT.lon0, wideT.lat0) : null, extra: extra && { text: extra[1], detail: extra[0].line.charAt(0).toUpperCase() + extra[0].line.slice(1) + "." } }) : [], wx.state === "fixture" ? "Test data" : "Bend now");
       // the row takes its new place with the text, not a frame later
       if (nowEl.offsetHeight !== high) measure();
     }

@@ -65,7 +65,8 @@ const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 // readings(snap, opts): [{ id, text, more, detail }]. text is always shown,
 // more only where there is room. opts: { now (ms), line (snow line in m, or
-// null), extra (a line about lights, fires, smoke or fog now, or null) }
+// null), extra (a line about lights, fires, smoke or fog now, or null), denied
+// (a newer satellite picture denies the sky in the airport's words) }
 export function readings(snap, opts) {
   const out = [];
   const now = opts.now - (snap.skewMs || 0);
@@ -75,7 +76,7 @@ export function readings(snap, opts) {
   if (b && b.tempF != null) {
     const t = Date.parse(b.time);
     const old = b.stale || now - t > OLD_MS.obs;
-    out.push({ id: "temp", text: `${b.tempF}°F${b.name === "Bend" ? "" : ` in ${b.name}`}${old ? ` at ${when(t)}` : ""}`, more: b.text ? lower(b.text) : "", detail: `Measured at ${b.name} airport (${b.station}) at ${when(t)}. From the National Weather Service.` });
+    out.push({ id: "temp", text: `${b.tempF}°F${b.name === "Bend" ? "" : ` in ${b.name}`}${old ? ` at ${when(t)}` : ""}`, more: b.text && !opts.denied ? lower(b.text) : "", detail: `Measured at ${b.name} airport (${b.station}) at ${when(t)}. From the National Weather Service.` });
   }
   const s = snap.snow;
   if (s && opts.line !== null && opts.line !== undefined) {
