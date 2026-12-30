@@ -193,6 +193,13 @@ test.describe("the hero card reads on every sky", () => {
           return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         }, when === "at night");
         expect(ratio).toBeGreaterThan(6.5);
+        // the menu bar is the same shade over the sky as over a card of the page
+        const bar = await page.evaluate((night) => {
+          const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+          const over = (under) => { for (const v of [under, getComputedStyle(document.querySelector(".site-header")).backgroundColor]) { c.fillStyle = v; c.fillRect(0, 0, 1, 1); } return c.getImageData(0, 0, 1, 1).data[1]; };
+          return Math.abs(over(night ? "#08080b" : "#9fc0e0") - over(getComputedStyle(document.body).backgroundColor));
+        }, when === "at night");
+        expect(bar).toBeLessThan(when === "at night" === (theme === "dark") ? 60 : 16);
       });
     }
   }

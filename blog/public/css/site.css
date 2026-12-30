@@ -1030,6 +1030,9 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   html[data-theme="light"]:is([data-world="live"][data-world-ink="light"], :not([data-world="live"])[data-still="dark"]) .hero.has-world .hero-text,
   html[data-theme="dark"]:is([data-world="live"][data-world-ink="dark"], :not([data-world="live"])[data-still="light"]) .hero.has-world .hero-text { background: color-mix(in srgb, var(--bg) 94%, transparent); }
   .hero.has-world .hero-text { transition: background-color 400ms linear; }
+  /* and the menu bar, which was grey beside a card and white above it */
+  html[data-theme="light"]:is([data-world="live"][data-world-ink="light"], :not([data-world="live"])[data-still="dark"]) body:has(.world),
+  html[data-theme="dark"]:is([data-world="live"][data-world-ink="dark"], :not([data-world="live"])[data-still="light"]) body:has(.world) { --nav-bg: color-mix(in srgb, var(--bg) 95%, transparent); }
 }
 
 /* ---------- motion: few, short, one easing ---------- */
