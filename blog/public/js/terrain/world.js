@@ -435,7 +435,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       items.push({ waypoint: wpEls.length - 1 - p, top: r.top + win.scrollY, height: r.height });
     });
     st.items = items;
-    st.before = null;
+    // a camera on its way to a new sky's shots carries on in the new layout
+    if (st.before) st.before = anchorsFrom(items, ...st.placedWas, win.innerHeight);
     st.anchors = anchorsFrom(items, st.shots, st.climb, win.innerHeight);
   }
 
@@ -448,6 +449,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const key = JSON.stringify([next, up]);
     if (key === st.placed) return;
     st.placed = key;
+    st.placedWas = [st.shots, st.climb];
     st.shots = next;
     st.climb = up;
     set("worldUnder", [...Object.values(next), ...up].filter((s) => s.under).map((s) => s.name).join(" "));
@@ -993,6 +995,9 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     if (ltObs) ltObs.disconnect();
     for (const off of offs.splice(0)) off();
     set("explore", "0");
+    // a load still under way ends with the scene's frame: the next scene of a
+    // page that is kept needs its button back
+    if (st.pastWait) st.pastWait();
     if (st.pastOpen) {
       st.pastOpen.drop();
       st.pastOpen = null;
@@ -1080,10 +1085,13 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const exploreBtn = doc.querySelector("button[data-explore]");
   const resetBtn = doc.querySelector("[data-world-reset]");
   const blocked = (t) => !!(t && t.closest && t.closest(".section, .hero-text, .hero-title, a, button, input, textarea, select, label, .site-header, .site-footer, .palette, .terrain-readout, .world-ui"));
+  // in explore mode too, a press on a control is that control's: dragging the
+  // time machine's slider moves the hour, not the view
+  const onUi = (t) => !!(t && t.closest && t.closest("button, a, .world-ui"));
   const ptrs = new Map();
   let pinch = 0;
   const onDown = (e) => {
-    if (st.lost || (st.mode === "story" && blocked(e.target)) || (st.mode === "explore" && e.target.closest && e.target.closest("button, a"))) return;
+    if (st.lost || (st.mode === "story" && blocked(e.target)) || (st.mode === "explore" && onUi(e.target))) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, touch: e.pointerType === "touch", shift: e.shiftKey || e.button === 2 });
     st.orbit.dragging = true;
     if (ptrs.size === 2) {
@@ -1131,7 +1139,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     onScroll();
   };
   const onDbl = (e) => {
-    if (st.mode === "story" && blocked(e.target)) return;
+    if (st.mode === "story" ? blocked(e.target) : onUi(e.target)) return;
     reset(st.orbit);
     kick();
   };
@@ -1157,6 +1165,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (from) from.focus();
       return;
     }
+    // the arrows scroll the time machine's list of what is real
+    if (e.target && e.target.closest && e.target.closest(".world-past")) return;
     if (key(st.orbit, e.key, "explore")) {
       e.preventDefault();
       kick();
@@ -1264,7 +1274,10 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const ready = () => {
       win.clearTimeout(wait);
       timeBtn.textContent = name;
+      timeBtn.removeAttribute("aria-busy");
+      st.pastWait = null;
     };
+    st.pastWait = ready;
     try {
       const m = await load(root.dataset.worldMomentsSrc);
       ready();
@@ -1303,8 +1316,6 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       // offline or blocked: the button stays and can be tried again
       ready();
       timeBtn.title = "The time machine could not be loaded";
-    } finally {
-      timeBtn.removeAttribute("aria-busy");
     }
   }
   // town lights (VIIRS radiance, built once; data-world-lights on the hero),
@@ -1755,9 +1766,13 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     if (nowEl) {
       const live = !st.trip && !st.pastOpen && (wx.active || wx.state === "fixture");
-      const extra = [[au, "northern lights possible"], [fi, "fires on the map"], [sm, "smoke aloft"], [iv, "cold air in the valley"]].find(([x]) => x.line);
+      const extra = [
+        // the lights only at an hour and under a sky that could show them
+        [au, "northern lights possible", au.line && st.sky.sun.alt < -8 && !(wx.cover > 0.5)],
+        [fi, "fires on the map", fi.line], [sm, "smoke aloft", sm.line, sm.line && snap.smoke.time], [iv, "cold air in the valley", iv.line, iv.line && snap.inversion.time],
+      ].find((x) => x[2]);
       const high = nowEl.offsetHeight;
-      renderReadings(nowEl, live ? readings(snap, { now: wallNow(), denied: wx.denied, line: sn.mode ? snowLineM(snap.snow, (x, n) => heightAt(wideT, x, n), wideT.lon0, wideT.lat0) : null, extra: extra && { text: extra[1], detail: extra[0].line.charAt(0).toUpperCase() + extra[0].line.slice(1) + "." } }) : [], wx.state === "fixture" ? "Test data" : "Bend now");
+      renderReadings(nowEl, live ? readings(snap, { now: wallNow(), denied: wx.denied, line: sn.mode ? snowLineM(snap.snow, (x, n) => heightAt(wideT, x, n), wideT.lon0, wideT.lat0) : null, extra: extra && { text: extra[1], time: extra[3], detail: extra[0].line.charAt(0).toUpperCase() + extra[0].line.slice(1) + "." } }) : [], wx.state === "fixture" ? "Test data" : "Bend now");
       // the row takes its new place with the text, not a frame later
       if (nowEl.offsetHeight !== high) measure();
     }

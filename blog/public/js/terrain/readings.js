@@ -65,7 +65,8 @@ const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 // readings(snap, opts): [{ id, text, more, detail }]. text is always shown,
 // more only where there is room. opts: { now (ms), line (snow line in m, or
-// null), extra (a line about lights, fires, smoke or fog now, or null), denied
+// null), extra (a line about lights, fires, smoke or fog, with the time it was
+// read where that says how old it is, or null), denied
 // (a newer satellite picture denies the sky in the airport's words) }
 export function readings(snap, opts) {
   const out = [];
@@ -95,7 +96,11 @@ export function readings(snap, opts) {
     const old = g.stale || now - g.time > OLD_MS.flow;
     out.push({ id: "river", text: `Deschutes ${Math.round(g.cfs).toLocaleString("en-US")} cfs${old ? ` at ${when(g.time)}` : ""}`, more: "", detail: `${g.name}, measured at ${when(g.time)}: ${flowWord(g.pct)} for the month. ${g.agency === "usgs" ? "From the U.S. Geological Survey" : "From the Oregon Water Resources Department"}, provisional.` });
   }
-  if (opts.extra) out.push({ id: "extra", more: "", ...opts.extra });
+  if (opts.extra) {
+    const { text, detail, time } = opts.extra;
+    const t = time ? Date.parse(time) : now;
+    out.push({ id: "extra", text: `${text}${now - t > OLD_MS.obs ? ` at ${when(t)}` : ""}`, more: "", detail: !time || detail.includes(say(t, "time")) ? detail : `${detail} Read at ${when(t)}.` });
+  }
   return out;
 }
 

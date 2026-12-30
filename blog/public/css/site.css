@@ -832,7 +832,7 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .now-detail { margin: 0; padding: 0.3rem 0 0.4rem; border-top: 1px solid var(--border); max-width: 24rem; margin-left: auto; }
 html[data-explore="1"] .world-now, html:not([data-explore="1"]) .world-wx { display: none; }
 /* the readings name the place: its own line at the foot of the hero gives way */
-body:has(.world-now:not([hidden])) .terrain-readout { display: none; }
+html[data-world="live"] body:has(.world-now:not([hidden])) .terrain-readout { display: none; }
 /* the time machine: a slim panel over the buttons, only while it is open; it
    takes the place of the readouts */
 .world-past { width: 100%; max-width: 26rem; font: 400 0.75rem/1.5 var(--font-sans); color: var(--text-2); background: color-mix(in srgb, var(--bg) 90%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.35rem var(--space-3); }

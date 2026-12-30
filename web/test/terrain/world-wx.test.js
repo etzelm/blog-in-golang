@@ -457,7 +457,13 @@ describe("the camera under the clouds", () => {
     t.pending().at(-1).f();
     await flush(t, 4);
     const seen = [];
-    for (let i = 0; i < 12; i++) { t.run(1, 400); seen.push(eye()); }
+    for (let i = 0; i < 12; i++) {
+      // the layout changes on the way (the readings line, a turned phone): no jump.
+      // (elements here do not move with the scroll: the reader follows them)
+      if (i === 1) { const y = t.st.anchors[0].y; t.fire("resize"); t.win.scrollY += t.st.anchors[0].y - y; }
+      t.run(1, 400);
+      seen.push(eye());
+    }
     expect(seen.at(-1)).toBeLessThan(2.3);
     // on the way, not at once
     expect(seen.filter((h) => h < high - 0.05 && h > 2.35).length).toBeGreaterThan(2);

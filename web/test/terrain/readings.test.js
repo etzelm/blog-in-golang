@@ -90,6 +90,15 @@ describe("the readings", () => {
     const list = read({ bend: bend() }, { extra: { text: "smoke aloft", detail: "Smoke aloft: light." } });
     expect(list[1]).toEqual({ id: "extra", more: "", text: "smoke aloft", detail: "Smoke aloft: light." });
   });
+
+  it("an old one carries its time, and its detail names the time once", () => {
+    const one = (min, detail) => read({}, { extra: { text: "cold air in the valley", detail, time: new Date(NOW - min * 60000).toISOString() } })[0];
+    expect(one(30, "Valley inversion.").text).toBe("cold air in the valley");
+    const old = one(120, "Valley inversion.");
+    const at = old.text.match(/^cold air in the valley at (\d+:\d\d [AP]M)$/)[1];
+    expect(old.detail).toBe(`Valley inversion. Read at ${at}.`);
+    expect(one(120, `Smoke (NOAA HMS, ${at}).`).detail).toBe(`Smoke (NOAA HMS, ${at}).`);
+  });
 });
 
 describe("the snow line", () => {

@@ -126,6 +126,25 @@ test.describe("with motion allowed", () => {
     expect(await page.evaluate(() => scrollY)).toBe(y);
   });
 
+  // the panel lies over a view that turns when it is dragged
+  test("dragging the slider moves the hour and leaves the view where it is @no-wk", async ({ page, baseURL }) => {
+    if (!(await open(page, baseURL)).live) return;
+    await live(page);
+    await openPast(page);
+    await page.getByRole("radio", { name: "Wildfires" }).check({ force: true });
+    await expect(page.locator(".past-note")).toContainText("hot spots");
+    const at = () => page.evaluate(() => { const st = document.querySelector("[data-hero]").__world; return [JSON.stringify(st.orbit), document.querySelector(".past-range").value]; });
+    const box = await page.locator(".past-range").boundingBox();
+    const [view, hour] = await at();
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2, { steps: 6 });
+    await page.mouse.up();
+    const [after, later] = await at();
+    expect(later).not.toBe(hour);
+    expect(after).toBe(view);
+  });
+
   for (const theme of ["dark", "light"]) {
     test(`the readings and the open panel have no serious or critical violations, ${theme} @no-wk`, async ({ page, baseURL }) => {
       if (!(await open(page, baseURL, { theme })).live) return;

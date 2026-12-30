@@ -23,7 +23,7 @@ const PHONE = { width: 390, height: 844, media: { "(pointer: coarse)": true, "(p
 async function boot(o = {}) {
   const snap = "snap" in o ? o.snap : live();
   const t = build({ html: HTML, ...o, fetchOver: { "/api/weather": () => (snap ? Promise.resolve({ ok: true, json: async () => snap }) : Promise.reject(new Error("offline"))), ...o.fetchOver } });
-  t.win.Date = { now: () => NOW };
+  t.win.Date = { now: () => o.now ?? NOW };
   t.win.AbortController = AbortController;
   t.win.localStorage.setItem = () => {};
   const short = t.win.setTimeout;
@@ -298,6 +298,26 @@ describe("on a large screen", () => {
     expect(now()).toEqual(["open", "0", "story"]);
   });
 
+  it("its slider and its list are not the view's: no turn, no reset, and the arrows scroll", async () => {
+    const t = await boot({ html: HTML.replace("<h1", '<div class="world-ui"><i class="ui"></i></div><h1') });
+    const o = await t.past.open(t);
+    o.travel(STORM_AT, storm());
+    expect(t.st.mode).toBe("explore");
+    const drag = (target) => { t.fire("pointerdown", t.ptr({ target })); t.fire("pointermove", t.ptr({ target, clientX: 300, timeStamp: 50 })); t.fire("pointerup", t.ptr({ target })); };
+    const turn = () => JSON.stringify([t.st.orbit.yaw, t.st.orbit.pitch]);
+    const was = turn();
+    drag(q(t, ".ui"));
+    expect([turn(), t.st.orbit.dragging]).toEqual([was, false]);
+    drag(t.doc.body);
+    expect(turn()).not.toBe(was);
+    const turned = turn();
+    t.fire("dblclick", { target: q(t, ".ui") });
+    expect(turn()).toBe(turned);
+    const list = q(t, ".world-past").appendChild(t.doc.createElement("div"));
+    const arrow = (el) => { const e = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented; };
+    expect([arrow(list), arrow(t.doc.body)]).toEqual([false, true]);
+  });
+
   it("Escape on the page brings it back with the present", async () => {
     const t = await boot();
     (await t.past.open(t)).travel(STORM_AT, storm());
@@ -474,6 +494,16 @@ describe("the button", () => {
     expect(past.o).not.toBeNull();
   });
 
+  // the module's load ends with the frame that asked for it, so nothing after it runs
+  it("a page left while it loads has its button back when it is shown again", async () => {
+    let asked = 0;
+    const t = await boot({ load: () => { asked++; return new Promise(() => {}); } });
+    btn(t).click();
+    expect([btn(t).textContent, btn(t).getAttribute("aria-busy")]).toEqual(["Loading…", "true"]);
+    t.fire("pagehide", { persisted: true });
+    expect([asked, btn(t).textContent, btn(t).hasAttribute("aria-busy")]).toEqual([1, "Time machine", false]);
+  });
+
   it("opens nothing when the scene ended while it loaded", async () => {
     let done;
     const open = vi.fn();
@@ -514,14 +544,26 @@ describe("a scene that ends with the panel open", () => {
 describe("the line of live readings", () => {
   const extra = (o) => live({ bend: { ...live().bend, text: undefined }, ...o });
   it.each([
-    ["northern lights possible", { aurora: { source: "swpc", kp: 7, visible: true, probability: 40, edgeLat: 47, time: iso(NOW + 30 * MIN) }, smoke: { source: "hms", density: "light", bend: "light", coverage: 1, time: iso(NOW - HOUR) } }, /^Northern lights possible low in the north .*\.$/],
+    ["northern lights possible", { now: iso(NOW + 8 * HOUR), bend: { ...live().bend, text: undefined, time: iso(NOW + 8 * HOUR) }, aurora: { source: "swpc", kp: 7, visible: true, probability: 40, edgeLat: 47, time: iso(NOW + 8 * HOUR + 30 * MIN) }, smoke: { source: "hms", density: "light", bend: "light", coverage: 1, time: iso(NOW - HOUR) } }, /^Northern lights possible low in the north .*\.$/],
     ["fires on the map", { fires: { source: "firms", asOf: iso(NOW), d: [[43.9, -121.7, 0.4, 0.4, 60, 375, 12]] } }, /^Fires: 1 satellite detection in 24 h, .*\.$/],
     ["smoke aloft", { smoke: { source: "hms", density: "light", bend: "light", coverage: 1, time: iso(NOW - HOUR) } }, /^Smoke aloft: light \(NOAA HMS, .*\.$/],
   ])("adds %s", async (text, o, detail) => {
-    const t = await boot({ snap: extra(o) });
+    const t = await boot({ snap: extra(o), now: o.now && Date.parse(o.now) });
     expect(nowLine(t)).toEqual(["31°F", text]);
     q(t, '[data-reading="extra"]').click();
     expect(q(t, "#now-detail").textContent).toMatch(detail);
+  });
+
+  it("does not speak of northern lights by day or under clouds", async () => {
+    const lights = (at) => ({ now: iso(at), bend: { ...live().bend, text: undefined, time: iso(at) }, aurora: { source: "swpc", kp: 7, visible: true, probability: 40, edgeLat: 47, time: iso(at) } });
+    expect(nowLine(await boot({ snap: extra(lights(NOW)) }))).toEqual(["31°F"]);
+    const night = NOW + 8 * HOUR;
+    expect(nowLine(await boot({ now: night, snap: extra({ ...lights(night), clouds: { cover: 1, baseM: 6000, source: "KBDN" } }) }))).toEqual(["31°F"]);
+  });
+
+  it("says when old smoke was seen", async () => {
+    const t = await boot({ snap: extra({ smoke: { source: "hms", density: "light", bend: "light", coverage: 1, time: iso(NOW - 5 * HOUR) } }) });
+    expect(nowLine(t)).toEqual(["31°F", "smoke aloft at 9:14 AM"]);
   });
 
   // a listener that stays holds the scene it belongs to: with the browser keeping
