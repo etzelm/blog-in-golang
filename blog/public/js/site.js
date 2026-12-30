@@ -276,6 +276,8 @@ export function initSliders(doc, win) {
     };
     prev.addEventListener("click", () => go(-1));
     next.addEventListener("click", () => go(1));
+    // the article tells readers to click or touch a slide to see the next one
+    track.addEventListener("click", () => go(1));
     track.addEventListener("scroll", () => win.requestAnimationFrame(paint), { passive: true });
     paint();
     return { prev, next, label, paint };
