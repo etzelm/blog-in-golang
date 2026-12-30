@@ -18,7 +18,7 @@ describe("the readings", () => {
   it("names temperature, snow line and river, each with its source and time", () => {
     const list = read({ bend: bend(), snow: snodas(), flow: { gauges: [gauge()] } }, { line: 1400 });
     expect(list).toEqual([
-      { id: "temp", text: "31°F", more: "light Snow", detail: "Measured at Bend airport (KBDN) at 2:05 PM. From the National Weather Service." },
+      { id: "temp", text: "31°F", more: "light snow", detail: "Measured at Bend airport (KBDN) at 2:05 PM. From the National Weather Service." },
       { id: "snow", text: "snow line 4,600 ft", more: "", detail: "Estimated from NOAA's daily snow model (SNODAS) for Dec 27: above this height most ground east of the crest has snow." },
       { id: "river", text: "Deschutes 1,204 cfs", more: "", detail: "Deschutes at Benham Falls, measured at 1:14 PM: much above normal for the month. From the Oregon Water Resources Department, provisional." },
     ]);

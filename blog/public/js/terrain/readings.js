@@ -61,7 +61,8 @@ export function snowLineM(s, heightAt, lon0, lat0) {
   return best;
 }
 
-const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+// the airport's words come in capitals: "Freezing Fog"
+const lower = (s) => s.toLowerCase();
 
 // readings(snap, opts): [{ id, text, more, detail }]. text is always shown,
 // more only where there is room. opts: { now (ms), line (snow line in m, or
