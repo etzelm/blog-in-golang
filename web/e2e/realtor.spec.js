@@ -49,11 +49,15 @@ test.describe("realtor demo", () => {
 
   test("the pages have headings", async ({ page }) => {
     const heads = () => page.getByRole("heading").evaluateAll((els) => els.map((e) => [e.getAttribute("aria-level") || e.tagName.slice(1), e.textContent].join(" ")));
+    // leaving a page while the homes' pictures load makes WebKit report each as failed
+    const pictures = (n) => expect.poll(() => page.locator('img[src*="house"]').evaluateAll((els) => els.filter((i) => i.complete).length)).toBeGreaterThanOrEqual(n);
     await page.goto("/realtor");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(listings.length);
     expect((await heads())[0]).toBe("1 Listings");
+    await pictures(listings.length);
     await page.goto("/realtor/search");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search Listings");
+    await pictures(listings.length);
     await page.goto(`/realtor/listing?MLS=${listings[0].MLS}`);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(listings[0].Street1);
   });
