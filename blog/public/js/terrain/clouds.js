@@ -658,7 +658,8 @@ precision highp sampler3D;
 varying vec2 vNdc;
 uniform mat4 uInvVP;
 uniform vec3 uEye;
-uniform sampler2D uDepth;
+// a sampler is lowp unless told otherwise: distances would come in steps
+uniform highp sampler2D uDepth;
 uniform vec2 uTexel;
 uniform sampler3D uV;
 uniform vec4 uSpan;
