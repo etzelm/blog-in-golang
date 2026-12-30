@@ -8,7 +8,7 @@
 // DOM, no GL.
 
 import { FormatError, viewOf } from "./format.js";
-import { header, grid, coreGrid, HAZE, SHINE } from "./shaders.js";
+import { header, grid, coreGrid, HAZE, THROUGH, SHINE } from "./shaders.js";
 import { decoder, flat } from "./rangecoder.js";
 import { order, WEST, SOUTH } from "./pack.js";
 
@@ -459,6 +459,7 @@ uniform vec3 uLight;
 ${SHINE}
 varying vec3 vAir;
 varying vec3 vThru;
+${THROUGH}
 varying float vEdge;
 varying float vHalf;
 varying float vShare;
@@ -466,7 +467,7 @@ varying float vLit;
 void main() {
   // asphalt gone grey with age, sidewalks and drives; cleared of snow
   vec3 col = shoulder(vec3(0.66, 0.65, 0.63) * shine(max(normalize(uLight).y, 0.0) * vLit, 1.0));
-  col = mix(vAir, col, vThru);
+  col = through(vAir, col, vThru);
   // one soft pixel at the edge
   float a = vShare * clamp(vHalf - abs(vEdge), 0.0, 1.0);
   gl_FragColor = vec4(col * a, a);

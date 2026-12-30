@@ -16,7 +16,7 @@ import { toward } from "../../../blog/public/js/terrain/astro.js";
 // the shader's haze in JS, for a clear day at the desktop's setting
 const K = [12, 0.014];
 const clearAir = (d, k = K) => AIR.map((a) => Math.exp(-(HAZE_SHARE * Math.max(d - k[0], 0) * k[1] + d * a)));
-const hazed = (col, d, fog) => clearAir(d).map((t, i) => fog[i] + (col[i] - fog[i]) * t);
+const hazed = (col, d, fog) => clearAir(d).map((t, i) => (fog[i] ** 2.2 + (col[i] ** 2.2 - fog[i] ** 2.2) * t) ** (1 / 2.2));
 const day = (alt, az = 230) => createAtmosphere()(resolve(1), { alt, az }, 0, [0, 0, 0], false, undefined);
 const at = (L, az) => {
   // the colour of the air at a bearing (degrees from north), as in the shader
@@ -37,7 +37,7 @@ describe("haze with distance", () => {
     expect(Math.max(...peak) - Math.min(...peak)).toBeLessThan(0.05);
   });
   it("leaves the town as it is, and all but hides the land at the horizon", () => {
-    expect(Math.min(...clearAir(4))).toBeGreaterThan(0.95);
+    expect(Math.min(...clearAir(4))).toBeGreaterThan(0.92);
     expect(Math.max(...clearAir(300))).toBeLessThan(0.05);
   });
   it("is the same for all colours in thick air", () => {
@@ -94,7 +94,7 @@ describe("the rim of the sky near sunset", () => {
 
 describe("one haze for everything on the ground", () => {
   it("is in every program that draws there", () => {
-    const uses = (all) => /hazed\(col|hazed\(shoulder|airlight\(|clearAir\(d\)/.test(all.split(HAZE.trim()).join(""));
+    const uses = (all) => /hazed\(col|hazed\(shoulder|airlight\(|clearAir\(d\)|through\(v/.test(all.split(HAZE.trim()).join(""));
     expect(uses(HAZE)).toBe(false);
     for (const s of [source("surface", true), source("deck", true), source("rain", true), source("sky", true), treeSource(), houseSource(), roadSource(), waterSource("lake"), waterSource("river"), inversionSource()]) {
       const all = s.vs + s.fs;

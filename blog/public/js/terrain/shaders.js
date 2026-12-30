@@ -262,13 +262,19 @@ vec3 fireGlow(vec3 col, vec2 xn, float fog) {
 // Aerial perspective, for everything that stands or lies on the ground. Haze
 // (droplets and dust, uFogK: its start and density) takes all colours alike.
 // Clean air takes blue far more than red (Rayleigh scattering: AIR, per km, is
-// that spread, from red), so dark land goes blue with distance and snow stays
-// warm. AIR adds to the haze, whose own share is HAZE_SHARE. What the air sends
+// spread at Bend's 1.1 km and up), so dark land goes blue with distance and snow
+// stays warm. It adds up as light, not as screen values, or dark land far off
+// comes out too dark. AIR adds to the haze, whose own share is HAZE_SHARE. What the air sends
 // back is the colour of the sky at the horizon in that direction: bright toward
 // a low sun, duller and redder opposite it (uFogDir, sky.js; zero keeps one
 // colour all round).
-export const AIR = [0, 0.003, 0.0095], HAZE_SHARE = 0.85;
-export const HAZE = `
+export const AIR = [0.004, 0.0095, 0.0205], HAZE_SHARE = 0.85;
+// a colour through the air, light added up as light
+export const THROUGH = `
+vec3 through(vec3 air, vec3 col, vec3 left) {
+  return pow(mix(pow(air, vec3(2.2)), pow(max(col, 0.0), vec3(2.2)), left), vec3(1.0 / 2.2));
+}`;
+export const HAZE = `${THROUGH}
 uniform vec3 uFog;
 uniform vec2 uFogK;
 uniform mat3 uFogDir;
@@ -281,7 +287,7 @@ vec3 airlight(vec2 to) {
 vec3 clearAir(float d) {
   return exp(-(${HAZE_SHARE.toFixed(2)} * max(d - uFogK.x, 0.0) * uFogK.y + d * vec3(${AIR.map((v) => v.toFixed(4)).join(", ")})));
 }
-vec3 hazed(vec3 col, float d, vec2 to) { return mix(airlight(to), col, clearAir(d)); }`;
+vec3 hazed(vec3 col, float d, vec2 to) { return through(airlight(to), col, clearAir(d)); }`;
 
 // sunlight and skylight on a surface, and the picture's bright end; shared by
 // the ground and the trees (trees.js)
@@ -381,7 +387,8 @@ void main() {
     float stand = (1.0 - ${UNDER.toFixed(2)} * seen * (1.0 - smoothstep(4.0, 24.0, px))) * smoothstep(${FADE_PX[0].toFixed(1)}, ${FADE_PX[1].toFixed(1)}, px);
     float far = gFineLand * (1.0 - uStand * stand);
     vec3 crowns = mix(vec3(${CROWN_LOW.join(", ")}), vec3(${CROWN_HIGH.join(", ")}), smoothstep(1.35, 1.75, h));
-    float more = max(0.0, seen - land.a);
+    // gWhole holds the crowns' share from above: what is still missing of it
+    float more = max(0.0, seen - land.a) / (1.0 - min(land.a, 0.98));
     alb = mix(land.rgb, mix(gWhole, crowns, more), far);
     alb *= mix(vec3(1.0), vec3(${EXPOSE.join(", ")}), smoothstep(${DIM[0]}, ${DIM[1]}, dot(alb, vec3(0.3, 0.6, 0.1))));
     gCanopy = land.a * mix(1.0, far, gFineLand);
@@ -721,7 +728,7 @@ vec3 beyond(vec3 dir, vec3 col) {
   vec3 alb = mix(vec3(${exposed(EDGES.west.rgb).join(", ")}), vec3(${exposed(EDGES.east.rgb).join(", ")}), east);
   vec2 q = uEye.xz + dir.xz * d;
   alb *= 1.0 + 0.5 * (vnoise(q * 0.07) - 0.5) + 0.4 * (vnoise(q * 0.21 + 5.0) - 0.5) * (1.0 - smoothstep(60.0, 160.0, d));
-  return mix(col, alb * shine(max(uLight.y, 0.0), 1.0), clearAir(d));
+  return through(col, alb * shine(max(uLight.y, 0.0), 1.0), clearAir(d));
 }
 void main() {
   vec4 a = uInvVP * vec4(vNdc, -1.0, 1.0);

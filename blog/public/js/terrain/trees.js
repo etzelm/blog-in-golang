@@ -11,7 +11,7 @@
 // (their measured cover). Coming closer only ever adds trees; none moves or
 // changes its height. Pure, apart from the GLSL.
 
-import { header, grid, coreGrid, SHINE, HAZE } from "./shaders.js";
+import { header, grid, coreGrid, SHINE, HAZE, THROUGH } from "./shaders.js";
 import { TREE_KM, FADE_PX } from "./groundcolor.js";
 import { frustum, inView } from "./mesh.js";
 import { hash, houseKeep, HOUSE_KM, HOUSE_STRIDE, NEAR_PX } from "./town.js";
@@ -467,6 +467,7 @@ varying vec3 vTo;
 varying vec2 vFar;
 varying vec3 vAir;
 varying vec3 vThru;
+${THROUGH}
 float speck(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f *= f * (3.0 - 2.0 * f);
@@ -536,7 +537,7 @@ void main() {
   float lam = max(0.0, (dot(n, normalize(uLight)) + 0.3) / 1.3) * vTree.z * open_;
   float sky = (0.35 + 0.65 * v) * (0.7 + 0.3 * gap);
   vec3 col = shoulder(vCol * tone * shine(lam, sky));
-  gl_FragColor = vec4(mix(vAir, col, vThru), a);
+  gl_FragColor = vec4(through(vAir, col, vThru), a);
 }`;
 
 export const treeSource = () => ({ vs: header(true, "vs") + vs, fs: header(true, "fs") + fs });
