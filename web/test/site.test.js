@@ -592,15 +592,20 @@ describe("copy", () => {
     const writeText = vi.fn(() => Promise.resolve());
     const win = makeWin({ isSecureContext: true, navigator: { clipboard: { writeText } } });
     const [btn] = initCopy(doc, win);
+    const said = doc.querySelector(".code-block [role=status]");
+    expect(said.textContent).toBe("");
     btn.click();
     await tick();
     expect(writeText).toHaveBeenCalledWith("hello");
     expect(btn.textContent).toBe("Copied");
+    // told to a screen reader, which reads the button by its label
+    expect(said.textContent).toBe("Copied");
     expect(btn.classList.contains("is-done")).toBe(true);
     const [reset, delay] = win.setTimeout.mock.calls[0];
     expect(delay).toBe(1600);
     reset();
     expect(btn.textContent).toBe("Copy");
+    expect(said.textContent).toBe("");
     expect(btn.classList.contains("is-done")).toBe(false);
   });
 
