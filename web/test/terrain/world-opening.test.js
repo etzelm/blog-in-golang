@@ -11,7 +11,7 @@ afterEach(() => vi.restoreAllMocks());
 
 const NOW = Date.parse("2026-12-28T22:14:00Z"); // 2:14 PM in Bend
 const NIGHT = Date.parse("2026-12-29T06:00:00Z"); // 10 PM
-const HTML = withPast(MARKUP).replace('data-world-animate="0"', 'data-world-animate="1" data-world-weather="1" data-world-water="/t/water.bin" data-world-land-src="/t/landcover.bin" data-stars-src="/t/stars.bin" data-milkyway-src="/t/milkyway.bin" data-world-lights="/t/lights.bin"')
+const HTML = withPast(MARKUP).replace('data-world-animate="0"', 'data-world-animate="1" data-world-sweep="1" data-world-weather="1" data-world-water="/t/water.bin" data-world-land-src="/t/landcover.bin" data-stars-src="/t/stars.bin" data-milkyway-src="/t/milkyway.bin" data-world-lights="/t/lights.bin"')
   .replace("<p data-world-hud></p>", '<p data-world-time></p><p data-world-hud></p><button data-world-time-mode hidden>Time machine</button><button data-world-pause aria-pressed="false" hidden>Pause</button>');
 const file = (name) => () => Promise.resolve({ arrayBuffer: async () => bin(name) });
 const OVER = { "/t/water.bin": file("water.bin"), "/t/landcover.bin": file("landcover.bin"), "/t/stars.bin": file("stars.bin"), "/t/milkyway.bin": file("milkyway.bin"), "/t/lights.bin": file("lights.bin"), "/api/weather": () => Promise.reject(new Error("offline")) };
@@ -53,6 +53,18 @@ const clockText = (t) => t.doc.querySelector("p[data-world-time]").textContent;
 const vis = (t, v) => { t.visible(v); t.doc.dispatchEvent(new Event("visibilitychange")); };
 
 describe("the opening", () => {
+  // Mitchell, Dec 30, of a page that opened on a night by day: "that doesnt
+  // seem right". A sky that starts at sunrise would look like the same fault
+  it("is switched off: the first picture is this minute's", async () => {
+    const t = await boot({ html: HTML.replace(' data-world-sweep="1"', "") });
+    expect(opening(t)).toBe("off");
+    t.frame(1100);
+    near(t.st.skyMs, NOW);
+    probe(t);
+    near(t.st.skyMs, NOW);
+    expect(opening(t)).toBe("off");
+  });
+
   it("waits at sunrise, runs to this minute in SWEEP_MS, and is over", async () => {
     const t = await boot();
     expect(opening(t)).toBe("wait");

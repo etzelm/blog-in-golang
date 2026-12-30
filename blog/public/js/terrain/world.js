@@ -404,7 +404,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // terrain-freeze {"opening": true} lets a pinned page play it (e2e)
   const sweepWhy = () => {
     const nav = win.navigator || {};
-    return sweepSkip({ pinned: !st.anim || (!!freeze && !freeze.opening), seen: sweepSeen(win), paused: st.paused, hidden: doc.visibilityState === "hidden", touched: st.touched || !!(nav.userActivation && nav.userActivation.hasBeenActive), scrollY: win.scrollY, hash: win.location ? win.location.hash : "", sinceLoad: freeze ? 0 : perf.now(), now: wallNow() });
+    return sweepSkip({ off: root.dataset.worldSweep !== "1" && !(freeze && freeze.opening), pinned: !st.anim || (!!freeze && !freeze.opening), seen: sweepSeen(win), paused: st.paused, hidden: doc.visibilityState === "hidden", touched: st.touched || !!(nav.userActivation && nav.userActivation.hasBeenActive), scrollY: win.scrollY, hash: win.location ? win.location.hash : "", sinceLoad: freeze ? 0 : perf.now(), now: wallNow() });
   };
   const skip = sweepWhy();
   if (!skip) {

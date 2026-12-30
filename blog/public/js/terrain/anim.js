@@ -58,6 +58,8 @@ export function bendDay0(ms, zone = "America/Los_Angeles") {
 }
 
 // The opening: once a visit the sky runs from the last sunrise to this minute.
+// Switched off: the page opens on the light Bend has right now. data-world-sweep="1"
+// on the hero (about.html) switches it on
 export const SWEEP_MS = 2600;
 // a page that took longer than this to come alive is being read: no opening
 export const SWEEP_BY_MS = 5000;
@@ -71,6 +73,7 @@ export function sweepFrom(now, place = BEND) {
 
 // why the opening does not play, or "" when it may. o: what the page knows
 export function sweepSkip(o) {
+  if (o.off) return "off";
   if (o.pinned) return "pinned";
   if (o.seen) return "seen";
   if (o.paused) return "paused";
