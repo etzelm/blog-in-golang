@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "./fixtures.js";
 
-const PAGES = ["/", "/posts", "/article/4"];
+// the home page's sky follows the hour in Bend: by day and by night
+const PAGES = [["/", "2026-12-30T17:25:57Z", " by day"], ["/", "2026-12-31T06:00:00Z", " by night"], ["/posts"], ["/article/4"]];
 
 // Known app bug, tracked for a fix in blog/templates/header.html: the search
 // button's aria-label ("Search pages and posts") does not start with its visible
@@ -14,9 +15,10 @@ test.describe("accessibility (axe)", () => {
   test.use({ reducedMotion: "reduce" });
 
   for (const theme of ["dark", "light"]) {
-    for (const url of PAGES) {
-      test(`${url} in the ${theme} theme has no serious or critical violations`, async ({ page }) => {
+    for (const [url, time, when = ""] of PAGES) {
+      test(`${url}${when} in the ${theme} theme has no serious or critical violations`, async ({ page }) => {
         await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
+        if (time) await page.addInitScript((now) => { Date.now = () => now; }, Date.parse(time));
         await page.goto(url);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await expect(page.locator(".reveal:not(.is-visible)")).toHaveCount(0);
