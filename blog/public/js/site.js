@@ -284,8 +284,8 @@ export function initSliders(doc, win) {
 
 /* ---------- command palette (button, Cmd/Ctrl+K) ---------- */
 export const PALETTE_ITEMS = [
-  { group: "Pages", title: "Résumé", hint: "/", href: "/", icon: "page" },
-  { group: "Pages", title: "Experience", hint: "/#experience", href: "/#experience", icon: "page" },
+  { group: "Pages", title: "Home", hint: "/", href: "/", icon: "page" },
+  { group: "Pages", title: "Résumé: experience", hint: "/#experience", href: "/#experience", icon: "page" },
   { group: "Pages", title: "Posts", hint: "/posts", href: "/posts", icon: "page" },
   { group: "Pages", title: "Contact", hint: "/contact", href: "/contact", icon: "page" },
   { group: "Links", title: "Download résumé (PDF)", hint: "PDF", href: "https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf", icon: "link", external: true },
@@ -301,12 +301,25 @@ const ICONS = {
   action: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>',
 };
 
+// lower case without accents, so "resume" finds "Résumé"
+const plain = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
 // Every word of the query must appear in the title, hint or group.
 export function matches(item, query) {
-  const q = (query || "").trim().toLowerCase();
+  const q = plain(query);
   if (!q) return true;
-  const hay = (item.title + " " + (item.hint || "") + " " + item.group).toLowerCase();
+  const hay = plain(item.title + " " + (item.hint || "") + " " + item.group);
   return q.split(/\s+/).every((w) => hay.includes(w));
+}
+
+// The posts and résumé parts whose text has a word starting with each word of
+// the query. One letter would find nearly all of them.
+export function inText(entries, query) {
+  const q = plain(query);
+  if (q.length < 2) return [];
+  return entries.filter((e) => q.split(/\s+/).every((w) => (" " + plain(e.words)).includes(" " + w))).map((e) => ({
+    group: "In the text", title: e.title, hint: e.href, href: e.href, icon: e.href.startsWith("/article/") ? "post" : "page",
+  }));
 }
 
 export function escapeHTML(s) {
@@ -332,11 +345,14 @@ export function initPalette(doc, win) {
 
   let posts = [];
   let postsRequested = false;
+  let texts = [];
+  let textsRequested = false;
   let items = [];
   let selected = 0;
 
   const render = () => {
     items = PALETTE_ITEMS.concat(posts).filter((it) => matches(it, input.value));
+    items = items.concat(inText(texts, input.value).filter((t) => !items.some((it) => it.href === t.href)));
     if (selected >= items.length) selected = Math.max(0, items.length - 1);
     if (!items.length) {
       listEl.innerHTML = '<li class="palette-empty">No results for "' + escapeHTML(input.value) + '"</li>';
@@ -368,6 +384,15 @@ export function initPalette(doc, win) {
       .then((html) => { posts = parsePosts(html, win); if (dialog.open) render(); return posts; })
       .catch(() => posts);
   };
+  // asked for at the first letter: most visits never search
+  const loadTexts = () => {
+    if (textsRequested || !win.fetch) return Promise.resolve(texts);
+    textsRequested = true;
+    return win.fetch("/search.json", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((j) => { texts = j.entries || []; if (dialog.open) render(); return texts; })
+      .catch(() => texts);
+  };
   const choose = (i) => {
     const it = items[i];
     if (!it) return;
@@ -393,7 +418,7 @@ export function initPalette(doc, win) {
       if (dialog.open) dialog.close(); else open();
     }
   });
-  input.addEventListener("input", () => { selected = 0; render(); });
+  input.addEventListener("input", () => { selected = 0; render(); loadTexts(); });
   input.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
@@ -404,7 +429,7 @@ export function initPalette(doc, win) {
     if (li) choose(Number(li.getAttribute("data-i")));
   });
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
-  return { open, render, move, choose, loadPosts, items: () => items, selected: () => selected };
+  return { open, render, move, choose, loadPosts, loadTexts, items: () => items, selected: () => selected };
 }
 
 /* ---------- boot ---------- */

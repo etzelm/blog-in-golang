@@ -64,10 +64,10 @@ var (
 // pagePaths are the route templates served through the page cache. They are
 // compressed by the page cache itself (after the cache), so the global gzip
 // middleware skips them.
-var pagePaths = []string{"/", "/posts", "/article/:article_id", "/category/:category"}
+var pagePaths = []string{"/", "/posts", "/article/:article_id", "/category/:category", "/search.json"}
 
 // pageGzipExclusions matches the request paths of pagePaths.
-var pageGzipExclusions = []string{`^/$`, `^/posts$`, `^/article/`, `^/category/`}
+var pageGzipExclusions = []string{`^/$`, `^/posts$`, `^/article/`, `^/category/`, `^/search\.json$`}
 
 // newPageCache builds the page cache with the server's settings. One hour
 // fresh, seven days stale-on-error, at most 128 pages or 16 MiB. Requests with
@@ -128,7 +128,18 @@ func init() {
 		log.AddHook(lokiHook)
 	}
 
+	countContactFromZero(httpRequestsTotal)
 	prometheus.MustRegister(httpRequestsTotal, httpRequestDuration, pageCacheRequests, pageCacheEntries, pageCacheBytes)
+}
+
+// countContactFromZero makes the answers to a sent contact form exist at 0 from
+// the start. Otherwise Prometheus first sees the counter at 1, which is no
+// increase, and the alert for a new message misses the first one after every
+// restart.
+func countContactFromZero(requests *prometheus.CounterVec) {
+	for _, status := range []int{http.StatusOK, http.StatusBadRequest, http.StatusUnauthorized, http.StatusInternalServerError} {
+		requests.WithLabelValues(http.MethodPost, "/contact", strconv.Itoa(status))
+	}
 }
 
 var RandomOne int = randRange(1, 9)
@@ -189,7 +200,7 @@ func LoadStaticFileRoutes(server *gin.Engine) {
 func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 
 	pages := newPageCache()
-	pageHandlers := []gin.HandlerFunc{handlers.AboutPage, handlers.PostPage, handlers.ArticlePage, handlers.CategoryPage}
+	pageHandlers := []gin.HandlerFunc{handlers.AboutPage, handlers.PostPage, handlers.ArticlePage, handlers.CategoryPage, handlers.SearchIndex}
 	for i, p := range pagePaths {
 		server.GET(p, pages.Handler(), pageHandlers[i])
 		server.HEAD(p, pages.Handler(), pageHandlers[i])

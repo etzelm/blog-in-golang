@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"sync"
@@ -169,11 +170,11 @@ func ArticlePanels(ctx context.Context) ([]Article, error) {
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].PostID > items[j].PostID })
+	newestFirst(items)
 	return items, nil
 }
 
-// CategoryArticlePanels lists the panels in one category, oldest first.
+// CategoryArticlePanels lists the panels in one category, newest first.
 func CategoryArticlePanels(ctx context.Context, category string) ([]Article, error) {
 	if items, ok, err := fixtureItems(); ok {
 		if err != nil {
@@ -186,14 +187,39 @@ func CategoryArticlePanels(ctx context.Context, category string) ([]Article, err
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].PostID < items[j].PostID })
+	newestFirst(items)
 	return items, nil
+}
+
+var ordinal = regexp.MustCompile(`(\d)(st|nd|rd|th)\b`)
+
+// shownDate reads the date a card shows ("March 20th, 2022"). A date written
+// any other way is the zero time and sorts last.
+func shownDate(a Article) time.Time {
+	d, err := time.Parse("January 2, 2006", ordinal.ReplaceAllString(a.ModifiedDate, "$1"))
+	if err != nil {
+		return time.Time{}
+	}
+	return d
+}
+
+// newestFirst sorts articles by the date their cards show, so a list reads in
+// date order. PostID, the order they were first written in, breaks ties.
+func newestFirst(articles []Article) {
+	sort.SliceStable(articles, func(i, j int) bool {
+		a, b := shownDate(articles[i]), shownDate(articles[j])
+		if !a.Equal(b) {
+			return a.After(b)
+		}
+		return articles[i].PostID > articles[j].PostID
+	})
 }
 
 // scanPanels runs a filtered, projected scan through every result page (at
 // most maxScanPages). Items that do not decode are skipped and logged; if
-// every item is bad the source counts as unavailable.
-func scanPanels(ctx context.Context, op string, filt expression.ConditionBuilder) (articles []Article, err error) {
+// every item is bad the source counts as unavailable. more names fields to read
+// on top of the panel's (html-hold is the only one it keeps).
+func scanPanels(ctx context.Context, op string, filt expression.ConditionBuilder, more ...string) (articles []Article, err error) {
 	start := time.Now()
 	missing := false
 	defer func() {
@@ -212,6 +238,9 @@ func scanPanels(ctx context.Context, op string, filt expression.ConditionBuilder
 	proj := expression.NamesList(expression.Name("post-title"), expression.Name("post-id"), expression.Name("post-type"),
 		expression.Name("author"), expression.Name("categories"), expression.Name("excerpt"),
 		expression.Name("modified-date"), expression.Name("panel-picture"))
+	for _, name := range more {
+		proj = proj.AddNames(expression.Name(name))
+	}
 	expr, err := expression.NewBuilder().WithFilter(filt).WithProjection(proj).Build()
 	if err != nil {
 		return nil, unavailable("expression", err)
@@ -247,7 +276,11 @@ func scanPanels(ctx context.Context, op string, filt expression.ConditionBuilder
 				log.WithError(err).Warn("skipping an article item that does not decode")
 				continue
 			}
-			articles = append(articles, panelFromItem(item))
+			panel := panelFromItem(item)
+			if len(more) > 0 {
+				panel.HTMLHold = articleHTML(item.HTMLHold)
+			}
+			articles = append(articles, panel)
 		}
 	}
 	if seen > 0 && bad == seen {
@@ -310,4 +343,28 @@ func articleFromItem(item Item) *Article {
 	a.HTMLHold = articleHTML(item.HTMLHold)
 	a.ShortTitle = item.ShortTitle
 	return &a
+}
+
+// ArticleTexts lists every article with its text, for the search box.
+func ArticleTexts(ctx context.Context) ([]Article, error) {
+	if items, ok, err := fixtureItems(); ok {
+		if err != nil {
+			return nil, unavailable("fixture", err)
+		}
+		out := fixturePanels(items, "")
+		for i := range out {
+			full, err := fixtureArticle(items, out[i].PostID)
+			if err != nil {
+				return nil, unavailable("fixture", err)
+			}
+			out[i].HTMLHold = full.HTMLHold
+		}
+		return out, nil
+	}
+	items, err := scanPanels(ctx, "scan_texts", expression.Name("post-id").GreaterThanEqual(expression.Value(0)), "html-hold")
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].PostID > items[j].PostID })
+	return items, nil
 }

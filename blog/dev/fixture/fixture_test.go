@@ -53,3 +53,20 @@ func TestBuildConcatenatesExcerpt(t *testing.T) {
 		}
 	}
 }
+
+// The graph store post shows an example address. It was a link, which can only
+// ever fail, in the text and on every card of the post.
+func TestExampleAddressesAreNotLinks(t *testing.T) {
+	needArticles(t)
+	items, err := Build(articlesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		for where, s := range map[string]string{"text": it.HTMLHold, "excerpt": it.Excerpt} {
+			if strings.Contains(s, `href="http://server-hostname`) {
+				t.Errorf("article %d links its example address in the %s", it.PostID, where)
+			}
+		}
+	}
+}

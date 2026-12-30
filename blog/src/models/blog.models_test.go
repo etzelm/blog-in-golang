@@ -53,11 +53,11 @@ func TestGetArticlePanels_DataProcessingAndSorting(t *testing.T) {
 	assert.NotNil(t, panels, "GetArticlePanels returned nil, expected a slice of articles.")
 
 	if len(panels) > 0 {
-		// Test sorting - articles should be sorted by PostID in descending order
+		// Test sorting - articles should be listed by the date they show, newest first
 		for i := 0; i < len(panels)-1; i++ {
-			assert.GreaterOrEqual(t, panels[i].PostID, panels[i+1].PostID,
-				"Articles should be sorted by PostID in descending order. Article at index %d has PostID %d, next has %d",
-				i, panels[i].PostID, panels[i+1].PostID)
+			assert.False(t, shownDate(panels[i]).Before(shownDate(panels[i+1])),
+				"Articles should be listed newest first. Article at index %d is dated %s, next is dated %s",
+				i, panels[i].ModifiedDate, panels[i+1].ModifiedDate)
 		}
 
 		// Test data processing - verify first article has expected fields populated
@@ -104,7 +104,7 @@ func TestGetCategoryPageArticlePanels_DataProcessingAndSorting(t *testing.T) {
 	}()
 
 	categoryToTest := "Distributed Systems"
-	expectedPostIDs := []int{0, 2, 4, 5}
+	expectedPostIDs := []int{5, 2, 4, 0}
 	expectedNumberOfArticles := len(expectedPostIDs)
 
 	panels := GetCategoryPageArticlePanels(categoryToTest)
@@ -117,8 +117,8 @@ func TestGetCategoryPageArticlePanels_DataProcessingAndSorting(t *testing.T) {
 			assert.Equal(t, expectedPostIDs[i], panel.PostID, "Article at index %d has PostID %d, expected %d. Sorting might be incorrect.", i, panel.PostID, expectedPostIDs[i])
 		}
 
-		articleZero := panels[0]
-		assert.Equal(t, 0, articleZero.PostID, "First article's PostID mismatch.")
+		articleZero := panels[len(panels)-1]
+		assert.Equal(t, 0, articleZero.PostID, "Last article's PostID mismatch.")
 		assert.Equal(t, "Scalable, Fault Tolerant, & Strongly Consistent Graph Store API", articleZero.PostTitle, "PostTitle mismatch for PostID 0.")
 		assert.Equal(t, template.HTML("<a style=\"color:#9C6708;\" href=\"/\">Mitchell Etzel</a>"), articleZero.Author, "Author mismatch for PostID 0.")
 		assert.Equal(t, "standard", articleZero.PostType, "PostType mismatch for PostID 0.")
@@ -596,10 +596,11 @@ func TestGetArticlePanels_SortingAndFiltering(t *testing.T) {
 
 	// Test that results are properly sorted and filtered
 	if len(panels) > 1 {
-		// Verify descending PostID order
+		// Newest first by the date each one shows, the later PostID first on the same day
 		for i := 0; i < len(panels)-1; i++ {
-			assert.GreaterOrEqual(t, panels[i].PostID, panels[i+1].PostID,
-				"Articles should be sorted by PostID in descending order")
+			a, b := shownDate(panels[i]), shownDate(panels[i+1])
+			assert.True(t, a.After(b) || (a.Equal(b) && panels[i].PostID >= panels[i+1].PostID),
+				"%d (%s) is listed before %d (%s)", panels[i].PostID, panels[i].ModifiedDate, panels[i+1].PostID, panels[i+1].ModifiedDate)
 		}
 	}
 
