@@ -95,6 +95,8 @@ export const FREEZE_TIMES = { dark: "2026-12-22T06:00:00Z", light: "2026-12-21T2
 // space the hero framing keeps above the summits besides the label height:
 // leader, the solver gap and its hysteresis margin, and a little air
 const LABEL_ROOM = 14 + 8 + 6 + 12;
+// what a phone keeps open for the summits above its controls (px)
+const PEAK_PX = 40;
 
 // software rasterisers draw the scene on the CPU; they get the stills
 export const isSoftwareGL = (name) => /swiftshader|llvmpipe|softpipe|software/i.test(name);
@@ -355,16 +357,27 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   });
   const nameEl = root.querySelector("#hero-name");
   const strip = doc.querySelector("[data-route-profile]");
-  if (strip) {
-    const pr = profile(p3, wps, 600, 64);
+  // drawn at the width it has: stretched to it, years and dots are squeezed on
+  // a phone
+  let stripW = 0;
+  const layStrip = () => {
+    const w = (strip && strip.clientWidth) || 600;
+    if (!strip || w === stripW) return;
+    stripW = w;
+    const pr = profile(p3, wps, w, 64, 8);
+    strip.setAttribute("viewBox", `0 0 ${w} 64`);
     strip.querySelector("path").setAttribute("d", pr.d);
+    strip.querySelectorAll("[data-mark]").forEach((g) => {
+      const pt = pr.points[Number(g.getAttribute("data-mark"))];
+      g.setAttribute("transform", `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+    });
+  };
+  if (strip) {
     const ns = "http://www.w3.org/2000/svg";
     wpEls.forEach((el, p) => {
       const i = N - 1 - p;
-      const pt = pr.points[i];
       const g = doc.createElementNS(ns, "g");
       g.setAttribute("data-mark", String(i));
-      g.setAttribute("transform", `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
       const c = doc.createElementNS(ns, "circle");
       c.setAttribute("r", "3");
       g.appendChild(c);
@@ -379,6 +392,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       strip.appendChild(g);
       drawn.push(g);
     });
+    layStrip();
   }
   host.insertBefore(canvas, host.firstChild);
 
@@ -419,13 +433,17 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
 
   function measure() {
     st.domKey = "";
+    layStrip();
     // phones and tablets: the controls and the readouts above them end at the
     // foot of the first screen, or start just below the hero card when there is
     // no room for that (44: one row of buttons, before they are shown)
     if (heroCard) {
       const r = heroCard.getBoundingClientRect();
       const h = (uiEl && uiEl.offsetHeight) || 44;
-      doc.documentElement.style.setProperty("--world-ui-top", `${Math.round(Math.max(win.innerHeight - 16 - h, r.bottom + win.scrollY + 16))}px`);
+      const top = Math.round(Math.max(win.innerHeight - 16 - h, r.bottom + win.scrollY + 16));
+      doc.documentElement.style.setProperty("--world-ui-top", `${top}px`);
+      // on a phone they cover the whole width: the summits stand clear of them
+      st.uiTop = win.innerWidth <= 760 ? top : null;
     }
     const items = [];
     doc.querySelectorAll("[data-shot]").forEach((el) => {
@@ -568,7 +586,9 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     if (st.mode === "story" && shot.frame > 0) {
       let lh = 0;
       st.labelSize.forEach((m) => (lh = Math.max(lh, m.h)));
-      const drop = frameDrop(summitTop(c), panelBottom, st.h, LABEL_ROOM + (lh || 38), 90, shot.frame);
+      // between the card and the controls, where both are over the picture
+      const floor = st.uiTop && panelBottom !== null && st.uiTop < st.h ? Math.min(st.h - panelBottom - 14, st.h - st.uiTop + PEAK_PX) : 0;
+      const drop = frameDrop(summitTop(c), panelBottom, st.h, LABEL_ROOM + (lh || 38), Math.max(90, floor), shot.frame);
       if (Math.abs(drop) > 0.5) c = compose(shot, { w: st.w, h: st.h }, { ...opts, drop });
     }
     const climbing = shot.waypoint !== undefined;
@@ -734,7 +754,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       const i = Number(el.dataset.wpMarker);
       const w = wps[i];
       const s = w && vis(toWorld([w.x, w.n, w.h + 0.03], c.exag));
-      const on = !!s && (climbing || shot.name === "high-vista");
+      // a marker under a card would shine through it, behind the text
+      const on = !!s && (climbing || shot.name === "high-vista") && !covered(s, avoid);
       if (on) {
         el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
         // keep the job label inside the screen, and out from under the panel

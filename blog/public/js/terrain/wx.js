@@ -178,6 +178,15 @@ function textureOf(snap) {
   return TEXTURES.get(snap);
 }
 
+// whether a share of cloud drawn (0 to 1, null: not known) contradicts the words
+function deniedBy(text, cover) {
+  if (cover === null) return false;
+  if (/\bpartly\b/i.test(text)) return cover < 0.08 || cover > 0.92;
+  if (/\b(mostly (clear|sunny)|few clouds)\b/i.test(text)) return cover > 0.65;
+  if (/\b(clear|sunny|fair)\b/i.test(text)) return cover > 0.4;
+  return /\b(overcast|cloudy)\b/i.test(text) && cover < 0.35;
+}
+
 const CLEAR = { active: false, cover: 0, baseKm: null, wind: null, snowKm: null, fog: 0, tex: null };
 
 // scene parameters and readout for a snapshot. opts: { enabled, mode
@@ -243,10 +252,9 @@ export function scene(raw, opts) {
   const lines = [];
   let denied = false;
   if (b) {
-    // "Mostly Clear" from an hour ago under the overcast the satellite has seen
-    // since: the newer one is drawn, so the older words are left out
-    const seen = placed && Date.parse(placed.time) > Date.parse(b.time) ? satOver(placed, [placed.west, placed.south, placed.east, placed.north])(BEND.lon, BEND.lat) : null;
-    denied = seen !== null && b.text && ((seen > 0.8 && /\b(clear|sunny|fair|few clouds)\b/i.test(b.text)) || (seen < 0.1 && /\b(overcast|cloudy)\b/i.test(b.text)));
+    // words that the drawn sky denies are left out: the airport's instrument
+    // sees no cloud above 12,000 ft and calls such a sky clear
+    denied = !!b.text && deniedBy(b.text, placed ? (placed.mean + satOver(placed, [placed.west, placed.south, placed.east, placed.north])(BEND.lon, BEND.lat)) / 2 : c && c.source === "forecast" ? c.cover : null);
     const parts = denied ? [] : [b.text || "Conditions not reported"];
     if (b.tempF != null) parts.push(`${b.tempF}°F`);
     if (b.windMph != null) parts.push(b.windMph === 0 ? "calm" : `wind ${b.windDir ? b.windDir + " " : ""}${b.windMph} mph${b.gustMph ? ", gusts " + b.gustMph : ""}`);

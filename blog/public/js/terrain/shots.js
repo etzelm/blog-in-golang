@@ -24,7 +24,7 @@ export function sectionShots(peaks) {
     education: { name: "foothills", eye: [B[0] - 3.5, B[1] - 3.8, B[2] + 0.6], look: [T[0] + 2, T[1] - 1, 2.0], fov: 26, dusk: 0, labels: false },
     about: { name: "deschutes", eye: [B[0] - 7, B[1] + 3.5, B[2] + 0.7], look: [T[0], T[1] + 3, 2.1], fov: 28, dusk: 0, labels: false },
     skills: { name: "high-vista", eye: [M[0] + 4, M[1] - 17, 5.6], look: [S[0] + 1, S[1] + 3, 2.2], fov: 52, dusk: 0, labels: true, route: true },
-    writing: { name: "dusk-east", eye: [S[0] - 3.5, S[1] + 1.5, 3.9], look: [B[0], B[1], B[2]], fov: 42, dusk: 1, labels: false },
+    writing: { name: "dusk-east", eye: [S[0] - 3.5, S[1] + 1.5, 3.9], look: [B[0], B[1], B[2]], fov: 42, dusk: 0, labels: false },
   };
   for (const k of Object.keys(shots)) shots[k] = { ...PHONE, ...shots[k] };
   return shots;
