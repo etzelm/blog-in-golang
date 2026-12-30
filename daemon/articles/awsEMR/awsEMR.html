@@ -47,7 +47,7 @@
                         </div>
                     </div>
                 </div>
-                <h3>Who would want to actually use this stuff? Why?</h3>
+                <h3 aria-level="2">Who would want to actually use this stuff? Why?</h3>
 
                 <p>
                 Amazon Web Services' EMR brings Industry Leading Technologies out of rigid on-premise data-centers 
@@ -65,7 +65,7 @@
                     </p>
                     <cite>https://aws.amazon.com/emr/?whats-new-cards.sort-by=item.additionalFields.postDateTime</cite>
                 </blockquote>
-                <h3>How does the data processing really happen?</h3>
+                <h3 aria-level="2">How does the data processing really happen?</h3>
                 
                 <p>
                 When jobs are submitted to an EMR cluster, the work is split up into stages and those stages are split 
@@ -79,7 +79,7 @@
                 </p>
                 <div class="row block-large-1-2 block-tab-full">
                     <div class="column">
-                        <h4>Hadoop: Map Reduce</h4>
+                        <h4 aria-level="3">Hadoop: Map Reduce</h4>
                         <p>
                         All of the containers in a submitted Map Reduce job are split into four predefined phases: 
                         Splitting, Mapping, Shuffling, & Reducing. One famous, simple to understand, example of a Map 
@@ -87,7 +87,7 @@
                         </p>
                     </div>
                     <div class="column">
-                        <h4>Spark: Directed Acyclic Graph</h4>
+                        <h4 aria-level="3">Spark: Directed Acyclic Graph</h4>
                         <p>
                         All of the containers in a submitted Spark job are used to construct a free-form DAG (Directed 
                         Acyclic Graph). The DAG is optimized by EMR by rearranging and combining containers where 
@@ -115,7 +115,7 @@
                         </div>
                     </div>
                 </div>
-                <h3>Where does all of the data end up living?</h3>
+                <h3 aria-level="2">Where does all of the data end up living?</h3>
 
                 <p>
                 Running jobs of either type will have to be executed using Hadoop File System(HDFS) as the underlying 
