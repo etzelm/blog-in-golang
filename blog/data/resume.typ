@@ -63,14 +63,16 @@
 // block first after the hero). Absent key: nothing is printed. Printed in the
 // Experience style to keep the one-page budget: one bullet per item, the title
 // bold and linked (no printed URL), then the role and the detail. An item's
-// optional "pdf.detail" is the shorter PDF wording of "detail".
+// optional "pdf.detail" is the shorter PDF wording of "detail", and
+// "pdf.include": false keeps an item on the website only.
 #if "featured" in data {
   let f = data.featured
   section(f.title)
   if "intro" in f and f.intro != "" {
     text(size: 9.5pt)[#f.intro]
   }
-  list(..f.items.map(it => {
+  let printed = f.items.filter(it => not ("pdf" in it and it.pdf.at("include", default: true) == false))
+  list(..printed.map(it => {
     let detail = if "pdf" in it and "detail" in it.pdf { it.pdf.detail } else { it.detail }
     [#link(it.link)[#text(weight: "bold")[#it.title]]#if "meta" in it and it.meta != "" [ (#it.meta)]: #detail]
   }))
