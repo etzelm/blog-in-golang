@@ -222,6 +222,37 @@ test.describe("world path", () => {
     }
   });
 
+  // The still leaves only once the scene behind it is whole: for half a second
+  // around the handover every frame is covered by the one or the other, never by
+  // the bare page (white in the light theme, black in the dark one).
+  for (const theme of ["dark", "light"]) {
+    test(`the scene takes over from the still without the bare page showing, ${theme}`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.addInitScript(() => {
+        window.__handover = [];
+        const look = () => {
+          const live = document.documentElement.dataset.world === "live";
+          const canvas = document.querySelector(".world-canvas");
+          const still = document.querySelector(".hero .still");
+          if (live && canvas && still) {
+            const c = Number(getComputedStyle(canvas).opacity);
+            const cs = getComputedStyle(still);
+            const s = cs.display === "none" ? 0 : Number(cs.opacity);
+            window.__handover.push({ t: performance.now(), scene: c, still: s, bare: (1 - c) * (1 - s) });
+          }
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      const s = await openLive(page, testInfo, 0);
+      if (!s.gl2) return;
+      await expect(page.locator(".hero .still")).toBeHidden();
+      const seen = await page.evaluate(() => window.__handover);
+      expect(seen.length).toBeGreaterThan(0);
+      expect(Math.max(...seen.map((f) => f.bare)), JSON.stringify(seen.slice(0, 5))).toBeLessThan(0.01);
+    });
+  }
+
   // The browser as a visitor has it: no renderer shim, no freeze. WebKit draws
   // WebGL on Mesa's software rasteriser here and calls it "Apple GPU", so only
   // the first-frame probe can catch it. How fast that rasteriser is depends on
