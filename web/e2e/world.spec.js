@@ -240,7 +240,7 @@ test("low screens and phones keep the top of the page clear @no-wk", async ({ pa
   await page.goto("/");
   const css = (q, k) => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s))[p], [q, k]);
   await page.setViewportSize({ width: 1280, height: 665 });
-  expect(await css(".route-strip", "position")).toBe("static");
+  expect(await css(".route-strip", "position")).toBe("relative");
   await page.setViewportSize({ width: 1440, height: 900 });
   expect(await css(".route-strip", "position")).toBe("sticky");
   await page.setViewportSize({ width: 390, height: 844 });

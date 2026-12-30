@@ -306,7 +306,7 @@ kbd, .kbd {
 @media (max-width: 760px) {
   .nav-links, .search-btn kbd, .nav-gh { display: none; }
   .search-btn .search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .search-btn { width: 2rem; padding: 0; justify-content: center; border-color: transparent; color: var(--text-2); }
+  .search-btn { width: 2rem; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: var(--text-2); }
   .mobile-menu { display: block; }
 }
 
@@ -964,6 +964,9 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 .route-strip { position: sticky; top: 3.75rem; z-index: 2; margin: 0 0 var(--space-6); padding: var(--space-3) var(--space-4); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 /* between the menu bar and the chart no sliver of the text passing under shows */
 .route-strip::before { content: ""; position: absolute; left: -1px; right: -1px; bottom: calc(100% + 1px); height: 0.5rem; background: var(--bg); }
+/* on a low screen it would take a quarter of the page along, and the name of the
+   job with it */
+@media (max-height: 719.98px) { .route-strip { position: relative; top: 0; } }
 .route-strip svg { display: block; width: 100%; height: 4rem; overflow: visible; }
 .route-strip path { fill: none; stroke: var(--text-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .route-strip circle { fill: var(--bg); stroke: var(--text-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
