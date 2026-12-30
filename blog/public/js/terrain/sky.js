@@ -446,5 +446,5 @@ export function tinted(L, apply) {
   }
   const mieK = L.atm.sunK > 0 ? Math.min(1, out.sunK / L.atm.sunK) : 0;
   // what the haze adds toward the sun is its aureole, which the cloud takes away
-  return { ...out, fogDir: fogDir.map((v) => v * mieK), atm: { ...(out.atm || L.atm), tintZ, tintH, mieK } };
+  return { ...out, fogDir: fogDir.map((v) => v * mieK), atm: { ...out.atm, tintZ, tintH, mieK } };
 }
