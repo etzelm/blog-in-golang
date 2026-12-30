@@ -78,9 +78,12 @@ export function decodeClouds(buf, ground = () => null) {
     for (let i = 0; i < cells; i++) {
       const x = i % n, y = Math.floor(i / n);
       const top = between4(tops, n / 2, x, y);
-      // no part of a cloud is under the land: all its depth is over it
+      // no part of a cloud is under the land: all its depth is over it. A base
+      // that comes within a step or two (125 m, all that is known of it) lies on
+      // the land: a slit of clear air there would only be rounding
       const land = depth[i] ? ground(mid[0] + km(x), mid[1] - km(y)) : null;
-      const b = Math.min(Math.max(between4(bases, n / 2, x, y), land === null ? 0 : Math.round(land / 1000 / HEIGHT_KM * 255)), Math.max(0, top - 1));
+      const floor = land === null ? -9 : Math.floor(land / 1000 / HEIGHT_KM * 255), low = between4(bases, n / 2, x, y);
+      const b = Math.min(low <= floor + 1 ? floor : low, Math.max(0, top - 1));
       px.set([top, b, depth[i], 255], i * 4);
       if (!depth[i]) continue;
       s[0] = Math.min(s[0], (b / 255) * HEIGHT_KM);
@@ -739,6 +742,8 @@ void main() {
       // the least stride: a thin layer is not stepped over, however far off
       float least = min(ds, 0.4 * max(min(cu.y - cu.x, cl.y - cl.x), 0.2) / (abs(up) + 0.07));
       float hop = max(least, 0.8 * min(gap / (abs(up) + 0.9), 1.2 + 0.12 * length(far2)));
+      // toward the ground by halves: what lies on it just before is not missed
+      if (t + hop > hit) hop = max(min(least, 0.25), 0.5 * (hit - t));
       came = hop > ds * 1.5 && t >= slow ? hop * (0.85 + 0.15 * jit) : 0.0;
       t += came > 0.0 ? came : hop;
       continue;

@@ -358,6 +358,15 @@ func Compose(in Input) *Field {
 	// what is left under the cold layer is a small difference of two large
 	// numbers: only its mean over some pixels says anything
 	even(rests, 3)
+	// how open the sky is round a place, over some 10 km: a deck thins toward its
+	// edge, the low part of it first
+	gaps := make([]float64, N*N)
+	for i, c := range cols {
+		if in.day() && (!seen[i] || c.tau < 3) {
+			gaps[i] = 1
+		}
+	}
+	even(gaps, 8)
 	for k, l := range lows {
 		i := cellAt(l.x, l.n)
 		lows[k].hang = in.under(cols[i], math.Max(rests[i], 9*l.r.Cover))
@@ -434,6 +443,7 @@ func Compose(in Input) *Field {
 					}
 					tau += (math.Max(tau, want) - tau) * reach
 				}
+				tau *= near + (1-near)*ramp(0.35, 0.05, gaps[i])
 				base, has := westBase, westOk
 				if reach > 0.05 {
 					if has {
@@ -511,8 +521,11 @@ func Compose(in Input) *Field {
 			}
 		}
 	}
-	f.Upper.level()
+	f.Upper.level(1.5, 5, math.Inf(1))
 	f.Upper.settle()
+	// a low deck is as level as the air it lies under; the retrieval gives it steps
+	// of 250 m
+	f.Lower.level(1e3, 1e4, 500)
 	f.Lower.settle()
 	f.Cover = mean(inner, 0)
 	f.Upper.Ice = mean(ices, 1)
@@ -576,11 +589,11 @@ func even(v []float64, n int) {
 // kilometre or two, and jumps by that from one satellite pixel to the next: seen
 // from the ground the steps would show as folds that no cloud has. Thick cloud
 // keeps its own height.
-func (l *Layer) level() {
+func (l *Layer) level(from, to, within float64) {
 	const reach, by = 10.0, 4.5 // km
 	old := slices.Clone(l.Cells)
 	for i, c := range old {
-		own := ramp(1.5, 5, float64(c.Tau))
+		own := ramp(from, to, float64(c.Tau))
 		if c.Tau <= 0 || own == 1 {
 			continue
 		}
@@ -588,10 +601,10 @@ func (l *Layer) level() {
 		var top, deep, w float64
 		// outward from the cell in each direction, as far as it reaches
 		for r := i / N; r >= 0 && n-Axis(r) < reach; r-- {
-			top, deep, w = addRow(old, r, i%N, x, n, by, reach, top, deep, w)
+			top, deep, w = addRow(old, c, r, i%N, x, n, by, reach, within, top, deep, w)
 		}
 		for r := i/N + 1; r < N && Axis(r)-n < reach; r++ {
-			top, deep, w = addRow(old, r, i%N, x, n, by, reach, top, deep, w)
+			top, deep, w = addRow(old, c, r, i%N, x, n, by, reach, within, top, deep, w)
 		}
 		t := float64(c.TopM)*own + top/w*(1-own)
 		d := float64(c.TopM-c.BaseM)*own + deep/w*(1-own)
@@ -600,13 +613,13 @@ func (l *Layer) level() {
 }
 
 // addRow adds one row of cells within reach to the means of level.
-func addRow(old []Cell, r, col int, x, n, by, reach, top, deep, w float64) (float64, float64, float64) {
+func addRow(old []Cell, c Cell, r, col int, x, n, by, reach, within, top, deep, w float64) (float64, float64, float64) {
 	add := func(q int) bool {
 		dx, dn := Axis(q)-x, Axis(r)-n
 		if math.Abs(dx) >= reach {
 			return false
 		}
-		if o := old[r*N+q]; o.Tau > 0 {
+		if o := old[r*N+q]; o.Tau > 0 && math.Abs(float64(o.TopM-c.TopM)) <= within {
 			k := math.Exp(-(dx*dx+dn*dn)/(2*by*by)) * (0.2 + math.Min(2, float64(o.Tau)))
 			top += k * float64(o.TopM)
 			deep += k * float64(o.TopM-o.BaseM)

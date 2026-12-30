@@ -427,7 +427,7 @@ func TestLevel(t *testing.T) {
 	thick, none := N/2*N+N/2, N/2*N+N/2+9
 	l.Cells[thick] = Cell{5000, 3000, 20}
 	l.Cells[none] = Cell{}
-	l.level()
+	l.level(1.5, 5, math.Inf(1))
 	if l.Cells[thick] != (Cell{5000, 3000, 20}) || l.Cells[none] != (Cell{}) {
 		t.Errorf("thick %+v, none %+v", l.Cells[thick], l.Cells[none])
 	}
@@ -493,5 +493,46 @@ func TestADimLowDeckKeepsItsDepth(t *testing.T) {
 	near(t, "stratus", float64(Compose(water).Above(bendLat, bendLon, false).Tau), 6, 0.3)
 	if c := Compose(ice).Above(bendLat, bendLon, true); c.Tau > 2 {
 		t.Errorf("ice no brighter than the land is thin: %v", c.Tau)
+	}
+}
+
+func TestAnAirportsDeckEndsWhereTheSatelliteSeesTheLand(t *testing.T) {
+	in := sky(8000, 1.2, 4, 262)
+	in.Stations = []Station{{ID: "KBDN", Lat: bendLat, Lon: bendLon, Layers: []Reported{{Cover: 1, BaseM: 3000}}}}
+	f := Compose(in)
+	if over := f.Above(bendLat, bendLon, false); over.Tau < 4 {
+		t.Errorf("straight over the airport its word counts: %+v", over)
+	}
+	if off := f.Above(bendLat+0.25, bendLon, false); off.Tau > 0.5 {
+		t.Errorf("28 km off, under a sky this thin, there is no deck: %+v", off)
+	}
+	// at night the satellite can't tell
+	in.Scan.Depth, in.SunAlt = nil, -30
+	if off := Compose(in).Above(bendLat+0.25, bendLon, false); off.Tau < 1 {
+		t.Errorf("at night the airport is all there is: %+v", off)
+	}
+}
+
+func TestLowDeckIsLevel(t *testing.T) {
+	// the product steps from one height to the next along a line
+	in := sky(1600, 8, 1, 272)
+	in.Scan.Top = raster(func(_, x float64) float64 {
+		if x0, _ := scanAngle(bendLat, bendLon, 1500); x > x0 {
+			return 1350
+		}
+		return 1600
+	})
+	f := Compose(in)
+	last, worst := 0.0, 0.0
+	for x := 10.0; x < 45; x += 1.2 {
+		lat, lon := LatLon(x, 0)
+		top := float64(f.Above(lat, lon, false).TopM)
+		if last > 0 {
+			worst = math.Max(worst, math.Abs(top-last))
+		}
+		last = top
+	}
+	if worst > 60 {
+		t.Errorf("a step of %.0f m in the top of a low deck", worst)
 	}
 }
