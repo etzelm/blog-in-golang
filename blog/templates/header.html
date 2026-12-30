@@ -3,7 +3,7 @@
 <html lang="en" data-theme="dark">
 <head>
     <meta charset="utf-8">
-    <title>{{.title}}</title>
+    <title>{{.title}}{{if ne (print .title) "Mitchell Etzel"}} · Mitchell Etzel{{end}}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="description" content="{{with .description}}{{.}}{{else}}Sour Beer & Distributed Systems{{end}}">
     <meta name="author" content="Mitchell Etzel">

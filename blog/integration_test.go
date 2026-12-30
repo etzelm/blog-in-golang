@@ -147,7 +147,7 @@ func TestIntegrationAllFiveArticlesRenderInFull(t *testing.T) {
 		if !strings.Contains(body, string(view.HeroImage(template.HTML(it.ArticlePicture)))) {
 			t.Errorf("article %d hero picture missing", it.PostID)
 		}
-		for _, want := range []string{"<title>" + template.HTMLEscapeString(it.ShortTitle) + "</title>", `<meta property="og:type" content="article">`, "min read", `id="article-body"`} {
+		for _, want := range []string{"<title>" + template.HTMLEscapeString(it.ShortTitle) + " · Mitchell Etzel</title>", `<meta property="og:type" content="article">`, "min read", `id="article-body"`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("article %d missing %q", it.PostID, want)
 			}
