@@ -35,7 +35,10 @@ The deploy copies `rollback.sh` next to `docker-compose.yml` every time.
 `rollback.sh list` shows the tags present on the host. `previous` is only moved
 when the running container is good (Studio: healthy; GCP: running and never
 restarted) and the image changes, so after a failed deploy or a re-run it
-still points at the last good image. GCP has no healthcheck, so there
+still points at the last good image. If the running image is gone from the Studio,
+the deploy fetches it from the registry by its digest; if that fails too, it goes
+on and warns, and `previous` stays as it was. GCP always has a `previous` before
+it switches: with none yet, whatever was `latest` becomes it. GCP has no healthcheck, so there
 `--wait` only waits for "running": check `docker ps` and one page by hand.
 
 ## After a rollback

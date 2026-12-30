@@ -3,10 +3,13 @@
    blog/src/scripts/minify-css.sh; edit this file, then rerun the script. */
 
 /* ---------- fonts (self-hosted, OFL, latin subset) ---------- */
+/* optional: a font that is not in by the first paint waits for the next page
+   (the header preloads both, so that takes a slow first visit). Swapped in
+   later, it moves every line under a reader who came by a link to a section */
 @font-face {
   font-family: "Geist";
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   font-weight: 100 900;
   src: url("/public/fonts/geist-latin-wght-normal.woff2") format("woff2-variations");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -14,7 +17,7 @@
 @font-face {
   font-family: "Geist Mono";
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   font-weight: 100 900;
   src: url("/public/fonts/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -633,6 +636,12 @@ a.chip:hover { color: var(--heading); background: var(--hover); }
 .prose blockquote cite { display: block; margin-top: var(--space-3); font-style: normal; font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); overflow-wrap: anywhere; }
 .prose .pull-quote { font-size: 1.15em; }
 .prose img { border-radius: var(--radius); }
+/* the stored pictures have no size: keep their room before they load (the post
+   pictures are 2 to 1, "auto" takes the real shape once it is in). Without it the
+   text moves by a whole picture under a reader who jumped to a section */
+.prose img:not([width]) { aspect-ratio: auto 2; }
+.prose img[srcset]:not([width]) { width: 100%; }
+.prose img.center-image-small { aspect-ratio: auto 1; }
 .prose .media-wrap { margin-block: 2em; }
 .prose .media-wrap img, .prose > .entry__content > img:not(.center-image-small), .prose .entry__content p > img:not(.center-image-small) { border: 1px solid var(--border); }
 .prose .center-text { text-align: center; }
@@ -827,8 +836,9 @@ html[data-explore="1"] .world { z-index: 25; }
 .map-btn { display: inline-flex; align-items: center; min-height: 2.75rem; margin-top: var(--space-2); padding: 0 0.6rem; font: 400 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
 .map-btn:hover { color: var(--heading); border-color: var(--text-2); }
 [data-world="static"] .map-btn, html:not([data-world="live"]) .map-btn { display: none; }
-/* back from another page, the scene starts again: what only it uses keeps its
-   place meanwhile, so the text does not move under the reader */
+/* until the scene is up, on a first load (theme-init.js) or back from another
+   page (world.js): what only it uses keeps its place meanwhile, so the text does
+   not move under the reader */
 html[data-world-resting] .map-btn { display: inline-flex; visibility: hidden; }
 /* vistas: open gaps between the panels. Live, the world shows through; for
    the static path (no WebGL, no JS, reduced motion) each holds a still of the
@@ -837,6 +847,10 @@ html[data-world-resting] .map-btn { display: inline-flex; visibility: hidden; }
 .still { display: none; }
 .still img { display: block; width: 100%; height: 100%; object-fit: cover; }
 html:not([data-world="live"]) .vista .still { display: block; position: absolute; inset: 0; }
+/* not yet known whether the scene covers them: they would load for nothing,
+   but for those near the reader (theme-init.js).
+   Phones, whose scene takes longest to start, show them at once */
+@media (min-width: 761px) { html[data-world-wait]:not([data-world]) .vista:not([data-near]) .still { display: none; } }
 html:not([data-world="live"]) .hero.has-world .still { display: block; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); z-index: -1; }
 html:not([data-world="live"]) .route-strip { display: none; }
 html[data-world-resting]:not([data-world="live"]) .route-strip { display: block; visibility: hidden; }
@@ -913,7 +927,7 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 }
 /* the page's last lines end where the fixed controls begin */
 @media (min-width: 1200px) and (min-height: 500.02px) {
-  [data-world="live"] .footer-bottom { padding-right: 26rem; }
+  [data-world="live"] .footer-bottom, [data-world-resting] .footer-bottom { padding-right: 26rem; }
 }
 /* laptops: the sources would push the readouts up into the hero card. They show
    in explore, where the card steps aside */
@@ -927,6 +941,9 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 /* the hero title stands on the live sky, which follows the real time of day
    in Bend, not the theme: dark ink on a bright sky, light ink on a dark one
    (world.js sets data-world-ink from the sky colour it draws) */
+/* the sky's colour behind the name, for contrast checks, which can't see into
+   the drawing: painted in the shape of the letters only, under their ink */
+html[data-world="live"] .hero.has-world .hero-title { background-color: var(--name-sky, transparent); -webkit-background-clip: text; background-clip: text; }
 html[data-world="live"][data-world-ink="dark"] .hero.has-world .hero-title { color: #0c0e12; }
 html[data-world="live"][data-world-ink="light"] .hero.has-world .hero-title { color: #f3f5f9; }
 

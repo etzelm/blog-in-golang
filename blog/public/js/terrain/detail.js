@@ -44,8 +44,8 @@ const tier = (name, w, h, cellM, bytes) => ({
   gpuBytes: Math.round((w * h * 4 * 4) / 3),
 });
 export const TIERS = {
-  t2: tier("t2", 1086, 1245, 25, 348288),
-  t3: tier("t3", 2172, 2490, 12.5, 1470459),
+  t2: tier("t2", 1086, 1245, 25, 347200),
+  t3: tier("t3", 2172, 2490, 12.5, 1445057),
 };
 
 // tierFor picks the best tier a device should load, or null for none. caps:

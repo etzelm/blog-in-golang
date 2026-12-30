@@ -68,6 +68,8 @@ jobs:
 
           # The step that merges: quick, offline, with a stand-in for gh
           bash .github/scripts/test/merge-pr.test.sh
+          # What a production deploy keeps for a rollback, with a stand-in for docker
+          bash .github/scripts/test/keep-previous.test.sh
 
           pushd realtor
           echo "React Build Starting"
@@ -439,16 +441,8 @@ jobs:
           echo "PULLING $REGISTRY/blog:latest FROM THE NAS REGISTRY"
           docker compose -p blog-master -f "$COMPOSE" pull
           # Keep the image that is running now as :previous so a bad deploy
-          # can be undone with .github/scripts/rollback.sh studio-prod. Only a
-          # healthy container counts, and only when the image is changing: a
-          # re-run, or the deploy after a failed one, must not overwrite the
-          # last good image with a bad or identical one.
-          PREV_ID=$(docker inspect --format '{{.Image}}' blog-in-golang-master 2>/dev/null || true)
-          PREV_HEALTH=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' blog-in-golang-master 2>/dev/null || true)
-          NEW_ID=$(docker image inspect --format '{{.Id}}' "$REGISTRY/blog:latest")
-          if [ -n "$PREV_ID" ] && [ "$PREV_HEALTH" = healthy ] && [ "$PREV_ID" != "$NEW_ID" ]; then
-            docker tag "$PREV_ID" "$REGISTRY/blog:previous"
-          fi
+          # can be undone with .github/scripts/rollback.sh studio-prod.
+          bash .github/scripts/keep-previous.sh blog-in-golang-master "$REGISTRY/blog" latest
           echo "DEPLOYING blog:latest ON STUDIO PROD (port 84)"
           # --wait fails the step if the container is not healthy in time.
           if ! docker compose -p blog-master -f "$COMPOSE" up -d --force-recreate --wait --wait-timeout 120; then
@@ -534,6 +528,10 @@ jobs:
                 $GCP_BIN/docker tag blog:latest blog:previous
               fi
             fi
+            # Never switch without a way back: with no :previous yet, keep whatever
+            # is :latest. If even that is missing, stop here, old site untouched.
+            $GCP_BIN/docker image inspect blog:previous >/dev/null 2>&1 || $GCP_BIN/docker tag blog:latest blog:previous
+            echo \"kept for a rollback: \$($GCP_BIN/docker image inspect -f '{{.Id}}' blog:previous)\"
             $GCP_BIN/docker tag $IMAGE_AMD blog:latest
             $GCP_BIN/docker tag $IMAGE_AMD blog:$SHA_TAG
             rm -f blog.tar

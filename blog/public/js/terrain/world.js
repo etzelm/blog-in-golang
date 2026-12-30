@@ -95,6 +95,18 @@ export const clampShift = (x, half, w, margin) => Math.max(0, margin + half - x)
 
 // ink for text drawn straight on the sky: dark on a bright zenith
 export const inkFor = (z) => (0.2126 * z[0] + 0.7152 * z[1] + 0.0722 * z[2] > 0.3 ? "dark" : "light");
+// The zenith says little about the sky behind the name on a tall screen: where
+// that ink is too close to the colour drawn there (a contrast under 3.5, large
+// text needs 3), the other one takes over if it reads better
+const INKS = { dark: [12, 14, 18], light: [243, 245, 249] };
+const light = (rgb) => rgb.reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * (v > 10 ? ((v / 255 + 0.055) / 1.055) ** 2.4 : v / 3294.6), 0);
+export function readableInk(ink, sky) {
+  const [a, b] = [ink, ink === "dark" ? "light" : "dark"].map((k) => {
+    const [x, y] = [light(INKS[k]), light(sky)].sort((m, n) => n - m);
+    return (x + 0.05) / (y + 0.05);
+  });
+  return a < 3.5 && b > a ? { dark: "light", light: "dark" }[ink] : ink;
+}
 
 // the visitor's choice to pause the animation, remembered across visits
 export function pausedPref(win) {
@@ -186,20 +198,10 @@ export function compose(shot, size, o = {}) {
   return { eye, target, exag, mvp, inv: invert(mvp), fovY, eyeR };
 }
 
-// outside start(), so that the waiting page keeps nothing of the old scene
-function startOnShow(root, win, timeMode) {
-  const html = root.ownerDocument.documentElement;
-  const over = () => { delete html.dataset.worldResting; };
-  // while the scene is away the page keeps its height (CSS), so the reader
-  // comes back to the same line
-  html.dataset.worldResting = "1";
-  win.addEventListener("pageshow", () => start(root, win, timeMode).then((w) => { if (!w) over(); }, () => {
-    over();
-    for (const el of [root, html]) Object.assign(el.dataset, { world: "static", worldReason: "error" });
-  }), { once: true });
-}
-
-export async function start(root, win = window, timeMode = "now") {
+// page holds what fx.js does for the scene, from outside its frame: rest() is
+// called when the browser keeps the page for the back button, after this scene
+// has let go of everything, and longTasks() reports a busy main thread
+export async function start(root, win = window, timeMode = "now", page = {}) {
   const doc = root.ownerDocument;
   const host = doc.querySelector(".world");
   // every listener of this scene, so that stop() takes all of them back
@@ -326,6 +328,7 @@ export async function start(root, win = window, timeMode = "now") {
     drawn.push(li);
     return li;
   });
+  const nameEl = root.querySelector("#hero-name");
   const strip = doc.querySelector("[data-route-profile]");
   if (strip) {
     const pr = profile(p3, wps, 600, 64);
@@ -520,6 +523,19 @@ export async function start(root, win = window, timeMode = "now") {
     return { shot, c, L, climbing, sec, ms };
   }
 
+  // The name stands on the drawn sky, which no style sheet knows: --name-sky
+  // tells it, so that a contrast check compares the name with what is really
+  // behind it (site.css). Read from the drawn pixels, when the sky has changed
+  function nameSky(scale, ink, key) {
+    if (!nameEl || key === st.skyKey) return;
+    const r = nameEl.getBoundingClientRect(), k = (canvas.width * scale) / st.w;
+    if (!(r.width > 0) || r.top < 0 || r.bottom > st.h) return;
+    st.skyKey = key;
+    const sky = renderer.rowColor(Math.round(r.left * k), Math.round((st.h - (r.top + r.bottom) / 2) * k), Math.max(1, Math.floor(Math.min(r.width, st.w - r.left) * k)));
+    root.style.setProperty("--name-sky", `rgb(${sky})`);
+    st.ink = [ink, readableInk(ink, sky)];
+  }
+
   function draw(now) {
     st.draws++;
     // layout reads first, before this frame writes anything
@@ -572,7 +588,9 @@ export async function start(root, win = window, timeMode = "now") {
     renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: c.starLim, starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: 1 - st.sky.dayK } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
-    if (root.dataset.worldInk !== ink) set("worldInk", ink);
+    nameSky(scale, ink, [ink, Math.floor(ms / 300000), atmosphere.busy(), W && W.cover, st.smokeK, st.w, st.h].join());
+    const shown = st.ink && st.ink[0] === ink ? st.ink[1] : ink;
+    if (root.dataset.worldInk !== shown) set("worldInk", shown);
     if (st.anim) {
       if (root.dataset.worldSky !== st.sky.state) set("worldSky", st.sky.state);
       if (root.dataset.worldStars !== String(st.starN)) set("worldStars", String(st.starN));
@@ -827,7 +845,9 @@ export async function start(root, win = window, timeMode = "now") {
     if (st.timer) win.clearTimeout(st.timer);
     if (st.rest) win.clearTimeout(st.rest);
     for (const w of waits) win.clearTimeout(w.id);
-    if (gone) gone.abort();
+    // with a reason of its own: the browser's keeps the call stack, and with it
+    // this whole scene, for as long as the page is kept
+    if (gone) gone.abort("gone");
     st.timer = 0;
     st.raf = 0;
     st.lost = true;
@@ -840,7 +860,7 @@ export async function start(root, win = window, timeMode = "now") {
     set("worldReason", reason);
     canvas.remove();
     wxStop();
-    if (detailAbort) detailAbort.abort();
+    if (detailAbort) detailAbort.abort("gone");
     if (ltObs) ltObs.disconnect();
     for (const off of offs.splice(0)) off();
     set("explore", "0");
@@ -901,7 +921,7 @@ export async function start(root, win = window, timeMode = "now") {
     const lose = gl.getExtension("WEBGL_lose_context");
     if (lose) lose.loseContext();
     root.__world = null;
-    startOnShow(root, win, st.timeMode);
+    if (page.rest) page.rest(st.timeMode);
   }
   on(win, "pagehide", onHide);
   on(win, "scroll", onScroll, { passive: true });
@@ -1144,7 +1164,13 @@ export async function start(root, win = window, timeMode = "now") {
       renderer.setRoute(ribbon(p3, ROUTE_W));
       set("worldFine", "0");
     }
-    if (!TIERS[t].detail) { renderer.setDetail(null); st.detailTier = 0; set("worldDetail", "none"); }
+    if (!TIERS[t].detail) {
+      // what is still on its way is not wanted any more
+      if (detailAbort) detailAbort.abort("gone");
+      renderer.setDetail(null);
+      st.detailTier = 0;
+      set("worldDetail", "none");
+    }
     else loadDetail();
     if (!TIERS[t].milkyWay && st.mwReq) { renderer.setMilkyWay(null); st.mw = false; st.mwReq = false; }
     kick();
@@ -1200,6 +1226,10 @@ export async function start(root, win = window, timeMode = "now") {
   // 12.5 m maps and the 30 m core mesh. Nothing for tier 1, Save-Data or
   // phones' coarse pointers at tier 3; all of it stops with the world.
   let detailAbort = null;
+  // whether this session asked for the 25 m maps (kept over page views, so that
+  // the finer ones come from the browser's cache the next time)
+  const MID = "terrain-mid-maps";
+  try { st.midMaps = !!win.sessionStorage.getItem(MID); } catch (e) { /* storage blocked */ }
   function loadDetail() {
     const tier = TIERS[st.tier];
     if (st.lost || !coreT || !tier.detail || env.saveData || !detailMatches(coreT) || st.detailTier >= tier.detail) return;
@@ -1210,27 +1240,45 @@ export async function start(root, win = window, timeMode = "now") {
     if (!name) return;
     name = tier.detail >= 3 && !env.coarse && caps.maxTextureSize >= 2490 ? "t3" : "t2";
     st.detailTier = name === "t3" ? 3 : 2;
+    // one set at a time: an older one must not land on top of this one
+    // (a reason of our own: the browser's error would keep the call stack, and
+    // with it the scene, in memory)
+    if (detailAbort) detailAbort.abort("gone");
     detailAbort = new win.AbortController();
     const signal = detailAbort.signal;
     const plan = uploadPlan(name, { gl2: true, maxAnisotropy: 4 });
-    win.fetch(root.dataset["worldDetail" + name.toUpperCase()], { priority: "low", signal })
+    const load = (src) => win.fetch(src, { priority: "low", signal })
       .then((r) => {
         if (r.ok === false) throw new Error("HTTP " + r.status);
         return r.blob();
       })
-      .then((b) => win.createImageBitmap(b, plan.decode))
+      .then((b) => win.createImageBitmap(b, plan.decode));
+    const src = root.dataset["worldDetail" + name.toUpperCase()];
+    // the 12.5 m maps after the 25 m ones (High picked, or the frame rate
+    // allows more): in a smaller file, because two sets in one visit are too
+    // heavy. A browser that cannot read it gets the usual one
+    const next = name === "t3" && st.midMaps && root.dataset.worldDetailNext;
+    if (name === "t2") {
+      st.midMaps = true;
+      try { win.sessionStorage.setItem(MID, "1"); } catch (e) { /* storage blocked */ }
+    }
+    const orUsual = (e) => {
+      if (signal.aborted) throw e;
+      return load(src);
+    };
+    (next ? load(next).catch(orUsual) : load(src))
       .then((img) => {
-        if (st.lost) return;
+        if (signal.aborted) return;
         renderer.setDetail({ img, plan, params: glParams(gl, plan), rect: detailRect(coreT) });
         if (img.close) img.close();
         if (renderer.oom()) return stop("gpu-oom");
         set("worldDetail", name);
         kick();
         if (tier.fineCore && !small && root.dataset.worldCoreFine) return get(root.dataset.worldCoreFine).then(async (buf) => {
-          if (st.lost || !buf || TIERS[st.tier].fineCore !== true) return;
+          if (signal.aborted || !buf || TIERS[st.tier].fineCore !== true) return;
           const ft = decode(buf);
           const m = await build(ft);
-          if (st.lost) return;
+          if (signal.aborted) return;
           renderer.setFine(m);
           if (renderer.oom()) return stop("gpu-oom");
           // the route follows the finer surface it now lies on
@@ -1240,7 +1288,7 @@ export async function start(root, win = window, timeMode = "now") {
           kick();
         });
       })
-      .catch(() => { st.detailTier = 0; });
+      .catch(() => { if (!signal.aborted) st.detailTier = 0; });
   }
   // lakes and rivers (USGS NHD, built once; data-world-water on the hero),
   // asked for once after the probe on every live tier; rivers drape on the
@@ -1604,13 +1652,11 @@ export async function start(root, win = window, timeMode = "now") {
   // a busy main thread (a slow CPU) shows as long tasks: too much blocking in
   // a window moves the tier down, and below tier 1 the still takes over
   function watchLongTasks() {
-    const PO = win.PerformanceObserver;
-    if (freeze || forced || !PO || !(PO.supportedEntryTypes || []).includes("longtask")) return;
-    st.ltState = { tier: st.tier, since: perf.now(), list: [] };
-    ltObs = new PO((l) => {
+    if (freeze || forced || !page.longTasks) return;
+    ltObs = page.longTasks((list) => {
       if (st.lost) return;
-      for (const e of l.getEntries()) {
-        const r = longTaskStep({ ...st.ltState, tier: st.tier }, e.startTime + e.duration, e.duration);
+      for (const [at, ms] of list) {
+        const r = longTaskStep({ ...st.ltState, tier: st.tier }, at + ms, ms);
         st.ltState = r.state;
         if (!r.changed) continue;
         set("worldLongTaskMs", String(Math.round(r.blockedMs)));
@@ -1623,7 +1669,7 @@ export async function start(root, win = window, timeMode = "now") {
         st.tierState = { ...st.tierState, raised: true, upAt: 0, samples: [] };
       }
     });
-    ltObs.observe({ type: "longtask" });
+    if (ltObs) st.ltState = { tier: st.tier, since: perf.now(), list: [] };
   }
   // a frozen page (tests, stills) draws on demand and may never finish the
   // probe: ask for the weather right away
@@ -1631,3 +1677,6 @@ export async function start(root, win = window, timeMode = "now") {
 
   return { stop, state: st };
 }
+
+// fx.js runs this module in a frame and takes start() from its window
+globalThis.startScene = start;

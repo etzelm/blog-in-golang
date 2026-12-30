@@ -2,8 +2,7 @@
 // (detail maps, 30 m mesh): an HTTP error leaves the coarser picture, GPU
 // out of memory on their upload ends in the still.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { start } from "../../../blog/public/js/terrain/world.js";
-import { build, MARKUP } from "./harness.js";
+import { build, MARKUP, start } from "./harness.js";
 import { bin } from "./data.js";
 
 afterEach(() => vi.restoreAllMocks());
