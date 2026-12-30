@@ -64,10 +64,10 @@ var (
 // pagePaths are the route templates served through the page cache. They are
 // compressed by the page cache itself (after the cache), so the global gzip
 // middleware skips them.
-var pagePaths = []string{"/", "/posts", "/article/:article_id", "/category/:category"}
+var pagePaths = []string{"/", "/posts", "/article/:article_id", "/category/:category", "/search.json"}
 
 // pageGzipExclusions matches the request paths of pagePaths.
-var pageGzipExclusions = []string{`^/$`, `^/posts$`, `^/article/`, `^/category/`}
+var pageGzipExclusions = []string{`^/$`, `^/posts$`, `^/article/`, `^/category/`, `^/search\.json$`}
 
 // newPageCache builds the page cache with the server's settings. One hour
 // fresh, seven days stale-on-error, at most 128 pages or 16 MiB. Requests with
@@ -189,7 +189,7 @@ func LoadStaticFileRoutes(server *gin.Engine) {
 func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 
 	pages := newPageCache()
-	pageHandlers := []gin.HandlerFunc{handlers.AboutPage, handlers.PostPage, handlers.ArticlePage, handlers.CategoryPage}
+	pageHandlers := []gin.HandlerFunc{handlers.AboutPage, handlers.PostPage, handlers.ArticlePage, handlers.CategoryPage, handlers.SearchIndex}
 	for i, p := range pagePaths {
 		server.GET(p, pages.Handler(), pageHandlers[i])
 		server.HEAD(p, pages.Handler(), pageHandlers[i])

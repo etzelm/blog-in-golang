@@ -192,8 +192,9 @@ func CategoryArticlePanels(ctx context.Context, category string) ([]Article, err
 
 // scanPanels runs a filtered, projected scan through every result page (at
 // most maxScanPages). Items that do not decode are skipped and logged; if
-// every item is bad the source counts as unavailable.
-func scanPanels(ctx context.Context, op string, filt expression.ConditionBuilder) (articles []Article, err error) {
+// every item is bad the source counts as unavailable. more names fields to read
+// on top of the panel's (html-hold is the only one it keeps).
+func scanPanels(ctx context.Context, op string, filt expression.ConditionBuilder, more ...string) (articles []Article, err error) {
 	start := time.Now()
 	missing := false
 	defer func() {
@@ -212,6 +213,9 @@ func scanPanels(ctx context.Context, op string, filt expression.ConditionBuilder
 	proj := expression.NamesList(expression.Name("post-title"), expression.Name("post-id"), expression.Name("post-type"),
 		expression.Name("author"), expression.Name("categories"), expression.Name("excerpt"),
 		expression.Name("modified-date"), expression.Name("panel-picture"))
+	for _, name := range more {
+		proj = proj.AddNames(expression.Name(name))
+	}
 	expr, err := expression.NewBuilder().WithFilter(filt).WithProjection(proj).Build()
 	if err != nil {
 		return nil, unavailable("expression", err)
@@ -247,7 +251,11 @@ func scanPanels(ctx context.Context, op string, filt expression.ConditionBuilder
 				log.WithError(err).Warn("skipping an article item that does not decode")
 				continue
 			}
-			articles = append(articles, panelFromItem(item))
+			panel := panelFromItem(item)
+			if len(more) > 0 {
+				panel.HTMLHold = articleHTML(item.HTMLHold)
+			}
+			articles = append(articles, panel)
 		}
 	}
 	if seen > 0 && bad == seen {
@@ -310,4 +318,28 @@ func articleFromItem(item Item) *Article {
 	a.HTMLHold = articleHTML(item.HTMLHold)
 	a.ShortTitle = item.ShortTitle
 	return &a
+}
+
+// ArticleTexts lists every article with its text, for the search box.
+func ArticleTexts(ctx context.Context) ([]Article, error) {
+	if items, ok, err := fixtureItems(); ok {
+		if err != nil {
+			return nil, unavailable("fixture", err)
+		}
+		out := fixturePanels(items, "")
+		for i := range out {
+			full, err := fixtureArticle(items, out[i].PostID)
+			if err != nil {
+				return nil, unavailable("fixture", err)
+			}
+			out[i].HTMLHold = full.HTMLHold
+		}
+		return out, nil
+	}
+	items, err := scanPanels(ctx, "scan_texts", expression.Name("post-id").GreaterThanEqual(expression.Value(0)), "html-hold")
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].PostID > items[j].PostID })
+	return items, nil
 }
