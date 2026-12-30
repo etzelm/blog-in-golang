@@ -524,6 +524,23 @@ describe("the line of live readings", () => {
     expect(q(t, "#now-detail").textContent).toMatch(detail);
   });
 
+  // a listener that stays holds the scene it belongs to: with the browser keeping
+  // the last pages for the back button that was 0.4 MB a page
+  it("leaves no listener on the page when the scene goes, whatever was opened", async () => {
+    const held = new Map(), key = (el, type, f) => [...held.keys()].find((k) => k[0] === el && k[1] === type && k[2] === f);
+    const P = EventTarget.prototype, { addEventListener: add, removeEventListener: del } = P;
+    vi.spyOn(P, "addEventListener").mockImplementation(function (type, f, o) { held.set([this, type, f], 1); return add.call(this, type, f, o); });
+    vi.spyOn(P, "removeEventListener").mockImplementation(function (type, f, o) { held.delete(key(this, type, f)); return del.call(this, type, f, o); });
+    const t = await boot({ snap: extra({ fires: { source: "firms", asOf: iso(NOW), d: [[43.9, -121.7, 0.4, 0.4, 60, 375, 12]] } }), load: null });
+    const onPage = () => [...held.keys()].filter(([el]) => el === t.doc || (el instanceof Node && t.doc.contains(el))).map(([el, type]) => `${el.className || el.nodeName} ${type}`);
+    q(t, '[data-reading="extra"]').click();
+    expect(q(t, "#now-detail").hidden).toBe(false);
+    expect(onPage().length).toBeGreaterThan(5);
+    t.fire("pagehide", { persisted: true });
+    expect(q(t, '[data-reading="extra"]')).not.toBeNull();
+    expect(onPage()).toEqual([]);
+  });
+
   it("names the snow line from the station fit", async () => {
     const t = await boot({ snap: extra({ snow: { source: "snotel", time: iso(NOW - HOUR), fit: { n: 7, mmPerM: 0.5, zeroM: 1500 } } }) });
     expect(nowLine(t)).toEqual(["31°F", "snow line 5,100 ft"]);

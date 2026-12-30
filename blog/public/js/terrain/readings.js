@@ -98,8 +98,7 @@ export function readings(snap, opts) {
   return out;
 }
 
-// draws the line into el, one button per reading; a press shows the detail
-// under it and a second press hides it. Texts change in place, so an open
+// draws the line into el, one button per reading. Texts change in place, so an open
 // detail and the keyboard's place survive a refresh
 export function renderReadings(el, list, label) {
   const doc = el.ownerDocument;
@@ -116,10 +115,6 @@ export function renderReadings(el, list, label) {
       b.dataset.reading = r.id;
       b.setAttribute("aria-controls", "now-detail");
       b.innerHTML = '<span class="now-text"></span><span class="now-more"></span>';
-      b.addEventListener("click", () => {
-        el.dataset.open = el.dataset.open === r.id ? "" : r.id;
-        show(el);
-      });
       el.firstChild.append(b);
       if (held === r.id) b.focus();
     }
@@ -132,6 +127,16 @@ export function renderReadings(el, list, label) {
     b.querySelector(".now-more").textContent = r.more ? `, ${r.more}` : "";
     b.dataset.detail = r.detail;
   }
+  show(el);
+}
+
+// a press on a reading shows its detail under the line, a second one hides it.
+// Not a listener on each button: those would outlive the scene and keep all of
+// it in memory with a page that the browser holds for the back button
+export function pressReading(el, target) {
+  const b = target.closest("[data-reading]");
+  if (!b) return;
+  el.dataset.open = el.dataset.open === b.dataset.reading ? "" : b.dataset.reading;
   show(el);
 }
 

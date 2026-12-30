@@ -1,7 +1,7 @@
 // The line of live readings ("Bend now"): what it says, when it says nothing,
 // and that an old reading never passes for the present.
 import { afterEach, describe, expect, it } from "vitest";
-import { readings, renderReadings, snowLineM, OLD_MS } from "../../../blog/public/js/terrain/readings.js";
+import { readings, renderReadings, pressReading, snowLineM, OLD_MS } from "../../../blog/public/js/terrain/readings.js";
 import { CREST_LON } from "../../../blog/public/js/terrain/snow.js";
 import { toKm } from "../../../blog/public/js/terrain/wx.js";
 
@@ -150,7 +150,9 @@ describe("the line on the page", () => {
   afterEach(() => { document.body.innerHTML = ""; });
   const box = () => {
     document.body.innerHTML = '<div data-now hidden></div><button id="other">x</button>';
-    return document.querySelector("[data-now]");
+    const el = document.querySelector("[data-now]");
+    el.addEventListener("click", (e) => pressReading(el, e.target));
+    return el;
   };
   const A = { id: "temp", text: "31°F", more: "light snow", detail: "Measured at Bend airport." };
   const B = { id: "river", text: "Deschutes 1,204 cfs", more: "", detail: "Measured at Benham Falls." };
@@ -180,6 +182,9 @@ describe("the line on the page", () => {
     expect([detail(el).textContent, btn(el, "temp").getAttribute("aria-expanded"), btn(el, "river").getAttribute("aria-expanded")]).toEqual([B.detail, "false", "true"]);
     btn(el, "river").click();
     expect([detail(el).hidden, detail(el).textContent]).toEqual([true, ""]);
+    // beside the buttons nothing happens
+    el.querySelector(".now-place").click();
+    expect(detail(el).hidden).toBe(true);
   });
 
   it("changes the texts in place, so an open detail and the keyboard's place survive a refresh", () => {

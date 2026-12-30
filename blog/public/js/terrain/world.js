@@ -13,7 +13,7 @@ import { skyState, BEND } from "./astro.js";
 import { createAtmosphere, prepareSky, tinted } from "./sky.js";
 import { moonLight } from "./moon.js";
 import { animPlan, paceMs, due, moveScale, readout, effects, angle, WIND, SWEEP_MS, SWEEP_SLOW_MS, sweepFrom, sweepSkip, easeStart } from "./anim.js";
-import { readings, renderReadings, snowLineM } from "./readings.js";
+import { readings, renderReadings, pressReading, snowLineM } from "./readings.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
@@ -1617,6 +1617,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // hidden, stopped, off (data-world-weather="0") or without animation.
   const wxEl = doc.querySelector("[data-world-wx-text]");
   const nowEl = doc.querySelector("[data-world-now]");
+  if (nowEl) on(nowEl, "click", (e) => pressReading(nowEl, e.target));
   const wxOn = st.anim && root.dataset.worldWeather === "1";
   let wxAbort = null;
   let wxTimer = 0;
