@@ -495,6 +495,8 @@ void main() {
   gl_FragColor = vec4(col, a * solid * uNear);
 }`;
 
+// from here to there (km) the streaks of a shower melt into a veil
+export const STREAK_KM = [2, 12];
 // precipitation curtains: one camera-facing vertical quad per radar block
 // with echo, from the ground to the cloud base, leaning with the wind; rain
 // below the snow level, snow above it (or snow all the way where MRMS says
@@ -555,7 +557,10 @@ void main() {
   // kilometres away both seem to hang in the air
   float rain = vnoise(vec2(vUV.x * 22.0 + vSeed * 40.0, vH * 1.6 + uTime * 0.0128));
   float flake = vnoise(vec2(vUV.x * 9.0 + vSeed * 40.0 + sin(vH * 9.0 + uTime * 0.05) * 0.4, vH * 9.0 + uTime * 0.011));
-  float tex = mix(0.25 + 0.75 * smoothstep(0.3, 0.8, rain), 0.35 + 0.65 * flake, snow);
+  // the streaks belong to the shower one stands beside: from ten kilometres on it
+  // is a soft grey veil, not a comb
+  float near = 1.0 - 0.85 * smoothstep(${STREAK_KM.map((v) => v.toFixed(1)).join(", ")}, vDist);
+  float tex = mix(0.6 + (smoothstep(0.3, 0.8, rain) * 0.75 - 0.35) * near, 0.68 + (flake - 0.5) * 0.65 * near, snow);
   float edge = 1.0 - smoothstep(0.35, 1.0, abs(vUV.x));
   float ends = smoothstep(0.0, 0.08, vUV.y) * (1.0 - smoothstep(0.8, 1.0, vUV.y));
   // rain shafts read darker than the air around them, snow lighter
