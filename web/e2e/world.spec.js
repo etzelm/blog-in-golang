@@ -429,6 +429,9 @@ test.describe("live world", () => {
           expect(m.spill, `${m.label}: inside its box`).toBeLessThanOrEqual(0);
         });
         await expect(page.locator("svg[data-route-profile] g[data-mark]")).toHaveCount(N);
+        // its dots are round and its years as wide as they are meant to be, on any screen
+        const [sx, sy] = await page.locator("svg[data-route-profile] g[data-mark]").first().evaluate((g) => { const m = g.getScreenCTM(); return [m.a, m.d]; });
+        expect(sx / sy).toBeCloseTo(1, 1);
       });
 
       await test.step("the six peaks match peaks.json and show in the hero shot", async () => {

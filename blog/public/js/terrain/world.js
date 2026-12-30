@@ -357,16 +357,27 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   });
   const nameEl = root.querySelector("#hero-name");
   const strip = doc.querySelector("[data-route-profile]");
-  if (strip) {
-    const pr = profile(p3, wps, 600, 64);
+  // drawn at the width it has: stretched to it, years and dots are squeezed on
+  // a phone
+  let stripW = 0;
+  const layStrip = () => {
+    const w = (strip && strip.clientWidth) || 600;
+    if (!strip || w === stripW) return;
+    stripW = w;
+    const pr = profile(p3, wps, w, 64);
+    strip.setAttribute("viewBox", `0 0 ${w} 64`);
     strip.querySelector("path").setAttribute("d", pr.d);
+    strip.querySelectorAll("[data-mark]").forEach((g) => {
+      const pt = pr.points[Number(g.getAttribute("data-mark"))];
+      g.setAttribute("transform", `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+    });
+  };
+  if (strip) {
     const ns = "http://www.w3.org/2000/svg";
     wpEls.forEach((el, p) => {
       const i = N - 1 - p;
-      const pt = pr.points[i];
       const g = doc.createElementNS(ns, "g");
       g.setAttribute("data-mark", String(i));
-      g.setAttribute("transform", `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
       const c = doc.createElementNS(ns, "circle");
       c.setAttribute("r", "3");
       g.appendChild(c);
@@ -381,6 +392,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       strip.appendChild(g);
       drawn.push(g);
     });
+    layStrip();
   }
   host.insertBefore(canvas, host.firstChild);
 
@@ -421,6 +433,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
 
   function measure() {
     st.domKey = "";
+    layStrip();
     // phones and tablets: the controls and the readouts above them end at the
     // foot of the first screen, or start just below the hero card when there is
     // no room for that (44: one row of buttons, before they are shown)
