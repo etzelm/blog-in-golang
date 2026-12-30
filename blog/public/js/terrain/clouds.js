@@ -736,9 +736,11 @@ void main() {
     float gap = min(apart(cu, P.z), apart(cl, P.z));
     if (gap > 0.0) {
       last = 0.0;
-      float hop = max(ds, 0.8 * min(gap / (abs(up) + 0.9), 1.2 + 0.12 * length(far2)));
+      // the least stride: a thin layer is not stepped over, however far off
+      float least = min(ds, 0.4 * max(min(cu.y - cu.x, cl.y - cl.x), 0.2) / (abs(up) + 0.07));
+      float hop = max(least, 0.8 * min(gap / (abs(up) + 0.9), 1.2 + 0.12 * length(far2)));
       came = hop > ds * 1.5 && t >= slow ? hop * (0.85 + 0.15 * jit) : 0.0;
-      t += came > 0.0 ? came : ds;
+      t += came > 0.0 ? came : hop;
       continue;
     }
     // a long stride ended inside a cloud: back, and in by short steps, or the
@@ -786,17 +788,20 @@ void main() {
       ts += dec(lv.x) * k;
       float tu = dec(textureLod(uV, vec3(gridUv(P.xy), ((low ? 0.5 : 8.5) + clamp(h, 0.0, 1.0) * 7.0) / ${LIGHT_Z.toFixed(1)}), 0.0).g) * k;
       float under = low ? cl.z * h : cu.z * h + cl.z;
-      // light scattered many times: from the lit side it falls off with depth
-      // like diffusion through a slab (g = 0.86), not like the direct beam
+      // light scattered many times spreads through the layer like heat through a
+      // slab (diffusion, asymmetry 0.86): what comes in from the lit side falls
+      // evenly to the far one, and more of it moves that way than back. So a top
+      // sends back only what does not leak through, and a thick base is dark
       float me = clamp((tu + 0.02) / (ts + 0.02), max(uSunDir.y, 0.02), 1.0);
+      float in1 = ts * me, slab = 1.0 / (1.0 + 0.105 * (in1 + under)), open2 = 1.0 / (1.0 + 0.105 * (tu + under));
+      float side = (me - max(uSunDir.y, 0.02)) / (1.02 - max(uSunDir.y, 0.02));
       vec3 E = sunAt(P.z);
-      // a thin cloud scatters light once, a thick one many times; the light keeps
-      // some of its direction until the cloud over it is a few mean paths deep
-      float many = 1.0 - exp(-0.3 * (tu + (low ? cl.z * h : cu.z * h)));
-      vec3 S = E * (one * exp(-ts) + 0.5 * two * exp(-0.28 * ts) + 0.25 * few * exp(-0.1 * ts) + many * 0.2387 * (1.0 + 0.9 * mu * exp(-0.14 * tu)) * me / (1.0 + 0.105 * ts * me));
+      float many = 1.0 - exp(-0.3 * (in1 + under));
+      float to = max(0.5 + 0.105 * under + 0.645 * mix(dir.y, mu, side), 0.1);
+      vec3 S = E * (one * exp(-ts) + (1.0 - many) * (0.5 * two * exp(-0.28 * ts) + 0.25 * few * exp(-0.1 * ts)) + many * 0.2387 * me * (0.667 + me) * to * slab);
       // the ground under a thick part is darker than the land on average
       float shut = 3.6 / (2.6 + 0.105 * (cl.z + (low ? 0.0 : cu.z)));
-      S += uSkyE * 0.75 / (1.0 + 0.105 * tu) + uGroundE * shut * 0.75 / (1.0 + 0.105 * under);
+      S += (uSkyE * max(0.5 + 0.105 * under + 0.645 * dir.y, 0.1) + uGroundE * shut * max(0.5 + 0.105 * tu - 0.645 * dir.y, 0.1)) * open2;
       // town lights on the undersides: as from an even disc below, so a low cloud
       // over the streets has the most and one far off or high up little
       if (uTownE.r > 0.0) for (int i = 0; i < 2; i++) {

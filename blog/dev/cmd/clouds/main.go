@@ -241,12 +241,35 @@ func sheet(s *clouds.Scan, file string, t time.Time, st []clouds.Station) ([]byt
 	return json.Marshal(out)
 }
 
+// table is one line a cell: where it is (km), what the satellite says on the line
+// of sight to its highest cloud, and the two layers made of it.
+func table(s *clouds.Scan, f *clouds.Field) []byte {
+	var b bytes.Buffer
+	b.WriteString("x,n,top,depth,phase,prob,ir,vis,utop,ubase,utau,ltop,lbase,ltau\n")
+	for i := range clouds.N * clouds.N {
+		x, n := clouds.MidX+clouds.Axis(i%clouds.N), clouds.MidN-clouds.Axis(i/clouds.N)
+		u, l := f.Upper.Cells[i], f.Lower.Cells[i]
+		lat, lon := clouds.LatLon(x, n)
+		h := float64(max(u.TopM, l.TopM))
+		if u.Tau == 0 {
+			h = float64(l.TopM)
+		}
+		fmt.Fprintf(&b, "%.2f,%.2f", x, n)
+		for _, r := range []*clouds.Raster{s.Top, s.Depth, s.Phase, s.Prob, s.IR, s.Vis} {
+			fmt.Fprintf(&b, ",%.4g", r.Seen(lat, lon, h))
+		}
+		fmt.Fprintf(&b, ",%.0f,%.0f,%.3g,%.0f,%.0f,%.3g\n", u.TopM, u.BaseM, u.Tau, l.TopM, l.BaseM, l.Tau)
+	}
+	return b.Bytes()
+}
+
 func main() {
 	at := flag.String("time", "", "moment, RFC 3339")
 	metar := flag.String("metar", "", "file of raw METAR lines")
 	dir := flag.String("goes", "", "folder of saved GOES-18 files")
 	cache := flag.String("cache", "", "keep downloads here")
 	old := flag.String("sheet", "", "also write what the flat sheet was drawn from")
+	cells := flag.String("cells", "", "also write what each cell was made from, as CSV")
 	out := flag.String("out", "clouds.bin", "result")
 	flag.Parse()
 	t, err := time.Parse(time.RFC3339, *at)
@@ -302,6 +325,11 @@ func main() {
 	start := time.Now()
 	f := clouds.Compose(in)
 	took := time.Since(start)
+	if *cells != "" {
+		if err := os.WriteFile(*cells, table(s, f), 0o644); err != nil {
+			log.Fatal(err)
+		}
+	}
 	body, err := f.Encode(in.Air.Valid)
 	if err != nil {
 		log.Fatal(err)
