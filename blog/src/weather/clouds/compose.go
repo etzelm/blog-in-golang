@@ -375,6 +375,11 @@ func Compose(in Input) *Field {
 				scover += w * l.r.Cover
 				sbase += w * l.r.BaseM
 			}
+			// how far straight up from an airport it still is
+			near := 0.0
+			for _, l := range lows {
+				near = math.Max(near, math.Exp(-((x-l.x)*(x-l.x)+(n-l.n)*(n-l.n))/(overheadKm*overheadKm)))
+			}
 			reach := 0.0
 			if sw > 0 {
 				scover, sbase = scover/sw, sbase/sw
@@ -421,7 +426,13 @@ func Compose(in Input) *Field {
 			if dn.Tau == 0 {
 				tau := rest * ramp(1, 4, rest)
 				if reach > 0 {
-					tau += (math.Max(tau, 9*scover) - tau) * reach
+					want := 9 * scover
+					if ok && in.day() {
+						// away from the airport the satellite has the last word: where so much
+						// light comes up from the land there is no deck below
+						want *= near + (1-near)*ramp(2, 6, c.tau)
+					}
+					tau += (math.Max(tau, want) - tau) * reach
 				}
 				base, has := westBase, westOk
 				if reach > 0.05 {
@@ -435,10 +446,9 @@ func Compose(in Input) *Field {
 				// thinned out hangs from the cloud over it: its base rises toward its
 				// edge, and does not stay at the height reported kilometres away
 				if up.Tau > 0 && reach > 0.05 {
-					near, off, w := 0.0, 0.0, 0.0
+					off, w := 0.0, 0.0
 					for _, l := range lows {
 						d := (x-l.x)*(x-l.x) + (n-l.n)*(n-l.n)
-						near = math.Max(near, math.Exp(-d/(overheadKm*overheadKm)))
 						off += math.Exp(-d/(stationKm*stationKm)) * l.hang
 						w += math.Exp(-d / (stationKm * stationKm))
 					}
