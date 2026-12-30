@@ -444,6 +444,9 @@ test.describe("live world", () => {
         // its dots are round and its years as wide as they are meant to be, on any screen
         const [sx, sy] = await page.locator("svg[data-route-profile] g[data-mark]").first().evaluate((g) => { const m = g.getScreenCTM(); return [m.a, m.d]; });
         expect(sx / sy).toBeCloseTo(1, 1);
+        // every year stays inside the chart's own box
+        const over = await page.locator(".route-strip").evaluate((f) => { const b = f.getBoundingClientRect(); return Math.max(...[...f.querySelectorAll("text")].map((t) => b.top - t.getBoundingClientRect().top)); });
+        expect(over).toBeLessThanOrEqual(0);
       });
 
       await test.step("the six peaks match peaks.json and show in the hero shot", async () => {

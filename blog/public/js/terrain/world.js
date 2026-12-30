@@ -364,7 +364,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const w = (strip && strip.clientWidth) || 600;
     if (!strip || w === stripW) return;
     stripW = w;
-    const pr = profile(p3, wps, w, 64);
+    const pr = profile(p3, wps, w, 64, 8);
     strip.setAttribute("viewBox", `0 0 ${w} 64`);
     strip.querySelector("path").setAttribute("d", pr.d);
     strip.querySelectorAll("[data-mark]").forEach((g) => {

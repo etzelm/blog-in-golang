@@ -953,6 +953,8 @@ body:has(.world) .section {
 body:has(.world) .section::before, body:has(.world) .section::after { display: none; }
 body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 .route-strip { position: sticky; top: 3.75rem; z-index: 2; margin: 0 0 var(--space-6); padding: var(--space-3) var(--space-4); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+/* between the menu bar and the chart no sliver of the text passing under shows */
+.route-strip::before { content: ""; position: absolute; left: -1px; right: -1px; bottom: calc(100% + 1px); height: 0.5rem; background: var(--bg); }
 .route-strip svg { display: block; width: 100%; height: 4rem; overflow: visible; }
 .route-strip path { fill: none; stroke: var(--text-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .route-strip circle { fill: var(--bg); stroke: var(--text-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
