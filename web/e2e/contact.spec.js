@@ -7,8 +7,8 @@ async function sum(page) {
   return Number(m[1]) + Number(m[2]);
 }
 
-async function fill(page, { email = "jane@example.com", number }) {
-  await page.locator("#cName").fill("Jane Doe");
+async function fill(page, { name = "Jane Doe", email = "jane@example.com", number }) {
+  await page.locator("#cName").fill(name);
   await page.locator("#cEmail").fill(email);
   await page.locator("#cMessage").fill("Hello from the e2e suite.");
   await page.locator("#cRobotNum").fill(String(number));
@@ -33,6 +33,20 @@ test.describe("contact form", () => {
     await expect(page.locator("#cEmail-error")).toBeVisible();
     await expect(page.locator("#cEmail-error")).toHaveText("Enter a valid email address.");
     await expect(page).toHaveURL(/\/contact$/);
+    expect(posts).toEqual([]);
+  });
+
+  test("a name is taken as its owner writes it, and markup is not", async ({ page }) => {
+    const posts = [];
+    page.on("request", (r) => r.method() === "POST" && posts.push(r.url()));
+    await page.goto("/contact");
+    const ok = async (name) => { await page.locator("#cName").fill(name); return page.locator("#cName").evaluate((e) => e.checkValidity()); };
+    for (const name of ["Jane Doe", "Anne-Marie", "José", "O'Brien", "O’Brien", "李雷", "J. Doe"]) expect(await ok(name), name).toBe(true);
+    for (const name of ["<b>Jane</b>", "Jane & Joe", "a=b", "...", " "]) expect(await ok(name), name).toBe(false);
+    await fill(page, { name: "<b>Jane</b>", number: await sum(page) });
+    await page.locator("#submit").click();
+    await expect(page.locator("#cName-error")).toHaveText("Use letters, numbers, spaces, hyphens, apostrophes and periods only.");
+    await expect(page.locator("#cName-error")).toBeVisible();
     expect(posts).toEqual([]);
   });
 
@@ -66,14 +80,14 @@ test.describe("contact form", () => {
     );
     await page.goto("/contact");
     const answer = await sum(page);
-    await fill(page, { number: answer });
+    await fill(page, { name: "José O'Brien", number: answer });
     await page.locator("#submit").click();
     await expect(page.getByRole("heading", { name: "Stub response" })).toBeVisible();
 
     expect(posted, "the POST was intercepted").not.toBeNull();
     expect(posted.type).toContain("application/x-www-form-urlencoded");
     const form = new URLSearchParams(posted.body);
-    expect(form.get("name")).toBe("Jane Doe");
+    expect(form.get("name")).toBe("José O'Brien");
     expect(form.get("email")).toBe("jane@example.com");
     expect(form.get("message")).toBe("Hello from the e2e suite.");
     expect(form.get("number")).toBe(String(answer));
