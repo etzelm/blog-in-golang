@@ -552,17 +552,19 @@ float fibre(vec3 q, float cell, float ds) {
 // or by more than about half: the satellite would have seen it
 float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds, float tau) {
   vec2 q = vec2(dot(p, flow), dot(p, vec2(-flow.y, flow.x)));
-  float a = nz(vec3(q.x * 0.7, q.y, z), 8.0, ds).a - 0.41;
-  float b = nz(vec3(q.x * 0.7, q.y, z + 5.0), 3.4, ds).a - 0.41;
+  // each centred on its own mean: a slice of the noise has not the volume's
+  bool up = z < 5.0;
+  float a = nz(vec3(q.x * 0.7, q.y, z), 8.0, ds).a - (up ? 0.425 : 0.44);
+  float b = nz(vec3(q.x * 0.7, q.y, z + 5.0), 3.4, ds).a - (up ? 0.5 : 0.585);
   // rolls and cells in water cloud, combed fibres in ice
-  float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.7 + (nz(vec3(q, z + 8.0), 1.3, ds).r - 0.56) * 0.7;
-  float ice = fibre(vec3(q.x * 0.33, q.y, z), 7.0, ds) * 0.6 + fibre(vec3(q.x * 0.4, q.y, z + 2.0), 3.0, ds) * 0.4 - 0.68;
+  float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.7 + (nz(vec3(q, z + 8.0), 1.3, ds).r - 0.56) * 0.7 - (up ? 0.1 : 0.175);
+  float ice = fibre(vec3(q.x * 0.33, q.y, z), 7.0, ds) * 0.45 + fibre(vec3(q.x * 0.3, q.y, z + 2.0), 3.0, ds) * 0.33 + fibre(vec3(q.x * 0.25, q.y, z + 3.0), 1.3, ds) * 0.22 - 0.71;
   // a deep deck is nearly even, drawn out along the wind; separate clouds and
   // thin ones are not
-  float deck = mix(0.42, 1.0, max(kind.y, 1.0 - smoothstep(4.0, 20.0, tau)));
+  float deck = mix(0.85, 1.0, max(kind.y, 1.0 - smoothstep(4.0, 20.0, tau)));
   // the thinner a veil, the more of it is streaks with open sky between
   float open = kind.x * (1.0 - smoothstep(0.3, 2.0, tau));
-  return exp(clamp((a * 2.4 + b * 2.6 + mix(wet * mix(0.6, 1.3, kind.y), ice * mix(3.5, 6.0, open), kind.x)) * mix(1.0, 0.75, kind.z) * deck, mix(mix(-0.9, -1.8, max(kind.x, kind.y)), -3.5, open), mix(1.0, 1.4, max(kind.y, kind.x))) - 0.25 - 0.6 * open);
+  return exp(clamp(mix(1.6, 1.0, open) * (a * 2.4 + b * 2.6 + mix(wet * mix(1.2, 1.5, kind.y), ice * mix(3.5, 6.0, open), kind.x)) * mix(1.0, 0.75, kind.z) * deck, mix(-1.8, -3.5, open), 1.4) - 0.08 - 0.05 * open);
 }
 // where a cloud ends is only known to a pixel of the satellite: the edge is
 // frayed inside that, along the wind for ice
