@@ -97,7 +97,7 @@ func GetArticlePanels() []Article {
 	return panels
 }
 
-// GetCategoryPageArticlePanels returns the panels in one category, oldest
+// GetCategoryPageArticlePanels returns the panels in one category, newest
 // first, or an empty list when the article source is unavailable.
 func GetCategoryPageArticlePanels(category string) []Article {
 	panels, err := CategoryArticlePanels(context.Background(), category)
