@@ -13,6 +13,9 @@ import (
 // names ("SRE-second-lesson"). A drawing that adds nothing keeps alt="", so
 // that a screen reader passes over it.
 func TestArticlePicturesAreDescribed(t *testing.T) {
+	if _, err := os.Stat("../daemon/articles"); err != nil {
+		t.Skip("daemon/articles not available (the Docker build copies only blog/)")
+	}
 	files, _ := filepath.Glob("../daemon/articles/*/*.html")
 	if len(files) == 0 {
 		t.Fatal("no articles")
