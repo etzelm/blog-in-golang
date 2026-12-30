@@ -128,7 +128,18 @@ func init() {
 		log.AddHook(lokiHook)
 	}
 
+	countContactFromZero(httpRequestsTotal)
 	prometheus.MustRegister(httpRequestsTotal, httpRequestDuration, pageCacheRequests, pageCacheEntries, pageCacheBytes)
+}
+
+// countContactFromZero makes the answers to a sent contact form exist at 0 from
+// the start. Otherwise Prometheus first sees the counter at 1, which is no
+// increase, and the alert for a new message misses the first one after every
+// restart.
+func countContactFromZero(requests *prometheus.CounterVec) {
+	for _, status := range []int{http.StatusOK, http.StatusBadRequest, http.StatusUnauthorized, http.StatusInternalServerError} {
+		requests.WithLabelValues(http.MethodPost, "/contact", strconv.Itoa(status))
+	}
 }
 
 var RandomOne int = randRange(1, 9)
