@@ -120,17 +120,13 @@ export const smokeWind = (w) => {
 
 // ink for text drawn straight on the sky: dark on a bright zenith
 export const inkFor = (z) => (0.2126 * z[0] + 0.7152 * z[1] + 0.0722 * z[2] > 0.3 ? "dark" : "light");
-// The zenith says little about the sky behind the name on a tall screen: where
-// that ink is too close to the colour drawn there (a contrast under 4.5: a deep
-// blue sky), the other one takes over if it reads better
-const INKS = { dark: [12, 14, 18], light: [243, 245, 249] };
+// The zenith says little about the sky behind the name on a tall screen: once
+// the colour drawn there is known, it decides. Light ink reads better on the
+// middle blues and greys, down to a contrast of 3.8 (large text needs 3)
+const INKS = { light: [243, 245, 249] };
 const light = (rgb) => rgb.reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * (v > 10 ? ((v / 255 + 0.055) / 1.055) ** 2.4 : v / 3294.6), 0);
-export function readableInk(ink, sky) {
-  const [a, b] = [ink, ink === "dark" ? "light" : "dark"].map((k) => {
-    const [x, y] = [light(INKS[k]), light(sky)].sort((m, n) => n - m);
-    return (x + 0.05) / (y + 0.05);
-  });
-  return a < 4.5 && b > a ? { dark: "light", light: "dark" }[ink] : ink;
+export function readableInk(sky) {
+  return (light(INKS.light) + 0.05) / (light(sky) + 0.05) >= 3.8 ? "light" : "dark";
 }
 
 // the visitor's choice to pause the animation, remembered across visits
@@ -654,7 +650,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.skyKey = key;
     const sky = renderer.rowColor(Math.round(r.left * k), Math.round((st.h - (r.top + r.bottom) / 2) * k), Math.max(1, Math.floor(Math.min(r.width, st.w - r.left) * k)));
     root.style.setProperty("--name-sky", `rgb(${sky})`);
-    st.ink = [ink, readableInk(ink, sky)];
+    st.ink = [ink, readableInk(sky)];
   }
 
   function draw(now) {
