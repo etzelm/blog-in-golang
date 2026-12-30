@@ -47,7 +47,7 @@ export const GROUP = 7;
 // tiles kept with the graphics card: all that the page's own views show, and
 // some of a reader's who flies about; the ones longest out of the picture go
 // first
-export const KEEP_TILES = 1000;
+export const KEEP_TILES = 800;
 const NONE = new Uint16Array(0);
 
 // A tree as a tile keeps it: x, y, and in 16 bits the rest of its FIELDS

@@ -194,8 +194,10 @@ describe("the forest over time", () => {
   it("hands back the tiles it lets go of, and all of them when asked", async () => {
     const f = createForest(read, flat);
     let gone = 0;
-    for (let i = 0; i < 12; i++) {
-      const got = await full(f, cam({ eye: [i * 4 - 14, 12 - i, 1.5], look: [i * 4 - 14, -20, 1], fov: 80 }));
+    // one after the other over the whole map
+    for (let i = 0; i < 16 && !gone; i++) {
+      const x = (i % 4) * 14 - 10, n = 14 - 8 * Math.floor(i / 4);
+      const got = await full(f, cam({ eye: [x, n, 1.5], look: [x, -30, 1], fov: 110 }));
       got.list.forEach((x) => { x.tile.gpu ??= {}; });
       gone += got.gone.length;
       expect(got.gone.every((t) => t.gpu)).toBe(true);
