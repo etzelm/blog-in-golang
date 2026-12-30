@@ -69,7 +69,7 @@ export function smokeLight(L, k) {
   // sky shader adds it to the sky behind it
   const sunK = L.sunK * (1 - 0.5 * k), sky = toward(L.horizon, k);
   const atm = L.atm && sunK > 0.05 && { atm: { ...L.atm, disc: L.atm.disc.map((x, i) => x + ((SMOKY_SUN[i] - sky[i]) / sunK - x) * k) } };
-  return { ...L, ...atm, ...(L.sunOpen && { sunOpen: sun(L.sunOpen) }), zenith: toward(L.zenith, k * 0.7), horizon: toward(L.horizon, k), fog: toward(L.fog, k), sun: sun(L.sun), sunK, stars: L.stars * (1 - 0.8 * k) };
+  return { ...L, smoke: k, ...atm, ...(L.sunOpen && { sunOpen: sun(L.sunOpen) }), zenith: toward(L.zenith, k * 0.7), horizon: toward(L.horizon, k), fog: toward(L.fog, k), sun: sun(L.sun), sunK, stars: L.stars * (1 - 0.8 * k) };
 }
 
 // distance haze under smoke: it starts nearer and grows faster

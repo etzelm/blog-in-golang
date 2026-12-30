@@ -363,7 +363,9 @@ export function cloudLight(L, down, beam = 1) {
   const S = (L.sunOpen || L.sun).map((v) => Math.pow(v, 2.2)), G = L.amb.map((v) => Math.pow(v, 2.2));
   const land = Math.min(0.9, Math.pow(lumOf(S) * Math.max(0, L.dir[1]) + lumOf(G), 1 / 1.65) * 1.12);
   const over = day && L.lin ? 1 + (Math.min(1, -Math.log(1 - toLin(land)) / Math.max(1e-6, white)) - 1) * L.lin : 1;
-  return { sun, sky, ground, murk: [...murk, beam], dir, exposure: e, over };
+  // clouds seen through smoke are as brown as the rest of the sky
+  const k = L.smoke || 0, brown = [1 - 0.35 * k, 1 - 0.52 * k, 1 - 0.74 * k], dull = (v) => v.map((x, i) => x * brown[i % 3]);
+  return { sun: dull(sun), sky: dull(sky), ground: dull(ground), murk: [...dull(murk), beam], dir, exposure: e, over };
 }
 
 // under(L, d): the clear sky's light changed for the ground below the clouds d.

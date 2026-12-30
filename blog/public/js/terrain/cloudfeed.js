@@ -124,6 +124,9 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     return { L: s.lib.under(L, under), beam: under.beam, high: s.lib.overLow(newest, x, n, z), scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? s.lib.NEAR_KM : 0 } };
   }
 
+  // is a point (km east, north, up) lost in the clouds for this eye?
+  const hides = (eye, p) => !!s.cur && s.lib.seen(s.next || s.cur, eye, p) < 0.1;
+
   // the readout's words: what is measured, and what is not
   function line(ms, ago) {
     const d = s.next || s.cur;
@@ -143,5 +146,5 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     drop();
     s.state = "off";
   }
-  return { ask, frame, line, sky, stop, state: () => s.state };
+  return { ask, frame, hides, line, sky, stop, state: () => s.state };
 }

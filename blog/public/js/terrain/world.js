@@ -777,7 +777,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     // DOM work only when the view moved: same camera, scroll and size means
     // the markers, labels and HUD are already right
-    const key = [st.w, st.h, win.scrollY, st.mode, st.sight, ...c.mvp].join();
+    const key = [st.w, st.h, win.scrollY, st.mode, st.sight, vol ? vol.scan : 0, ...c.mvp].join();
     st.moved = key !== st.domKey;
     // the first picture is drawn before the panel with the controls shows: names
     // placed then would tumble out from under it in the next one
@@ -788,7 +788,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const size = { w: st.w, h: st.h };
     const vis = (p) => {
       const s = project(c.mvp, p, st.w, st.h);
-      return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !(Math.hypot(p[0] - c.eye[0], p[2] - c.eye[2]) > st.sight) && !occluded(c.eye, p, hAt, 0, c.exag, 48) ? s : null;
+      return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !(Math.hypot(p[0] - c.eye[0], p[2] - c.eye[2]) > st.sight) && !occluded(c.eye, p, hAt, 0, c.exag, 48) && !(vol && st.feed.hides(c.eyeR, [p[0], -p[2], p[1] / c.exag])) ? s : null;
     };
     const dots = [];
     markerEls.forEach((el, p) => {
