@@ -371,7 +371,7 @@ describe("the town in the world", () => {
   it("counts the houses it draws", async () => {
     const t = await boot("high");
     const drawn = () => t.calls("drawArraysInstanced").filter((c) => c[1] === t.gl.TRIANGLES || c[1] === "TRIANGLES").map((c) => c[4]);
-    for (let i = 0; i < 60; i++) { t.fire("scroll"); t.run(1); }
+    for (let i = 0; i < 60; i++) { t.fire("scroll"); t.run(1); await t.settle(); }
     const n = Number(t.root.dataset.worldHouses);
     expect(n).toBeGreaterThan(100);
     const all = drawn();

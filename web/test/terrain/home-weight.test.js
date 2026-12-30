@@ -17,6 +17,7 @@ import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { start } from "../../../blog/public/js/terrain/world.js";
 import { BEND, sunPosition } from "../../../blog/public/js/terrain/astro.js";
+import { SIZE } from "../../../blog/public/js/terrain/groundcolor.js";
 import { build, MARKUP } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -46,6 +47,20 @@ const bytes = (path) => Uint8Array.from(read(path)).buffer;
 const files = Object.fromEntries(attrs.map(([, path]) => [path, () => Promise.resolve({
   arrayBuffer: async () => bytes(path), json: async () => JSON.parse(read(path)), blob: async () => ({ size: 1 }),
 })]));
+// the trees and the buildings are read in pieces: what came of each, and what
+// the headers of one more request weigh
+const PIECES = ["public/terrain/forest.bin", "public/terrain/homes.bin"];
+const HEADERS = 0.3;
+let got = {};
+for (const path of PIECES) {
+  const all = bytes(path);
+  files[path] = (o) => {
+    const [, a, b] = o.headers.Range.match(/^bytes=(\d+)-(\d+)$/);
+    const buf = all.slice(Number(a), Number(b) + 1);
+    got[path] = (got[path] || 0) + buf.byteLength / 1024 + HEADERS;
+    return Promise.resolve({ ok: true, status: 206, arrayBuffer: async () => buf });
+  };
+}
 
 // every script the page loads, followed through its imports
 function scripts() {
@@ -83,17 +98,18 @@ const DUSK = "2026-12-29T00:42:00Z";
 // visitor presses the quality button until it says High. early: before the maps
 // that were on their way have come
 async function visit(time, { tier = 3, press = false, early = false } = {}) {
+  got = {};
   const session = { "terrain-tier": JSON.stringify({ tier, reason: "probe" }) };
   const store = {};
   const t = build({ html: HTML, fetchOver: files, width: 1440, height: 900, store });
   t.win.Date = { now: () => Date.parse(time) };
   t.win.AbortController = AbortController;
-  t.win.createImageBitmap = async () => ({ close() {} });
+  t.win.createImageBitmap = async () => ({ width: SIZE[0], height: SIZE[1], close() {} });
   t.win.sessionStorage = { getItem: (k) => session[k] ?? null, setItem() {}, removeItem() {} };
   t.win.localStorage.setItem = (k, v) => { store[k] = v; };
   const param = t.gl.getParameter;
   t.gl.getParameter = (p) => (p === "MAX_TEXTURE_SIZE" ? 16384 : param(p));
-  const mid = "public/terrain/detail/terrain-detail-t2.jpg";
+  const mid = "public/terrain/detail/terrain-detail-t2-next.avif";
   let come;
   if (early) t.win.fetch = ((ask) => (u, o) => (u === mid ? (ask(u, o), new Promise((r) => { come = () => r(files[mid]()); })) : ask(u, o)))(t.win.fetch);
   const w = await start(t.root, t.win);
@@ -101,7 +117,8 @@ async function visit(time, { tier = 3, press = false, early = false } = {}) {
   t.frame(700);
   t.run(9);
   const rest = async () => {
-    for (let i = 0; i < 12; i++) {
+    // the trees come a few pieces at a time
+    for (let i = 0; i < 80; i++) {
       await t.settle();
       t.fire("scroll");
       t.run(3, 100);
@@ -121,7 +138,7 @@ async function visit(time, { tier = 3, press = false, early = false } = {}) {
   return [...new Set(t.requests.map((r) => r[0]))];
 }
 
-const weigh = (theme, asked, near) => Math.round(REST + sum(SITE) + sum(stills(theme, near)) + sum(asked));
+const weigh = (theme, asked, near) => Math.round(REST + sum(SITE) + sum(stills(theme, near)) + sum(asked.filter((p) => !PIECES.includes(p))) + PIECES.reduce((n, p) => n + (got[p] || 0), 0));
 
 describe("the home page at the highest quality stays under its weight limit", () => {
   // the pictures follow the sun over Bend, whatever the theme
@@ -143,13 +160,15 @@ describe("the home page at the highest quality stays under its weight limit", ()
     console.log(`home, highest quality, ${theme} pictures, ${when}: ${kib} KiB of ${LIMIT}`);
     expect(kib).toBeLessThanOrEqual(LIMIT - ROOM);
     // and the sum is a whole page, not one that lost its files
-    expect(kib).toBeGreaterThan(2350);
+    expect(got[PIECES[0]]).toBeGreaterThan(400);
+    expect(got[PIECES[1]]).toBeGreaterThan(100);
+    expect(kib).toBeGreaterThan(2100);
   });
 
   it.each(CASES)("%s pictures, %s: High pressed after the page chose medium", async (theme, when, time) => {
     const asked = await visit(time, { tier: 2, press: true });
     // both sets of maps come in such a visit
-    expect(asked.filter((u) => u.includes("/detail/"))).toEqual(["public/terrain/detail/terrain-detail-t2.jpg", "public/terrain/detail/terrain-detail-t3-next.avif"]);
+    expect(asked.filter((u) => u.includes("/detail/"))).toEqual(["public/terrain/detail/terrain-detail-t2-next.avif", "public/terrain/detail/terrain-detail-t3-next.avif"]);
     const kib = weigh(theme, asked);
     console.log(`home, High after medium, ${theme} pictures, ${when}: ${kib} KiB of ${LIMIT}`);
     expect(kib).toBeLessThanOrEqual(LIMIT - ROOM);
@@ -167,7 +186,7 @@ describe("the home page at the highest quality stays under its weight limit", ()
 
   it("High pressed while the medium maps are still on their way: the same files, and the finer maps stay", async () => {
     const asked = await visit(DUSK, { tier: 2, press: true, early: true });
-    expect(asked.filter((u) => u.includes("/detail/"))).toEqual(["public/terrain/detail/terrain-detail-t2.jpg", "public/terrain/detail/terrain-detail-t3-next.avif"]);
+    expect(asked.filter((u) => u.includes("/detail/"))).toEqual(["public/terrain/detail/terrain-detail-t2-next.avif", "public/terrain/detail/terrain-detail-t3-next.avif"]);
     expect(weigh("light", asked)).toBeLessThanOrEqual(LIMIT - ROOM);
   });
 

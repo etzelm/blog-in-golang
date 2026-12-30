@@ -110,11 +110,11 @@ describe("the ground's colour in the renderer", () => {
     const { gl, r } = setup();
     r.setLand(land);
     gl.calls.length = 0;
-    r.draw(frame({ trees: { list: [], stand: 0.5, pxKm: 2000 } }), L);
-    r.draw(frame({ trees: { list: [], stand: 0 } }), L);
+    r.draw(frame({ trees: { list: [], stand: 0.5, pxKm: 2000, fine: 2 } }), L);
+    r.draw(frame({ trees: { list: [], stand: 0, pxKm: 0, fine: 1 } }), L);
     r.draw(frame({ trees: null }), L);
     expect(u(gl, "uniform1f", "uStand")).toEqual([[0.5], [0], [0]]);
-    expect(u(gl, "uniform1f", "uTreePx")).toEqual([[TREE_KM * 2000], [0], [0]]);
+    expect(u(gl, "uniform1f", "uTreePx")).toEqual([[TREE_KM * 1000], [0], [0]]);
   });
 
   it("frees the picture on change, removal and dispose", () => {

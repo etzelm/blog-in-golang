@@ -59,7 +59,7 @@ export const FILES = {
 export function fetcher(requests, over = {}) {
   return (u, opts) => {
     requests.push([u, opts]);
-    if (over[u]) return over[u]();
+    if (over[u]) return over[u](opts);
     if (u === "/t/peaks.json") return Promise.resolve({ json: async () => peaksDoc() });
     return Promise.resolve({ arrayBuffer: async () => copy(FILES[u]) });
   };

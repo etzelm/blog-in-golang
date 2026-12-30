@@ -338,6 +338,8 @@ export function createForest(read, height, clock, arrived = () => {}) {
     last = null;
     arrived();
   }) : Promise.resolve();
+  // without the file there are no trees, and nothing else goes wrong
+  open.catch(() => {});
 
   // the ground changed (a finer grid landed): every tree is stood on it again
   function reground() {

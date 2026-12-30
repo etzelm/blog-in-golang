@@ -109,9 +109,10 @@ describe("the trees a camera gets", () => {
   });
   it("skip tiles hidden behind nearer ground", async () => {
     const ridge = (x, n) => (n > -6 && n < -3 ? 1500 : 1000);
-    const far = (g) => g.list.filter((t) => t.near > 9).length;
-    expect(far(await full(createForest(read, flat, () => 0), cam()))).toBeGreaterThan(5);
-    expect(far(await full(createForest(read, ridge, () => 0), cam()))).toBe(0);
+    const far = (g) => g.list.filter((t) => (t.tile.tj + 1) * TILE_KM < -7.5).length;
+    // all but a tile or two that a gap between two bearings lets through
+    expect(far(await full(createForest(read, flat, () => 0), cam()))).toBeGreaterThan(60);
+    expect(far(await full(createForest(read, ridge, () => 0), cam()))).toBeLessThan(4);
   });
   it("are none on the lowest tier, high up, underground, or past the map", async () => {
     const f = createForest(read, flat, () => 0);
@@ -173,7 +174,8 @@ describe("the forest over time", () => {
     const now = pick(f, cam());
     expect(now.gone.length).toBe(was.list.length);
     expect(now.list.every((x) => Math.abs(x.tile.lo - 1.01) < 1e-9)).toBe(true);
-    expect(now.total).toBe(was.total);
+    // a little nearer to the eye, so a few more or fewer of them count
+    expect(Math.abs(now.total / was.total - 1)).toBeLessThan(0.01);
   });
   it("lives with pieces that do not come, showing the levels it has", async () => {
     let n = 0;
