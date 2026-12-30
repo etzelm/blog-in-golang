@@ -13,7 +13,7 @@ import { skyState, BEND } from "./astro.js";
 import { createAtmosphere, prepareSky, tinted } from "./sky.js";
 import { moonLight } from "./moon.js";
 import { animPlan, paceMs, due, moveScale, readout, effects, angle, WIND, SWEEP_MS, SWEEP_SLOW_MS, sweepFrom, sweepSkip, easeStart } from "./anim.js";
-import { readings, renderReadings, pressReading, snowLineM } from "./readings.js";
+import { readings, renderReadings, fitReadings, pressReading, snowLineM } from "./readings.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
@@ -441,6 +441,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // no room for that (44: one row of buttons, before they are shown)
     if (heroCard) {
       const r = heroCard.getBoundingClientRect();
+      const now = doc.querySelector("[data-world-now]");
+      if (now) fitReadings(now);
       const h = (uiEl && uiEl.offsetHeight) || 44;
       const top = Math.round(Math.max(win.innerHeight - 16 - h, r.bottom + win.scrollY + 16));
       doc.documentElement.style.setProperty("--world-ui-top", `${top}px`);

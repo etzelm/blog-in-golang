@@ -832,6 +832,7 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .now-place { padding: 0.3rem 0; color: var(--muted); }
 .now-line button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0.3rem 0; cursor: pointer; text-decoration: underline dotted transparent; text-underline-offset: 3px; }
 .now-line button:hover, .now-line button[aria-expanded="true"] { color: var(--heading); text-decoration-color: currentColor; }
+.now-line.is-short [data-reading="extra"], .now-line.is-shortest .now-more { display: none; }
 .now-detail { margin: 0; padding: 0.3rem 0 0.4rem; border-top: 1px solid var(--border); max-width: 24rem; margin-left: auto; }
 html[data-explore="1"] .world-now, html:not([data-explore="1"]) .world-wx { display: none; }
 /* the readings name the place: its own line at the foot of the hero gives way */
