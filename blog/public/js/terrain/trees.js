@@ -46,9 +46,9 @@ const LEVELS = TOP + 1;
 // the kinds: how much of a spire the crown is (else round), and the colour of
 // its needles in the photos, sunlit and without the haze
 export const KINDS = [
-  { name: "ponderosa", spire: 0.62, rgb: [0.19, 0.222, 0.146] },
-  { name: "juniper", spire: 0.08, rgb: [0.235, 0.25, 0.192] },
-  { name: "conifer", spire: 1, rgb: [0.15, 0.192, 0.145] },
+  { name: "ponderosa", spire: 0.48, rgb: [0.25, 0.283, 0.21] },
+  { name: "juniper", spire: 0.05, rgb: [0.262, 0.288, 0.236] },
+  { name: "conifer", spire: 1, rgb: [0.2, 0.245, 0.19] },
 ];
 // crown width (m) of a tree h metres tall, and what the four classes of the
 // file stand for as a share of it (dev/ground/pack.py)
@@ -82,7 +82,7 @@ export function instances(list, height) {
     u8[b] = rank[i];
     u8[b + 1] = Math.min(255, tall * 5);
     u8[b + 2] = Math.min(255, ((crownOf(tall) * CROWNS[list[o + 5]]) / 2 / tall) * 400);
-    u8[b + 3] = 255 * Math.min(1, Math.max(0, kind.spire + (r - 0.5) * 0.3));
+    u8[b + 3] = 255 * Math.min(1, Math.max(0, kind.spire + (r - 0.5) * 0.1));
     for (let q = 0; q < 3; q++) u8[b + 4 + q] = Math.min(255, 255 * kind.rgb[q] * tone * (1 + [warm, 0, -warm][q]) * 2);
     // at the fine levels a tree stands for little more than itself
     u8[b + 7] = list[o] >= 2 ? ((list[o + 6] + 0.5) / 8) * 255 : 90;
@@ -371,6 +371,7 @@ varying vec3 vCol;
 varying vec4 vTree;
 varying float vCrowns;
 varying vec3 vRight;
+varying vec3 vTo;
 varying vec2 vFar;
 varying vec3 vAir;
 varying vec3 vThru;
@@ -397,6 +398,7 @@ void main() {
   float wide = max(half_, 0.45 * dist / uPxKm);
   vFar = vec2(dist, smoothstep(${FADE_PX[0].toFixed(2)}, ${FADE_PX[1].toFixed(2)}, px) * half_ / wide);
   vec3 to = uEye - at;
+  vTo = to;
   vRight = normalize(vec3(to.z, 0.0, -to.x));
   vAir = airlight(-to.xz);
   vThru = clearAir(dist);
@@ -428,6 +430,7 @@ varying vec3 vCol;
 varying vec4 vTree;
 varying float vCrowns;
 varying vec3 vRight;
+varying vec3 vTo;
 varying vec2 vFar;
 varying vec3 vAir;
 varying vec3 vThru;
@@ -442,32 +445,40 @@ void main() {
     v /= 0.6 + 0.4 * fract(seed * 7.3);
     if (v > 1.0) discard;
   }
-  // a conifer is a ragged spire on a bare foot, a juniper a rounded crown
-  float tier = fract(v * (5.0 + 3.0 * seed) + seed * 3.0);
-  float spire = pow(1.0 - v, 0.85) * (0.72 + 0.28 * (1.0 - tier)) * smoothstep(0.03, 0.12, v) + 0.06 * step(v, 0.12);
-  float crown = sqrt(max(0.0, 1.0 - pow(abs(v * 1.9 - 0.95), 2.4))) * (0.86 + 0.14 * tier);
-  // boughs: each side is ragged in its own way
+  // vTree.x: 0 a juniper, round to the ground; about 0.5 a ponderosa, a deep
+  // rounded crown over a bare trunk; 1 a fir or hemlock, a narrow cone
+  float cone = smoothstep(0.62, 0.95, vTree.x), pine = smoothstep(0.12, 0.35, vTree.x) * (1.0 - cone);
+  // boughs in tiers, each side ragged in its own way
   float side = step(0.0, x0);
+  float tier = fract(v * (5.0 + 4.0 * seed) + seed * 3.0);
   float bough = sin(v * (17.0 + 9.0 * seed) + seed * 40.0 + side * 2.1) * 0.5 + sin(v * 41.0 + seed * 90.0 + side * 4.0) * 0.5;
-  // an old pine carries its crown high on a bare trunk
-  float pine = (1.0 - abs(vTree.x * 2.0 - 1.1)) * smoothstep(0.3, 0.8, seed);
-  float foot = mix(1.0, smoothstep(0.2, 0.34, v), max(pine, 0.0));
-  float w = mix(crown, spire, vTree.x) * (0.86 + 0.16 * bough) * foot + 0.05 * step(v, 0.4) * vTree.x;
+  // where the crown starts: a third of the way up an old pine, lower on a young one
+  float base = pine * (0.12 + 0.24 * seed) + 0.04 * cone;
+  float u = clamp((v - base) / (1.0 - base), 0.0, 1.0);
+  float egg = pow(max(0.0, 1.0 - pow(abs(u * 1.72 - 0.72), 2.3)), 0.55);
+  float round_ = pow(max(0.0, 1.0 - pow(abs(u * 1.9 - 0.9), 2.6)), 0.5);
+  float spire = pow(1.0 - u, 0.72) * smoothstep(0.0, 0.1, u) * (0.78 + 0.22 * (1.0 - tier));
+  float w = (mix(mix(round_, egg, pine), spire, cone)) * (0.86 + 0.24 * bough) * step(base, v);
+  w = max(w, 0.055 * step(v, base + 0.1) * step(0.12, vTree.x));
   float d = w - abs(x0);
   float a = clamp(d / max(fwidth(vUv.x), 1e-4) + 0.5, 0.0, 1.0) * vFar.y;
   if (a < uCut) discard;
   if (uCast > 0.5) {
     // in closed forest the class colour already holds the shade
-    gl_FragColor = vec4(vec3(0.02, 0.03, 0.05), a * uCastK * vTree.z * (1.0 - 0.75 * vTree.w) * vThru.g);
+    gl_FragColor = vec4(vec3(0.02, 0.03, 0.05), 0.62 * a * uCastK * vTree.z * (1.0 - 0.6 * vTree.w) * vThru.g);
     return;
   }
   float x = x0 / max(w, 0.05);
-  vec3 face = normalize(vec3(-vRight.z, 0.0, vRight.x));
-  vec3 n = normalize(vRight * x * 0.95 + face * sqrt(max(0.0, 1.0 - x * x)) * 0.8 + vec3(0.0, 0.45, 0.0));
-  // needles let some light through: the sun wraps round the crown
-  float lam = max(0.0, (dot(n, normalize(uLight)) + 0.3) / 1.3) * vTree.z;
-  float sky = (0.4 + 0.6 * v) * (0.75 + 0.25 * abs(x));
-  vec3 col = shoulder(vCol * shine(lam * (0.6 + 0.4 * v), sky));
+  // the side of the crown that is seen: from above that is more of its top
+  vec3 n = normalize(vRight * x * 0.95 + normalize(vTo) * sqrt(max(0.0, 1.0 - x * x)) * 0.8 + vec3(0.0, 0.2 + 0.6 * u, 0.0));
+  // needles let some light through: the sun wraps round the crown. Boughs stand
+  // out light over dark gaps, and the lower a bough the less sky it sees past
+  // its neighbours
+  float gap = 0.72 + 0.28 * sin(u * (19.0 + 11.0 * seed) + x * 4.0 + seed * 50.0) * sin(x * 7.0 + u * 13.0 + seed * 21.0);
+  float open_ = mix(0.3, 1.0, smoothstep(-0.1, 0.95, v)) * gap;
+  float lam = max(0.0, (dot(n, normalize(uLight)) + 0.3) / 1.3) * vTree.z * open_;
+  float sky = (0.35 + 0.65 * v) * (0.7 + 0.3 * gap);
+  vec3 col = shoulder(vCol * shine(lam, sky));
   gl_FragColor = vec4(mix(vAir, col, vThru), a);
 }`;
 
