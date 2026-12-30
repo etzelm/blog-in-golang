@@ -80,6 +80,8 @@ export const WX_REFRESH_MS = 5 * 60000;
 // a weather request that has not answered by then is abandoned (the last good
 // copy stays until it ages out); terrain assets get longer
 export const WX_TIMEOUT_MS = 10000;
+// how long what arrives late takes to show (site.css, world-was)
+export const SOFT_MS = 900;
 export // long work on the main thread gives the page room after this long
 const STEP_MS = 5;
 const ASSET_TIMEOUT_MS = 30000;
@@ -991,6 +993,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     } catch (e) { /* context already gone */ }
     set("worldReason", reason);
     canvas.remove();
+    if (was) was.remove();
+    was = null;
     wxStop();
     if (detailAbort) detailAbort.abort("gone");
     if (ltObs) ltObs.disconnect();
@@ -1008,6 +1012,36 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     ro.disconnect();
   }
 
+  // what arrives after the scene is up (the first weather, the finer ground, the
+  // land cover) can change the whole view at once. The view as it was is laid over
+  // the scene and fades out (site.css, world-was), so the change is a slow one. A
+  // second arrival meanwhile starts from what is on the screen then
+  let was = null;
+  function soften() {
+    if (st.lost || !st.visible || root.dataset.world !== "live" || (freeze && !freeze.animate) || st.trip) return;
+    const next = doc.createElement("canvas");
+    const c = next.getContext("2d");
+    if (!c) return;
+    next.className = "world-canvas world-was";
+    next.setAttribute("aria-hidden", "true");
+    // at the size of the page's pixels: enough for a fade, light on a phone
+    next.width = st.w;
+    next.height = st.h;
+    draw(perf.now());
+    const w = Math.round(canvas.width * st.scale), h = Math.round(canvas.height * st.scale);
+    c.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, st.w, st.h);
+    if (was) {
+      c.globalAlpha = Number(win.getComputedStyle(was).opacity);
+      c.drawImage(was, 0, 0);
+      was.remove();
+    }
+    was = next;
+    canvas.after(next);
+    later(() => {
+      next.remove();
+      if (was === next) was = null;
+    }, SOFT_MS + 100);
+  }
   const onScroll = () => { st.handAt = perf.now(); kick(); };
   const onResize = () => { resize(); loop(); };
   // WebKit repeats the last pointer position after a layout or a scroll: only a
@@ -1451,6 +1485,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const t = decode(buf);
     const m = await build(t);
     if (st.lost) return;
+    soften();
     coreT = t;
     renderer.setGrid("core", t, m, EXAG);
     newGround(hAt);
@@ -1653,6 +1688,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     if (!root.dataset.worldLandSrc) return;
     get(root.dataset.worldLandSrc).then((buf) => {
       if (st.lost) return;
+      soften();
       st.land = decodeLandCover(buf);
       showLand();
     }).catch(() => {});
@@ -1837,6 +1873,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
         // a snapshot the client cannot use counts as a failed request: the
         // last good copy stays until it ages out
         if (!v) throw new Error("invalid weather snapshot");
+        if (!st.snap) soften();
         st.snap = v;
         // age by our own monotonic clock as well as the server's
         st.snapAt = perf.now();

@@ -104,6 +104,29 @@ describe("live weather in the world", () => {
     expect(ds(t).worldWx).toBe("live");
   });
 
+  it("lays the view as it was over the scene when the first weather comes in, and only then", async () => {
+    let answer;
+    const t = await boot({ fetchOver: { "/api/weather": () => new Promise((ok) => { answer = ok; }) } });
+    const drawn = [];
+    const real = HTMLCanvasElement.prototype.getContext;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (kind) {
+      return kind === "2d" ? { drawImage: (...a) => drawn.push([a[0].className, ds(t).worldWx]) } : real.call(this, kind);
+    });
+    const ok = () => ({ ok: true, json: async () => snap() });
+    redraw(t);
+    expect(ds(t).world).toBe("live");
+    answer(ok());
+    await flush(t);
+    expect(ds(t).worldWx).toBe("live");
+    // the scene's own picture, taken before the weather was in it
+    expect(drawn).toEqual([["world-canvas", "loading"]]);
+    // the next answer changes little: nothing is laid over
+    t.pending()[0].f();
+    answer(ok());
+    await flush(t);
+    expect(drawn).toHaveLength(1);
+  });
+
   it("asks once at the start, shows the readout and the state, and draws the sheet and the rain", async () => {
     const t = await boot();
     expect(t.reqs()).toHaveLength(1);
