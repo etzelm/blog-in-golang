@@ -230,16 +230,20 @@ export function initCopy(doc, win) {
     btn.className = "copy-btn";
     btn.textContent = "Copy";
     btn.setAttribute("aria-label", "Copy code to clipboard");
+    // the button's own label covers its text, so a screen reader is told here
+    const said = doc.createElement("span");
+    said.className = "visually-hidden";
+    said.setAttribute("role", "status");
     btn.addEventListener("click", () => {
       const text = (pre.textContent || "").replace(/^\n+|\n+$/g, "");
       return copyText(doc, win, text).then((ok) => {
         if (!ok) return;
-        btn.textContent = "Copied";
+        btn.textContent = said.textContent = "Copied";
         btn.classList.add("is-done");
-        win.setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("is-done"); }, 1600);
+        win.setTimeout(() => { btn.textContent = "Copy"; said.textContent = ""; btn.classList.remove("is-done"); }, 1600);
       });
     });
-    wrap.appendChild(btn);
+    wrap.append(btn, said);
     return btn;
   });
 }
