@@ -94,6 +94,34 @@ export function decodeClouds(buf, ground = () => null) {
   return { n, half, warp, mid, time, cover: head.cover, night: head.night === true, wave: head.wave, upper: { ...upper, span: span.upper, px: tex.upper }, lower: { ...lower, span: span.lower, px: tex.lower } };
 }
 
+// how far it is from each cell to the nearest cloud of a layer, in steps of
+// 0.25 km: the march goes that far through clear air in one stride, and no
+// further, or it would step over a thin cloud. A cloud's edge may lie a few km
+// from where its cell is (smoothed, and frayed in cloud-detail)
+const EDGE_KM = 3;
+export function nearest(d) {
+  const { n } = d, at = Float32Array.from({ length: n }, (_, i) => d.half * Math.sinh((((i + 0.5) / n) * 2 - 1) * d.warp) / Math.sinh(d.warp));
+  const wide = at.map((_, i) => at[Math.min(n - 1, i + 1)] - at[Math.max(0, i - 1)]);
+  const out = new Uint8Array(n * n * 4).fill(255);
+  [d.upper, d.lower].forEach((l, k) => {
+    // the cell of the nearest cloud, and how far it is (squared)
+    const sx = new Int16Array(n * n), sy = new Int16Array(n * n), far = new Float32Array(n * n).fill(1e9);
+    for (let i = 0; i < far.length; i++) if (l.px[i * 4 + 2]) far[i] = 0, sx[i] = i % n, sy[i] = Math.floor(i / n);
+    // two sweeps, each cell asking the neighbours already seen for theirs
+    for (const s of [-1, 1]) for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+      const y = s < 0 ? a : n - 1 - a, x = s < 0 ? b : n - 1 - b, i = y * n + x;
+      for (let q = 0; q < 4; q++) {
+        const u = q === 0 ? x + s : x + q - 2, v = q === 0 ? y : y + s;
+        if (u < 0 || u >= n || v < 0 || v >= n || far[v * n + u] === 1e9) continue;
+        const o = v * n + u, dx = at[x] - at[sx[o]], dy = at[y] - at[sy[o]], f = dx * dx + dy * dy;
+        if (f < far[i]) far[i] = f, sx[i] = sx[o], sy[i] = sy[o];
+      }
+    }
+    for (let i = 0; i < far.length; i++) if (far[i] < 1e9) out[i * 4 + k] = Math.round(Math.min(255, Math.max(0, Math.sqrt(far[i]) - Math.max(wide[sx[i]], wide[sy[i]]) - EDGE_KM) * 4));
+  });
+  return out;
+}
+
 // what the clouds over the terrain leave of the light at height z (km): down = of
 // all of it, beam = of the sun's own beam. From over the clouds it is all there
 const LAND_KM = 55;
@@ -507,6 +535,9 @@ export const DETAIL_N = 1024;
 const DETAIL_FS = `
 varying vec2 vNdc;
 uniform float uWhich;
+uniform sampler2D uNear;
+uniform sampler2D uNearTo;
+uniform vec4 uShift;
 layout(location = 1) out vec4 oThick;
 ${FIELD}
 // fibres drawn out along the wind: the noise averaged that way over a few of its
@@ -561,7 +592,8 @@ void main() {
   // and would miss the cloud beside it
   tau = max(tau * k, 0.024 * smoothstep(0.02, 0.05, tau));
   gl_FragColor = vec4(c.rg, log2(1.0 + tau * 10.0) / DEPTH, 1.0);
-  oThick = vec4(k / 4.0, 0.0, 0.0, 1.0);
+  vec2 far = min(textureLod(uNear, gridUv(p - uShift.xy), 0.0).rg, textureLod(uNearTo, gridUv(p - uShift.zw), 0.0).rg);
+  oThick = vec4(k / 4.0, up ? far.x : far.y, 0.0, 1.0);
 }`;
 const LIGHT_FS = `
 varying vec2 vNdc;
@@ -741,9 +773,10 @@ void main() {
       last = 0.0;
       // the least stride: a thin layer is not stepped over, however far off
       float least = min(ds, 0.4 * max(min(cu.y - cu.x, cl.y - cl.x), 0.2) / (abs(up) + 0.07));
-      float hop = max(least, 0.8 * min(gap / (abs(up) + 0.9), 1.2 + 0.12 * length(far2)));
-      // toward the ground by halves: what lies on it just before is not missed
-      if (t + hop > hit) hop = max(min(least, 0.25), 0.5 * (hit - t));
+      float side = 1.2 + 0.12 * length(far2), steep = abs(up) + 0.9;
+      float hop = max(least, 0.8 * min(
+        cu.z < 0.02 ? max(textureLod(uUk, gridUv(P.xy - uMove.xy), 0.0).g * 63.75, 0.3 + 0.022 * t) : min(apart(cu, P.z) / steep, side),
+        cl.z < 0.02 ? max(textureLod(uLk, gridUv(P.xy - uMove.zw), 0.0).g * 63.75, 0.3 + 0.022 * t) : min(apart(cl, P.z) / steep, side)));
       came = hop > ds * 1.5 && t >= slow ? hop * (0.85 + 0.15 * jit) : 0.0;
       t += came > 0.0 ? came : hop;
       continue;

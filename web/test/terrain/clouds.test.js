@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
+import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, nearest, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
 import { resolveSky, dirFrom, PRESETS } from "../../../blog/public/js/terrain/light.js";
 import { createAtmosphere } from "../../../blog/public/js/terrain/sky.js";
 import { skyState } from "../../../blog/public/js/terrain/astro.js";
@@ -60,6 +60,23 @@ describe("the cloud grid", () => {
     expect(at[0][0]).toBeLessThan(at[1][0]);
     expect(at[0][1]).toBeGreaterThan(at[at.length - 1][1]);
     expect(decodeClouds(gridBody({ low: [0.5, 2, 9] }), () => 4000).lower.px[1]).toBe(free.lower.px[0] - 1);
+  });
+  it("knows how far the march may stride through clear air", () => {
+    const n = 64, d = decodeClouds(gridBody({ n, low: (x, y) => (x >= 32 && x < 34 && y === 32 ? [2, 3, 9] : null) }));
+    const far = nearest(d), at = (x, y) => [far[(y * n + x) * 4] / 4, far[(y * n + x) * 4 + 1] / 4];
+    expect(at(32, 32)[1]).toBe(0);
+    // no upper cloud anywhere: as far as it can say
+    expect(at(5, 5)[0]).toBe(63.75);
+    const east = [40, 44, 48].map((x) => at(x, 32)[1]);
+    expect(east[0]).toBeGreaterThan(5);
+    expect(east[0]).toBeLessThan(east[1]);
+    expect(east[1]).toBeLessThan(east[2]);
+    // never more than the true way there
+    const km = (i) => d.half * Math.sinh((((i + 0.5) / n) * 2 - 1) * d.warp) / Math.sinh(d.warp);
+    for (let i = 0; i < n * n; i++) {
+      const x = km(i % n), y = km(Math.floor(i / n));
+      expect(far[i * 4 + 1] / 4).toBeLessThanOrEqual(Math.min(...[32, 33].map((q) => Math.hypot(x - km(q), y - km(32)))) + 0.13);
+    }
   });
   it("goes from one scan to the next", () => {
     const a = decodeClouds(gridBody({ low: [3, 4, 9] }));

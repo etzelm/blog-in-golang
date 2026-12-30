@@ -4,7 +4,7 @@
 // have changed. gl.js calls prepare() before it draws and over() after.
 
 import { header } from "./shaders.js";
-import { cloudSource, cloudLight, carried, between, NOISE_N, LIGHT_Z, FINE_N, DETAIL_N, TOWN_LIT } from "./clouds.js";
+import { cloudSource, cloudLight, carried, between, nearest, NOISE_N, LIGHT_Z, FINE_N, DETAIL_N, TOWN_LIT } from "./clouds.js";
 
 export const CLOUD_PROGRAMS = ["noise", "fine", "detail", "light", "shade", "depth", "march", "over"].map((n) => "cloud-" + n);
 export const cloudProgram = (name, steps, near) => {
@@ -68,7 +68,7 @@ export function createClouds(gl, late, tri) {
     for (const l of LAYERS) {
       const f = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-      [["", gl.RGB10_A2, gl.COLOR_ATTACHMENT0], ["K", gl.R8, gl.COLOR_ATTACHMENT1]].forEach(([k, fmt, at]) => {
+      [["", gl.RGB10_A2, gl.COLOR_ATTACHMENT0], ["K", gl.RG8, gl.COLOR_ATTACHMENT1]].forEach(([k, fmt, at]) => {
         maps[l + k] = tex(gl.TEXTURE_2D, gl.LINEAR);
         gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, DETAIL_N, DETAIL_N);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, maps[l + k], 0);
@@ -81,10 +81,10 @@ export function createClouds(gl, late, tri) {
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, SHADE_N, SHADE_N);
   }
 
-  const raw = (l, n) => {
-    const t = tex(gl.TEXTURE_2D, gl.NEAREST);
+  const raw = (px, n, filter = gl.NEAREST) => {
+    const t = tex(gl.TEXTURE_2D, filter);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, l.px);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
     return t;
   };
   const LAYERS = ["upper", "lower"];
@@ -93,12 +93,12 @@ export function createClouds(gl, late, tri) {
   // d: decodeClouds, or null to take the clouds away; next: the scan after it,
   // when the moment shown lies between the two
   function set(d, next = null) {
-    if (data) free([data.upper, data.lower, volume, ...data.raws]);
+    if (data) free([data.upper, data.lower, volume, ...data.raws, ...data.near]);
     data = volume = lit = shaded = mapped = null;
     marched = "";
     if (!d) return;
     const to = next && next.n === d.n && next.time > d.time ? next : null;
-    data = { d, to, at: -1, raws: [...LAYERS.map((k) => raw(d[k], d.n)), ...(to ? LAYERS.map((k) => raw(to[k], d.n)) : [])] };
+    data = { d, to, at: -1, near: [d, ...(to ? [to] : [])].map((g) => raw(nearest(g), d.n, gl.LINEAR)), raws: [...LAYERS.map((k) => raw(d[k].px, d.n)), ...(to ? LAYERS.map((k) => raw(to[k].px, d.n)) : [])] };
     for (const k of LAYERS) {
       data[k] = tex(gl.TEXTURE_2D, gl.LINEAR);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB10_A2, FINE_N, FINE_N);
@@ -217,8 +217,12 @@ export function createClouds(gl, late, tri) {
       const p = progs.detail;
       gl.useProgram(p.p);
       field(p, f, now);
+      use(12, gl.TEXTURE_2D, data.near[0], p.u.uNear);
+      use(14, gl.TEXTURE_2D, data.near[data.near.length - 1], p.u.uNearTo);
       gl.viewport(0, 0, DETAIL_N, DETAIL_N);
       LAYERS.forEach((l, i) => {
+        const a = carried(data.d[l], (C.ms - data.d.time) / 1000);
+        gl.uniform4f(p.u.uShift, ...a, ...(data.to ? carried(data.to[l], (C.ms - data.to.time) / 1000) : a));
         gl.bindFramebuffer(gl.FRAMEBUFFER, maps.fb[i]);
         gl.uniform1f(p.u.uWhich, i);
         quad(p);
