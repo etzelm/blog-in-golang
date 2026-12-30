@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validSat, satTexture, satBox, satLine, MAX_SAT_MS, MAX_SAT_CELLS } from "../../../blog/public/js/terrain/sat.js";
+import { validSat, satTexture, satBox, satOver, satLine, MAX_SAT_MS, MAX_SAT_CELLS } from "../../../blog/public/js/terrain/sat.js";
 import { scene, validSnapshot, ago } from "../../../blog/public/js/terrain/wx.js";
 
 const NOW = Date.parse("2026-12-28T05:05:00Z");
@@ -46,6 +46,11 @@ describe("satTexture, satBox and satLine", () => {
     expect(satBox(field(), NaN, 0)).toBeNull();
     expect(satBox(field(), 0, undefined)).toBeNull();
   });
+  it("tells the share of the sky covered over a point, north row first, and nothing outside the box", () => {
+    const over = satOver(validSat(field(), NOW, false), [-3, -2, 3, 2]);
+    expect([over(-2, 1), over(0, 1), over(2, 1), over(-2, -1), over(0, -1), over(2, -1)].map((v) => Math.round(v * 255))).toEqual([0, 50, 100, 150, 200, 255]);
+    expect([over(-3.1, 1), over(3.1, 1), over(0, 2.1), over(0, -2.1)]).toEqual([0, 0, 0, 0]);
+  });
   it("says source, age and where the height is from", () => {
     const line = (o) => satLine(validSat(field(o), NOW, false), 30 * MIN, ago);
     expect(line()).toBe("clouds: GOES-18 infrared 30 min ago, base from KBDN");
@@ -54,6 +59,25 @@ describe("satTexture, satBox and satLine", () => {
     expect(line({ mean: 0 })).toContain("none seen");
     expect(line({ used: false, note: "why" })).toBe("GOES-18 30 min ago, not used: why");
     expect(line({ used: false })).toBe("GOES-18 30 min ago, not used");
+  });
+});
+
+describe("the sky in words, next to a newer satellite picture", () => {
+  const all = (v) => enc(Array(6).fill(v));
+  const words = (text, cover, bendAt, o = {}) => at({ bend: { name: "Bend", station: "KBDN", time: iso(NOW - bendAt * MIN), text, tempF: 37, ...o }, satellite: field({ cover: all(cover) }) }).lines[0];
+  it("leaves out words the newer picture denies, and keeps the rest", () => {
+    expect(words("Mostly Clear", 255, 90)).toBe("Bend: 37°F");
+    expect(words("A Few Clouds", 255, 90)).toBe("Bend: 37°F");
+    expect(words("Overcast", 0, 90)).toBe("Bend: 37°F");
+    // nothing else reported: the line goes, not a name on its own
+    expect(words("Clear", 255, 90, { tempF: undefined })).not.toContain("Bend:");
+  });
+  it("keeps words that agree, and words that are newer than the picture", () => {
+    expect(words("Mostly Clear", 255, 10)).toBe("Bend: Mostly Clear, 37°F");
+    expect(words("Mostly Clear", 120, 90)).toBe("Bend: Mostly Clear, 37°F");
+    expect(words("Overcast", 255, 90)).toBe("Bend: Overcast, 37°F");
+    expect(words("Light Snow", 0, 90)).toBe("Bend: Light Snow, 37°F");
+    expect(words(undefined, 255, 90)).toBe("Bend: Conditions not reported, 37°F");
   });
 });
 

@@ -202,14 +202,13 @@
       "bulletsFloat": true,
       "bullets": [
         "Lead AWS migration contracts for a Multi-Million Dollar Big Data SaaS product",
-        "Championed a repeatable, layered approach to writing Terraform Modules",
-        "Contributed to Presto's Open Source to fix issues found in above work"
+        "Championed a repeatable, layered approach to writing Terraform Modules"
       ],
       "pdf": {
         "include": true,
         "bullets": [
           "Led AWS migration contracts for a multi-million-dollar Big Data SaaS product.",
-          "Championed a repeatable, layered Terraform module architecture and contributed fixes to Presto open source."
+          "Championed a repeatable, layered Terraform module architecture."
         ]
       }
     },
@@ -373,7 +372,7 @@
       {
         "title": "vulnerability-patching-harness",
         "meta": "Author",
-        "detail": "Agentic dependency-vulnerability patching harness: real-tool evidence gathering and a single OPA/Rego policy deciding auto-accept, human review or refuse.",
+        "detail": "Decision harness for dependency patches: real-tool evidence gathering and a single OPA/Rego policy deciding auto-accept, human review or refuse.",
         "link": "https://github.com/etzelm/vulnerability-patching-harness"
       }
     ]
