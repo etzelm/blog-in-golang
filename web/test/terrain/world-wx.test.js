@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WX_REFRESH_MS, SNOW_KM } from "../../../blog/public/js/terrain/world.js";
+import { SOFT_MS, WX_REFRESH_MS, SNOW_KM } from "../../../blog/public/js/terrain/world.js";
 import { paceMs, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
 import { source } from "../../../blog/public/js/terrain/shaders.js";
 import { inversionSource } from "../../../blog/public/js/terrain/inversion.js";
+import { bin } from "./data.js";
 import { build, fakePast, withPast, MARKUP, start } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -102,6 +103,75 @@ describe("live weather in the world", () => {
     expect(t.reqs()).toHaveLength(2);
     await flush(t);
     expect(ds(t).worldWx).toBe("live");
+  });
+
+  it("lays the view as it was over the scene when the first weather comes in, and only then", async () => {
+    let answer;
+    const t = await boot({ fetchOver: { "/api/weather": () => new Promise((ok) => { answer = ok; }) } });
+    const drawn = [];
+    const real = HTMLCanvasElement.prototype.getContext;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (kind) {
+      return kind === "2d" ? { drawImage: (...a) => drawn.push([a[0].className, ds(t).worldWx]) } : real.call(this, kind);
+    });
+    const ok = () => ({ ok: true, json: async () => snap() });
+    redraw(t);
+    expect(ds(t).world).toBe("live");
+    answer(ok());
+    await flush(t);
+    expect(ds(t).worldWx).toBe("live");
+    // the scene's own picture, taken before the weather was in it
+    expect(drawn).toEqual([["world-canvas", "loading"]]);
+    // the next answer changes little: nothing is laid over
+    t.pending()[0].f();
+    answer(ok());
+    await flush(t);
+    expect(drawn).toHaveLength(1);
+  });
+
+  it("a scene that ends while the old view fades takes that view with it", async () => {
+    const t = await boot();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => ({ drawImage() {} }));
+    const set = t.win.setTimeout;
+    t.win.setTimeout = (f, ms) => (ms === SOFT_MS + 100 ? 0 : set(f, ms));
+    redraw(t);
+    await flush(t);
+    expect(t.doc.querySelector(".world-was")).toBeTruthy();
+    t.w.stop("test");
+    expect(t.doc.querySelector("canvas")).toBeNull();
+  });
+
+  it("a second arrival while the first still fades starts from what is on the screen", async () => {
+    let answer, land;
+    const t = await boot({
+      html: HTML.replace("data-world-weather=", 'data-world-land-src="/t/landcover.bin" data-world-weather='),
+      fetchOver: { "/api/weather": () => new Promise((ok) => { answer = ok; }), "/t/landcover.bin": () => new Promise((ok) => { land = ok; }), "/t/core.bin": () => new Promise(() => {}) },
+    });
+    const drawn = [];
+    const real = HTMLCanvasElement.prototype.getContext;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (kind) {
+      return kind === "2d" ? { globalAlpha: 1, drawImage(a) { drawn.push([a.className, this.globalAlpha]); } } : real.call(this, kind);
+    });
+    // the fade's own timer waits for the test
+    const held = [], set = t.win.setTimeout;
+    t.win.setTimeout = (f, ms) => (ms === SOFT_MS + 100 ? held.push(f) : set(f, ms));
+    for (let i = 0; i < 12 && !land; i++) {
+      redraw(t, 2);
+      await flush(t, 20);
+    }
+    answer({ ok: true, json: async () => snap() });
+    await flush(t);
+    const first = t.doc.querySelector(".world-was");
+    t.win.getComputedStyle = () => ({ opacity: "0.4" });
+    land({ arrayBuffer: async () => bin("landcover.bin") });
+    await flush(t);
+    expect(drawn).toEqual([["world-canvas", 1], ["world-canvas", 1], ["world-canvas world-was", 0.4]]);
+    const second = t.doc.querySelector(".world-was");
+    expect([t.doc.querySelectorAll(".world-was").length, second !== first]).toEqual([1, true]);
+    // the first one's timer takes nothing away from the second
+    held[0]();
+    expect(t.doc.querySelector(".world-was")).toBe(second);
+    held[1]();
+    expect(t.doc.querySelector(".world-was")).toBeNull();
   });
 
   it("asks once at the start, shows the readout and the state, and draws the sheet and the rain", async () => {

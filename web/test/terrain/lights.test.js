@@ -204,6 +204,20 @@ describe("lights in the renderer", () => {
     expect(points(gl)).toHaveLength(0);
   });
 
+  // a town under a valley's fog glows through it and shows no points
+  it("tells the lamps of the fog they lie under", () => {
+    const { gl, r } = setup();
+    r.setLamps(new Float32Array(10));
+    const mist = (f) => { gl.calls.length = 0; r.draw({ ...frame, fovY: 0.5, ...f }, L); return called(gl, "uniform4f").filter((c) => c[1] && c[1].name === "uMist").map((c) => c.slice(2)); };
+    const [[top, sigma, west, px]] = mist({});
+    expect([top, sigma, west]).toEqual([0, 0, 0]);
+    expect(px).toBeGreaterThan(0);
+    r.setInversion({ west: -30 });
+    expect(mist({ inversion: { topKm: 1.4, sigma: 9.8, kind: "fog" } })).toEqual([[1.4, 9.8, -30, px]]);
+    // the fog has gone, the lamps stay
+    expect(mist({ inversion: null })).toEqual([[0, 0, 0, px]]);
+  });
+
   it("gives the sky the glow around the eye, or switches it off", () => {
     const { gl, r } = setup();
     r.draw(frame, L);

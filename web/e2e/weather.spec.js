@@ -69,6 +69,40 @@ test.describe("live weather", () => {
     expectNoExternalWeather(urls, baseURL);
   });
 
+  // The sky changes when the first weather comes in, seconds after the page
+  // opened: the view as it was covers the scene at that moment and fades out.
+  test("the first weather eases in over the view that was there @no-wk", async ({ page, baseURL }) => {
+    let letIn;
+    const held = new Promise((r) => { letIn = r; });
+    await page.addInitScript((f) => {
+      localStorage.setItem("terrain-freeze", f);
+      window.__arrival = [];
+      const seen = (t = performance.now()) => {
+        const d = document.documentElement.dataset;
+        if (d.worldWx && !["loading", "off"].includes(d.worldWx)) {
+          const was = document.querySelector(".world-was");
+          window.__arrival.push({ t, cover: was ? Number(getComputedStyle(was).opacity) : 0 });
+        }
+        if (window.__arrival.length < 200) requestAnimationFrame(seen);
+      };
+      requestAnimationFrame(seen);
+    }, JSON.stringify({ ...PIN, animate: true }));
+    await page.route("**/api/weather*", async (r) => {
+      await held;
+      await r.continue({ url: `${baseURL}/api/weather?state=rain` });
+    });
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    await expect(page.locator(".world-was")).toHaveCount(0);
+    letIn();
+    await expect(hero(page)).toHaveAttribute("data-world-wx", "fixture");
+    await expect.poll(() => page.evaluate(() => window.__arrival.length)).toBeGreaterThan(0);
+    // the first frame with the weather in it still shows the view from before
+    expect((await page.evaluate(() => window.__arrival[0])).cover).toBeGreaterThan(0.6);
+    await expect(page.locator(".world-was")).toHaveCount(0);
+  });
+
   test("rain: radar precipitation, a 1955 m cloud deck and a readout that names the sources @no-wk", async ({ page, baseURL }) => {
     const urls = await openWeather(page, baseURL, "rain");
     if (!urls) return;
