@@ -7,6 +7,10 @@
 // about what the headers of another request would cost
 export const GAP = 1500;
 
+// whoever asked works on its piece for some milliseconds; a press or a scroll
+// gets its turn before the next piece is handed over
+const breath = () => new Promise((r) => setTimeout(r));
+
 // load(from, to): a promise of { buf, at }: the bytes that came and where in
 // the file they start (0 when the server sent all of it, which is then kept).
 // Returns read(from, to): a promise of those bytes; past the end of the file
@@ -26,9 +30,12 @@ export function ranged(load, gap = GAP) {
       } else groups.push({ from: q.from, to: q.to, list: [q] });
     }
     for (const g of groups) {
-      (whole ? Promise.resolve({ buf: whole, at: 0 }) : load(g.from, g.to)).then(({ buf, at }) => {
+      (whole ? Promise.resolve({ buf: whole, at: 0 }) : load(g.from, g.to)).then(async ({ buf, at }) => {
         if (at === 0 && buf.byteLength > g.to) whole = buf;
-        for (const q of g.list) q.done(cut(buf, at, q));
+        for (const [i, q] of g.list.entries()) {
+          if (i) await breath();
+          q.done(cut(buf, at, q));
+        }
       }).catch((e) => { for (const q of g.list) q.fail(e); });
     }
   }

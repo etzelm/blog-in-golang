@@ -35,4 +35,12 @@ describe("reading pieces", () => {
     const all = await Promise.allSettled([broken(0, 5), broken(5, 9)]);
     expect(all.map((r) => r.reason.message)).toEqual(["offline", "offline"]);
   });
+  it("hands over the pieces of one request one at a time, with a turn for the page between them", async () => {
+    const read = ranged(async (a, b) => ({ buf: new ArrayBuffer(b - a), at: a }));
+    const rests = vi.spyOn(globalThis, "setTimeout");
+    const log = [];
+    await Promise.all([0, 10, 20].map((a) => read(a, a + 10).then((b) => log.push([b.byteLength, rests.mock.calls.length]))));
+    expect(log).toEqual([[10, 1], [10, 2], [10, 2]]);
+    rests.mockRestore();
+  });
 });
