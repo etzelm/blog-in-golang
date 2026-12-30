@@ -26,8 +26,11 @@ const LIMIT = 2667;
 // clear room, so that the next small thing does not put the page over
 const ROOM = 50;
 // the page itself, icons, the weather and the headers, less what the build takes
-// off the scripts: set once, so that the sums meet the four measured weights
-const REST = 5;
+// off the scripts, and the trees that the camera's first slow sway brings in: set
+// so that the sum by night meets a real Chromium's (2,320 on Dec 30, 2026). A
+// visitor's pointer turns the camera and brings in some 150 KiB more; the limits
+// gate (web/e2e/limits-live.mjs) measures that
+const REST = 50;
 
 const BLOG = resolve(process.cwd(), "../blog");
 const read = (path) => readFileSync(join(BLOG, path));

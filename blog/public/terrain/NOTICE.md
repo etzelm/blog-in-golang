@@ -91,8 +91,8 @@ and the changes are not approved by it.
 * Where forest covers the ground (NLCD 2024 and LANDFIRE classes) both maps are smoothed over
   about 40 m: crowns hide what is finer.
 * detail/terrain-detail-t3-next.avif and detail/terrain-detail-t2-next.avif: the same maps
-  saved as AVIF 4:4:4 in smaller files, tried first. The JPEGs are for browsers that cannot
-  read them.
+  saved as AVIF 4:4:4 in smaller files, tried first, with about the error of the JPEGs (1.8 and
+  3.0 degrees of surface normal). The JPEGs are for browsers that cannot read them.
 * terrain-town.bin: the ground round Bend at 75 m cells, mean of the source pixels of the 1/3
   arc-second tiles, format TRN1, the same projection.
 
