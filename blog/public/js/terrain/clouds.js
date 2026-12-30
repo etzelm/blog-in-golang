@@ -166,20 +166,20 @@ function cellOf(d) {
   return (x, n) => (cell(d.mid[1] - n) * d.n + cell(x - d.mid[0])) * 4;
 }
 // what lies between a shot's camera and what it looks at, as underClouds
-// (shots.js) wants it: { baseKm, over(x, n) }, or null. The base is the lowest
-// one on the way, to 100 m, so that the camera keeps its place from scan to scan
+// (shots.js) wants it: { baseKm, over(x, n) }, or null. baseKm is the highest one
+// under which little is left in the way, so that a small patch far down does not
+// pull the camera to the ground; to 100 m, so that it stays from scan to scan
+const LEFT = 0.25;
 export function skyFor(d) {
-  const at = cellOf(d), layers = [d.lower.px, d.upper.px];
+  const at = cellOf(d), layers = [d.lower.px, d.upper.px], base = (px, i) => (px[i + 1] / 255) * HEIGHT_KM;
+  // the share of the ground that the veils with a base under z hide
+  const hides = (z) => (x, n) => 1 - Math.exp(-0.7 * layers.reduce((s, px) => s + (base(px, at(x, n)) < z ? tauOf(px[at(x, n) + 2]) : 0), 0));
   return ({ eye, look, at: mark }) => {
-    const below = (px, i) => (px[i + 1] / 255) * HEIGHT_KM < eye[2] ? tauOf(px[i + 2]) : 0;
-    const to = mark || look;
-    let base = Infinity;
-    for (let i = 0; i <= 8; i++) {
-      const c = at(eye[0] + ((to[0] - eye[0]) * i) / 8, eye[1] + ((to[1] - eye[1]) * i) / 8);
-      for (const px of layers) if (below(px, c) > 1) base = Math.min(base, (px[c + 1] / 255) * HEIGHT_KM);
-    }
-    // the share of the ground a veil of this depth hides
-    return base < Infinity ? { baseKm: Math.floor(base * 10) / 10, over: (x, n) => 1 - Math.exp(-0.7 * layers.reduce((s, px) => s + below(px, at(x, n)), 0)) } : null;
+    const to = mark || look, way = Array.from({ length: 9 }, (_, i) => [0, 1].map((k) => eye[k] + ((to[k] - eye[k]) * i) / 8));
+    const share = (z) => way.reduce((s, p) => s + hides(z)(...p), 0) / way.length;
+    const bases = way.flatMap((p) => layers.map((px) => (tauOf(px[at(...p) + 2]) > 1 ? Math.floor(base(px, at(...p)) * 10) / 10 : Infinity))).filter((b) => b < eye[2]).sort((a, b) => b - a);
+    const baseKm = bases.find((b) => share(b) < LEFT);
+    return baseKm === undefined ? null : { baseKm, over: hides(eye[2]) };
   };
 }
 

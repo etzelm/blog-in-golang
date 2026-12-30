@@ -72,6 +72,11 @@ describe("the cloud grid", () => {
     expect(sky({ low: [2, 2.6, 0.5] })(shot)).toBeNull();
     expect(sky({ up: [7, 9, 3] })(shot)).toBeNull();
     expect(sky({ low: [2, 2.6, 6] })({ ...shot, eye: [10, 0, 1.5] })).toBeNull();
+    // two decks: under both; a patch far down at one end does not count
+    const both = (low) => sky({ n: 64, up: [3, 3.6, 6], low })({ eye: [-60, 0, 4], look: [60, 0, 1] });
+    expect(both(null).baseKm).toBeCloseTo(3, 0);
+    expect(both([1.5, 2, 6]).baseKm).toBeLessThan(1.6);
+    expect(both((x) => (x >= 46 ? [1.5, 2, 6] : null)).baseKm).toBeGreaterThan(2.8);
     // the marker counts before the look point
     const east = sky({ n: 64, low: (x) => (x >= 40 ? [2, 2.6, 6] : null) });
     expect(east(shot)).toBeNull();
