@@ -3,7 +3,8 @@
 // What is measured drives the scene; what is drawn but not measured (cloud
 // texture, streaks, flakes) is procedural detail inside those limits.
 
-import { validSat, satTexture, satLine } from "./sat.js";
+import { validSat, satTexture, satLine, satOver } from "./sat.js";
+import { BEND } from "./astro.js";
 
 export const R_KM = 6371.0088;
 // the snapshot is too old to show as current past this age
@@ -241,10 +242,14 @@ export function scene(raw, opts) {
   };
   const lines = [];
   if (b) {
-    const parts = [b.text || "Conditions not reported"];
+    // "Mostly Clear" from an hour ago under the overcast the satellite has seen
+    // since: the newer one is drawn, so the older words are left out
+    const seen = placed && Date.parse(placed.time) > Date.parse(b.time) ? satOver(placed, [placed.west, placed.south, placed.east, placed.north])(BEND.lon, BEND.lat) : null;
+    const denied = seen !== null && b.text && ((seen > 0.8 && /\b(clear|sunny|fair|few clouds)\b/i.test(b.text)) || (seen < 0.1 && /\b(overcast|cloudy)\b/i.test(b.text)));
+    const parts = denied ? [] : [b.text || "Conditions not reported"];
     if (b.tempF != null) parts.push(`${b.tempF}°F`);
     if (b.windMph != null) parts.push(b.windMph === 0 ? "calm" : `wind ${b.windDir ? b.windDir + " " : ""}${b.windMph} mph${b.gustMph ? ", gusts " + b.gustMph : ""}`);
-    lines.push(`${b.name}: ${parts.join(", ")}`);
+    if (parts.length) lines.push(`${b.name}: ${parts.join(", ")}`);
   }
   const src = [];
   if (b) src.push(`${b.station} ${clock(Date.parse(b.time), zone)}${b.stale ? " (stale)" : ""}`);
@@ -267,11 +272,21 @@ export function scene(raw, opts) {
 // 1980): the direct sun reaches the share of the ground the clouds leave open,
 // and the rest arrives scattered, nearly white instead of sky blue. The picture
 // is exposed for it as it is for low sun, but not all the way, so a grey day
-// stays a grey day. above: seen from over the clouds, exposed for their tops.
+// stays a grey day. above: seen from over the clouds (1), exposed for their
+// tops; between 0 and 1 while the camera passes the base (nearDeck).
 // Gives the mean light (sun, amb) and the light where no cloud is in the way
 // (sunOpen, ambOpen), as screen values.
 const LUM = [0.2126, 0.7152, 0.0722];
 const lum = (v) => v[0] * LUM[0] + v[1] * LUM[1] + v[2] * LUM[2];
+
+// The sheet of cloud has no thickness, so going through it would be a flash of
+// white from one frame to the next. Close to it, within PASS_KM of the eye, it
+// thins out (nearDeck, 1 to 0), and the light turns from that under it to that
+// over it (overDeck, 0 to 1). km: how far the eye is over the base
+export const PASS_KM = 0.12;
+const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+export const nearDeck = (km) => ease((Math.abs(km) - 0.02) / (PASS_KM - 0.02));
+export const overDeck = (km) => ease((km + PASS_KM) / (2 * PASS_KM));
 export const CLOUD_WHITE = [0.97, 1, 1.05];
 export const throughCloud = (k) => 1 - 0.75 * Math.pow(k, 3.4);
 export function cloudLight(L, k, above) {
@@ -279,7 +294,7 @@ export function cloudLight(L, k, above) {
   const S = L.sun.map((v) => Math.pow(v, 2.2));
   const A = L.amb.map((v) => Math.pow(v, 2.2));
   const n = throughCloud(k);
-  const e = above ? 1 : Math.pow(n, -0.75);
+  const e = Math.pow(n, -0.75 * (1 - above));
   const scattered = Math.max(0, n * (lum(S) * up + lum(A)) - (1 - k) * (lum(S) * up + lum(A))) / lum(CLOUD_WHITE);
   const screen = (v) => v.map((x) => Math.pow(x * e, 1 / 2.2));
   return { sun: screen(S.map((v) => v * (1 - k))), amb: screen(A.map((v, i) => v * (1 - k) + scattered * CLOUD_WHITE[i])), sunOpen: screen(S), ambOpen: screen(A) };
@@ -288,7 +303,7 @@ export function cloudLight(L, k, above) {
 // light under the measured cloud: less direct sun, more diffuse sky, fewer
 // stars; nothing changes when the weather is off or clear. By day the ground's
 // light is cloudLight's, by night a plain dimming (L.lin, light.js)
-export function dim(L, wx, above = false) {
+export function dim(L, wx, above = 0) {
   if (!wx || !wx.active || !(wx.cover > 0)) return L;
   const k = Math.min(1, wx.cover);
   const s = 1 - 0.75 * k;

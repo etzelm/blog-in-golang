@@ -38,7 +38,55 @@ export function climbShot(w, i) {
   const side = [-un, ux];
   const eye = [w.x + ux * 4.5 + side[0] * 2.6, w.n + un * 4.5 + side[1] * 2.6, w.h + 1.9];
   const look = [w.x - ux * 2.5, w.n - un * 2.5, w.h - 0.2];
-  return { ...PHONE, name: "climb-" + i, eye, look, fov: 46, dusk: 0, labels: false, waypoint: i, route: true };
+  return { ...PHONE, name: "climb-" + i, eye, look, at: [w.x, w.n, w.h], fov: 46, dusk: 0, labels: false, waypoint: i, route: true };
+}
+
+// Under a cloud layer the page's shots, taken from high up, would show the top
+// of the clouds and nothing of the ground. underClouds brings such a shot below
+// the base, as high as it can be there. It keeps looking at what the stop is
+// about (a job's marker, else the look point); where a hill is in the way it
+// goes closer, then around. sky says where the clouds are, whatever draws them:
+// { baseKm (above sea level), over(x, n) (share of the sky covered there, 0..1) };
+// ground(x, n) is the terrain in metres. The shot stays as it is when
+//  - no layer lies between it and the ground (clear, high or broken cloud)
+//  - its marker stands in the cloud or above it: the peak rises out of them
+//  - nothing fits between the ground and the base (fog): from inside there is
+//    less to see than from above.
+export const UNDER_KM = 0.2, OVER_KM = 0.2, UNDER_COVER = 0.5;
+const CLOSER = [1, 0.8, 0.6, 0.45], AROUND = [0, 20, -20, 40, -40, 65, -65, 90, -90];
+const LOOK_DOWN = Math.tan((9 * Math.PI) / 180);
+export function underClouds(shot, sky, ground) {
+  const { eye, look } = shot, about = shot.at || look;
+  const top = sky ? sky.baseKm - UNDER_KM : Infinity;
+  if (eye[2] <= top || (shot.at && about[2] >= sky.baseKm)) return shot;
+  let cover = 0;
+  for (let i = 0; i <= 8; i++) cover += sky.over(...lerp3(eye, about, i / 8).slice(0, 2)) / 9;
+  if (cover < UNDER_COVER) return shot;
+  const h = (x, n) => (ground(x, n) || 0) / 1000;
+  // a view up from the valley only comes down a little
+  if (look[2] >= eye[2]) return h(eye[0], eye[1]) + OVER_KM > top ? shot : { ...shot, eye: [eye[0], eye[1], top], under: 1 };
+  const aim = shot.at ? about[2] + 0.03 : Math.min(about[2], top);
+  for (const deg of AROUND) {
+    const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+    const turned = (p, f) => [about[0] + f * ((p[0] - about[0]) * c - (p[1] - about[1]) * s), about[1] + f * ((p[0] - about[0]) * s + (p[1] - about[1]) * c)];
+    for (const f of CLOSER) {
+      const at = turned(eye, f);
+      if (h(...at) + OVER_KM > top) continue;
+      let clear = true;
+      // the last part of the way is the ground the marker stands on, or the
+      // mountain that is looked at
+      for (let i = 1; i < (shot.at ? 48 : 30) && clear; i++) {
+        const p = lerp3([...at, top], [about[0], about[1], aim], i / 50);
+        clear = h(p[0], p[1]) < p[2];
+      }
+      if (!clear) continue;
+      // the ground is what this view is for: a little more of it than of the
+      // base. The marker keeps its place across the picture
+      const to = turned(look, f);
+      return { ...shot, eye: [...at, top], look: [...to, Math.min(look[2], top - Math.hypot(to[0] - at[0], to[1] - at[1]) * LOOK_DOWN)], under: 1 };
+    }
+  }
+  return shot;
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
