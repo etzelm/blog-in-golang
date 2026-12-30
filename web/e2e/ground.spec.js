@@ -37,6 +37,7 @@ test("@desktop-only the ground picture loads once, after the scene is live, and 
 
 test("@desktop-only a ground picture answering 404 leaves the scene live", async ({ page, allowFailure }) => {
   allowFailure("/public/terrain/ground.webp");
+  allowFailure("/public/terrain/ground-small.webp");
   await page.route(/\/public\/terrain\/ground(-small)?\.webp/, (r) => r.fulfill({ status: 404, body: "" }));
   const answered = page.waitForResponse(/\/public\/terrain\/ground(-small)?\.webp/, { timeout: 30_000 });
   if ((await open(page)) !== "live") return expect(await page.evaluate(() => document.documentElement.dataset.worldReason)).toBeTruthy();
@@ -66,9 +67,12 @@ for (const file of ["forest", "homes"]) test(`@desktop-only ${file}.bin answerin
   await page.addInitScript(() => localStorage.setItem("terrain-quality", "high"));
   const at = new RegExp(`/public/terrain/${file}\\.bin`);
   await page.route(at, (r) => r.fulfill({ status: 404, body: "" }));
-  const answered = page.waitForResponse(at, { timeout: 30_000 });
+  // counted from the first request on, but waited for only once the scene is up:
+  // at high quality a processor that draws alone needs half a minute for that
+  const answers = [];
+  page.on("response", (r) => { if (at.test(r.url())) answers.push(r.status()); });
   if ((await open(page)) !== "live") return expect(await page.evaluate(() => document.documentElement.dataset.worldReason)).toBeTruthy();
-  expect((await answered).status()).toBe(404);
+  await expect.poll(() => answers[0], { timeout: 30_000 }).toBe(404);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await expect(page.locator("html")).toHaveAttribute("data-world", "live");
 });
