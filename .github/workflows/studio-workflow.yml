@@ -83,6 +83,9 @@ jobs:
           echo "Golang Build Starting"
           retry 3 5 "go mod download"
           retry 2 5 "go test -v -coverprofile=coverage.out ./..."
+          # the article tool is a module of its own and first runs in the deploy,
+          # after the merge: compile it here, as it is run there
+          (cd ../daemon && retry 2 5 "go vet -mod=mod ./...")
           go tool cover -func=coverage.out
 
           # Fuzz smoke: the byte parsers for 5 s each, about a minute in all (the
@@ -380,8 +383,11 @@ jobs:
           fi
           echo "PUSHING ARTICLE CHANGES ($ARTICLES)"
           pushd daemon
+          # -mod=mod: this module replaces ../blog, and a dependency bump there
+          # leaves go.mod here one version behind. Go then refuses to run it
+          # until it is tidied, which stopped a deploy before it began.
           for i in {0..4}
-            do go run app.go $i
+            do go run -mod=mod app.go $i
           done
           popd
       # First step that touches Docker. The deploy steps use
