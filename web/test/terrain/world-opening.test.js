@@ -319,4 +319,15 @@ describe("a pinned page that asks for it (e2e)", () => {
     for (let i = 0; i < 10; i++) step(200);
     expect(opening(t)).toBe("played");
   });
+
+  // seen once in the Studio's checks: a frame that fell inside the short ease was
+  // the last one for a while, and the clock stood at 11:39 for a page of 12:03
+  it("a key ends it with the very next frame", async () => {
+    const t = await boot({ store: { "terrain-freeze": JSON.stringify({ y: 1, animate: true, opening: true }) } });
+    t.run(2, 16);
+    t.fire("keydown", { type: "keydown", key: "Tab" });
+    expect(opening(t)).toBe("cut");
+    t.run(1, 16);
+    near(t.st.skyMs, NOW);
+  });
 });

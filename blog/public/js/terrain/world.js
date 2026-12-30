@@ -943,7 +943,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     endSweep(why);
     st.timeFrom = Number.isFinite(from) ? from : wallNow();
     st.timeEase = ms || 1;
-    st.timeAt = perf.now();
+    // a pinned page has no next frame of its own to ease in
+    st.timeAt = freeze ? -1e9 : perf.now();
     kick();
   }
 
