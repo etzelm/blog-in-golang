@@ -473,9 +473,9 @@ a.chip:hover { color: var(--heading); background: var(--hover); }
 .skill-card:nth-last-child(-n + 3):nth-child(3n + 1), .skill-card:nth-last-child(-n + 3):nth-child(3n + 1) ~ .skill-card { border-bottom: 0; }
 .skill-card h3 { margin-bottom: var(--space-3); }
 .skill-card .chips { display: block; line-height: 1.75; }
-.skill-card .chip { display: inline; height: auto; padding: 0; border: 0; border-radius: 0; font-family: var(--font-sans); font-size: var(--text-md); color: var(--text); white-space: nowrap; }
-/* the separator carries the break opportunity, each item stays whole */
-.skill-card .chip:not(:last-child)::after { content: "\00A0\00B7\2002"; white-space: normal; color: var(--muted); }
+.skill-card .chip { display: inline-block; max-width: 100%; height: auto; padding: 0; border: 0; border-radius: 0; font-family: var(--font-sans); font-size: var(--text-md); color: var(--text); }
+/* an item stays whole on its line, and wraps only when it is wider than the column */
+.skill-card .chip:not(:last-child)::after { content: "\00A0\00B7\2002"; color: var(--muted); }
 
 /* ---------- about ---------- */
 .about-label { margin-bottom: var(--space-5); }

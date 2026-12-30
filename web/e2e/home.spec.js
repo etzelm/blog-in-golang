@@ -50,4 +50,20 @@ test.describe("home (résumé)", () => {
       expect(got, s.category).toBe(s.items.trim());
     }
   });
+
+  test("a skill keeps off the edge of its column", async ({ page }) => {
+    await page.goto("/");
+    for (const width of [900, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const out = await page.locator("#skills .skill-card").evaluateAll((cards) => cards.flatMap((card) => {
+        const edge = card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
+        return [...card.querySelectorAll(".chip")].filter((c) => {
+          const r = document.createRange();
+          r.selectNodeContents(c);
+          return r.getBoundingClientRect().right > edge + 1;
+        }).map((c) => c.textContent.trim());
+      }));
+      expect(out, `${width} px wide`).toEqual([]);
+    }
+  });
 });
