@@ -671,6 +671,13 @@ describe("sliders", () => {
     expect(s.label.textContent).toBe("2 / 3");
   });
 
+  it("shows the next slide when a slide is clicked, as the article says", () => {
+    const { doc, track } = slider(2);
+    const [s] = initSliders(doc, makeWin());
+    track.querySelector(".slider__slide").click();
+    expect(s.label.textContent).toBe("2 / 2");
+  });
+
   it("uses auto behavior for reduced motion", () => {
     const { doc, track } = slider(2);
     const [s] = initSliders(doc, makeWin({ matchMedia: media({ [REDUCE]: true }) }));
