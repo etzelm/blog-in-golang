@@ -760,9 +760,9 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .palette-input:focus-visible { outline: none; box-shadow: none; }
 .palette-list { list-style: none; padding: var(--space-2); max-height: min(60vh, 26rem); max-height: min(60dvh, 26rem); overflow: auto; overscroll-behavior: contain; }
 .palette-group { padding: var(--space-3) var(--space-3) var(--space-2); }
-.palette-item { display: flex; align-items: center; gap: var(--space-3); height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-sm); cursor: pointer; color: var(--text-2); font-size: var(--text-sm); }
+.palette-item { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-h); padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; color: var(--text-2); font-size: var(--text-sm); }
 .palette-item svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
-.palette-item .palette-hint { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+.palette-item .palette-hint { margin-left: auto; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
 .palette-item[aria-selected="true"] { background: var(--surface-3); color: var(--heading); }
 .palette-item[aria-selected="true"] svg { color: var(--heading); }
 .palette-empty { padding: var(--space-6); text-align: center; color: var(--text-2); font-size: var(--text-sm); }
@@ -772,8 +772,11 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 /* a fixed full-viewport layer behind the home page; the résumé scrolls over it
    in panels with open "vista" gaps between them */
 .world { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
-.world-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transform-origin: 0 100%; opacity: 0; transition: opacity 500ms var(--ease); }
+.world-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transform-origin: 0 100%; opacity: 0; }
 [data-world="live"] .world-canvas { opacity: 1; }
+/* the view as it was before the weather or finer ground arrived (world.js, soften) */
+.world-canvas.world-was { animation: world-was 900ms var(--ease) forwards; }
+@keyframes world-was { to { opacity: 0; } }
 .world-peaks, .world-wps { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
 .world .peak, .world .wp { position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; transition: opacity 250ms var(--ease), visibility 0s 250ms; }
 [data-world="live"] .world .peak.is-near, [data-world="live"] .world .wp.is-on { opacity: 1; visibility: visible; transition: opacity 250ms var(--ease); pointer-events: auto; }
@@ -883,12 +886,18 @@ html[data-world-resting] .map-btn { display: inline-flex; visibility: hidden; }
 .still { display: none; }
 .still picture { display: contents; }
 .still img { display: block; width: 100%; height: 100%; object-fit: cover; }
-html:not([data-world="live"]) .vista .still { display: block; position: absolute; inset: 0; }
+.vista .still { position: absolute; inset: 0; }
+html:not([data-world="live"]) .vista .still { display: block; }
 /* not yet known whether the scene covers them: they would load for nothing,
    but for those near the reader (theme-init.js).
    Phones, whose scene takes longest to start, show them at once */
 @media (min-width: 761px) { html[data-world-wait]:not([data-world]) .vista:not([data-near]) .still { display: none; } }
-html:not([data-world="live"]) .hero.has-world .still { display: block; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); z-index: -1; }
+.hero.has-world .still { position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); z-index: -1; }
+html:not([data-world="live"]) .hero.has-world .still { display: block; }
+/* the handover: the scene is whole from its first frame, and the still on top of
+   it fades out, so the bare page never shows between the two. A browser that
+   cannot hold the still back (display ... allow-discrete) cuts straight over */
+[data-world="live"] .still { opacity: 0; transition: opacity 500ms var(--ease), display 500ms allow-discrete; }
 /* the sky of the hero's still at the name, by day and by night: there before the
    picture is, so that the page never opens dark by day (theme-init.js) */
 html[data-still="light"] { --still-sky: #82a9d1; }

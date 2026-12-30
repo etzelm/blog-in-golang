@@ -138,7 +138,9 @@ type ResumeFeaturedItem struct {
 // ResumeFeaturedPDF is the PDF-only short form of a featured item. Detail must
 // be Detail with words removed, never new wording (see the model tests).
 type ResumeFeaturedPDF struct {
-	Detail string `json:"detail"`
+	// Include is false for an item that is on the website only.
+	Include *bool  `json:"include"`
+	Detail  string `json:"detail"`
 }
 
 // LoadResume reads and parses the résumé data file from ResumeDataPath.

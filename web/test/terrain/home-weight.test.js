@@ -31,6 +31,8 @@ const ROOM = 50;
 // visitor's pointer turns the camera and brings in some 150 KiB more; the limits
 // gate (web/e2e/limits-live.mjs) measures that
 const REST = 50;
+// the cloud grid from /api/clouds: 13 to 18 on the skies of December 28, 2026
+const GRID = 18;
 
 const BLOG = resolve(process.cwd(), "../blog");
 const read = (path) => readFileSync(join(BLOG, path));
@@ -141,7 +143,9 @@ async function visit(time, { tier = 3, press = false, early = false } = {}) {
   return [...new Set(t.requests.map((r) => r[0]))];
 }
 
-const weigh = (theme, asked, near) => Math.round(REST + sum(SITE) + sum(stills(theme, near)) + sum(asked.filter((p) => !PIECES.includes(p))) + PIECES.reduce((n, p) => n + (got[p] || 0), 0));
+// three stills or more, and world.js leaves the clouds a flat sheet
+const CLOUDS = ["clouds", "cloudgl"].map((f) => `public/js/terrain/${f}.js`);
+const weigh = (theme, asked, near = []) => Math.round(REST + (near.length < 3 ? GRID + sum(CLOUDS) : 0) + sum(SITE.filter((f) => !CLOUDS.includes(f))) + sum(stills(theme, near)) + sum(asked.filter((p) => !PIECES.includes(p))) + PIECES.reduce((n, p) => n + (got[p] || 0), 0));
 
 describe("the home page at the highest quality stays under its weight limit", () => {
   // the pictures follow the sun over Bend, whatever the theme

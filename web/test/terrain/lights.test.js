@@ -1,7 +1,7 @@
 // Town lights: the asset, the points, Walker's law, the sky glow and the lost
 // stars, then the renderer and the world around them.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeLamps, hash, lampPoints, glowSources, glowProfile, walker, elevationShape, nelm, limitLoss, lampsOn, glowOn, TOWN_GLSL, LAMP_VS, AZIMUTHS, LAMP_MIN, NEAR_KM } from "../../../blog/public/js/terrain/lights.js";
+import { decodeLamps, hash, lampPoints, glowSources, glowProfile, glowTowns, walker, elevationShape, nelm, limitLoss, lampsOn, glowOn, TOWN_GLSL, LAMP_VS, AZIMUTHS, LAMP_MIN, NEAR_KM } from "../../../blog/public/js/terrain/lights.js";
 import { FormatError } from "../../../blog/public/js/terrain/format.js";
 import { TIERS } from "../../../blog/public/js/terrain/tiers.js";
 import { source, starsSource } from "../../../blog/public/js/terrain/shaders.js";
@@ -87,6 +87,19 @@ describe("the points", () => {
     expect(s[0].x).toBeCloseTo(1.5 * cellKm, 6);
     expect(s[1].x).toBeCloseTo(2.5 * cellKm, 6);
     expect(glowSources(grid([0, 0]), LON0, LAT0, 2)).toEqual([]);
+  });
+
+  it("finds the two brightest towns for their light on the clouds", () => {
+    const [a, b] = glowTowns(glowSources(G, LON0, LAT0));
+    expect(Math.hypot(a[0] - TOWNS.bend[0], a[1] - TOWNS.bend[1])).toBeLessThan(3);
+    expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeGreaterThan(15); // Redmond
+    for (const t of [a, b]) {
+      expect(t[2]).toBeGreaterThan(2);
+      expect(t[2]).toBeLessThan(8);
+      expect(t[3]).toBeGreaterThan(0.3);
+      expect(t[3]).toBeLessThan(1.5);
+    }
+    for (const t of glowTowns([])) expect(t[3]).toBeCloseTo(0, 9);
   });
 });
 
@@ -189,6 +202,20 @@ describe("lights in the renderer", () => {
     gl.calls.length = 0;
     r.draw({ ...frame, lamps: 0 }, L);
     expect(points(gl)).toHaveLength(0);
+  });
+
+  // a town under a valley's fog glows through it and shows no points
+  it("tells the lamps of the fog they lie under", () => {
+    const { gl, r } = setup();
+    r.setLamps(new Float32Array(10));
+    const mist = (f) => { gl.calls.length = 0; r.draw({ ...frame, fovY: 0.5, ...f }, L); return called(gl, "uniform4f").filter((c) => c[1] && c[1].name === "uMist").map((c) => c.slice(2)); };
+    const [[top, sigma, west, px]] = mist({});
+    expect([top, sigma, west]).toEqual([0, 0, 0]);
+    expect(px).toBeGreaterThan(0);
+    r.setInversion({ west: -30 });
+    expect(mist({ inversion: { topKm: 1.4, sigma: 9.8, kind: "fog" } })).toEqual([[1.4, 9.8, -30, px]]);
+    // the fog has gone, the lamps stay
+    expect(mist({ inversion: null })).toEqual([[0, 0, 0, px]]);
   });
 
   it("gives the sky the glow around the eye, or switches it off", () => {

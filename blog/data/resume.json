@@ -358,6 +358,24 @@
         }
       },
       {
+        "title": "The ClawCast, episode 18",
+        "meta": "Guest",
+        "detail": "Live demo of the Job Application Coordinator template on OpenClaw's podcast, November 2026.",
+        "link": "https://openclaw.ai/podcast/episode-18",
+        "pdf": {
+          "include": false
+        }
+      },
+      {
+        "title": "Job Application Coordinator",
+        "meta": "Author",
+        "detail": "OpenClaw agent template that fills in job applications from saved answers and a résumé, and tracks each one. Starts paused, in dry run.",
+        "link": "https://clawhub.ai/etzelm/templates/job-application-coordinator",
+        "pdf": {
+          "include": false
+        }
+      },
+      {
         "title": "openclaw-memory-hindsight",
         "meta": "Author",
         "detail": "Native Hindsight memory engine for OpenClaw.",
@@ -368,6 +386,15 @@
         "meta": "Author",
         "detail": "OpenClaw agent that runs a scoped pentest inside an NVIDIA OpenShell sandbox, with rules of engagement compiled into kernel-enforced policy.",
         "link": "https://github.com/etzelm/openclaw-pentest-cage"
+      },
+      {
+        "title": "I built an OpenClaw pentest agent with an OpenShell cage it cannot edit",
+        "meta": "Article",
+        "detail": "How openclaw-pentest-cage held when an unmodified pentest tool asked for pages its rules put off limits. Entry in DEV's OpenClaw Challenge.",
+        "link": "https://dev.to/etzelm/i-built-an-openclaw-pentest-agent-with-a-openshell-cage-it-cannot-edit-86p",
+        "pdf": {
+          "include": false
+        }
       },
       {
         "title": "vulnerability-patching-harness",

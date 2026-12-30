@@ -24,6 +24,15 @@ test.describe("desktop navigation", () => {
     await expect(page.locator('footer a[href^="/realtor"]')).toHaveCount(0);
   });
 
+  test("Résumé opens the work history, from another page and from the home page @desktop-only", async ({ page }) => {
+    for (const from of ["/posts", "/"]) {
+      await page.goto(from);
+      await primary(page).getByRole("link", { name: "Résumé" }).click();
+      await expect(page).toHaveURL(/\/#experience$/);
+      await expect(page.locator("#experience-title")).toBeInViewport();
+    }
+  });
+
   test("the mobile menu button is not shown @desktop-only", async ({ page }) => {
     await page.goto("/");
     await expect(menu(page).locator("summary")).toBeHidden();
@@ -45,6 +54,15 @@ test.describe("mobile navigation", () => {
     await menuLinks(page).getByRole("link", { name: "Posts", exact: true }).tap();
     await expect(page).toHaveURL(/\/posts$/);
     await expect(page.locator("h1")).toHaveText("Posts");
+    await expect(menu(page)).not.toHaveAttribute("open", "");
+  });
+
+  test("Résumé in the menu opens the work history and closes the menu @mobile-only", async ({ page }) => {
+    await page.goto("/");
+    await menu(page).locator("summary").tap();
+    await menuLinks(page).getByRole("link", { name: "Résumé", exact: true }).tap();
+    await expect(page).toHaveURL(/\/#experience$/);
+    await expect(page.locator("#experience-title")).toBeInViewport();
     await expect(menu(page)).not.toHaveAttribute("open", "");
   });
 

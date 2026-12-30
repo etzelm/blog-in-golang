@@ -211,6 +211,25 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let atm = null;
   // the part of the canvas this frame draws into (draw)
   let vw = 1, vh = 1;
+  // clouds as volumes (cloudgl.js) and what they need of the scene
+  let volumes = null;
+  function addVolumes(mod) {
+    if (volumes) return;
+    for (const n of mod.CLOUD_PROGRAMS) LATE[n] = [() => mod.cloudProgram(n), ["aPos"]];
+    volumes = mod.createClouds(gl, late, sky);
+    compile(mod.CLOUD_PROGRAMS);
+  }
+  // the sun on what stands on the ground: under volumes of cloud as in the open,
+  // with their shadow taken off where each thing stands; else the mean
+  let shading = false;
+  function sunOn(u, L) {
+    gl.uniform3fv(u.uSun, (shading && L.sunOpen) || L.sun);
+    gl.uniform1f(u.uShadeOn, shading ? 1 : 0);
+    if (shading) volumes.bindShade(u, 13);
+    else gl.uniform1i(u.uShadeMap, 13);
+  }
+  const setVolumes = (d, next) => { if (volumes) volumes.set(d, next); };
+  const hooks = { sky: drawAtmosphere, haze: setHaze, ground: drawWide };
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
 
@@ -470,7 +489,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uEye, f.eye);
     gl.uniform3fv(u.uLight, L.dir);
     gl.uniform3fv(u.uShadowW, L.shadowW);
-    gl.uniform3fv(u.uSun, L.sun);
+    sunOn(u, L);
     gl.uniform3fv(u.uAmb, L.amb);
     gl.uniform1f(u.uLin, L.lin || 0);
     setHaze(u, f, L);
@@ -589,6 +608,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uK, f.lamps);
     gl.uniform1f(u.uScale, Math.min(2, Math.max(1, vh / 900)));
     gl.uniform2fv(u.uFogK, f.fogK);
+    const I = mist && f.inversion;
+    gl.uniform4f(u.uMist, ...(I ? [I.topKm, I.sigma, mist.west] : [0, 0, 0]), vh / 2 / Math.tan((f.fovY || 1) / 2));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.depthMask(false);
@@ -613,7 +634,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uEye, f.eye);
     gl.uniform3fv(u.uLight, L.dir);
     gl.uniform3fv(u.uShadowW, L.shadowW);
-    gl.uniform3fv(u.uSun, L.sun);
+    sunOn(u, L);
     gl.uniform3fv(u.uAmb, L.amb);
     gl.uniform1f(u.uLin, L.lin || 0);
     setHaze(u, f, L);
@@ -890,6 +911,19 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     land = { tex, season: d.season };
   }
 
+  // the wide height mesh alone, for the depth picture of the clouds
+  let fNow = null;
+  function drawWide(p, h) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, wide.vbo);
+    gl.enableVertexAttribArray(p.a.aPos);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wide.ibo);
+    for (const c of chunksFor(wide.list, fNow, h)) {
+      gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 12, c.first * 12);
+      gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_SHORT, c.off);
+    }
+    gl.disableVertexAttribArray(p.a.aPos);
+  }
+
   function drawDeck(f, L, W) {
     const d = wx.progs.deck;
     gl.useProgram(d.p);
@@ -947,7 +981,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
 
   // translucent weather after the opaque scene: no depth writes; the sheet
   // and the curtains are ordered by which side of the sheet the eye is on
-  function drawWeather(f, L) {
+  function drawWeather(f, L, solid) {
     const W = f.wx;
     if (!W || !wx || (wx.off && !sat)) return;
     gl.enable(gl.BLEND);
@@ -955,7 +989,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.depthMask(false);
     // a forecast-only base (floor) is a lower bound: the real cloud may be
     // far higher, so that sheet is never drawn from above the eye
-    const deck = (sat || !wx.off) && W.deckKm > 0 && W.cover > 0 && !(W.floor && f.eye[1] > W.deckKm * f.exag);
+    const deck = !solid && (sat || !wx.off) && W.deckKm > 0 && W.cover > 0 && !(W.floor && f.eye[1] > W.deckKm * f.exag);
     const rain = !wx.off && wx.count > 0 && W.rain !== false;
     const above = deck && f.eye[1] > W.deckKm * f.exag;
     if (deck && !above) drawDeck(f, L, W);
@@ -1080,6 +1114,9 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   function draw(f, L) {
     vw = Math.round(gl.drawingBufferWidth * (f.scale || 1));
     vh = Math.round(gl.drawingBufferHeight * (f.scale || 1));
+    fNow = f;
+    const solid = !!volumes && !!wide && volumes.prepare(f, L, f.clouds, hooks);
+    shading = solid;
     gl.viewport(0, 0, vw, vh);
     gl.clearColor(L.horizon[0], L.horizon[1], L.horizon[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1117,12 +1154,15 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uCover, W ? W.cover : -1);
     // with cloud shadows on the ground the sun is given as in the open; without
     // them it is the mean under the cloud
-    gl.uniform3fv(u.uSun, (W && L.sunOpen) || L.sun);
+    gl.uniform3fv(u.uSun, ((W || solid) && L.sunOpen) || L.sun);
     gl.uniform3fv(u.uAmbOpen, (W && L.ambOpen) || L.amb);
     // satellite cloud shadows only above the lowest tier
     bindClouds(u, W && sat && sat.detail);
     if (sat) gl.uniform4fv(u.uSatBox, sat.box);
     gl.uniform1f(u.uDeckKm, W && W.deckKm ? W.deckKm : 0);
+    gl.uniform1f(u.uShadeOn, solid ? 1 : 0);
+    if (solid) volumes.bindShade(u, 13);
+    else gl.uniform1i(u.uShadeMap, 13);
     gl.uniform1f(u.uWxOn, radarOn ? 1 : 0);
     if (radarOn) {
       gl.activeTexture(gl.TEXTURE4);
@@ -1201,7 +1241,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.disableVertexAttribArray(r.a.aPos);
       gl.disableVertexAttribArray(r.a.aK);
     }
-    drawWeather(f, L);
+    if (solid) volumes.over(f.clouds.only);
+    drawWeather(f, L, solid);
     // before the clouds, which hang behind the fires and over them
     if (record) record.over(f, L);
   }
@@ -1245,6 +1286,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       stars = null;
     }
     setMilkyWay(null);
+    if (volumes) volumes.dispose();
+    volumes = null;
     gl.deleteBuffer(sky);
     if (atm) gl.deleteTexture(atm.tex);
     atm = null;
@@ -1289,5 +1332,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setRecord, setFront, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, rowColor, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setRecord, setFront, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, addVolumes, setVolumes, oom, draw, sync, rowColor, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

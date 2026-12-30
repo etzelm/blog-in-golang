@@ -11,7 +11,7 @@
 // (their measured cover). Coming closer only ever adds trees; none moves or
 // changes its height. Pure, apart from the GLSL.
 
-import { header, grid, coreGrid, SHINE, HAZE, THROUGH } from "./shaders.js";
+import { header, grid, coreGrid, SHINE, HAZE, SHADE, THROUGH } from "./shaders.js";
 import { TREE_KM, FADE_PX } from "./groundcolor.js";
 import { frustum, inView } from "./mesh.js";
 import { hash, houseKeep, HOUSE_KM, HOUSE_STRIDE, NEAR_PX } from "./town.js";
@@ -427,6 +427,7 @@ ${coreGrid}
 uniform float uHasCore;
 uniform sampler2D uSW;
 uniform sampler2D uSC;
+${SHADE}
 varying vec2 vUv;
 varying vec3 vCol;
 varying vec4 vTree;
@@ -465,7 +466,7 @@ void main() {
   vAir = airlight(-to.xz);
   vThru = clearAir(dist);
   vec3 shs = uHasCore > 0.5 && inC(xn, 1.0) ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb;
-  vTree = vec4(aTree.w, fract(aTree.x * 91.7), dot(shs, uShadowW), aCol.a);
+  vTree = vec4(aTree.w, fract(aTree.x * 91.7), dot(shs, uShadowW) * sunLeft(xn, aAt.y), aCol.a);
   vCol = aCol.rgb * 0.5;
   vec3 p = at + vRight * vUv.x * wide + vec3(0.0, aPos.y * tall, 0.0);
   vGroup = vec4(1.0, 0.0, 1.0, 0.0);

@@ -84,6 +84,35 @@ describe("the starting tier", () => {
 });
 
 describe("the probe sets the tier", () => {
+  // setting a canvas size empties it: a frame that ends that way is a black screen
+  it("never ends a frame with an empty canvas, whatever tier the probe picks", async () => {
+    for (const o of [{}, { dpr: 3 }, { syncCost: 36 }, { width: 500, height: 900, dpr: 3, media: { "(pointer: coarse)": true, "(pointer: fine)": false } }]) {
+      const t = await boot(o);
+      const canvas = t.doc.querySelector(".world-canvas");
+      const size = [canvas.width, canvas.height];
+      ["width", "height"].forEach((k, i) => Object.defineProperty(canvas, k, { configurable: true, get: () => size[i], set: (v) => { size[i] = v; t.gl.calls.push(["emptied"]); } }));
+      t.fire("focus", { type: "focus" });
+      t.frame(700);
+      for (let i = 0; i < 12; i++) {
+        t.gl.calls.length = 0;
+        if (!t.run(1)) break;
+        const names = t.gl.calls.map((c) => c[0]);
+        if (t.root.dataset.world !== "live") break;
+        expect(names.lastIndexOf("drawElements"), JSON.stringify([o, i])).toBeGreaterThanOrEqual(names.lastIndexOf("emptied"));
+      }
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("goes to the still when that redraw fails", async () => {
+    const t = await boot({ dpr: 3 });
+    warm(t);
+    expect(t.root.dataset.world).toBe("live");
+    t.gl.drawElements = () => { throw new Error("lost"); };
+    t.st.setTier(1, "test", false);
+    expect([t.root.dataset.world, t.root.dataset.worldReason]).toEqual(["static", "error"]);
+  });
+
   it("steps up to tier 3 when the frames are quick, and remembers it for the session", async () => {
     const t = await boot({ syncCost: 1 });
     warm(t);

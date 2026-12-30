@@ -115,6 +115,30 @@ export function glowSources(g, lon0, lat0, block = 12) {
   return out;
 }
 
+// glowTowns: the two brightest towns as [x, n, radius km, light per area] for
+// what they throw on the clouds over them, 1 at 1,500 people per square km (the
+// middle of a small city)
+const TOWN_KM = 10;
+export function glowTowns(sources, count = 2) {
+  let left = sources;
+  const out = [];
+  for (let t = 0; t < count; t++) {
+    const s = { x: 0, n: 0, pop: 0 };
+    let c = left.reduce((a, b) => (b.pop > a.pop ? b : a), s);
+    // the block it starts from may lie at the edge of the town
+    for (let i = 0; i < 3; i++) {
+      const near = left.filter((b) => Math.hypot(b.x - c.x, b.n - c.n) < TOWN_KM);
+      const pop = near.reduce((a, b) => a + b.pop, 0) || 1e-9;
+      const mean = (f) => near.reduce((a, b) => a + f(b) * b.pop, 0) / pop;
+      const x = mean((b) => b.x), n = mean((b) => b.n);
+      c = { x, n, pop, r: 1 + Math.sqrt(mean((b) => (b.x - x) ** 2 + (b.n - n) ** 2)) };
+    }
+    out.push([c.x, c.n, c.r, c.pop / (Math.PI * c.r * c.r) / 1500]);
+    left = left.filter((b) => Math.hypot(b.x - c.x, b.n - c.n) >= TOWN_KM);
+  }
+  return out;
+}
+
 // Walker's law: the fraction the sky 45 degrees up toward a town of pop
 // people d km away is brighter than natural
 export const walker = (pop, d) => 0.01 * pop * Math.pow(d, -2.5);
@@ -201,6 +225,11 @@ float townLoss(vec3 d) {
 // the lamps: small warm points on the ground, added to the scene. Each is
 // moved a little toward the eye (same pixel) so the slope it sits on does not
 // cut it; the terrain still hides it behind ridges.
+// Under a valley's fog (inversion.js) hardly any light comes straight through.
+// Most of it scatters and leaves the fog spread about as wide as the fog is
+// deep over the lamp: a town glows from below and shows no points. FOG_OUT is
+// the part of a lamp's light that leaves the fog upward.
+const FOG_OUT = 0.6;
 export const LAMP_VS = `
 attribute vec3 aPos;
 attribute vec2 aLamp;
@@ -210,21 +239,39 @@ uniform vec3 uEye;
 uniform float uK;
 uniform float uScale;
 uniform vec2 uFogK;
+uniform vec4 uMist; // top (km), extinction per km (0: no fog), western limit, pixels per km at 1 km
 varying vec3 vCol;
+varying float vSoft;
+varying vec2 vSeed;
 void main() {
+  vSeed = fract(aPos.xz * 7.31) * 61.0;
   vec3 p = vec3(aPos.x, aPos.y * uExag + 0.012, aPos.z);
   float d = distance(p, uEye);
   gl_Position = uMVP * vec4(mix(p, uEye, 0.006), 1.0);
-  gl_PointSize = uScale * mix(3.2, 1.8, smoothstep(5.0, 60.0, d));
+  float size = uScale * mix(3.2, 1.8, smoothstep(5.0, 60.0, d));
+  float deep = max(uMist.x - aPos.y, 0.0) * smoothstep(uMist.z - 3.0, uMist.z + 3.0, aPos.x);
+  float path = uEye.y > uMist.x * uExag ? min(d, deep * uExag / max((uEye.y - p.y) / d, 0.12)) : d * step(0.001, deep);
+  float through = exp(-uMist.y * path);
+  // in thin haze a lamp is still a point, only a dimmer one
+  vSoft = smoothstep(0.8, 1.0, 1.0 - through);
+  float wide = clamp(2.0 * deep * uMist.w / d, size, 48.0);
+  gl_PointSize = mix(size, wide, vSoft);
+  float spread = size / gl_PointSize;
   // haze takes less from a lamp than from the ground behind it
   float haze = exp(-max(d - uFogK.x, 0.0) * uFogK.y * 0.7);
   vec3 warm = mix(vec3(1.0, 0.66, 0.32), vec3(1.0, 0.86, 0.64), aLamp.y * aLamp.y);
-  vCol = warm * aLamp.x * uK * haze;
+  vCol = warm * aLamp.x * uK * haze * mix(through, ${f(FOG_OUT)}, vSoft) * spread * spread;
 }`;
 
 export const LAMP_FS = `
 varying vec3 vCol;
+varying float vSoft;
+varying vec2 vSeed;
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
-  gl_FragColor = vec4(vCol * (1.0 - smoothstep(0.25, 1.0, r)), 1.0);
+  vec3 col = vCol * (1.0 - smoothstep(0.25 * (1.0 - vSoft), 1.0, r));
+  // thousands of spread lamps add up from less than one step of the screen's
+  // 255 each: round at random, or the glow loses its blue and then its green
+  if (vSoft > 0.01) col = floor(col * 255.0 + fract(sin(dot(gl_FragCoord.xy + vSeed, vec2(12.9898, 78.233))) * 43758.5453)) / 255.0;
+  gl_FragColor = vec4(col, 1.0);
 }`;

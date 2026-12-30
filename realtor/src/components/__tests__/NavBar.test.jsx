@@ -42,6 +42,18 @@ describe('NavBar', () => {
     expect(container.querySelector(`#${button.getAttribute('aria-controls')}`)).toHaveClass('navbar-collapse');
   });
 
+  it('says it is a demo and links back to the site it belongs to', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <NavBar loggedIn={false} user={null} onLoginSuccess={() => {}} onLoginError={() => {}} onSignOut={() => {}} authLoading={false} />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('link', { name: "Mitchell Etzel's site" })).toHaveAttribute('href', '/');
+    // outside the part that folds away on a phone
+    expect(screen.getByText('Demo site. These homes are made up.').closest('.navbar-collapse')).toBeNull();
+    expect(container.querySelector('.navbar-collapse')).not.toBeNull();
+  });
+
   it('renders Google Login button when not logged in', () => {
     render(
       <MemoryRouter>

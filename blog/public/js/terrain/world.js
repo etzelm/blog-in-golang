@@ -18,7 +18,7 @@ import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh, banksMesh, banksAt } from "./water.js";
 import { decodeMilkyWay, galacticFrame, mwStrength } from "./milkyway.js";
-import { decodeLamps, lampPoints, lampSteps, glowSources, glowProfile, lampsOn, glowOn } from "./lights.js";
+import { decodeLamps, lampPoints, lampSteps, glowSources, glowProfile, glowTowns, lampsOn, glowOn } from "./lights.js";
 import { season, matches as landMatches } from "./groundcolor.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
@@ -26,7 +26,8 @@ import { probe, prepare, createRenderer, rendererName } from "./gl.js";
 import { TIERS, FLOOR, budgetMs, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
 import { satBox, satOver } from "./sat.js";
-import { scene as wxScene, dim as wxDim, overDeck, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
+import { createFeed } from "./cloudfeed.js";
+import { ago, scene as wxScene, dim as wxDim, overDeck, toKm, texGeo, curtains, validSnapshot } from "./wx.js";
 import { snowScene, snowGeo, validSnow, CREST_LON as SHADOW_LON } from "./snow.js";
 import { smokeScene, smokeLight, smokeFog, validSmoke, sightFog, sightKm, SMOKY_KM } from "./smoke.js";
 import { fireScene, validFires } from "./fires.js";
@@ -81,6 +82,8 @@ export const WX_REFRESH_MS = 5 * 60000;
 // a weather request that has not answered by then is abandoned (the last good
 // copy stays until it ages out); terrain assets get longer
 export const WX_TIMEOUT_MS = 10000;
+// how long what arrives late takes to show (site.css, world-was)
+export const SOFT_MS = 900;
 export // long work on the main thread gives the page room after this long
 const STEP_MS = 5;
 const ASSET_TIMEOUT_MS = 30000;
@@ -449,10 +452,11 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   }
 
   // the page's shots under this sky (underClouds): the camera eases over to the
-  // new ones. sky: { baseKm, over(x, n) }, or null for no layer to go under
+  // new ones. sky: { baseKm, over(x, n) }, or null for no layer to go under; or a
+  // function that gives this for a shot
   function placeCamera(sky) {
     st.lowSky = sky;
-    const under = (s) => underClouds(s, sky, hAt);
+    const under = (s) => underClouds(s, typeof sky === "function" ? sky(s) : sky, hAt);
     const next = Object.fromEntries(Object.entries(shots).map(([k, s]) => [k, under(s)])), up = climb.map(under);
     const key = JSON.stringify([next, up]);
     if (key === st.placed) return;
@@ -504,13 +508,28 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.w = win.innerWidth;
     st.h = win.innerHeight;
     st.dpr = Math.min(st.dprCap || 3, TIERS[st.tier].dpr, pixelRatio(win.devicePixelRatio, env.coarse), Math.max(1, Math.sqrt(MAX_PIXELS / Math.max(1, st.w * st.h))));
-    canvas.width = Math.round(st.w * st.dpr);
-    canvas.height = Math.round(st.h * st.dpr);
+    const w = Math.round(st.w * st.dpr), h = Math.round(st.h * st.dpr);
+    // setting a size empties the canvas, even the size it has
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      st.empty = true;
+    }
     measure();
     measureLabels();
-    // the canvas is empty now: the next frame does not wait for its turn
+    // the canvas may be empty now: the next frame does not wait for its turn
     st.drawnAt = -1e9;
     st.dirty = true;
+  }
+  // a size that changes after this frame's picture was drawn would show an empty
+  // canvas, a black screen for one frame: draw again before the page is painted
+  function refill() {
+    if (!st.empty || !st.draws || !st.visible || st.lost) return;
+    try {
+      draw(perf.now());
+    } catch (e) {
+      stop("error");
+    }
   }
 
   // the highest summit on screen for a camera, or null
@@ -611,6 +630,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     return { shot, c, L, climbing, sec, ms };
   }
 
+  const solidNow = () => !!st.feed && st.tier > 1 && !st.trip && st.feed.state() === "live";
+
   // The name stands on the drawn sky, which no style sheet knows: --name-sky
   // tells it, so that a contrast check compares the name with what is really
   // behind it (site.css). Read from the drawn pixels, when the sky has changed
@@ -626,6 +647,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
 
   function draw(now) {
     st.draws++;
+    st.empty = false;
     // layout reads first, before this frame writes anything
     const avoid = keepOut();
     const fr = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
@@ -645,16 +667,20 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
     if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
+    // clouds as volumes: they shade the ground and grey the light themselves.
+    // Always as they are now, also while the sun still runs back from another time
+    const vol = W && solidNow() && !inv ? st.feed.frame(L, wallNow(), c.eyeR, st.tier, st.moving) : null;
+    if (vol) L = vol.L;
     // standing in the air that the airport measured, what lies beyond the sight
     // it reported is gone (smoke.js)
     st.sight = st.view && st.view.sight && W ? sightKm(W.visKm) : Infinity;
     if (st.sight < Infinity) fogK = sightFog(st.sight);
     else if (st.view && st.view.sight && st.smokeK > 0) fogK = sightFog(SMOKY_KM);
-    L = tinted(L, (x) => smokeLight(W ? { ...wxDim(x, W, W.baseKm != null ? overDeck(c.eye[1] / c.exag - W.baseKm) : 0), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
+    L = tinted(L, (x) => smokeLight(vol ? { ...x, valley: W.fog } : W ? { ...wxDim(x, W, W.baseKm != null ? overDeck(c.eye[1] / c.exag - W.baseKm) : 0), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
     // the moon at its true size and phase, dimmed by cloud and smoke like the sun
-    const cover = W ? W.cover : 0;
+    const cover = vol ? 1 - vol.beam : W ? W.cover : 0;
     if (st.anim) L = { ...L, ...moonLight(st.sky, cover, st.smokeK) };
     // northern lights: its own additive term in the sky pass (aurora.js)
     if (st.anim && st.aurora) {
@@ -680,10 +706,10 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       st.scale = scale;
       canvas.style.transform = scale < 1 ? `scale(${canvas.width / Math.round(canvas.width * scale)}, ${canvas.height / Math.round(canvas.height * scale)})` : "";
     }
-    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, starRot: c.starRot, starLim: st.view && cover >= 0.99 ? -9 : c.starLim - (L.auroraKm ? 1.5 * L.aurora[0] : 0), starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind), baseKm: W && W.baseKm != null && cover > 0.5 ? W.baseKm : 99 } : null }, L);
+    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, clouds: vol && vol.clouds, starRot: c.starRot, starLim: st.view && cover >= 0.99 ? -9 : c.starLim - (L.auroraKm ? 1.5 * L.aurora[0] : 0), starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind), baseKm: W && W.baseKm != null && cover > 0.5 ? W.baseKm : 99 } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
-    nameSky(scale, ink, [ink, Math.floor(ms / 300000), atmosphere.busy(), W && W.cover, st.smokeK, st.w, st.h].join());
+    nameSky(scale, ink, [ink, Math.floor(ms / 300000), atmosphere.busy(), vol ? vol.scan : W && W.cover, st.smokeK, st.w, st.h].join());
     const shown = st.ink && st.ink[0] === ink ? st.ink[1] : ink;
     if (root.dataset.worldInk !== shown) set("worldInk", shown);
     if (st.anim) {
@@ -842,6 +868,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
           st.dprCap = 1;
           st.probe = [];
           resize();
+          refill();
           set("worldQuality", "1x");
           return loop(true);
         }
@@ -988,6 +1015,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // with a reason of its own: the browser's keeps the call stack, and with it
     // this whole scene, for as long as the page is kept
     if (gone) gone.abort("gone");
+    if (st.feed) st.feed.stop();
     st.timer = 0;
     st.raf = 0;
     st.lost = true;
@@ -999,6 +1027,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     } catch (e) { /* context already gone */ }
     set("worldReason", reason);
     canvas.remove();
+    if (was) was.remove();
+    was = null;
     wxStop();
     if (detailAbort) detailAbort.abort("gone");
     if (ltObs) ltObs.disconnect();
@@ -1016,6 +1046,36 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     ro.disconnect();
   }
 
+  // what arrives after the scene is up (the first weather, the finer ground, the
+  // land cover) can change the whole view at once. The view as it was is laid over
+  // the scene and fades out (site.css, world-was), so the change is a slow one. A
+  // second arrival meanwhile starts from what is on the screen then
+  let was = null;
+  function soften() {
+    if (st.lost || !st.visible || root.dataset.world !== "live" || (freeze && !freeze.animate) || st.trip) return;
+    const next = doc.createElement("canvas");
+    const c = next.getContext("2d");
+    if (!c) return;
+    next.className = "world-canvas world-was";
+    next.setAttribute("aria-hidden", "true");
+    // at the size of the page's pixels: enough for a fade, light on a phone
+    next.width = st.w;
+    next.height = st.h;
+    draw(perf.now());
+    const w = Math.round(canvas.width * st.scale), h = Math.round(canvas.height * st.scale);
+    c.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, st.w, st.h);
+    if (was) {
+      c.globalAlpha = Number(win.getComputedStyle(was).opacity);
+      c.drawImage(was, 0, 0);
+      was.remove();
+    }
+    was = next;
+    canvas.after(next);
+    later(() => {
+      next.remove();
+      if (was === next) was = null;
+    }, SOFT_MS + 100);
+  }
   const onScroll = () => { st.handAt = perf.now(); kick(); };
   const onResize = () => { resize(); loop(); };
   // WebKit repeats the last pointer position after a layout or a scroll: only a
@@ -1338,6 +1398,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (st.lost) return;
       st.lampGrid = decodeLamps(buf);
       st.sources = glowSources(st.lampGrid, wideT.lon0, wideT.lat0);
+      st.towns = glowTowns(st.sources);
       drapeLamps();
     }).catch(() => {});
   }
@@ -1388,7 +1449,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       const x = c.eye[0];
       const n = -c.eye[2];
       if (!st.town || Math.hypot(x - st.town.x, n - st.town.n) > 0.5) st.town = { x, n, az: glowProfile(st.sources, x, n) };
-      town = { k, az: st.town.az };
+      town = { k, az: st.town.az, over: st.towns };
     }
     const seen = town ? (k * Math.max(...town.az)).toFixed(2) : "0.00";
     if (root.dataset.worldSkyGlow !== seen) set("worldSkyGlow", seen);
@@ -1410,6 +1471,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     showLand();
     // a lower tier drops the extra geometry and the big maps at once
     if (t < 2) clearForest();
+    if (st.feed && t < 2) st.feed.stop();
     if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
       renderer.setFine(null);
       renderer.setRoute(ribbon(p3, ROUTE_W));
@@ -1424,6 +1486,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     else loadDetail();
     if (!TIERS[t].milkyWay && st.mwReq) { renderer.setMilkyWay(null); st.mw = false; st.mwReq = false; }
+    refill();
     kick();
   }
   st.setTier = setTier;
@@ -1465,6 +1528,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const m = await build(t);
     const town = townT && { t: townT, mesh: await build(townT) };
     if (st.lost) return;
+    soften();
     coreT = t;
     renderer.setGrid("core", t, m, EXAG, town);
     townGround = townT;
@@ -1684,6 +1748,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       return r.blob();
     }).then((b) => win.createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none" })).then((img) => {
       if (st.lost || !landMatches(img)) return;
+      soften();
       renderer.setLand({ img, season: season(wallNow()) });
       if (img.close) img.close();
       st.land = true;
@@ -1706,6 +1771,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const momentNow = () => (st.trip ? st.trip.ms : wallNow());
   // applyWx never throws out: a snapshot the scene cannot use (or weather
   // programs that do not compile) turns weather off for this page view
+  // the cloud grid: only where volumes are drawn, only for now
+  if (wxOn && root.dataset.worldVolumes !== "0") st.feed = createFeed({ win, renderer, later, ground: hAt, url: root.dataset.worldCloudsSrc || "/api/clouds", before: () => soften(), onChange: () => { set("worldCloudVolumes", st.feed.state()); applyWx(); kick(); } });
   function applyWx() {
     try {
       showWx();
@@ -1732,7 +1799,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // no copy yet and the request failed: unavailable (not "loading" forever)
     const past = st.trip && st.trip.snap;
     const snap = past || st.snap || (st.wxFailed ? WX_UNAVAILABLE : null);
-    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow() });
+    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow(), solid: solidNow() ? st.feed.line(wallNow(), ago) : "" });
     const was = st.wx;
     st.wx = wx;
     // snow on the ground (data-world-snow="0" keeps the fixed line)
@@ -1766,14 +1833,14 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     set("worldFires", fi.state);
     set("worldFireCount", String(fi.count));
     // a valley inversion (data-world-inversion="0" turns it off)
-    // a layer whose height nobody measured is not drawn from above, so there is
-    // nothing to go under
-    placeCamera(wx.active && wx.cover > 0 && wx.baseKm != null && !wx.floor
-      ? { baseKm: wx.baseKm, over: wx.sat ? satOver(wx.satField, satBox(wx.satField, wideT.lon0, wideT.lat0)) : () => wx.cover } : null);
     const iv = inversionScene(snap, { enabled: wx.active && root.dataset.worldInversion !== "0", mode: clockMode() });
     const ivWas = st.inv;
     st.inv = iv;
     set("worldInversionState", iv.state);
+    // volumes know their base over each place. Of the sheet, a layer whose height
+    // nobody measured is not drawn from above, so there is nothing to go under
+    placeCamera(wx.active && solidNow() && !(iv.sigma > 0) ? st.feed.sky() : wx.active && wx.cover > 0 && wx.baseKm != null && !wx.floor
+      ? { baseKm: wx.baseKm, over: wx.sat ? satOver(wx.satField, satBox(wx.satField, wideT.lon0, wideT.lat0)) : () => wx.cover } : null);
     renderer.setInversion(iv.sigma > 0 ? { west: toKm(CREST_LON, wideT.lat0, wideT.lon0, wideT.lat0)[0] } : null);
     const wa = showWater(snap);
     // northern lights, only with live weather: without it the cloud over them is
@@ -1870,11 +1937,15 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
         // a snapshot the client cannot use counts as a failed request: the
         // last good copy stays until it ages out
         if (!v) throw new Error("invalid weather snapshot");
+        if (!st.snap) soften();
         st.snap = v;
         // age by our own monotonic clock as well as the server's
         st.snapAt = perf.now();
         st.wxFailed = false;
         applyWx();
+        // a reader who stopped at three pictures on the way has had this page's
+        // weight already: the sheet stays (home-weight.test.js)
+        if (st.feed && st.tier > 1 && doc.querySelectorAll(".vista[data-near]").length < 3) st.feed.ask();
         wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
       })
       .catch(() => {

@@ -263,3 +263,27 @@ func TestFixtureErrorsAreUnavailable(t *testing.T) {
 		t.Errorf("fixture miss: %v", err)
 	}
 }
+
+func TestArticleTexts(t *testing.T) {
+	f := fakeDynamo(t, threeArticles())
+	obs := recordObservations(t)
+	texts, err := ArticleTexts(context.Background())
+	if err != nil || len(texts) != 3 || texts[0].PostID != 5 || texts[0].HTMLHold != "<p>Five</p>" {
+		t.Fatalf("texts %+v err %v", texts, err)
+	}
+	if o := obs(); len(o) != 1 || o[0] != (observation{"scan_texts", "ok"}) {
+		t.Errorf("observations %v", o)
+	}
+	// the panels still come without the text
+	if p, err := ArticlePanels(context.Background()); err != nil || p[0].HTMLHold != "" {
+		t.Errorf("panels carry the text: %+v %v", p, err)
+	}
+	f.SetMode(ddbfake.Error500, 0)
+	if _, err := ArticleTexts(context.Background()); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("outage: err %v", err)
+	}
+	t.Setenv(ArticlesFixtureEnv, filepath.Join(t.TempDir(), "missing.json"))
+	if _, err := ArticleTexts(context.Background()); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("fixture: err %v", err)
+	}
+}

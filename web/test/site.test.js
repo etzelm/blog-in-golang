@@ -4,7 +4,7 @@ window.__SITE_NO_AUTO_INIT__ = true;
 const site = await import("../../blog/public/js/site.js");
 const {
   currentTheme, setTheme, toggleTheme, initTheme, initMenu, initReveal, progressValue, initProgress,
-  slugify, initToc, copyText, initCopy, initSliders, matches, escapeHTML, parsePosts, initPalette,
+  slugify, initToc, copyText, initCopy, initSliders, matches, inText, escapeHTML, parsePosts, initPalette,
   PALETTE_ITEMS, init, revealRadius, centerOf,
 } = site;
 
@@ -671,6 +671,13 @@ describe("sliders", () => {
     expect(s.label.textContent).toBe("2 / 3");
   });
 
+  it("shows the next slide when a slide is clicked, as the article says", () => {
+    const { doc, track } = slider(2);
+    const [s] = initSliders(doc, makeWin());
+    track.querySelector(".slider__slide").click();
+    expect(s.label.textContent).toBe("2 / 2");
+  });
+
   it("uses auto behavior for reduced motion", () => {
     const { doc, track } = slider(2);
     const [s] = initSliders(doc, makeWin({ matchMedia: media({ [REDUCE]: true }) }));
@@ -706,6 +713,25 @@ describe("palette helpers", () => {
     expect(matches(it1, "GIT etzelm")).toBe(true);
     expect(matches(it1, "git zzz")).toBe(false);
     expect(matches({ title: "Posts", group: "Pages" }, "pages posts")).toBe(true);
+    expect(matches({ title: "Résumé", group: "Pages" }, "resume")).toBe(true);
+    expect(matches({ title: "Résumé", group: "Pages" }, "RÉSUMÉ")).toBe(true);
+  });
+
+  it("inText finds entries by the start of their words", () => {
+    const entries = [
+      { title: "A post", href: "/article/5", words: "terraform modules c++" },
+      { title: "A job", href: "/#job-0", words: "terraform kubernetes graphs" },
+    ];
+    const titles = (q) => inText(entries, q).map((e) => e.title);
+    expect(titles("Terraform")).toEqual(["A post", "A job"]);
+    expect(titles("terra kube")).toEqual(["A job"]);
+    expect(titles("c++")).toEqual(["A post"]);
+    expect(titles("form")).toEqual([]); // inside a word is not a match
+    expect(titles("t")).toEqual([]);
+    expect(titles("")).toEqual([]);
+    expect(titles(undefined)).toEqual([]);
+    expect(inText(entries, "modules")).toEqual([{ group: "In the text", title: "A post", hint: "/article/5", href: "/article/5", icon: "post" }]);
+    expect(inText(entries, "graphs")[0].icon).toBe("page");
   });
 
   it("escapeHTML escapes & < > and quotes", () => {
@@ -790,6 +816,60 @@ describe("palette", () => {
     doc.querySelector("[data-palette-open]").click();
     await tick();
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for the words at the first letter, once, and lists text matches after the titles", async () => {
+    const entries = [
+      { title: "Post One", href: "/posts/p1", words: "one terraform" },
+      { title: "A job", href: "/#job-0", words: "terraform" },
+    ];
+    const fetch = vi.fn((url) => Promise.resolve(url === "/posts"
+      ? { ok: true, text: () => Promise.resolve('<h2 class="post-title"><a href="/posts/p1">Post One</a></h2>') }
+      : { ok: true, json: () => Promise.resolve({ entries }) }));
+    const { api, input, list, win } = setup({ win: { fetch } });
+    const type = async (q) => { input.value = q; input.dispatchEvent(new Event("input")); await tick(); };
+    api.open();
+    await tick();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await type("terraform");
+    expect(fetch).toHaveBeenLastCalledWith("/search.json", { credentials: "same-origin" });
+    expect(textOf(list)).toEqual(["Post One", "A job"]);
+    expect(list.querySelector(".palette-group").textContent).toBe("In the text");
+    await type("one"); // found by its title: listed once
+    expect(textOf(list)).toEqual(["Post One"]);
+    expect(list.querySelector(".palette-group").textContent).toBe("Posts");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await type("terraform");
+    key(input, "ArrowDown");
+    key(input, "Enter");
+    expect(win.location.assign).toHaveBeenCalledWith("/#job-0");
+  });
+
+  it("words that come after the box is closed do not redraw it", async () => {
+    let resolve;
+    const fetch = vi.fn((url) => (url === "/posts" ? Promise.resolve({ ok: false }) : new Promise((r) => { resolve = r; })));
+    const { api, dialog, input, list } = setup({ win: { fetch } });
+    api.open();
+    input.value = "terraform";
+    input.dispatchEvent(new Event("input"));
+    dialog.close();
+    const before = list.innerHTML;
+    resolve({ ok: true, json: () => Promise.resolve({ entries: [{ title: "A job", href: "/#job-0", words: "terraform" }] }) });
+    await tick();
+    expect(list.innerHTML).toBe(before);
+    expect(await api.loadTexts()).toHaveLength(1);
+  });
+
+  it("titles are still found when the words do not come", async () => {
+    for (const answer of [() => Promise.resolve({ ok: false }), () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }), () => Promise.reject(new Error("offline"))]) {
+      const { api, input, list } = setup({ win: { fetch: vi.fn(answer) } });
+      api.open();
+      input.value = "github";
+      input.dispatchEvent(new Event("input"));
+      await tick();
+      expect(textOf(list)).toEqual(["GitHub"]);
+      expect(await api.loadTexts()).toEqual([]);
+    }
   });
 
   it("does not re-render posts if the dialog closed before the fetch finished", async () => {
