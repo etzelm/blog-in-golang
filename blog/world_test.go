@@ -261,8 +261,21 @@ func TestWorldHeroStillIsEagerAndVistasAreLazy(t *testing.T) {
 		}
 		// a browser with scripts on must see no picture before theme-init.js has
 		// put in the one for the light over Bend now: the page may be an old copy
-		if !strings.Contains(s, `<noscript><picture>`) || !strings.HasSuffix(s, `</picture></noscript><bend-still></bend-still></div>`) {
-			t.Errorf("a still's pictures must wait in <noscript> for <bend-still>: %s", s)
+		plain, bend, _ := strings.Cut(s, `</picture></noscript><bend-still`)
+		if !strings.Contains(plain, `<noscript><picture>`) || !strings.HasSuffix(bend, `></bend-still></div>`) || strings.Contains(bend, "<img") {
+			t.Errorf("a still's pictures must wait in <noscript>, and <bend-still> bring its own: %s", s)
+		}
+		// both have the same four files
+		for _, size := range []string{"narrow", "wide"} {
+			for _, by := range []string{"light", "dark"} {
+				m := regexp.MustCompile(` ` + size + `-` + by + `="([^"]+-` + size + `-` + by + `\.avif\?v=[0-9a-f]{10})"`).FindStringSubmatch(bend)
+				if m == nil || !strings.Contains(plain, `srcset="`+m[1]+`"`) {
+					t.Errorf("<bend-still> lacks the %s %s file of the picture: %s", size, by, s)
+				}
+			}
+		}
+		if strings.Contains(bend, " eager") != strings.Contains(plain, `fetchpriority="high"`) {
+			t.Errorf("the hero's still, and only that, is asked for at once: %s", s)
 		}
 	}
 }

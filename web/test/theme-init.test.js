@@ -223,7 +223,8 @@ describe("theme-init.js", () => {
     const still = (s) => about.split('{{- define "still" -}}')[1].split("{{- end -}}")[0]
       .replace(/\{\{- \/\*[\s\S]*?\*\/ -\}\}/, "")
       .replace(/\{\{ asset \(printf "([^"]+)" \.S\) \}\}/g, (_, path) => path.replace("%s", s))
-      .replace(/\{\{ asset "([^"]+)" \}\}/g, "$1").replace(/\{\{[^}]*\}\}/g, "");
+      .replace(/\{\{ asset "([^"]+)" \}\}/g, "$1")
+      .replace(/\{\{ if \.Eager \}\}(.*?)(?:\{\{ else \}\}(.*?))?\{\{ end \}\}/g, (_, yes, no = "") => (s === "hero" ? yes : no));
     const open = async (theme, time, html = still("hero")) => {
       vi.useFakeTimers({ now: Date.parse(time), toFake: ["Date"] });
       let tag;
@@ -231,7 +232,7 @@ describe("theme-init.js", () => {
       const root = await run({ stored: theme });
       document.body.innerHTML = html.replaceAll("bend-still", tag);
       vi.useRealTimers();
-      return { by: root.dataset.still, sources: [...document.querySelectorAll(".still > picture > source")].map((s) => [s.media, s.getAttribute("srcset")]), img: document.querySelector(".still > picture > img") };
+      return { by: root.dataset.still, plain: html.match(/<img[^>]*>/)[0], sources: [...document.querySelectorAll(".still > picture > source")].map((s) => [s.media, s.getAttribute("srcset")]), img: document.querySelector(".still > picture > img") };
     };
     afterEach(() => { document.body.innerHTML = ""; });
 
@@ -246,9 +247,19 @@ describe("theme-init.js", () => {
       const p = await open(theme, time);
       expect(p.by).toBe(want);
       // one picture for phones and one for the rest, and nothing that could load the other
-      expect(p.sources).toEqual([["(max-width: 760px)", `/public/terrain/stills/hero-narrow-${want}.avif`], ["all", `/public/terrain/stills/hero-wide-${want}.avif`]]);
+      expect(p.sources).toEqual([["(max-width: 760px)", `/public/terrain/stills/hero-narrow-${want}.avif`], ["", `/public/terrain/stills/hero-wide-${want}.avif`]]);
       expect(p.img.getAttribute("src")).toBe(want === "dark" ? "/public/terrain/stills/hero-wide-dark.webp" : null);
       expect(document.documentElement.dataset.theme).toBe(theme);
+    });
+
+    it("is the picture that visitors without scripts get: the hero's at once, the others when they are near", async () => {
+      for (const s of ["hero", "about"]) {
+        const { img, plain } = await open("dark", "2026-12-31T06:00:00Z", still(s));
+        const attrs = (el) => [...el.attributes].map((a) => `${a.name}=${a.value}`).sort();
+        document.body.innerHTML = plain;
+        expect(attrs(img)).toEqual(attrs(document.body.firstChild));
+        expect(img.getAttribute("loading")).toBe(s === "hero" ? null : "lazy");
+      }
     });
 
     it("is the only picture in the page that a browser with scripts can see", () => {

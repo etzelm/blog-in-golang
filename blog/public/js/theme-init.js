@@ -41,16 +41,24 @@
       // the parser calls this on the spot, before it reads on: the first picture
       // the page asks for is the right one
       connectedCallback() {
-        var box = document.createElement("template");
-        box.innerHTML = this.previousElementSibling.textContent;
-        box.content.querySelectorAll("source").forEach(function (s) {
-          if (s.dataset.theme === still) s.media = s.dataset.media;
-          else s.remove();
+        var el = this, p = document.createElement("picture"), img = document.createElement("img");
+        ["narrow", "wide"].forEach(function (size) {
+          var s = document.createElement("source");
+          if (size === "narrow") s.media = "(max-width: 760px)";
+          s.type = "image/avif";
+          s.srcset = el.getAttribute(size + "-" + still);
+          p.append(s);
         });
+        var set = { width: 1600, height: 900, alt: "", decoding: "async" };
+        // the hero's at once, the others when they are near
+        if (el.hasAttribute("eager")) set.fetchpriority = "high";
+        else set.loading = "lazy";
+        for (var k in set) img.setAttribute(k, set[k]);
+        p.append(img);
         // the picture for browsers without AVIF shows the night: by day they get
         // the plain sky (site.css)
-        if (still === "light") box.content.querySelector("img").removeAttribute("src");
-        this.replaceWith(box.content);
+        if (still === "dark") img.src = el.getAttribute("other");
+        el.replaceWith(p);
       }
     });
   }
