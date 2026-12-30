@@ -31,7 +31,7 @@ func TestContactSumThatChangedWhileThePageWasOpen(t *testing.T) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
-		robot, name := strings.Contains(w.Body.String(), "be a robot please"), strings.Contains(w.Body.String(), "alphanumeric")
+		robot, name := strings.Contains(w.Body.String(), "be a robot please"), strings.Contains(w.Body.String(), "Name can have")
 		if robot == name {
 			t.Fatalf("answer %d: %d %s", answer, w.Code, w.Body.String())
 		}

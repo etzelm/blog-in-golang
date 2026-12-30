@@ -414,7 +414,7 @@ func TestContactResponse_InvalidFormData(t *testing.T) {
 				"number":  {strconv.Itoa(testRandomOne + testRandomTwo)},
 			},
 			expectedStatus: http.StatusUnauthorized,
-			expectedBody:   "Error Message: Name should contain only alphanumeric characters",
+			expectedBody:   "Error Message: Name can have letters",
 		},
 	}
 
