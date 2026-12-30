@@ -50,6 +50,20 @@ test.describe("contact form", () => {
     expect(posts).toEqual([]);
   });
 
+  test("a long email address is not cut off", async ({ page }) => {
+    await page.goto("/contact");
+    const box = page.locator("#cEmail");
+    // 254 characters is the longest address that mail can carry
+    const longest = `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.com`;
+    expect(longest).toHaveLength(254);
+    for (const address of ["firstname.lastname@engineering.example-company.com", longest]) {
+      await box.fill("");
+      await box.pressSequentially(address);
+      await expect(box).toHaveValue(address);
+      expect(await box.evaluate((e) => e.checkValidity()), address).toBe(true);
+    }
+  });
+
   test("a wrong captcha reaches the server and gets the 401 page", async ({ page, allowFailure }) => {
     allowFailure("/contact");
     await page.goto("/contact");

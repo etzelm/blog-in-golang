@@ -16,11 +16,13 @@ import (
 
 // The contact form took only a to z, numbers and spaces: José, Anne-Marie and
 // O'Brien were told that their name is wrong. What is sent goes to a stand-in
-// for the database here, which shows what would be stored.
+// for the database here, which shows what would be stored, the longest address
+// that mail can carry (254 characters) included.
 func TestContactNames(t *testing.T) {
 	silenceLogrus(t)
 	useFakeDynamo(t, nil)
-	var stored string
+	var stored, email string
+	longest := strings.Repeat("a", 64) + "@" + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 57) + ".com"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			TableName string
@@ -37,6 +39,9 @@ func TestContactNames(t *testing.T) {
 			if strings.EqualFold(k, "name") {
 				stored = v["S"]
 			}
+			if strings.EqualFold(k, "email") {
+				email = v["S"]
+			}
 		}
 		_, _ = w.Write([]byte("{}"))
 	}))
@@ -47,7 +52,7 @@ func TestContactNames(t *testing.T) {
 	router.POST("/contact", ContactResponse(&one, &two))
 	send := func(name string) (int, string) {
 		stored = ""
-		form := url.Values{"name": {name}, "email": {"a@example.com"}, "message": {"m"}, "robot": {"1"}, "number": {"8"}}
+		form := url.Values{"name": {name}, "email": {longest}, "message": {"m"}, "robot": {"1"}, "number": {"8"}}
 		req := httptest.NewRequest(http.MethodPost, "/contact", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
@@ -59,8 +64,8 @@ func TestContactNames(t *testing.T) {
 		"Jane Doe", "R2 D2", "Anne-Marie", "José", "Jose\u0301", "O'Brien", "O’Brien", "'t Hooft", "李雷", "李　雷", "J. Doe",
 		"Σωκράτης", "Юлия Нагибина", "محمد علي", "ශ්\u200dරී", "Nguyễn Thị Ánh",
 	} {
-		if code, body := send(name); code != http.StatusOK || stored != name {
-			t.Errorf("%q: %d %s, stored as %q", name, code, body, stored)
+		if code, body := send(name); code != http.StatusOK || stored != name || email != longest {
+			t.Errorf("%q: %d %s, stored as %q with email %q", name, code, body, stored, email)
 		}
 	}
 	for _, name := range []string{
