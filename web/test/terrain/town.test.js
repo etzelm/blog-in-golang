@@ -176,7 +176,7 @@ describe("the buildings", () => {
     expect(town.houses(...BEND, 0.5, flat, whole)).toEqual({ homes: whole, asked: false });
     expect([0.0001, 40, 1e4].map(T.houseKeep)).toEqual([0, expect.closeTo(0.0444, 3), 1]);
   });
-  it("are asked for a few blocks at a time, and only once the header is in", async () => {
+  it("are asked for together, up to a limit, and only once the header is in", async () => {
     let most = 0, on = 0;
     const slow = async (a, b) => { most = Math.max(most, ++on); await wait(); on--; return read(a, b); };
     const arrived = vi.fn();
@@ -184,10 +184,11 @@ describe("the buildings", () => {
     expect(town.houses(...BEND, 1, flat, null)).toEqual({ homes: null, asked: true });
     expect(town.houses(...BEND, 0, flat, null)).toEqual({ homes: null, asked: false });
     await town.open;
-    for (let k = 0; k < 12; k++) town.houses(BEND[0] - 6 + k, BEND[1], 1, flat, null);
+    for (let k = 0; k < 400; k++) town.houses(BEND[0] - 10 + (k % 20), BEND[1] - 10 + Math.floor(k / 20), 1, flat, null);
     expect(town.idle()).toBe(false);
     while (!town.idle()) await wait();
-    expect(most).toBeLessThanOrEqual(3);
+    expect(most).toBeGreaterThan(10);
+    expect(most).toBeLessThanOrEqual(T.ROOM);
     expect(arrived.mock.calls.length).toBeGreaterThan(2);
   });
   it("are none off the map, where nobody built, or when their bytes do not come", async () => {

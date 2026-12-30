@@ -255,6 +255,10 @@ export const METAL = 8;
 // tens of thousands of objects would weigh several times as much
 const KEPT = ["x", "y", "dir", "long", "deep", "wall", "rise", "roof"];
 
+// as many pieces of the file as are asked for together. Many: most are smaller
+// than the headers of a request, and neighbours travel as one (ranged.js)
+export const ROOM = 40;
+
 // createTown reads the buildings of the tiles (size km a side) that a view
 // shows. read(from, to): a promise of those bytes; arrived(): called when more
 // came in
@@ -290,7 +294,7 @@ export function createTown(read, size, arrived = () => {}) {
   // on its way. data holds HOUSE_STRIDE bytes each: x, height, z (km) as
   // floats, then half length and half depth (0.2 m), wall (0.25 m), roof rise
   // (0.05 m), direction (half turn / 255), seed, rank, roof colour
-  function houses(ti, tj, keep, height, was, room = 3) {
+  function houses(ti, tj, keep, height, was, room = ROOM) {
     const want = Math.ceil(keep * CLASSES.length);
     if (!head) return { homes: was, asked: want > 0 };
     let have = was ? was.have : 0;

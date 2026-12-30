@@ -24,8 +24,8 @@ export const STRIDE = 20;
 // once. The lowest tier has no trees.
 export const FOREST = {
   1: null,
-  2: { area: 16, max: 60000, ask: 3 },
-  3: { area: 7, max: 110000, ask: 4 },
+  2: { area: 16, max: 60000, ask: 6 },
+  3: { area: 7, max: 110000, ask: 6 },
 };
 // and never farther than this, whatever the screen
 export const REACH_KM = 36;

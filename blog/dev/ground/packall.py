@@ -6,9 +6,9 @@ CAMS=[tuple(c) for c in json.load(open(W+(sys.argv[1] if len(sys.argv)>1 else 'c
 def need(px=2560,area=6):
   # per 1.28 km tile: the finest cell (km) any camera asks for on a screen px wide
   X=X0+(np.arange(40)+.5)*1.28; N=N0+(np.arange(32)+.5)*1.28; XX,NN=np.meshgrid(X,N); out=np.full(XX.shape,9.)
-  for x,n,alt,lx,ln,f in CAMS:
+  for x,n,alt,lx,ln,f,*w in CAMS:   # w: a lookout, drawn less often and mostly at night, is packed for a smaller screen
     d=np.hypot(XX-x,NN-n); near=np.maximum(.3,d-.9); az=np.degrees(np.arctan2(XX-x,NN-n)-math.atan2(lx-x,ln-n)); az=np.abs((az+180)%360-180); vis=(az<f/2+15)|(d<2.5)
-    k=px/2/math.tan(math.radians(f/2)); up=max(.25,alt-1.1*1.25); s=np.maximum(.06,up/np.hypot(d,up)); size=np.sqrt(area/s)*near/k; tr=.018*k/near; size=np.where(vis&(tr>.9),size,9); out=np.minimum(out,size)
+    k=(w[0] if w else px)/2/math.tan(math.radians(f/2)); up=max(.25,alt-1.1*1.25); s=np.maximum(.06,up/np.hypot(d,up)); size=np.sqrt(area/s)*near/k; tr=.018*k/near; size=np.where(vis&(tr>.9),size,9); out=np.minimum(out,size)
   return out
 if __name__=='__main__':
   a=np.load(W+'all.npy'); x,n,h,ar,kind=a[:,0],a[:,1],a[:,2],a[:,3],a[:,4].astype('i8')
