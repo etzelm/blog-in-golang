@@ -110,6 +110,7 @@ https://mitchelletzel.com/public/terrain/terrain-small.bin
 https://mitchelletzel.com/public/terrain/terrain-wide-small.bin
 https://mitchelletzel.com/public/terrain/terrain-wide.bin
 https://mitchelletzel.com/public/terrain/water.bin
+https://mitchelletzel.com/public/terrain/river.bin
 https://mitchelletzel.com/public/terrain/lights.bin
 https://mitchelletzel.com/public/terrain/ground.webp
 https://mitchelletzel.com/public/terrain/ground-small.webp

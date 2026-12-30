@@ -110,6 +110,7 @@ http://$STUDIO_ADDR:85/public/terrain/terrain-small.bin
 http://$STUDIO_ADDR:85/public/terrain/terrain-wide-small.bin
 http://$STUDIO_ADDR:85/public/terrain/terrain-wide.bin
 http://$STUDIO_ADDR:85/public/terrain/water.bin
+http://$STUDIO_ADDR:85/public/terrain/river.bin
 http://$STUDIO_ADDR:85/public/terrain/lights.bin
 http://$STUDIO_ADDR:85/public/terrain/ground.webp
 http://$STUDIO_ADDR:85/public/terrain/ground-small.webp

@@ -345,7 +345,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // compiled when the asset arrives; rivers are replaced when a finer grid
   // lands under them
   function waterProgs() {
-    if (!water) water = { lake: late("lake"), river: late("river"), lakes: null, rivers: null };
+    if (!water) water = { lake: late("lake"), river: late("river"), lakes: null, banks: null, rivers: null };
     return water;
   }
   const meshOf = (m) => ({ vbo: buffer(gl, gl.ARRAY_BUFFER, m.verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.idx), count: m.count });
@@ -370,8 +370,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   }
 
   function drawWater(f, L) {
-    for (const kind of ["lake", "river"]) {
-      const m = water[kind === "lake" ? "lakes" : "rivers"];
+    for (const [kind, which] of [["lake", "lakes"], ["lake", "banks"], ["river", "rivers"]]) {
+      const m = water[which];
       if (!m) continue;
       const p = water[kind];
       const u = p.u;

@@ -15,7 +15,7 @@ import { moonLight } from "./moon.js";
 import { animPlan, paceMs, due, moveScale, sceneMs, readout, effects, angle, WIND, TIME_MODES } from "./anim.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
-import { decodeWater, lakeMesh, riverMesh } from "./water.js";
+import { decodeWater, lakeMesh, riverMesh, banksMesh, banksAt } from "./water.js";
 import { decodeMilkyWay, galacticFrame, mwStrength } from "./milkyway.js";
 import { decodeLamps, lampPoints, lampSteps, glowSources, glowProfile, lampsOn, glowOn } from "./lights.js";
 import { season, matches as landMatches } from "./groundcolor.js";
@@ -1295,6 +1295,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   // finest grid loaded and follow it when a finer one lands. No asset, or a
   // bad one: no water, the rest of the scene carries on.
   let water = null;
+  let banks = null;
   let riverSegs = null;
   const newGround = (h) => {
     st.ground = h;
@@ -1307,7 +1308,8 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
   };
   const drapeRivers = () => {
     if (!water) return;
-    const m = riverMesh(water, st.ground);
+    const m = riverMesh(water, st.ground, undefined, banks && banksAt(banks));
+    if (banks) renderer.setWater("banks", banksMesh(banks, st.ground));
     riverSegs = m.segs;
     renderer.setWater("rivers", m);
     // a new mesh is plain: give it the gauges' looks again
@@ -1349,6 +1351,19 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
     set("worldIceLakes", String(lakes ? lakes.frozen : 0));
     return { changed: r || l, lines: [live.line, lakes ? iceLine(lakes, live.temps) : ""].filter(Boolean) };
   }
+  // the banks of the river through Bend and the small ponds (data-world-river):
+  // without them the river is a line of one width
+  function loadBanks() {
+    if (small || !root.dataset.worldRiver) return;
+    get(root.dataset.worldRiver).then((buf) => {
+      if (st.lost) return;
+      banks = decodeWater(buf);
+      drapeRivers();
+      if (renderer.oom()) return stop("gpu-oom");
+      set("worldBanks", String(banks.lakes.length));
+      kick();
+    }).catch(() => {});
+  }
   function loadWater() {
     if (!root.dataset.worldWater) return;
     get(root.dataset.worldWater).then((buf) => {
@@ -1359,6 +1374,7 @@ export async function start(root, win = window, timeMode = "now", page = {}) {
       if (renderer.oom()) return stop("gpu-oom");
       set("worldLakes", String(water.lakes.length));
       set("worldRivers", String(water.rivers.length));
+      loadBanks();
       applyWx();
       kick();
     }).catch(() => {});

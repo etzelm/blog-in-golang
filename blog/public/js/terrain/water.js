@@ -86,6 +86,36 @@ export function lakeMesh(w) {
   return { verts, idx: w.idx, count: w.idx.length };
 }
 
+// the banks of the Deschutes round Bend and the small ponds (river.bin, the
+// same format; blog/dev/ground/river.py) as one mesh like the lakes': a shape
+// marked DRAPED follows the ground, one marked LOWEST is flat at the lowest
+// ground of its shore
+const DRAPED = 65535, LOWEST = 65534;
+// what the river lies under its drawn ground, km: the grid is coarser than it
+const LIFT = 0.002;
+export function banksMesh(w, height) {
+  const m = lakeMesh(w);
+  const y = (k) => (height(w.xy[2 * k] / 1000, w.xy[2 * k + 1] / 1000) ?? 0) / 1000;
+  for (const l of w.lakes) {
+    if (l.heightM < LOWEST) continue;
+    const ys = Array.from({ length: l.nv }, (_, i) => y(l.v0 + i));
+    const low = l.heightM === LOWEST ? ys.reduce((a, b) => Math.min(a, b), Infinity) : null;
+    for (let i = 0; i < l.nv; i++) m.verts[3 * (l.v0 + i) + 1] = (low ?? ys[i]) + LIFT;
+  }
+  return m;
+}
+// where those banks are, by squares of BANK_KM: there a river's line is only
+// drawn while the banks are too close together to see
+const BANK_KM = 0.1;
+const bankKey = (x, n) => `${Math.floor(x / BANK_KM)},${Math.floor(n / BANK_KM)}`;
+export function banksAt(w) {
+  const s = new Set();
+  for (const l of w.lakes) {
+    if (l.heightM === DRAPED) for (let k = l.v0; k < l.v0 + l.nv; k++) s.add(bankKey(w.xy[2 * k] / 1000, w.xy[2 * k + 1] / 1000));
+  }
+  return s;
+}
+
 // how wide the rivers are on the ground, km. The asset has no widths: these are
 // rounded estimates, not surveyed
 export const RIVER_KM = { "Deschutes River": 0.03, "McKenzie River": 0.03, "Metolius River": 0.025, "Little Deschutes River": 0.015, "Whychus Creek": 0.009, "Tumalo Creek": 0.009, "Paulina Creek": 0.005 };
@@ -97,7 +127,8 @@ const OTHER_KM = 0.01;
 // it, to at least a few screen pixels. height(x,
 // n) gives metres or null (outside the grids: 0). segs names each quad's
 // river and its midpoint (km), for flow.riverAttr.
-export function riverMesh(w, height, step = RIVER_STEP_KM) {
+// A segment between drawn banks (banks: banksAt) has 1 added to its half width
+export function riverMesh(w, height, step = RIVER_STEP_KM, banks = null) {
   const pts = [];
   for (const r of w.rivers) {
     const line = [];
@@ -119,9 +150,10 @@ export function riverMesh(w, height, step = RIVER_STEP_KM) {
   const segs = [];
   let s = 0;
   for (const [r, l] of pts.entries()) {
-    const half = (RIVER_KM[w.rivers[r].name] ?? OTHER_KM) / 2;
+    const half0 = (RIVER_KM[w.rivers[r].name] ?? OTHER_KM) / 2;
     for (let i = 0; i + 1 < l.length; i++, s++) {
       const [a, b] = [l[i], l[i + 1]];
+      const half = half0 + (banks && banks.has(bankKey((a[0] + b[0]) / 2, -(a[2] + b[2]) / 2)) ? 1 : 0);
       // the far end's corners see the segment backwards, so their side flips
       verts.set([...a, ...b, -half, ...a, ...b, half, ...b, ...a, half, ...b, ...a, -half], s * 28);
       const q = s * 4;
@@ -187,11 +219,14 @@ void main() {
   vec2 n = l > 1e-5 ? vec2(-d.y, d.x) / l : vec2(0.0);
   // the banks: how far apart they look on screen, across the segment
   vec2 along = q.xz - p.xz;
-  vec3 bank = p + vec3(-along.y, 0.0, along.x) / max(length(along), 1e-5) * abs(aSide);
+  float banked = step(0.5, abs(aSide));
+  vec3 bank = p + vec3(-along.y, 0.0, along.x) / max(length(along), 1e-5) * (abs(aSide) - banked);
   vec4 k = uMVP * vec4(bank, 1.0);
   float half_ = abs(dot((k.xy / max(k.w, 1e-4) - a.xy / max(a.w, 1e-4)) * uView, n));
   float wide = max(half_, uWidth) * aFlow.x;
   vShare = mix(${RIVER_MIN.toFixed(2)}, 1.0, min(1.0, half_ / uWidth));
+  // its banks are drawn (banksMesh): the line goes once they can be told apart
+  vShare *= 1.0 - banked * smoothstep(0.6, 1.4, half_);
   a.xy += n * sign(aSide) * wide / uView * a.w;
   vLook = vec2(aFlow.y, 0.0);
   vPos = p;
