@@ -103,4 +103,4 @@ if (theme !== "light") {
 r.draw(frame, L);
 // for timing a pass from outside: the renderer and what it was given
 window.__bench = { r, frame, L };
-window.__snap = { info: { trees: frame.trees.total, homes: frame.trees.homes, tiles: frame.trees.list.length, reachKm: frame.trees.list.length ? Math.round(frame.trees.list.at(-1).near) : 0 }, png: canvas.toDataURL("image/png"), webp: canvas.toDataURL("image/webp", 0.85), gl2: ctx.gl2 };
+window.__snap = { info: { cam: q.get("cam") ? { inv: [...c.inv], eye: [...c.eye] } : undefined, trees: frame.trees.total, homes: frame.trees.homes, tiles: frame.trees.list.length, reachKm: frame.trees.list.length ? Math.round(frame.trees.list.at(-1).near) : 0 }, png: canvas.toDataURL("image/png"), webp: canvas.toDataURL("image/webp", 0.85), gl2: ctx.gl2 };

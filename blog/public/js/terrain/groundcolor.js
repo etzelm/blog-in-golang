@@ -73,6 +73,11 @@ vec3 landPart(vec2 xn, vec4 at, vec3 geo) {
   vec2 cr = clamp(vec2(xn.x - geo.x, geo.y - xn.y) / geo.z, vec2(0.5), at.zw - 1.5);
   return texture2D(uLand, (at.xy + cr + 0.5) / ${vec(SIZE)}).rgb;
 }
+vec3 turned(vec3 c, float green) {
+  vec3 t = c * uSeason;
+  t.r = min(t.r, max(c.r, t.g * 1.06));
+  return mix(c, t, green);
+}
 vec4 landAt(vec2 xn) {
   vec2 e = min(xn - ${vec([FINE.geo[0], FINE.geo[1] - FINE.size[1] * FINE.geo[2]])}, ${vec([FINE.geo[0] + FINE.size[0] * FINE.geo[2], FINE.geo[1]])} - xn);
   // the fine part gives way over its last kilometre
@@ -82,11 +87,10 @@ vec4 landAt(vec2 xn) {
   gWhole = land.rgb;
   if (gFineLand > 0.0) gWhole = mix(gWhole, landPart(xn, ${part(FINE_WHOLE)}), gFineLand);
   if (gFineLand > 0.0) land = mix(land, vec4(landPart(xn, ${part(FINE)}), landPart(xn, ${part(FINE_COVER)}).g), gFineLand);
-  // green open ground turns with the year
+  // green open ground turns with the year, but never past straw to red
   float green = smoothstep(0.01, 0.1, (land.g - land.r) / (land.g + land.r + 1e-3)) * (1.0 - land.a);
-  vec3 turn = mix(vec3(1.0), uSeason, green);
-  land.rgb *= turn;
-  gWhole *= turn;
+  land.rgb = turned(land.rgb, green);
+  gWhole = turned(gWhole, green);
   return land;
 }
 // the edge of a meadow is ragged, not a row of 25 m squares: the place looked
