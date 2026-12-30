@@ -1,6 +1,6 @@
 // The line of live readings ("Bend now"): what it says, when it says nothing,
 // and that an old reading never passes for the present.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readings, renderReadings, pressReading, snowLineM, OLD_MS } from "../../../blog/public/js/terrain/readings.js";
 import { CREST_LON } from "../../../blog/public/js/terrain/snow.js";
 import { toKm } from "../../../blog/public/js/terrain/wx.js";
@@ -18,7 +18,7 @@ describe("the readings", () => {
   it("names temperature, snow line and river, each with its source and time", () => {
     const list = read({ bend: bend(), snow: snodas(), flow: { gauges: [gauge()] } }, { line: 1400 });
     expect(list).toEqual([
-      { id: "temp", text: "31°F", more: "light Snow", detail: "Measured at Bend airport (KBDN) at 2:05 PM. From the National Weather Service." },
+      { id: "temp", text: "31°F", more: "light snow", detail: "Measured at Bend airport (KBDN) at 2:05 PM. From the National Weather Service." },
       { id: "snow", text: "snow line 4,600 ft", more: "", detail: "Estimated from NOAA's daily snow model (SNODAS) for Dec 27: above this height most ground east of the crest has snow." },
       { id: "river", text: "Deschutes 1,204 cfs", more: "", detail: "Deschutes at Benham Falls, measured at 1:14 PM: much above normal for the month. From the Oregon Water Resources Department, provisional." },
     ]);
@@ -169,6 +169,25 @@ describe("the line on the page", () => {
   const B = { id: "river", text: "Deschutes 1,204 cfs", more: "", detail: "Measured at Benham Falls." };
   const btn = (el, id) => el.querySelector(`[data-reading="${id}"]`);
   const detail = (el) => el.querySelector("#now-detail");
+
+  // "cold air in the valley" went to a second row: a big pale box over the mountains
+  it("keeps to one row: first the remark goes, then the airport's words", () => {
+    const X = { id: "extra", text: "cold air in the valley", more: "", detail: "Below 1,200 m." };
+    let room = 0;
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function () {
+      if (!this.classList.contains("now-line")) return 20;
+      const gone = [this.matches(".is-short") && "[data-reading=extra]", this.matches(".is-shortest") && ".now-more"].filter(Boolean).join();
+      const n = [...this.querySelectorAll("span")].filter((e) => !gone || !e.closest(gone)).reduce((s, e) => s + e.textContent.length, 0);
+      return n > room ? 40 : 20;
+    });
+    const el = box(), line = () => el.querySelector(".now-line").className;
+    for (const [r, want] of [[80, "now-line"], [40, "now-line is-short"], [15, "now-line is-short is-shortest"], [80, "now-line"]]) {
+      room = r;
+      renderReadings(el, [A, X], "Bend now");
+      expect(line()).toBe(want);
+    }
+    vi.restoreAllMocks();
+  });
 
   it("stays hidden with nothing to say, and shows one button a reading", () => {
     const el = box();

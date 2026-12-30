@@ -437,7 +437,7 @@ describe("frames", () => {
       t.run(1);
       if (!t.doc.querySelector(".wp.is-active")) continue;
       seen++;
-      const free = place(), edge = Math.floor(free.x) - 5;
+      const free = place(), edge = Math.floor(free.x) - 12;
       expect(free.left, `${i} centred`).toBeCloseTo(free.x - t.doc.querySelector(".wp.is-active .wp-label").offsetWidth / 2, 0);
       panel.getBoundingClientRect = () => ({ left: 0, top: 0, right: edge, bottom: 900, width: edge, height: 900 });
       t.scrollTo(t.climbY(i) + 1);
@@ -468,6 +468,17 @@ describe("frames", () => {
     t.scrollTo(0);
     t.run(1);
     expect(marks(t, "is-on")).toEqual([]);
+  });
+
+  // the panel with the controls shows after the first picture: names placed in
+  // that one tumbled out from under it
+  it("names no peak before the controls stand", async () => {
+    const t = await boot({});
+    t.run(1);
+    expect(t.doc.documentElement.dataset.world || t.root.dataset.world).toBe("live");
+    expect(t.doc.querySelectorAll(".peak.is-near")).toHaveLength(0);
+    t.run(1);
+    expect(t.doc.querySelectorAll(".peak.is-near").length).toBeGreaterThan(0);
   });
 
   it("places peak labels with the label solver and shows them in the wide shots", async () => {
@@ -1037,7 +1048,7 @@ describe("peak label layout", () => {
     // controls 150 high start at 900 - 16 - 150: the highest summit is 40 above them
     const low = await top(500, 660, 44), clear = await top(500, 660, 150);
     expect(clear).toBeLessThanOrEqual(694);
-    expect(low).toBeGreaterThan(clear + 20);
+    expect(low).toBeGreaterThan(clear + 12);
     // elsewhere the controls stand in a corner
     expect(await top(1280, 660, 150)).toBe(await top(1280, 660, 44));
     // under a card that fills the screen they are off it, and count for nothing
@@ -1419,10 +1430,10 @@ describe("page life and layout helpers", () => {
   // measured behind the name: a phone's sky at noon and just before sunset, a
   // desktop's at noon, dawn and night
   it.each([
-    ["dark", [103, 112, 125], "dark"], ["dark", [88, 92, 102], "light"], ["dark", [150, 170, 190], "dark"],
-    ["light", [105, 105, 118], "light"], ["light", [140, 140, 150], "dark"], ["light", [2, 4, 9], "light"],
-  ])("%s ink on %j reads as %s", (ink, sky, want) => {
-    expect(readableInk(ink, sky)).toBe(want);
+    [[103, 112, 125], "light"], [[84, 116, 162], "light"], [[88, 92, 102], "light"], [[90, 110, 125], "light"], [[122, 134, 150], "dark"],
+    [[150, 170, 190], "dark"], [[105, 105, 118], "light"], [[140, 140, 150], "dark"], [[2, 4, 9], "light"],
+  ])("on %j it is %s", (sky, want) => {
+    expect(readableInk(sky)).toBe(want);
   });
 
   it("tells the style sheet the sky's colour behind the name, and picks the ink that reads on it", async () => {

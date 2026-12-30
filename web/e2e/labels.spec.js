@@ -94,6 +94,56 @@ test.describe("a tall phone", () => {
   });
 });
 
+// On a low laptop window the lines of readings lay on Middle and North Sister.
+test.describe("a low laptop window", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 1280, height: 665 } });
+  test("keeps the panel off the mountains @no-wk", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1}'));
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    const box = (q) => page.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => [r.top, r.bottom]), q);
+    await expect.poll(async () => (await box(".peak.is-near .peak-dot")).length).toBe(6);
+    const low = Math.max(...(await box(".peak.is-near .peak-dot")).map((r) => r[1]));
+    const top = Math.min(...(await box(".world-buttons .btn, .world-readouts > *, .world-hud")).map((r) => r[0]));
+    expect(low).toBeLessThan(top);
+  });
+});
+
+// Around a setting sun two colours ran into their stops: a neon yellow patch.
+test.describe("a clear sunset", () => {
+  test.use({ reducedMotion: "no-preference", viewport: { width: 2300, height: 970 } });
+  test("is no neon yellow @desktop-only @no-wk", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1,"time":"2026-08-01T03:22:00Z"}'));
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    await page.waitForTimeout(1500);
+    const shot = (await page.screenshot()).toString("base64");
+    const neon = await page.evaluate(async (b64) => {
+      const im = new Image();
+      im.src = "data:image/png;base64," + b64;
+      await im.decode();
+      const c = Object.assign(document.createElement("canvas"), { width: im.width, height: im.height }).getContext("2d");
+      c.drawImage(im, 0, 0);
+      const d = c.getImageData(0, 0, im.width, im.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 225 && d[i + 1] > 200 && d[i + 2] < 90) n++;
+      return n / (d.length / 4);
+    }, shot);
+    expect(neon).toBeLessThan(0.002);
+  });
+  // a still has its caption; over the scene it named a mountain out of view
+  test("no tag of a still stays over the live scene @no-wk", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1}'));
+    await page.goto("/");
+    await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+    if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+    await expect(page.locator(".vista-caption").first()).toBeHidden();
+    await expect(page.locator(".section > .profile").first()).toBeHidden();
+  });
+});
+
 // The route's markers follow the ground, the cards lie over it: a marker behind
 // a card shone through it as a pale dot and a line of ghostly letters.
 test.describe("the route beside the jobs", () => {

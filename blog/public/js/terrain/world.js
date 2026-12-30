@@ -13,7 +13,7 @@ import { skyState, BEND } from "./astro.js";
 import { createAtmosphere, prepareSky, tinted } from "./sky.js";
 import { moonLight } from "./moon.js";
 import { animPlan, paceMs, due, moveScale, readout, effects, angle, WIND, SWEEP_MS, SWEEP_SLOW_MS, sweepFrom, sweepSkip, easeStart } from "./anim.js";
-import { readings, renderReadings, pressReading, snowLineM } from "./readings.js";
+import { readings, renderReadings, fitReadings, pressReading, snowLineM } from "./readings.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
 import { decodeWater, lakeMesh, riverMesh } from "./water.js";
@@ -97,6 +97,8 @@ export const FREEZE_TIMES = { dark: "2026-12-22T06:00:00Z", light: "2026-12-21T2
 const LABEL_ROOM = 14 + 8 + 6 + 12;
 // what a phone keeps open for the summits above its controls (px)
 const PEAK_PX = 40;
+// a peak's ring this close to a card (px) would be cut in half by it
+const DOT_ROOM = 8;
 
 // software rasterisers draw the scene on the CPU; they get the stills
 export const isSoftwareGL = (name) => /swiftshader|llvmpipe|softpipe|software/i.test(name);
@@ -118,17 +120,13 @@ export const smokeWind = (w) => {
 
 // ink for text drawn straight on the sky: dark on a bright zenith
 export const inkFor = (z) => (0.2126 * z[0] + 0.7152 * z[1] + 0.0722 * z[2] > 0.3 ? "dark" : "light");
-// The zenith says little about the sky behind the name on a tall screen: where
-// that ink is too close to the colour drawn there (a contrast under 3.5, large
-// text needs 3), the other one takes over if it reads better
-const INKS = { dark: [12, 14, 18], light: [243, 245, 249] };
+// The zenith says little about the sky behind the name on a tall screen: once
+// the colour drawn there is known, it decides. Light ink reads better on the
+// middle blues and greys, down to a contrast of 3.8 (large text needs 3)
+const INKS = { light: [243, 245, 249] };
 const light = (rgb) => rgb.reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * (v > 10 ? ((v / 255 + 0.055) / 1.055) ** 2.4 : v / 3294.6), 0);
-export function readableInk(ink, sky) {
-  const [a, b] = [ink, ink === "dark" ? "light" : "dark"].map((k) => {
-    const [x, y] = [light(INKS[k]), light(sky)].sort((m, n) => n - m);
-    return (x + 0.05) / (y + 0.05);
-  });
-  return a < 3.5 && b > a ? { dark: "light", light: "dark" }[ink] : ink;
+export function readableInk(sky) {
+  return (light(INKS.light) + 0.05) / (light(sky) + 0.05) >= 3.8 ? "light" : "dark";
 }
 
 // the visitor's choice to pause the animation, remembered across visits
@@ -439,6 +437,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // no room for that (44: one row of buttons, before they are shown)
     if (heroCard) {
       const r = heroCard.getBoundingClientRect();
+      const now = doc.querySelector("[data-world-now]");
+      if (now) fitReadings(now);
       const h = (uiEl && uiEl.offsetHeight) || 44;
       const top = Math.round(Math.max(win.innerHeight - 16 - h, r.bottom + win.scrollY + 16));
       doc.documentElement.style.setProperty("--world-ui-top", `${top}px`);
@@ -625,7 +625,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (starsUp) renderer.setPlanets(planetData(planets));
       st.planetsUp = starsUp ? planetsUp(planets, starFrame(ms), st.lim.lim).join(" ") : "";
     }
-    const glow = freeze ? 0 : firstLight(sec) * (1 - st.sky.dayK);
+    const glow = freeze ? 0 : firstLight(sec, st.sky.sun.alt) * (1 - st.sky.dayK);
     // the sky's colours from the atmosphere model; the lowest tier bakes a small table
     const L = { ...atmosphere(resolveSky(st.sky, shot.dusk, glow), st.sky.sun, shot.dusk * st.sky.dayK, DUSK_DIR, st.tier < 2, freeze && !freeze.animate ? undefined : now), ...effects(st.sky) };
     st.bakeDue = !st.baked || L.bake.some((d, i) => angle(d, st.baked[i]) > Math.max(BAKE_DEG, TIERS[st.tier].rebakeDeg));
@@ -650,7 +650,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.skyKey = key;
     const sky = renderer.rowColor(Math.round(r.left * k), Math.round((st.h - (r.top + r.bottom) / 2) * k), Math.max(1, Math.floor(Math.min(r.width, st.w - r.left) * k)));
     root.style.setProperty("--name-sky", `rgb(${sky})`);
-    st.ink = [ink, readableInk(ink, sky)];
+    st.ink = [ink, readableInk(sky)];
   }
 
   function draw(now) {
@@ -741,7 +741,9 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // the markers, labels and HUD are already right
     const key = [st.w, st.h, win.scrollY, st.mode, st.sight, ...c.mvp].join();
     st.moved = key !== st.domKey;
-    if (!st.moved) return sec;
+    // the first picture is drawn before the panel with the controls shows: names
+    // placed then would tumble out from under it in the next one
+    if (!st.moved || root.dataset.world !== "live") return sec;
     st.domKey = key;
     if (strip) strip.querySelectorAll("[data-mark]").forEach((g) => g.classList.toggle("is-active", climbing && Number(g.dataset.mark) === shot.waypoint));
     // markers: waypoints and peaks, real DOM positioned from projections
@@ -750,13 +752,15 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       const s = project(c.mvp, p, st.w, st.h);
       return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !(Math.hypot(p[0] - c.eye[0], p[2] - c.eye[2]) > st.sight) && !occluded(c.eye, p, hAt, 0, c.exag, 48) ? s : null;
     };
+    const dots = [];
     markerEls.forEach((el, p) => {
       const i = Number(el.dataset.wpMarker);
       const w = wps[i];
       const s = w && vis(toWorld([w.x, w.n, w.h + 0.03], c.exag));
       // a marker under a card would shine through it, behind the text
-      const on = !!s && (climbing || shot.name === "high-vista") && !covered(s, avoid);
+      const on = !!s && (climbing || shot.name === "high-vista") && !covered(s, avoid, DOT_ROOM);
       if (on) {
+        dots.push(s);
         el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
         // keep the job label inside the screen, and out from under the panel
         // to the left of its marker
@@ -773,11 +777,11 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (p.kind !== "summit" || !peakEls.has(p.id)) continue;
       const wp = worldPoint({ ...p, elevM: p.elevM + 20 }, 0, c.exag);
       const s = c.exag > 0.05 && vis(wp);
-      if (s && !covered(s, avoid)) items.push({ id: p.id, x: s.x, y: s.y, depth: Math.hypot(wp[0] - c.eye[0], wp[2] - c.eye[2]), prio: priorityOf(p.name), ...st.labelSize.get(p.id) });
+      if (s && !covered(s, avoid, DOT_ROOM)) items.push({ id: p.id, x: s.x, y: s.y, depth: Math.hypot(wp[0] - c.eye[0], wp[2] - c.eye[2]), prio: priorityOf(p.name), ...st.labelSize.get(p.id) });
     }
-    const sol = solve(items, { view: size, keepOut: avoid, prev: st.labels });
+    const sol = solve(items, { view: size, keepOut: avoid, dots, prev: st.labels });
     st.labels = sol;
-    st.labelInput = { items, keepOut: avoid, view: size };
+    st.labelInput = { items, keepOut: avoid, dots, view: size };
     const showAll = !!shot.labels || st.mode === "explore";
     const at = new Map(items.map((it, i) => [it.id, [it, sol.labels[i]]]));
     peakEls.forEach((el, id) => {
