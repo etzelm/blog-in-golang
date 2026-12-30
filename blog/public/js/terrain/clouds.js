@@ -401,11 +401,12 @@ float shapeOf(vec3 P, float h, vec3 c, vec4 kind, vec2 flow, vec2 blow, float ds
     float swell = all ? nz(vec3(p, P.z * 0.5), 46.0, ds).a : 0.41;
     float n = a * 0.5 + b * 0.2 + swell * 0.55;
     // thin cloud is all wisps, thick cloud nearly even
-    float hard = mix(1.0, 0.35, smoothstep(0.7, 9.0, c.z)) * mix(1.0, 0.6, kind.z);
+    float hard = mix(1.0, 0.35, smoothstep(0.7, 4.0, c.z)) * mix(1.0, 0.6, kind.z);
     float f = mix(1.0, smoothstep(0.3, 1.02, n) * 2.0, hard);
     // seen from the side it has no level top and base: each bundle of fibres
-    // lies at its own height inside the measured ones
-    float mid = 0.5 + clamp((swell - 0.41) * 1.8 + (b - 0.68) * 1.2, -0.28, 0.28);
+    // lies at its own height inside the measured ones (the same all the way up,
+    // or some places would have none)
+    float mid = 0.5 + (all ? clamp((nz(vec3(q.x * 0.3, q.y, 2.0), 13.0, ds).b - 0.68) * 1.6, -0.22, 0.22) : 0.0);
     float wide = mix(0.22, 0.5, smoothstep(0.5, 5.0, c.z)), off = abs(h - mix(mid, 0.5, smoothstep(0.5, 5.0, c.z)));
     ice = f * smoothstep(wide, wide * 0.45, off) * mix(1.9, 1.35, smoothstep(0.5, 5.0, c.z)) * smoothstep(0.0, 0.1, h) * smoothstep(1.0, 0.9, h);
   }
@@ -554,17 +555,18 @@ float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds, float tau) {
   vec2 q = vec2(dot(p, flow), dot(p, vec2(-flow.y, flow.x)));
   // each centred on its own mean: a slice of the noise has not the volume's
   bool up = z < 5.0;
-  float a = nz(vec3(q.x * 0.7, q.y, z), 8.0, ds).a - (up ? 0.425 : 0.44);
-  float b = nz(vec3(q.x * 0.7, q.y, z + 5.0), 3.4, ds).a - (up ? 0.5 : 0.585);
+  float along = mix(0.7, 0.5, kind.x);
+  float a = nz(vec3(q.x * along, q.y, z), 8.0, ds).a - (up ? 0.425 : 0.44);
+  float b = nz(vec3(q.x * along, q.y, z + 5.0), 3.4, ds).a - (up ? 0.5 : 0.585);
   // rolls and cells in water cloud, combed fibres in ice
   float wet = (nz(vec3(q.x * 0.8, q.y, z), 7.3, ds).r - 0.56) * 1.3 + (nz(vec3(q.x * 0.7, q.y, z + 1.0), 3.3, ds).r - 0.56) + (nz(vec3(q, z + 4.0), 2.6, ds).g - 0.48) * 1.7 + (nz(vec3(q, z + 8.0), 1.3, ds).r - 0.56) * 0.7 - (up ? 0.1 : 0.175);
-  float ice = fibre(vec3(q.x * 0.33, q.y, z), 7.0, ds) * 0.45 + fibre(vec3(q.x * 0.3, q.y, z + 2.0), 3.0, ds) * 0.33 + fibre(vec3(q.x * 0.25, q.y, z + 3.0), 1.3, ds) * 0.22 - 0.71;
+  float ice = fibre(vec3(q.x * 0.33, q.y, z), 7.0, ds) * 0.34 + fibre(vec3(q.x * 0.33, q.y, z + 2.0), 3.0, ds) * 0.33 + fibre(vec3(q.x * 0.33, q.y, z + 3.0), 1.3, ds) * 0.33 - 0.71;
   // a deep deck is nearly even, drawn out along the wind; separate clouds and
   // thin ones are not
   float deck = mix(0.85, 1.0, max(kind.y, 1.0 - smoothstep(4.0, 20.0, tau)));
   // the thinner a veil, the more of it is streaks with open sky between
   float open = kind.x * (1.0 - smoothstep(0.3, 2.0, tau));
-  return exp(clamp(mix(1.6, 1.0, open) * (a * 2.4 + b * 2.6 + mix(wet * mix(1.2, 1.5, kind.y), ice * mix(3.5, 6.0, open), kind.x)) * mix(1.0, 0.75, kind.z) * deck, mix(-1.8, -3.5, open), 1.4) - 0.08 - 0.05 * open);
+  return exp(clamp(mix(1.6, 1.0, kind.x) * ((a * 2.4 + b * 2.6) * mix(1.0, 0.35, kind.x) + mix(wet * mix(1.2, 1.5, kind.y), ice * mix(3.5, 6.0, open), kind.x)) * mix(1.0, 0.75, kind.z) * deck, mix(-1.8, -3.5, open), 1.4) - 0.08 - 0.05 * open);
 }
 // where a cloud ends is only known to a pixel of the satellite: the edge is
 // frayed inside that, along the wind for ice

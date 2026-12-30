@@ -217,10 +217,8 @@ func (in *Input) depth(c *column, lat, lon float64) {
 	case math.IsNaN(vis) && math.IsNaN(ir):
 		c.tau = 1
 	case math.IsNaN(vis):
-		c.tau = ir
-		if c.opaque {
-			c.tau = nightDepth
-		}
+		// no sharp line between what lets some warmth through and what lets none
+		c.tau = ir * math.Pow(nightDepth/5, ramp(0.85, 0.985, eps))
 	case math.IsNaN(ir):
 		c.tau = vis
 	default:
@@ -230,7 +228,7 @@ func (in *Input) depth(c *column, lat, lon float64) {
 	// sun is hardly brighter than the land and still hides it
 	c.tau += (in.dark(c.x, c.y, c.tau) - c.tau) * c.ice
 	c.upTau = c.tau
-	if !c.opaque && !math.IsNaN(ir) {
+	if !c.opaque && !math.IsNaN(ir) && !math.IsNaN(vis) {
 		c.upTau = math.Min(c.tau, ir)
 	}
 }
