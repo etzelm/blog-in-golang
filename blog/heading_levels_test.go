@@ -11,6 +11,9 @@ import (
 // The articles choose h3 to h5 for their size; aria-level carries the place, so
 // that no level is skipped and the look stays.
 func TestArticleHeadingsSkipNoLevel(t *testing.T) {
+	if _, err := os.Stat("../daemon/articles"); err != nil {
+		t.Skip("daemon/articles not available (the Docker build copies only blog/)")
+	}
 	files, _ := filepath.Glob("../daemon/articles/*/*.html")
 	heading := regexp.MustCompile(`<h([1-6])(?:[^>]*\saria-level="([1-6])")?[^>]*>`)
 	seen := 0
