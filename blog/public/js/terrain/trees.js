@@ -44,8 +44,11 @@ export const SPARE = 0.3;
 export const GROW_MS = 700;
 // as many trees as one drawn group may show
 export const GROUP = 7;
-// kept tiles; the ones longest out of the picture go first
-export const KEEP_TILES = 400;
+// tiles kept with the graphics card: all that the page's own views show, and
+// some of a reader's who flies about; the ones longest out of the picture go
+// first
+export const KEEP_TILES = 1000;
+const NONE = new Uint16Array(0);
 // the cells of level 4 (km)
 const CELL_KM = 0.08;
 const LEVELS = TOP + 1;
@@ -99,17 +102,20 @@ export function instances(list, height) {
     lo = Math.min(lo, h);
     hi = Math.max(hi, h);
   }
-  return { n, data: u8, lo: lo / 1000, hi: hi / 1000 };
+  // the ranks once more on their own: the rest is let go once it is with the
+  // graphics card (gl.js)
+  return { n, data: u8, rank: Uint8Array.from(idx, (i) => rank[i]), lo: lo / 1000, hi: hi / 1000 };
 }
 
-// count: how many of a tile's trees (sorted by rank) lie under `keep`
-export function count(tile, keep, stride = STRIDE, at = 12) {
+// count: how many of a tile's trees or buildings (sorted by rank) lie under
+// `keep`
+export function count(tile, keep) {
   if (keep >= 1) return tile.n;
   let a = 0, b = tile.n;
   const r = keep * 255;
   while (a < b) {
     const m = (a + b) >> 1;
-    if (tile.data[m * stride + at] < r) a = m + 1;
+    if (tile.rank[m] < r) a = m + 1;
     else b = m;
   }
   return a;
@@ -131,7 +137,7 @@ export function createForest(read, height, arrived = () => {}) {
   const horizon = new Float64Array(720);
   const tileAt = (ti, tj) => {
     const key = ti + "," + tj;
-    if (!tiles.has(key)) tiles.set(key, { ti, tj, raw: [], n: 0, data: new Uint8Array(0), have: 0, shown: 0, since: -Infinity, homes: null, used: 0 });
+    if (!tiles.has(key)) tiles.set(key, { ti, tj, raw: [], n: 0, data: null, rank: null, have: 0, shown: 0, since: -Infinity, homes: null, used: 0 });
     return tiles.get(key);
   };
   const T0 = Math.round(WEST / TILE_KM), T1 = Math.round(SOUTH / TILE_KM);
@@ -146,7 +152,7 @@ export function createForest(read, height, arrived = () => {}) {
     }
     parts.forEach((p, k) => {
       const t = tileAt(T0 + bx * per + (k % per), T1 + by * per + Math.floor(k / per));
-      t.raw[TOP - l] = Uint16Array.from(p);
+      t.raw[TOP - l] = p.length ? Uint16Array.from(p) : NONE;
       t.have = Math.max(t.have, l === 1 ? LEVELS : TOP - l + 1);
       t.stale = true;
     });
@@ -175,7 +181,8 @@ export function createForest(read, height, arrived = () => {}) {
     busy++;
     read(at[0], at[1]).then((buf) => {
       const got = decodeBlock(new Uint8Array(buf), head.start, l, bx, by, up && up.cells);
-      b.cells = got.cells;
+      // the blocks below start from its cells; there are none below level 1
+      if (l > 1) b.cells = got.cells;
       b.done = true;
       sort(l, bx, by, got.trees);
     }).catch(() => {
@@ -313,7 +320,7 @@ export function createForest(read, height, arrived = () => {}) {
     for (const s of seen) {
       const { tile } = s;
       const n = (thin < 1 ? count(tile, s.keep * Math.max(0, thin)) : s.show) || 0;
-      const m = tile.homes ? count(tile.homes, s.homes, HOUSE_STRIDE, 18) : 0;
+      const m = tile.homes ? count(tile.homes, s.homes) : 0;
       if (!n && !m) continue;
       total += n;
       homes += m;
@@ -326,7 +333,10 @@ export function createForest(read, height, arrived = () => {}) {
     const kept = [...tiles.values()].filter((v) => v.gpu || (v.homes && v.homes.gpu));
     if (kept.length > KEEP_TILES) {
       const old = kept.filter((v) => v.used !== frame).sort((a, b) => a.used - b.used);
-      for (const v of old.slice(0, kept.length - KEEP_TILES)) gone.push(v);
+      for (const v of old.slice(0, kept.length - KEEP_TILES)) {
+        gone.push(v);
+        again(v);
+      }
     }
     const got = { list, pending, gone, total, homes, pxKm, fine, tiles: tiles.size, asked, stand: head ? Math.max(0, thin) : 0 };
     last = pending || asked ? null : { key, got: { ...got, gone: [] } };
@@ -341,13 +351,16 @@ export function createForest(read, height, arrived = () => {}) {
   // without the file there are no trees, and nothing else goes wrong
   open.catch(() => {});
 
+  // what the graphics card holds of a tile goes, or does not fit any more: it
+  // is made again when the tile is next in the picture
+  function again(t) {
+    t.stale = t.raw.length > 0;
+    if (t.homes) t.homes.have = 0;
+  }
   // the ground changed (a finer grid landed): every tree is stood on it again
   function reground() {
     last = null;
-    for (const t of tiles.values()) {
-      t.stale = t.raw.length > 0;
-      if (t.homes) t.homes.have = 0;
-    }
+    for (const t of tiles.values()) again(t);
   }
   // the buildings arrived (town.js createTown)
   function setTown(t) {
@@ -360,7 +373,7 @@ export function createForest(read, height, arrived = () => {}) {
     const gone = [...tiles.values()].map((t) => ({ gpu: t.gpu, homes: t.homes }));
     for (const t of tiles.values()) {
       t.gpu = null;
-      t.homes = null;
+      again(t);
     }
     return gone;
   }

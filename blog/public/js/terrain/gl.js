@@ -504,7 +504,9 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       if (cast && near > castKm) continue;
       if (!count) continue;
       if (!tile.gpu) {
+        // the page keeps the measured trees, not what is made of them
         tile.gpu = buffer(gl, gl.ARRAY_BUFFER, tile.data);
+        tile.data = null;
       } else gl.bindBuffer(gl.ARRAY_BUFFER, tile.gpu);
       gl.vertexAttribPointer(a.aAt, 3, gl.FLOAT, false, TREE_STRIDE, 0);
       gl.vertexAttribPointer(a.aTree, 4, gl.UNSIGNED_BYTE, true, TREE_STRIDE, 12);
@@ -669,8 +671,10 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     for (const t of f.trees.list) {
       if (!t.homes) continue;
       const h = t.tile.homes;
-      if (!h.gpu) h.gpu = buffer(gl, gl.ARRAY_BUFFER, h.data);
-      else gl.bindBuffer(gl.ARRAY_BUFFER, h.gpu);
+      if (!h.gpu) {
+        h.gpu = buffer(gl, gl.ARRAY_BUFFER, h.data);
+        h.data = null;
+      } else gl.bindBuffer(gl.ARRAY_BUFFER, h.gpu);
       gl.uniform2f(u.uKeep, t.homesKeep, 1);
       const verts = t.whole ? HOUSE_VERTS.length / 4 : HOUSE_FAR;
       instanced(a, [["aAt", 3, gl.FLOAT, 0], ["aSize", 4, gl.UNSIGNED_BYTE, 12], ["aKind", 4, gl.UNSIGNED_BYTE, 16]], HOUSE_STRIDE, () => gl.drawArraysInstanced(gl.TRIANGLES, 0, verts, t.homes));

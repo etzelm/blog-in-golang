@@ -59,8 +59,7 @@ describe("one tree", () => {
     expect(view(instances(list, () => null), 0).y).toBe(0);
   });
   it("is counted by its rank", () => {
-    const n = 100, tile = { n, data: new Uint8Array(n * STRIDE) };
-    for (let i = 0; i < n; i++) tile.data[i * STRIDE + 12] = 2 * i;
+    const n = 100, tile = { n, rank: Uint8Array.from({ length: n }, (_, i) => 2 * i) };
     expect([0, 40 / 255, 100 / 255, 1].map((k) => count(tile, k))).toEqual([0, 20, 50, 100]);
   });
   it("is drawn by one WebGL2 program", () => {
@@ -203,7 +202,7 @@ describe("the forest over time", () => {
 
 describe("a town in the forest", () => {
   // a stand-in for createTown: five buildings on every tile
-  const homes = (o = {}) => vi.fn((ti, tj, keep, height, was) => ({ homes: was && was.have ? was : { n: 5, have: 3, data: new Uint8Array(5 * 20) }, asked: false, ...o }));
+  const homes = (o = {}) => vi.fn((ti, tj, keep, height, was) => ({ homes: was && was.have ? was : { n: 5, have: 3, data: new Uint8Array(5 * 20), rank: new Uint8Array(5) }, asked: false, ...o }));
   it("keeps the buildings of a tile, and builds them again on new ground", async () => {
     const f = createForest(read, flat), houses = homes();
     await full(f, cam());

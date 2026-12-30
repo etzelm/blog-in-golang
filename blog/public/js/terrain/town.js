@@ -292,7 +292,7 @@ export function createTown(read, size, arrived = () => {}) {
     let have = was ? was.have : 0;
     if (have >= want) return { homes: was, asked: false };
     const i = ti - T0, j = tj - T1;
-    if (i < 0 || j < 0 || i >= HOMES_WIDE * per || j >= HOMES_HIGH * per) return { homes: { n: 0, data: new Uint8Array(0), have: CLASSES.length }, asked: false };
+    if (i < 0 || j < 0 || i >= HOMES_WIDE * per || j >= HOMES_HIGH * per) return { homes: { n: 0, data: new Uint8Array(0), rank: new Uint8Array(0), have: CLASSES.length }, asked: false };
     const parts = [];
     for (let k = 0; k < want; k++) {
       const list = block(k, Math.floor(i / per), Math.floor(j / per), busy < room);
@@ -321,7 +321,7 @@ export function createTown(read, size, arrived = () => {}) {
       f.set([h.X, (height(h.X, h.N) ?? 0) / 1000, -h.N], q * 5);
       data.set([Math.min(255, h.long * 2.5), Math.min(255, h.deep * 2.5), Math.min(255, h.wall * 4), h.rise * 20, (h.dir / 48) * 255, h.seed * 255, h.rank, h.roof], q * HOUSE_STRIDE + 12);
     });
-    return { homes: { n: found.length, data, have }, asked: have < want };
+    return { homes: { n: found.length, data, rank: Uint8Array.from(found, (h) => h.rank), have }, asked: have < want };
   }
   return { houses, open, idle: () => !busy };
 }
