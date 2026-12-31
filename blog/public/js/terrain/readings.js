@@ -74,11 +74,16 @@ export function readings(snap, opts) {
   const now = opts.now - (snap.skewMs || 0);
   // the hour, with the day when that was not today
   const when = (t) => say(t, "time") + (say(t, "day") === say(now, "day") ? "" : ` on ${say(t, "day")}`);
+  // an old reading in the line says its age plainly, beside a clock that runs
+  const ago = (t) => {
+    const m = Math.max(1, Math.round((now - t) / MIN));
+    return m < 120 ? ` ${m} min ago` : say(t, "day") === say(now, "day") ? ` ${Math.floor(m / 60)} hours ago` : ` on ${say(t, "day")}`;
+  };
   const b = snap.bend;
   if (b && b.tempF != null) {
     const t = Date.parse(b.time);
     const old = b.stale || now - t > OLD_MS.obs;
-    out.push({ id: "temp", text: `${b.tempF}°F${b.name === "Bend" ? "" : ` in ${b.name}`}${old ? ` at ${when(t)}` : ""}`, more: lower(opts.denied || b.text || ""), detail: `Measured at ${b.name} airport (${b.station}) at ${when(t)}. From the National Weather Service.` });
+    out.push({ id: "temp", text: `${b.tempF}°F${b.name === "Bend" ? "" : ` in ${b.name}`}${old ? ago(t) : ""}`, more: lower(opts.denied || b.text || ""), detail: `Measured at ${b.name} airport (${b.station}) at ${when(t)}. From the National Weather Service.` });
   }
   const s = snap.snow;
   if (s && opts.line !== null && opts.line !== undefined) {
@@ -95,12 +100,12 @@ export function readings(snap, opts) {
   const g = snap.flow && (snap.flow.gauges.find((x) => x.id === "14064500") || snap.flow.gauges.find((x) => x.river === "Deschutes River"));
   if (g) {
     const old = g.stale || now - g.time > OLD_MS.flow;
-    out.push({ id: "river", text: `Deschutes ${Math.round(g.cfs).toLocaleString("en-US")} cfs${old ? ` at ${when(g.time)}` : ""}`, more: "", detail: `${g.name}, measured at ${when(g.time)}: ${flowWord(g.pct)} for the month. ${g.agency === "usgs" ? "From the U.S. Geological Survey" : "From the Oregon Water Resources Department"}, provisional.` });
+    out.push({ id: "river", text: `Deschutes ${Math.round(g.cfs).toLocaleString("en-US")} cfs${old ? ago(g.time) : ""}`, more: "", detail: `${g.name}, measured at ${when(g.time)}: ${flowWord(g.pct)} for the month. ${g.agency === "usgs" ? "From the U.S. Geological Survey" : "From the Oregon Water Resources Department"}, provisional.` });
   }
   if (opts.extra) {
     const { text, detail, time } = opts.extra;
     const t = time ? Date.parse(time) : now;
-    out.push({ id: "extra", text: `${text}${now - t > OLD_MS.obs ? ` at ${when(t)}` : ""}`, more: "", detail: !time || detail.includes(say(t, "time")) ? detail : `${detail} Read at ${when(t)}.` });
+    out.push({ id: "extra", text: `${text}${now - t > OLD_MS.obs ? ago(t) : ""}`, more: "", detail: !time || detail.includes(say(t, "time")) ? detail : `${detail} Read at ${when(t)}.` });
   }
   return out;
 }

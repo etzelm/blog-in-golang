@@ -57,6 +57,9 @@ export function inversionScene(snap, opts) {
   if (opts.mode && opts.mode !== "now") return { ...CLEAR, state: "moment" };
   const v = snap && snap.inversion;
   if (!v) return { ...CLEAR, state: "none" };
+  // snow or rain at a station nearby falls from cloud over the cold air: the
+  // sky above it is not clear, and its clouds are drawn as measured
+  if (snap.localPrecip && snap.localPrecip.length) return { ...CLEAR, state: "precip" };
   const ft = (Math.round((v.topM / 0.3048) / 100) * 100).toLocaleString("en-US");
   // where every station sees as far as it can report there is no haze to name
   const what = v.kind === "haze" && !(v.visKm != null && v.visKm < FAR_KM) ? "cold air" : v.kind;

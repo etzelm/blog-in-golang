@@ -115,12 +115,31 @@ describe("the cloud grid", () => {
     expect(landIn(open, shot, () => null, [])).toBe(0);
     expect(skyFor(all).keep(shot, shot, () => null, [])).toBe(shot);
   });
+  // Nov 30, 2026, 21:15 UTC: the stop by McKinsey looked down on a deck through which the
+  // ground kept a third of its light, and that counted as land: the picture was white
+  it("does not count ground seen through a veil that hides half of it", () => {
+    const ground = () => 1000, shot = { eye: [20, 0, 4], look: [6, 0, 1], fov: 30 };
+    const veil = (tau) => decodeClouds(gridBody({ n: 64, low: [1.5, 2.5, tau] })), keep = (d) => skyFor(d).keep(shot, shot, ground, []);
+    const thin = veil(0.2), dense = veil(0.4);
+    expect(landIn(thin, shot, ground, [])).toBeGreaterThan(0.6);
+    expect(keep(thin)).toBe(shot);
+    expect(landIn(dense, shot, ground, [])).toBe(0);
+    expect(keep(dense)).not.toBe(shot);
+  });
   it("counts how much of the sky over Bend has cloud in it", () => {
     const by = (low) => skyCover(decodeClouds(gridBody({ n: 64, low })));
     expect([by(null), by([3, 4, 9])]).toEqual([0, 1]);
     const west = by((x) => (x < 38 ? [3, 4, 9] : null));
     expect(west).toBeGreaterThan(0.05);
     expect(west).toBeLessThan(0.5);
+  });
+  it("counts a bank of high cloud that lies low in the west (the recorded 2026-05-25 hour)", () => {
+    const d = decodeClouds(gridBody({ n: 64, up: (x) => (x < 28 ? [8, 10, 1] : null) }));
+    const eye = [24.3, -1.3, 1.1];
+    // nothing hangs above 12 degrees over Bend, so only the low ring sees the bank
+    expect(seen(d, eye, [eye[0] - 12 / Math.tan(0.35), eye[1], 13.1])).toBe(1);
+    expect(skyCover(d)).toBeGreaterThan(0.1);
+    expect(skyCover(d)).toBeLessThan(0.35);
   });
   it("sees through a thin cloud and not through a thick one", () => {
     const by = (tau) => seen(decodeClouds(gridBody({ low: [3, 4, tau] })), [6, 0, 6], [6, 0, 1]);

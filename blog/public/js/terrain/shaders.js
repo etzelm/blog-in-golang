@@ -779,9 +779,10 @@ varying float vSeed;
 ${NOISE}
 void main() {
   float snow = max(step(1.5, vKind) * step(vKind, 2.5), smoothstep(uSnowKm - 0.1, uSnowKm + 0.1, vH));
-  // rain: long streaks falling at 8 m/s; snow: soft flakes at 1.2 m/s. From
+  // rain: fine dashes falling at 8 m/s; snow: soft flakes at 1.2 m/s. From
   // kilometres away both seem to hang in the air
-  float rain = vnoise(vec2(vUV.x * 22.0 + vSeed * 40.0, vH * 1.6 + uTime * 0.0128));
+  float x = vUV.x * clamp(300.0 / vDist, 22.0, 120.0) + vSeed * 40.0;
+  float rain = 0.5 + 0.2 * vnoise(vec2(x, vH * 1.6 + uTime * 0.0128)) * (0.4 + 0.6 * vnoise(vec2(x, vH * 30.0 + uTime * 0.24)));
   float flake = vnoise(vec2(vUV.x * 9.0 + vSeed * 40.0 + sin(vH * 9.0 + uTime * 0.05) * 0.4, vH * 9.0 + uTime * 0.011));
   // the streaks belong to the shower one stands beside: from ten kilometres on it
   // is a soft grey veil, not a comb

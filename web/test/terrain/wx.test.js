@@ -491,6 +491,30 @@ describe("passing the sheet of cloud", () => {
   });
 });
 
+// rain close by was a comb of 22 wide stripes
+describe("rain close by", () => {
+  const fs = programs.rain.fs, [, cols] = fs.match(/vUV\.x \* clamp\(([^;]*?)\) \+ vSeed/) || [];
+  const at = (vDist) => new Function("clamp", "vDist", `return clamp(${cols});`)((x, a, b) => Math.min(b, Math.max(a, x)), vDist);
+  it("gets finer columns the closer it is and keeps 22 from afar", () => {
+    expect([at(0.1), at(1), at(3), at(20)]).toEqual([120, 120, 100, 22]);
+    expect(at(5)).toBeGreaterThan(at(8));
+  });
+  it("breaks the columns into short dashes with no fixed comb", () => {
+    expect(fs).not.toContain("vUV.x * 22.0");
+    expect(fs).toContain("vH * 30.0");
+    expect(fs).not.toContain("float rain = vnoise");
+  });
+  it("is a veil with fine texture up close, not a comb of dark and clear", () => {
+    const [, lo, span] = fs.match(/float rain = ([\d.]+) \+ ([\d.]+) \* vnoise/);
+    const [, tex] = fs.match(/float tex = ([^;]*);/);
+    const step = (a, b, x) => ((t) => t * t * (3 - 2 * t))(Math.min(1, Math.max(0, (x - a) / (b - a))));
+    const draw = (rain) => new Function("smoothstep", "mix", "rain", "flake", "snow", "near", `return ${tex};`)(step, (a, b, t) => a + (b - a) * t, rain, 0, 0, 1);
+    // the thinnest streak still holds more than half the haze of the densest
+    expect(draw(+lo) / draw(+lo + +span)).toBeGreaterThan(0.5);
+    expect(draw(+lo + +span) - draw(+lo)).toBeGreaterThan(0.2);
+  });
+});
+
 // showers far off hung over the ridges like the teeth of a comb
 describe("rain as the shader draws it", () => {
   const [, near] = programs.rain.fs.match(/float near = ([^;]*);/) || [], [, tex] = programs.rain.fs.match(/float tex = ([^;]*);/);

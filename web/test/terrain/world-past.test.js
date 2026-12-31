@@ -581,7 +581,7 @@ describe("the line of live readings", () => {
 
   it("says when old smoke was seen", async () => {
     const t = await boot({ snap: extra({ smoke: { source: "hms", density: "light", bend: "light", coverage: 1, time: iso(NOW - 5 * HOUR) } }) });
-    expect(nowLine(t)).toEqual(["31°F", "smoke aloft at 9:14 AM"]);
+    expect(nowLine(t)).toEqual(["31°F", "smoke aloft 5 hours ago"]);
   });
 
   // a listener that stays holds the scene it belongs to: with the browser keeping
