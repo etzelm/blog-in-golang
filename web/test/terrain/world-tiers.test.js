@@ -495,3 +495,39 @@ describe("detail maps and the fine mesh", () => {
     expect(TAKEOVER_MS).toBe(600);
   });
 });
+
+// a still camera: the GPU wait (a one-pixel read) is the price of a frame time
+describe("the frame monitor at rest", () => {
+  const syncs = (t) => t.calls("readPixels").filter((c) => c[3] === 1 && c[4] === 1).length;
+  const rest = async () => {
+    const t = await boot({ session: { "terrain-tier": JSON.stringify({ tier: 3, reason: "probe" }) } });
+    warm(t);
+    t.run(700, 16);
+    expect(t.st.moving).toBe(false);
+    return t;
+  };
+
+  it("waits for the GPU in one rest frame of ten, not in each", async () => {
+    const t = await rest();
+    const n = syncs(t);
+    expect(t.run(40, 1000)).toBe(40);
+    expect(syncs(t) - n).toBe(4);
+  });
+
+  it("times every rest frame after one took over half the very slow line, until one is quick again", async () => {
+    const t = await rest();
+    t.cost.syncCost = 160;
+    t.run(10, 1000);
+    expect(t.st.restLate).toBe(true);
+    let n = syncs(t);
+    t.run(5, 1000);
+    expect(syncs(t) - n).toBe(5);
+    t.cost.syncCost = 0;
+    t.run(1, 1000);
+    expect(t.st.restLate).toBe(false);
+    n = syncs(t);
+    t.run(9, 1000);
+    expect(syncs(t) - n).toBeLessThan(2);
+    expect(tierOf(t)).toEqual(["3", "session"]);
+  });
+});
