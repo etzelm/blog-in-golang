@@ -143,6 +143,7 @@ func newEngine(templateGlob string) (engine *gin.Engine, pages *pagecache.Cache,
 		return nil, nil, fmt.Errorf("no templates match %s: the image or working directory is incomplete", templateGlob)
 	}
 	engine = gin.New()
+	engine.Use(tracingMiddleware())
 	engine.Use(recoveryMiddleware())
 	engine.SetFuncMap(view.Funcs())
 	defer func() {
@@ -349,6 +350,17 @@ func run(parent context.Context, getenv func(string) string) error {
 	for _, w := range warnings {
 		log.Warn(w)
 	}
+	shutdownTracing, err := setupTracing(parent, getenv)
+	if err != nil {
+		log.WithError(err).Warn("tracing is off: OTLP exporter setup failed")
+	}
+	defer func() {
+		tctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := shutdownTracing(tctx); err != nil {
+			log.WithError(err).Warn("tracing shutdown did not flush")
+		}
+	}()
 	gin.SetMode(gin.ReleaseMode)
 	engine, pages, err := newEngine("templates/*")
 	if err != nil {
