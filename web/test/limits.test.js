@@ -46,8 +46,8 @@ const missedLive = (form, got) => judge(Object.fromEntries(Object.entries(live[f
 
 describe("limits gate, the live scene", () => {
   it("has the numbers of the ship check", () => {
-    expect(live.phone).toMatchObject({ weight: { max: 1600 }, heap: { max: 50 }, rest: { max: 2 }, visits: { max: 5, share: 10 }, scrolls: { max: 5, share: 10 }, shift: { max: 0.1 }, press: { max: 200 } });
-    expect(live.desktop).toMatchObject({ weight: { max: 2667 }, heap: { max: 100 }, rest: { max: 2 }, visits: { max: 5, share: 10 }, scrolls: { max: 5, share: 10 }, shift: { max: 0.1 }, press: { max: 200 } });
+    expect(live.phone).toMatchObject({ js: { max: 170 }, weight: { max: 1600 }, heap: { max: 50 }, rest: { max: 2 }, visits: { max: 5, share: 10 }, scrolls: { max: 5, share: 10 }, shift: { max: 0.1 }, press: { max: 200 } });
+    expect(live.desktop).toMatchObject({ js: { max: 170 }, weight: { max: 2667 }, heap: { max: 100 }, rest: { max: 2 }, visits: { max: 5, share: 10 }, scrolls: { max: 5, share: 10 }, shift: { max: 0.1 }, press: { max: 200 } });
     expect(live.tablet).toMatchObject({ shift: { max: 0.1 }, press: { max: 200 } });
     expect(seen).toMatchObject({ "lcp seen": { max: 2500 }, "text seen": { max: 2500 } });
   });
