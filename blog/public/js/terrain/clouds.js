@@ -323,9 +323,9 @@ export const SUN_ROWS = 8, SUN_KM = 2;
 let kept = null;
 // cloudLight: sunlight at eight heights (it is still day up there after sunset
 // below), the mean light of the clear sky and of the ground, in the units of
-// the sky's table. L is the clear sky's light (light.js, sky.js); cover the
-// share under cloud
-export function cloudLight(L, down, beam = 1) {
+// the sky's table. L is the clear sky's light (light.js, sky.js); down and beam
+// what the clouds leave of it; high 1 for an eye over the clouds
+export function cloudLight(L, down, beam = 1, high = 0) {
   const A = L.atm;
   const e = A ? A.exposure : 1;
   const w = A ? A.w : 0;
@@ -347,7 +347,11 @@ export function cloudLight(L, down, beam = 1) {
     kept = { alt, sun, sky };
   }
   const night = (v, k) => v.map((c) => undo(c * k, e) * (1 - w));
-  const moon = night(L.sunOpen || L.sun, 0.55), dim = night(L.amb, 0.8);
+  // the land gets more light than the night has, so that it can be seen, and so
+  // does a sea of cloud below the eye. Cloud overhead gets what is there: with no
+  // moon and no town it is as dark as the sky
+  const real = night(L.zenith.map((v, i) => (v + L.horizon[i]) / 2), 1), m = L.moon + (1 - L.moon) * high;
+  const moon = night(L.sunOpen || L.sun, 0.55).map((v) => v * m), dim = night(L.amb, 0.8).map((v, i) => real[i] + (v - real[i]) * high);
   const sun = new Float32Array(SUN_ROWS * 3);
   kept.sun.forEach((s, i) => s.forEach((v, k) => (sun[i * 3 + k] = day ? v * Math.max(w, 0.2) : moon[k] * 6)));
   const sky = kept.sky.map((v, k) => v * w + dim[k]);
@@ -376,7 +380,7 @@ const GREY = 0.5;
 const lumOf = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
 // how bright the clouds' undersides are on average, in the picture's units
 function faceOf(L, d) {
-  const C = cloudLight(L, d.down);
+  const C = cloudLight(L, d.down, 1, d.high);
   return (lumOf(C.sky) + (lumOf([C.sun[3], C.sun[4], C.sun[5]]) * Math.max(0, C.dir[1])) / Math.PI) * d.down * C.exposure;
 }
 export function openUp(L, d) {

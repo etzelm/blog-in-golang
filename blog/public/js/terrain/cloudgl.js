@@ -190,7 +190,7 @@ export function createClouds(gl, late, tri) {
     const d = (data.now = between(data.d, data.to, C.ms, C.mix));
     if (data.to || data.at < 0) finer(C.ms, d.k || 0);
     const s = (C.ms - d.time) / 1000;
-    const light = cloudLight(L, C.under.down, C.under.beam);
+    const light = cloudLight(L, C.under.down, C.under.beam, C.under.high);
     // the pattern inside the layers goes on with the wind from scan to scan
     const step = Math.abs(C.ms - blownAt) < 3600000 ? (C.ms - blownAt) / 1e6 : 0;
     blownAt = C.ms;

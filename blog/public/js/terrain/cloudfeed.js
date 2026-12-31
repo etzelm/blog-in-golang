@@ -120,8 +120,8 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     }
     const [x, n, z] = eye;
     const a = s.lib.overLand(s.cur, z), b = s.next ? s.lib.overLand(s.next, z) : a;
-    const under = { down: a.down + (b.down - a.down) * mix, beam: a.beam + (b.beam - a.beam) * mix, near: s.lib.sunNear(newest, x, n, L.dir) };
-    return { L: s.lib.under(L, under), beam: under.beam, high: s.lib.overLow(newest, x, n, z), scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? s.lib.NEAR_KM : 0 } };
+    const under = { down: a.down + (b.down - a.down) * mix, beam: a.beam + (b.beam - a.beam) * mix, near: s.lib.sunNear(newest, x, n, L.dir), high: s.lib.overLow(newest, x, n, z) };
+    return { L: s.lib.under(L, under), beam: under.beam, high: under.high, scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? s.lib.NEAR_KM : 0 } };
   }
 
   // is a point (km east, north, up) lost in the clouds for this eye?

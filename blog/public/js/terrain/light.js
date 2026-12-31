@@ -145,7 +145,9 @@ export function resolveSky(sky, duskK = 0, glow = 0) {
   let dir = unit(lerp3(night, day, dayK));
   if (duskK > 0) dir = unit(lerp3(dir, duskDir, duskK * dayK));
   const shadowW = [1 - dayK, dayK * (1 - duskK), dayK * duskK];
-  return { ...p, dir, glow, shadowW, bake: [night, day, duskDir], sunShare, lin: dayK };
+  // moon: how much of the night's light on the land the moon really gives (light,
+  // not screen value)
+  return { ...p, dir, glow, shadowW, bake: [night, day, duskDir], sunShare, lin: dayK, moon: 1 - Math.pow(0.35 / nightLight, 2.2) };
 }
 
 // the theme toggle animates the light over `ms`
