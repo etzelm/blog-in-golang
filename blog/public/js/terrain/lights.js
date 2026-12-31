@@ -239,7 +239,8 @@ uniform vec3 uEye;
 uniform float uK;
 uniform float uScale;
 uniform vec2 uFogK;
-uniform vec4 uMist; // top (km), extinction per km (0: no fog), western limit, pixels per km at 1 km
+// top (km), extinction per km (0: no fog), western limit, pixels per km at 1 km
+uniform vec4 uMist;
 varying vec3 vCol;
 varying float vSoft;
 varying vec2 vSeed;
