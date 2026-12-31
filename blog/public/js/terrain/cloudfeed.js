@@ -10,6 +10,9 @@ export const FEED_TIMEOUT_MS = 10000;
 const POLL_MS = 60, BUILD_MS = 20000;
 // the server makes a grid in a few seconds when nobody has asked for a while
 export const AGAIN_MS = 20000;
+// a new grid is read in slices of about this long, with the page's frames in
+// between: at once it was a long task of 15 to 40 ms, and more on a slow device
+export const SLICE_MS = 6;
 
 export function createFeed({ win, renderer, later, now, before, onChange, again, url, ground, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
   const s = { state: "off", cur: null, next: null, since: 0, busy: null, lib: null, retried: false, litIn: [], lit: null };
@@ -23,6 +26,23 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     s.state = state;
     onChange();
   };
+  // runs a generator in slices; called off, it ends with null
+  const slices = (it, signal) => new Promise((done, fail) => {
+    const run = () => {
+      try {
+        const until = win.performance.now() + SLICE_MS;
+        for (let r = it.next(); ; r = it.next()) {
+          if (r.done || signal.aborted) return done(signal.aborted ? null : r.value);
+          if (win.performance.now() > until) return later(run, 0);
+        }
+      } catch (e) {
+        fail(e);
+      }
+    };
+    run();
+  });
+  // a scan to show: readable, not old, newer than the newest shown
+  const fresh = (d) => d && !old(d, now()) && !(s.cur && d.time <= (s.next || s.cur).time);
 
   // the shaders link in the background; a driver that takes too long, or a
   // program that does not link, leaves the sheet
@@ -64,7 +84,10 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     if (body) {
       try {
         if (!s.lib) await code(ac.signal);
-        if (!ac.signal.aborted) show(s.lib.decodeClouds(body, ground));
+        const d = ac.signal.aborted ? null : await slices(s.lib.decodingClouds(body, ground), ac.signal);
+        // how far each cell is from cloud, once per grid (cloudgl.js)
+        if (fresh(d)) d.near = await slices(s.lib.nearing(d), ac.signal);
+        if (!ac.signal.aborted) show(d);
       } catch (e) {
         // this device cannot draw them: not tried again on this page
         if (!ac.signal.aborted) {
@@ -85,7 +108,7 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
   function show(d) {
     // a body the page cannot read, or an old scan: the last good grid stays
     // until it is old itself
-    if (!d || old(d, now()) || (s.cur && d.time <= (s.next || s.cur).time)) return;
+    if (!fresh(d)) return;
     s.retried = false;
     if (s.next) s.cur = s.next;
     const first = !s.cur;

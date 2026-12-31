@@ -99,7 +99,8 @@ export function createClouds(gl, late, tri) {
     marched = [];
     if (!d) return;
     const to = next && next.n === d.n && next.time > d.time ? next : null;
-    data = { d, to, at: -1, near: [d, ...(to ? [to] : [])].map((g) => raw(nearest(g), d.n, gl.LINEAR)), raws: [...LAYERS.map((k) => raw(d[k].px, d.n)), ...(to ? LAYERS.map((k) => raw(to[k].px, d.n)) : [])] };
+    // the distances are worked out once per grid (cloudfeed.js keeps them on it)
+    data = { d, to, at: -1, near: [d, ...(to ? [to] : [])].map((g) => raw((g.near ||= nearest(g)), d.n, gl.LINEAR)), raws: [...LAYERS.map((k) => raw(d[k].px, d.n)), ...(to ? LAYERS.map((k) => raw(to[k].px, d.n)) : [])] };
     for (const k of LAYERS) {
       data[k] = tex(gl.TEXTURE_2D, gl.LINEAR);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB10_A2, FINE_N, FINE_N);
