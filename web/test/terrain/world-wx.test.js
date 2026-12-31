@@ -224,7 +224,9 @@ describe("live weather in the world", () => {
   it("asks once at the start, shows the readout and the state, and draws the sheet and the rain", async () => {
     const t = await boot();
     expect(t.reqs()).toHaveLength(1);
-    expect(t.reqs()[0][1]).toMatchObject({ priority: "low", credentials: "omit" });
+    expect(t.reqs()[0][1]).toMatchObject({ priority: "low" });
+    // with the visitor's own cookies: a test site behind a sign-in lets no other in
+    expect(t.reqs()[0][1].credentials ?? "same-origin").toBe("same-origin");
     expect(t.reqs()[0][1].signal).toBeInstanceOf(AbortSignal);
     await flush(t);
     expect(ds(t).worldWx).toBe("live");

@@ -50,7 +50,7 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     const to = win.setTimeout(() => ac.abort("slow"), FEED_TIMEOUT_MS);
     let body = null;
     try {
-      const r = await win.fetch(url, { priority: "low", signal: ac.signal, credentials: "omit" });
+      const r = await win.fetch(url, { priority: "low", signal: ac.signal });
       if (r.status === 200) body = await r.arrayBuffer();
       // the server has none (switched off, a source is down)
       else if (r.status === 204 && s.cur) {
