@@ -115,6 +115,17 @@ describe("the cloud grid", () => {
     expect(landIn(open, shot, () => null, [])).toBe(0);
     expect(skyFor(all).keep(shot, shot, () => null, [])).toBe(shot);
   });
+  // Nov 30, 2026, 21:15 UTC: the stop by McKinsey looked down on a deck through which the
+  // ground kept a third of its light, and that counted as land: the picture was white
+  it("does not count ground seen through a veil that hides half of it", () => {
+    const ground = () => 1000, shot = { eye: [20, 0, 4], look: [6, 0, 1], fov: 30 };
+    const veil = (tau) => decodeClouds(gridBody({ n: 64, low: [1.5, 2.5, tau] })), keep = (d) => skyFor(d).keep(shot, shot, ground, []);
+    const thin = veil(0.2), dense = veil(0.4);
+    expect(landIn(thin, shot, ground, [])).toBeGreaterThan(0.6);
+    expect(keep(thin)).toBe(shot);
+    expect(landIn(dense, shot, ground, [])).toBe(0);
+    expect(keep(dense)).not.toBe(shot);
+  });
   it("counts how much of the sky over Bend has cloud in it", () => {
     const by = (low) => skyCover(decodeClouds(gridBody({ n: 64, low })));
     expect([by(null), by([3, 4, 9])]).toEqual([0, 1]);

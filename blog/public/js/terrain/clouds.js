@@ -237,7 +237,7 @@ export function landIn(d, { eye, look, fov, at }, ground, peaks) {
       if (z > 3.3) continue;
       const p = [eye[0] + (w[0] / k) * s, eye[1] + (w[1] / k) * s, z], g = ground(p[0], p[1]);
       if (g === null || p[2] * 1000 > g) continue;
-      sum += seen(d, eye, p) > 0.4 ? 1 / RAYS.length : 0;
+      sum += seen(d, eye, p) > 0.6 ? 1 / RAYS.length : 0;
       break;
     }
   }
