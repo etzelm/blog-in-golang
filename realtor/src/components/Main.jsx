@@ -14,7 +14,7 @@ const log = (message, data = {}) => {
   }, null, 2));
 };
 
-const Main = memo(({ loggedIn, user }) => {
+const Main = memo(({ loggedIn, user, idToken }) => {
   const location = useLocation();
   log('Main rendered', { loggedIn, user });
   
@@ -38,7 +38,7 @@ const Main = memo(({ loggedIn, user }) => {
         />
         <Route 
           path='/realtor/new' 
-          element={<MyListing key={getMyListingKey()} loggedIn={loggedIn} user={user} />}
+          element={<MyListing key={getMyListingKey()} loggedIn={loggedIn} user={user} idToken={idToken} />}
         />
         <Route 
           path='/realtor/listing' 
@@ -46,11 +46,11 @@ const Main = memo(({ loggedIn, user }) => {
         />
         <Route 
           path='/realtor/my-listings' 
-          element={<MyListings loggedIn={loggedIn} user={user} />}
+          element={<MyListings loggedIn={loggedIn} user={user} idToken={idToken} />}
         />
         <Route 
           path='/realtor/my-listing' 
-          element={<MyListing key={getMyListingKey()} loggedIn={loggedIn} user={user} />}
+          element={<MyListing key={getMyListingKey()} loggedIn={loggedIn} user={user} idToken={idToken} />}
         />
       </Routes>
     </main>

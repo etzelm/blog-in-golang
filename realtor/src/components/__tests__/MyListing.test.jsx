@@ -203,7 +203,7 @@ describe('MyListing Component - Edit Mode', () => {
         <Routes>
           <Route
             path="/realtor/my-listing"
-            element={<MyListing loggedIn={true} user={userEmail} />}
+            element={<MyListing loggedIn={true} user={userEmail} idToken="tok-123" />}
           />
         </Routes>
       </MemoryRouter>
@@ -231,9 +231,10 @@ describe('MyListing Component - Edit Mode', () => {
     // 4. Wait for the submission fetch call
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        '/listings/add/HowMuchDoesSecurityCost',
+        '/listings/add',
         expect.objectContaining({
           method: 'POST',
+          headers: expect.objectContaining({ Authorization: 'Bearer tok-123' }),
           body: expect.stringContaining(`"MLS":"${mockListingData.MLS}"`),
         })
       );
@@ -588,7 +589,7 @@ describe('MyListing Component - Edit Mode', () => {
     });
 
     // Verify fetch was called
-    expect(fetchMock).toHaveBeenCalledWith('/listings/add/HowMuchDoesSecurityCost', expect.any(Object));
+    expect(fetchMock).toHaveBeenCalledWith('/listings/add', expect.any(Object));
   });
   // --- END OF SUBMISSION FAILURE TEST ---
 
@@ -753,8 +754,8 @@ describe('MyListing Component - Edit Mode', () => {
           json: () => Promise.resolve([mockDataWithPhotos]),
         });
       }
-      if (url.startsWith('/upload/image/')) {
-        return Promise.resolve({ ok: true, status: 200 });
+      if (url === '/upload/image') {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ url: 'https://files.example.com/a.jpg' }) });
       }
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
@@ -808,10 +809,7 @@ describe('MyListing Component - Edit Mode', () => {
       onListDropSpy([testFile]);
       
       await waitFor(() => {
-        expect(fetchMock).toHaveBeenCalledWith(`/upload/image/${userEmail}`, {
-          method: 'POST', 
-          body: testFile,
-        });
+        expect(fetchMock).toHaveBeenCalledWith('/upload/image', expect.objectContaining({ method: 'POST' }));
       });
     }
 
@@ -821,10 +819,7 @@ describe('MyListing Component - Edit Mode', () => {
       onArrayDropSpy([testFile2]);
       
       await waitFor(() => {
-        expect(fetchMock).toHaveBeenCalledWith(`/upload/image/${userEmail}`, {
-          method: 'POST',
-          body: testFile2,
-        });
+        expect(fetchMock).toHaveBeenCalledWith('/upload/image', expect.objectContaining({ method: 'POST' }));
       });
     }
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { Row, Col } from 'react-bootstrap';
 import Tile from './Tile';
 
-const TileDeck = ({ cards, user }) => {
+const TileDeck = ({ cards, user, idToken }) => {
   if (!Array.isArray(cards) || cards.length === 0) {
     return <div data-testid="tile-deck" style={{ padding: '2vw 2vw' }} />;
   }
@@ -20,7 +20,7 @@ const TileDeck = ({ cards, user }) => {
       <Row className="g-4" xs={1} md={2} lg={3} xxl={4}>
         {sortedCards.map((card) => (
           <Col key={card.MLS} className="mb-4">
-            <Tile card={card} user={user} />
+            <Tile card={card} user={user} idToken={idToken} />
           </Col>
         ))}
       </Row>

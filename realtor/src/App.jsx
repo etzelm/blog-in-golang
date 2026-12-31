@@ -19,6 +19,7 @@ const GOOGLE_CLIENT_ID = 'ThisIsSupposedToBeAnId';
 function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [user, setUser] = useState(null);
+  const [idToken, setIdToken] = useState(null);
   const [loaded, setLoaded] = useState(true); // No async loading needed with new library
   const [authLoading, setAuthLoading] = useState(false);
 
@@ -29,6 +30,7 @@ function App() {
     
     if (storedUser && !isSignedOut) {
       setUser(storedUser);
+      setIdToken(localStorage.getItem('idToken'));
       setLoggedIn(true);
       log('Session restored', { email: storedUser });
     }
@@ -44,8 +46,10 @@ function App() {
       const email = payload.email;
       
       setUser(email);
+      setIdToken(credentialResponse.credential);
       setLoggedIn(true);
       localStorage.setItem('user', email);
+      localStorage.setItem('idToken', credentialResponse.credential);
       localStorage.removeItem('signedOut');
       
       log('User signed in', { email });
@@ -72,8 +76,10 @@ function App() {
     setAuthLoading(true);
     try {
       setUser(null);
+      setIdToken(null);
       setLoggedIn(false);
       localStorage.removeItem('user');
+      localStorage.removeItem('idToken');
       localStorage.setItem('signedOut', 'true');
       
       log('Sign-out successful');
@@ -111,6 +117,7 @@ function App() {
         <Main 
           loggedIn={loggedIn} 
           user={user}
+          idToken={idToken}
         />
         <ToastContainer />
       </div>
