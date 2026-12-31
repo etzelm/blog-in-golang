@@ -418,7 +418,9 @@ test.describe("world path", () => {
         expect(v).toMatchObject({ world: "static", reason: "slow-first-frame" });
         await stillsShown(page);
       } else {
-        expect(v).toMatchObject({ world: "live", tier: String(v.expected) });
+        // the still stays until the first weather is there, two seconds at most
+        expect(v.tier).toBe(String(v.expected));
+        await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("live");
       }
     });
   });
