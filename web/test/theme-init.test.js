@@ -130,6 +130,26 @@ describe("theme-init.js", () => {
     expect(root.getAttribute("data-theme")).toBe("dark");
   });
 
+  it("gives the night's picture the last light while the sun is not far down", async () => {
+    const root = document.documentElement;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const at = async (time) => {
+      delete root.dataset.dusk;
+      root.style.removeProperty("--dusk");
+      vi.setSystemTime(new Date(time));
+      await run({ stored: "dark" });
+      return [root.dataset.still, root.dataset.dusk, root.style.getPropertyValue("--dusk")];
+    };
+    // Bend on July 20, 9:23 PM (7 degrees down) and 10 PM (12.5 down), on Dec 23 at 6:43 AM and at noon
+    expect(await at("2026-07-21T04:23:00Z")).toEqual(["dark", "pm", expect.stringMatching(/^(0\.9\d|1\.00)$/)]);
+    expect(await at("2026-07-21T05:05:00Z")).toEqual(["dark", undefined, ""]);
+    expect(await at("2026-12-23T14:43:00Z")).toEqual(["dark", "am", expect.stringMatching(/^0\.\d\d$/)]);
+    expect(await at("2026-12-23T20:00:00Z")).toEqual(["light", undefined, ""]);
+    // the day's picture under a low sun: Bend on July 29, 8:35 PM, a degree down
+    expect(await at("2026-07-30T03:35:00Z")).toEqual(["light", "pm", expect.stringMatching(/^0\.[67]\d$/)]);
+    vi.useRealTimers();
+  });
+
   describe("the stills further down", () => {
     // three gaps, and an observer the test moves by hand
     let seen;

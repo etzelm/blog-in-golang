@@ -49,7 +49,7 @@ describe("prepare", () => {
     expect(out.surface.u.uMVP).toEqual({ name: "uMVP" });
     expect(out.surface.u.uWGeo).toBeTruthy();
     // attribute locations by name; the mock gives -1 to names it does not know
-    expect(out.route.a).toEqual({ aPos: 0, aK: 1, aCorner: -1, aInst: -1 });
+    expect(out.route.a).toEqual({ aPos: 0, aK: 1, aCorner: -1, aInst: -1, aOff: -1 });
     expect(out.bake.u.uL2).toBeTruthy();
   });
   it("is ready at once without the parallel compile extension", () => {
@@ -108,19 +108,27 @@ describe("createRenderer", () => {
     gl.calls.length = 0;
     r.draw(frame(), L);
     expect(called(gl, "drawArrays")).toHaveLength(1);
-    r.setRoute(new Float32Array(16));
+    r.setRoute(new Float32Array(24));
     expect(r.has().route).toBe(true);
     gl.calls.length = 0;
     r.draw(frame(), L);
     const strip = called(gl, "drawArrays").find((c) => c[1] === "TRIANGLE_STRIP");
     expect(strip.slice(1)).toEqual(["TRIANGLE_STRIP", 0, 4]);
     expect(called(gl, "uniform1f").find((c) => c[1].name === "uProgress")[2]).toBe(0.5);
+    expect(called(gl, "vertexAttribPointer").every((c) => c[1] !== undefined)).toBe(true);
+    // close by the line stays a line (a few pixels), far away it can still be seen
+    const [, , lo, hi] = called(gl, "uniform2f").find((c) => c[1].name === "uWide"), side = (km, reach) => Math.min(hi * km, Math.max(lo * km, reach)) / ((Math.tan(0.5) * 2 * km) / gl.drawingBufferHeight);
+    expect(side(0.2, 0.022)).toBeLessThan(6.1);
+    expect(side(60, 0.022)).toBeGreaterThan(0.7);
+    // faint where a ridge hides it, whole where it is in view
+    const order = gl.calls.filter(([n, a]) => n === "depthFunc" || (n === "uniform1f" && a.name === "uSeen") || (n === "drawArrays" && a === "TRIANGLE_STRIP")).map(([n, a, b]) => (n === "depthFunc" ? a : n === "uniform1f" ? b : "strip"));
+    expect(order.slice(-6)).toEqual(["GREATER", 0.35, "strip", "LEQUAL", 1, "strip"]);
     gl.calls.length = 0;
     r.draw(frame({ route: 0 }), L);
     expect(called(gl, "drawArrays").find((c) => c[1] === "TRIANGLE_STRIP")).toBeUndefined();
     // a new route frees the old buffer
     const before = called(gl, "deleteBuffer").length;
-    r.setRoute(new Float32Array(8));
+    r.setRoute(new Float32Array(12));
     expect(called(gl, "deleteBuffer")).toHaveLength(before + 1);
   });
 
@@ -328,7 +336,7 @@ describe("createRenderer", () => {
     const { gl, r, t, m } = setup();
     r.setGrid("wide", t, m, 1.5);
     r.setGrid("core", t, m, 1.5);
-    r.setRoute(new Float32Array(8));
+    r.setRoute(new Float32Array(12));
     gl.calls.length = 0;
     r.dispose();
     expect(r.has()).toEqual(NONE);

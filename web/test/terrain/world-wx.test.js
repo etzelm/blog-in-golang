@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SOFT_MS, WX_REFRESH_MS, SNOW_KM } from "../../../blog/public/js/terrain/world.js";
+import { SKY_WAIT_MS, SOFT_MS, WX_REFRESH_MS, SNOW_KM } from "../../../blog/public/js/terrain/world.js";
 import { paceMs, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
 import { source } from "../../../blog/public/js/terrain/shaders.js";
 import { inversionSource } from "../../../blog/public/js/terrain/inversion.js";
@@ -139,6 +139,39 @@ describe("live weather in the world", () => {
     answer(ok());
     await flush(t);
     expect(drawn).toHaveLength(1);
+  });
+
+  // a visitor saw blue noon, then another hour under a clear sky, then the clouds
+  it("the still gives way once, to the scene with its weather, and does not wait long for it", async () => {
+    const ok = () => ({ ok: true, json: async () => snap() });
+    const go = async (reply) => {
+      const late = [];
+      const t = await boot({ store: {}, fetchOver: { "/api/weather": reply }, noStart: true });
+      const set = t.win.setTimeout;
+      t.win.setTimeout = (f, ms) => (ms === SKY_WAIT_MS ? late.push(f) : set(f, ms));
+      const w = await start(t.root, t.win, t.past.load);
+      for (let i = 0; i < 30 && !t.requests.some((r) => r[0] === "/api/weather"); i++) { t.run(2); await flush(t); }
+      return { ...t, w, late };
+    };
+    let answer;
+    const t = await go(() => new Promise((r) => { answer = r; }));
+    expect([ds(t).world, t.late.length]).toEqual([undefined, 1]);
+    answer(ok());
+    await flush(t);
+    expect([ds(t).world, ds(t).worldWx, t.doc.querySelector(".world-was")]).toEqual(["live", "live", null]);
+    t.w.stop("test");
+    // no answer: the clear sky of the hour after a moment, and once only
+    const slow = await go(() => new Promise(() => {}));
+    slow.late[0]();
+    expect([ds(slow).world, ds(slow).worldWx]).toEqual(["live", "loading"]);
+    slow.w.stop("test");
+    slow.late[0]();
+    expect(ds(slow).world).toBe("static");
+    // no weather to be had
+    const none = await go(() => Promise.resolve({ ok: false, status: 502 }));
+    await flush(none);
+    expect([ds(none).world, ds(none).worldWx]).toEqual(["live", "unavailable"]);
+    none.w.stop("test");
   });
 
   it("a scene that ends while the old view fades takes that view with it", async () => {

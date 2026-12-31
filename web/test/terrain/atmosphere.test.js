@@ -136,6 +136,11 @@ describe("the table and the screen", () => {
     expect(A.toSrgb(1)).toBeCloseTo(1, 6);
     const L = [0.01, 0.02, 0.05];
     expect(lum(A.display(L, A.exposureFor(L, 0.4)))).toBeCloseTo(0.4, 4);
+    // a low sun's light is no neon yellow; a blue sky and a dim orange stay as they are
+    const sun = A.display([9, 3, 0.15], 1), old = [9, 3, 0.15].map((v) => A.toSrgb(1 - Math.exp(-v)));
+    expect(old[2]).toBeLessThan(0.42);
+    expect(sun[2]).toBeGreaterThan(0.65);
+    for (const c of [[0.1, 0.25, 0.7], [0.3, 0.1, 0.03]]) A.display(c, 1).forEach((v, i) => expect(v).toBeCloseTo(A.toSrgb(1 - Math.exp(-c[i])), 1));
   });
 });
 
@@ -298,6 +303,8 @@ describe("weather and smoke on top of the sky table", () => {
     const out = A.tinted(L, (x) => x);
     expect(out.atm.tintZ).toEqual(A.IDENTITY);
     expect(out.atm.mieK).toBe(1);
+    // a map that says nothing of the table keeps it
+    expect(A.tinted(L, ({ atm, ...x }) => x).atm.table).toBe(L.atm.table);
     const night = resolve(0);
     expect(A.tinted(night, (x) => x)).toBe(night);
     expect(A.tinted({ ...L, atm: { ...L.atm, sunK: 0 } }, (x) => x).atm.mieK).toBe(0);

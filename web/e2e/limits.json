@@ -27,6 +27,7 @@
   },
   "live": {
     "phone": {
+      "js": { "max": 170, "unit": "KiB" },
       "weight": { "max": 1600, "unit": "KiB" },
       "heap": { "max": 50, "unit": "MB" },
       "rest": { "max": 2, "unit": "% of a core" },
@@ -40,6 +41,7 @@
       "press": { "max": 200, "unit": "ms" }
     },
     "desktop": {
+      "js": { "max": 170, "unit": "KiB" },
       "weight": { "max": 2667, "unit": "KiB" },
       "heap": { "max": 100, "unit": "MB" },
       "rest": { "max": 2, "unit": "% of a core" },

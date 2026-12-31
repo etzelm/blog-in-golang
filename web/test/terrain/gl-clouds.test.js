@@ -159,6 +159,22 @@ describe("clouds as volumes", () => {
     expect(called(gl, "uniform2f").filter((c) => c[1].name === "uTexel").at(0)[2]).toBeGreaterThan(rest);
     expect(called(gl, "deleteFramebuffer")).toHaveLength(2);
   });
+  it("says when a program does not link, and lets the volumes go", () => {
+    while (!r.compiled());
+    expect(() => r.checkVolumes(cloudgl.CLOUD_PROGRAMS)).not.toThrow();
+    const g2 = mockGL(), r2 = createRenderer(g2), param = g2.getProgramParameter;
+    let bad = 0;
+    g2.getProgramParameter = (p, k) => (k === "LINK_STATUS" && ++bad === 3 ? false : param(p, k));
+    r2.addVolumes(cloudgl);
+    while (!r2.compiled());
+    g2.calls.length = 0;
+    expect(() => r2.checkVolumes(cloudgl.CLOUD_PROGRAMS)).toThrow();
+    expect(called(g2, "deleteProgram")).toHaveLength(cloudgl.CLOUD_PROGRAMS.length - 1);
+    // the renderer goes on without them
+    r2.setVolumes(low);
+    r2.draw(frame(), lit());
+    expect(called(g2, "uniform1f").some((c) => c[1] && c[1].name === "uPass")).toBe(false);
+  });
   it("lets go of everything", () => {
     r.setVolumes(low);
     draw();

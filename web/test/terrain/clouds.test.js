@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, nearest, skyFor, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
+import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, nearest, landIn, overLow, seen, skyFor, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
 import { resolveSky, dirFrom, PRESETS } from "../../../blog/public/js/terrain/light.js";
 import { createAtmosphere } from "../../../blog/public/js/terrain/sky.js";
 import { skyState } from "../../../blog/public/js/terrain/astro.js";
@@ -81,6 +81,47 @@ describe("the cloud grid", () => {
     const east = sky({ n: 64, low: (x) => (x >= 40 ? [2, 2.6, 6] : null) });
     expect(east(shot)).toBeNull();
     expect(east({ ...shot, at: [60, 0, 1] })).not.toBeNull();
+  });
+  // Jan 23, 2026, freezing fog: the page's stops stood inside it and showed nothing
+  it("moves a shot that would show only cloud to where land or a summit shows", () => {
+    // flat land at 1 km, a mountain of 3.2 km in the west
+    const ground = (x, n) => 1000 + 2200 * Math.max(0, 1 - Math.hypot(x + 12, n) / 8), peak = [[-12, 0, 3.2]];
+    const grid = (o) => decodeClouds(gridBody({ n: 64, ...o })), keep = (d, s, low = s) => skyFor(d).keep(s, low, ground, peak);
+    const shot = { eye: [20, 0, 1.6], look: [-12, 0, 3.5], fov: 30 }, land = (d, s) => landIn(d, s, ground, peak);
+    const open = grid({}), fog = grid({ low: [1, 2.5, 15] });
+    expect(land(open, shot)).toBeGreaterThan(0.4);
+    expect(keep(open, shot)).toBe(shot);
+    expect(land(fog, shot)).toBe(0);
+    // straight up, over the fog, with the summit where it was in the picture
+    const up = keep(fog, shot);
+    expect(up.eye.slice(0, 2)).toEqual([20, 0]);
+    expect(up.eye[2]).toBeGreaterThan(2.7);
+    expect([up.look, up.under]).toEqual([shot.look, 1]);
+    expect(land(fog, up)).toBeGreaterThan(0.05);
+    // a shot that underClouds has put into the fog starts again from its own place
+    expect(keep(fog, { ...shot, eye: [20, 0, 4] }, { ...shot, eye: [20, 0, 1.4] }).eye[2]).toBe(4);
+    // a deck over the land: under it, and a marker counts as something to see
+    const deck = grid({ low: [2.6, 5.9, 30] }), stop = { eye: [16, 0, 4], look: [6, 0, 1], at: [10, 0, 1], fov: 46 };
+    const down = keep(deck, stop);
+    expect(down.eye[2]).toBeLessThan(2.4);
+    expect(land(deck, down)).toBeGreaterThan(land(deck, { ...down, at: undefined }));
+    // cloud to the ground here only: around it, or with the head turned to the summit
+    const patch = grid({ low: (x) => (x >= 34 ? [1, 7, 60] : null) });
+    expect(land(patch, keep(patch, { eye: [14, 0, 1.6], look: [40, 0, 1.2], fov: 30 }))).toBeGreaterThan(0.15);
+    // cloud from the ground up to where no camera goes: as dull as that
+    const all = grid({ low: [1, 9, 60] });
+    expect(keep(all, shot)).toBe(shot);
+    // land it does not know is no land
+    expect(landIn(open, shot, () => null, [])).toBe(0);
+    expect(skyFor(all).keep(shot, shot, () => null, [])).toBe(shot);
+  });
+  it("sees through a thin cloud and not through a thick one", () => {
+    const by = (tau) => seen(decodeClouds(gridBody({ low: [3, 4, tau] })), [6, 0, 6], [6, 0, 1]);
+    expect(by(0)).toBe(1);
+    expect(by(0.5)).toBeGreaterThan(0.6);
+    expect(by(9)).toBeLessThan(0.01);
+    const d = decodeClouds(gridBody({ low: [3, 4, 9] }));
+    expect([overLow(d, 6, 0, 3), overLow(d, 6, 0, 5), overLow(decodeClouds(gridBody()), 6, 0, 5)]).toEqual([0, 1, 0]);
   });
   it("knows how far the march may stride through clear air", () => {
     const n = 64, d = decodeClouds(gridBody({ n, low: (x, y) => (x >= 32 && x < 34 && y === 32 ? [2, 3, 9] : null) }));

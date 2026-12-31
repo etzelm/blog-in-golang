@@ -75,6 +75,18 @@ a:hover { color: var(--accent-strong); }
 /* a small phone: the bar keeps its height */
 @media (max-width: 379.98px) { .navbar .navbar-brand { font-size: 1rem; margin-right: 0.75rem; } .navbar .demo-note { font-size: 0.7rem; line-height: 1.2; margin-right: 0.5rem; } }
 @media (min-width: 992px) { .navbar .demo-note { flex: 0 100 auto; min-width: 7.5rem; } } /* two lines before the links wrap */
+/* a larger text size set in the browser: the bar would need more than the screen
+   and its parts lie over each other, so it folds into the menu, as on a phone.
+   At the usual size 62em is 992px, where the bar opens out */
+@media (min-width: 992px) and (max-width: 61.99em) {
+  .navbar-expand-lg > .container { flex-wrap: wrap; }
+  .navbar-expand-lg .navbar-toggler { display: block; }
+  .navbar-expand-lg .navbar-collapse { flex-basis: 100%; }
+  .navbar-expand-lg .navbar-collapse:not(.show):not(.collapsing) { display: none !important; }
+  .navbar-expand-lg .navbar-collapse.show, .navbar-expand-lg .navbar-collapse.collapsing { display: block !important; }
+  .navbar-expand-lg .navbar-nav { flex-direction: column; }
+  .navbar .demo-note { flex: 1 1 0; min-width: 0; }
+}
 .navbar-dark .navbar-nav .nav-link { color: var(--muted); }
 .navbar-dark .navbar-nav .nav-link:hover,
 .navbar-dark .navbar-nav .nav-link:focus { color: var(--text); }

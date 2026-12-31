@@ -178,6 +178,15 @@ function textureOf(snap) {
   return TEXTURES.get(snap);
 }
 
+// the sky's word where the drawn one denies the airport's. What an instrument
+// misses that reports a clear sky hangs above 12,000 ft
+function skyWord(text, cover) {
+  if (cover < 0.08) return "Clear";
+  if (cover < 0.35) return "Mostly clear";
+  if (/\bpartly\b/i.test(text)) return "Cloudy";
+  return cover > 0.8 ? "High cloud" : "Some high cloud";
+}
+
 // whether a share of cloud drawn (0 to 1, null: not known) contradicts the words
 function deniedBy(text, cover) {
   if (cover === null) return false;
@@ -250,15 +259,16 @@ export function scene(raw, opts) {
     fixture: snap.fixture || "",
   };
   const lines = [];
-  let denied = false;
+  let denied = "";
   if (b) {
-    // words that the drawn sky denies are left out: the airport's instrument
-    // sees no cloud above 12,000 ft and calls such a sky clear
-    denied = !!b.text && deniedBy(b.text, placed ? (placed.mean + satOver(placed, [placed.west, placed.south, placed.east, placed.north])(BEND.lon, BEND.lat)) / 2 : c && c.source === "forecast" ? c.cover : null);
-    const parts = denied ? [] : [b.text || "Conditions not reported"];
+    // words that the drawn sky denies give way to its own: the airport's
+    // instrument sees no cloud above 12,000 ft and calls such a sky clear
+    const seen = placed ? (placed.mean + satOver(placed, [placed.west, placed.south, placed.east, placed.north])(BEND.lon, BEND.lat)) / 2 : c && c.source === "forecast" ? c.cover : null;
+    if (b.text && deniedBy(b.text, seen)) denied = skyWord(b.text, seen);
+    const parts = [denied || b.text || "Conditions not reported"];
     if (b.tempF != null) parts.push(`${b.tempF}°F`);
     if (b.windMph != null) parts.push(b.windMph === 0 ? "calm" : `wind ${b.windDir ? b.windDir + " " : ""}${b.windMph} mph${b.gustMph ? ", gusts " + b.gustMph : ""}`);
-    if (parts.length) lines.push(`${b.name}: ${parts.join(", ")}`);
+    lines.push(`${b.name}: ${parts.join(", ")}`);
   }
   const src = [];
   if (b) src.push(`${b.station} ${clock(Date.parse(b.time), zone)}${b.stale ? " (stale)" : ""}`);
@@ -273,7 +283,7 @@ export function scene(raw, opts) {
   if (!opts.solid && !placed && c && c.source === "forecast") src.push("cloud cover: forecast");
   src.push("NOAA");
   lines.push((out.fixture ? `Fixture "${out.fixture}" · ` : "") + src.join(" · "));
-  out.denied = !!denied;
+  out.denied = denied;
   out.lines = lines;
   return out;
 }

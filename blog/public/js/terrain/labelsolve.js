@@ -55,6 +55,8 @@ function fits(it, g, placed, set, o, pad) {
   const { box, leader } = g;
   if (!inside(box, o.view, o.margin)) return false;
   for (const k of o.keepOut) if (hit(box, k, pad)) return false;
+  // nor the route's markers
+  for (const d of o.dots) if (hit(box, { x: d.x - o.dotR, y: d.y - o.dotR, w: 2 * o.dotR, h: 2 * o.dotR }, pad / 2)) return false;
   // the box may not cover any other dot in play
   for (const d of set) {
     if (d !== it && hit(box, { x: d.x - o.dotR, y: d.y - o.dotR, w: 2 * o.dotR, h: 2 * o.dotR }, pad / 2)) return false;
@@ -70,7 +72,8 @@ function fits(it, g, placed, set, o, pad) {
 }
 
 // a dot under a panel or the nav is not drawn at all
-export const covered = (it, rects) => rects.some((r) => it.x >= r.x && it.x <= r.x + r.w && it.y >= r.y && it.y <= r.y + r.h);
+// (room: nor one this close to it)
+export const covered = (it, rects, room = 0) => rects.some((r) => it.x >= r.x - room && it.x <= r.x + r.w + room && it.y >= r.y - room && it.y <= r.y + r.h + room);
 
 // nearest first gives the farther peak of a pair the taller leader; when that
 // greedy order paints itself into a corner, priority order gets a second go
@@ -108,10 +111,10 @@ function place(set, compact, o, prev, pad, by) {
 const DEFAULTS = { gap: 8, lead: 14, dotR: 6, hook: 10, tiers: 4, margin: 8, hysteresis: 6, stick: 6, down: 25 };
 
 // items: [{ id, x, y, depth, prio, w, h, cw, ch }] (prio 0 = keep longest)
-// opts: { view: { w, h }, keepOut: [{ x, y, w, h }], prev: last result }
+// opts: { view: { w, h }, keepOut: [{ x, y, w, h }], dots: [{ x, y }] (other markers to keep free), prev: last result }
 // returns { compact, labels: [{ id, shown, tier, side, dir, box, leader }] } in item order
 export function solve(items, opts) {
-  const o = { ...DEFAULTS, keepOut: [], ...opts };
+  const o = { ...DEFAULTS, keepOut: [], dots: [], ...opts };
   const prevList = (o.prev && o.prev.labels) || [];
   const prev = new Map(prevList.map((l) => [l.id, l]));
   const prevCompact = !!(o.prev && o.prev.compact);

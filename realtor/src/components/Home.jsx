@@ -42,6 +42,7 @@ export default class Home extends React.Component {
 
     return (
       <div style={homeStyle}>
+        <h1 className="sr-only">Listings</h1>
         <br />
         <br />
         <TileDeck cards={this.state.cards} />

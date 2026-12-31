@@ -2,8 +2,10 @@ package weather
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -114,13 +116,100 @@ func TestSkyHandler(t *testing.T) {
 	for _, step := range []struct {
 		after time.Duration
 		code  int
-	}{{6 * time.Minute, 200}, {6 * time.Minute, 200}, {40 * time.Minute, 200}, {time.Minute, 204}} {
+	}{{6 * time.Minute, 200}, {6 * time.Minute, 200}, {28 * time.Minute, 200}, {time.Minute, 204}} {
 		now = now.Add(step.after)
 		if w := skyGet(s, ""); w.Code != step.code {
 			t.Errorf("after %s: %d, want %d", step.after, w.Code, step.code)
 		}
 		wait()
 		out, fail = nil, nil
+	}
+}
+
+// body is a grid as Encode writes it, of a scan at t.
+func body(t time.Time) []byte {
+	h, _ := json.Marshal(clouds.Head{Time: t})
+	b := binary.LittleEndian.AppendUint32([]byte("CLD1"), uint32(len(h)))
+	return append(append(b, h...), "cells"...)
+}
+
+// The first reader after a quiet spell is not sent back in time: the scan's own
+// age counts, not the age of the answer.
+func TestSkyAfterAQuietSpell(t *testing.T) {
+	now := time.Date(2026, 12, 28, 18, 0, 0, 0, time.UTC)
+	var hold chan struct{}
+	s := newSky(func(_ context.Context, at time.Time) ([]byte, error) {
+		if hold != nil {
+			<-hold
+		}
+		return body(at.Add(-8 * time.Minute)), nil
+	}, func() time.Time { return now })
+	if w := skyGet(s, ""); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	// 32 minutes later the scan is 40 minutes old: the last moment it is of use
+	hold = make(chan struct{})
+	now = now.Add(32 * time.Minute)
+	if w := skyGet(s, ""); w.Code != 200 {
+		t.Error("a scan of 40 minutes:", w.Code)
+	}
+	now = now.Add(time.Minute)
+	if w := skyGet(s, ""); w.Code != 204 {
+		t.Error("a scan of 41 minutes, the next one still on its way:", w.Code)
+	}
+	close(hold)
+	if w := skyGet(s, ""); w.Code != 200 || !scanTime(w.Body.Bytes(), now).Equal(time.Date(2026, 12, 28, 18, 24, 0, 0, time.UTC)) {
+		t.Error("the new scan:", w.Code, w.Body.String())
+	}
+	for _, b := range [][]byte{nil, []byte("CLD1grid"), []byte("CLD1\xff\xff\xff\xffgrid"), body(time.Time{})} {
+		if !scanTime(b, now).Equal(now) {
+			t.Errorf("%q has a time", b)
+		}
+	}
+}
+
+// One failed request for the forecast must not cost half an hour of clouds.
+func TestForecastIsAskedAgainSoon(t *testing.T) {
+	now := time.Date(2026, 12, 28, 18, 0, 0, 0, time.UTC)
+	calls := 0
+	p := liveProvider{c: upstream.NewClientWith("test (test@example.com)", "", rtFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return nil, errors.New("down")
+	}), func() time.Time { return now })}
+	for i := range 2 {
+		if _, _, err := p.skyAir(context.Background(), now); err == nil || calls != i+1 {
+			t.Errorf("try %d: %v, %d calls", i+1, err, calls)
+		}
+		now = now.Add(6 * time.Minute)
+	}
+	// a rebuild every five minutes finds the scan of those five minutes
+	for _, s := range []*upstream.Source{srcSkyList, skySources["top"]} {
+		if s.MinInterval >= skyTTL {
+			t.Errorf("%s: %s between calls, %s between grids", s.Name, s.MinInterval, skyTTL)
+		}
+	}
+}
+
+// A decoder that panics costs its part, never the server.
+func TestDecoderPanicIsAnError(t *testing.T) {
+	broken := liveProvider{} // no client: every use panics
+	if _, _, err := broken.skyBox(context.Background(), "top", "k"); err == nil {
+		t.Error("skyBox")
+	}
+	if _, _, err := broken.skyAir(context.Background(), time.Now()); err == nil {
+		t.Error("skyAir")
+	}
+	var idx strings.Builder
+	for i, v := range []string{"HGT", "TMP", "RH", "UGRD", "VGRD"} {
+		for j, l := range []int{1000, 975, 950, 925, 900, 850, 800, 750, 700, 650, 600, 550, 500, 450, 400, 350, 300, 250, 200, 150, 100} {
+			n := j*5 + i
+			fmt.Fprintf(&idx, "%d:%d:d=2026122812:%s:%d mb:9 hour fcst:\n", n+1, n*1000, v, l)
+		}
+	}
+	for name, s := range map[string]*upstream.Source{"scan": skySources["top"], "forecast": gfsSource([]byte(idx.String()))} {
+		if _, err := s.Ranged(nil); err == nil || !strings.Contains(err.Error(), "panicked") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

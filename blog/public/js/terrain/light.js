@@ -156,10 +156,11 @@ export function themeBlend(from, to, elapsed, ms = THEME_MS) {
   return from + (to - from) * e;
 }
 
-// first light at load in the night theme: swells, then settles
-export function firstLight(sec) {
-  if (sec <= 0) return 0;
+// first light at load, before sunrise: swells, then settles. Not in the dead of
+// night, when the sun is far below the horizon (sunAlt in degrees)
+export function firstLight(sec, sunAlt = 0) {
+  if (sec <= 0 || sunAlt <= -12) return 0;
   const up = Math.min(1, sec / 1.2);
   const down = sec < 2.5 ? 1 : Math.max(0, 1 - (sec - 2.5) / 4);
-  return 0.9 * up * down;
+  return 0.9 * up * down * Math.min(1, (sunAlt + 12) / 4);
 }

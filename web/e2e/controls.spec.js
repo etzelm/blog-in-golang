@@ -80,6 +80,16 @@ for (const theme of ["dark", "light"]) {
     await check(page, [[1101, 800], [1180, 820], [1280, 720], [1366, 657], [1440, 900], [1200, 861]]);
   });
 
+  // twice the text size, set in the browser: the résumé's column is as wide as
+  // the screen, so the controls stand under the first card and scroll away
+  test(`large text: the controls stay off the résumé, ${theme} @desktop-only`, async ({ page, baseURL }) => {
+    const browser = await page.context().newCDPSession(page);
+    await browser.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+    if (!(await live(page, baseURL, theme))) return;
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
+    await check(page, [[1440, 900], [1280, 800]]);
+  });
+
   test(`tablets: no control runs off the screen, ${theme} @desktop-only`, async ({ page, baseURL }) => {
     if (!(await live(page, baseURL, theme))) return;
     await check(page, [[761, 1000], [768, 1024], [1024, 600], [820, 1180]]);

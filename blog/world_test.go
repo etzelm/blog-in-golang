@@ -489,3 +489,22 @@ func TestIntegrationTerrainModulesCaching(t *testing.T) {
 		}
 	}
 }
+
+// The controls stand beside the résumé only where its column, which is measured
+// in rem, leaves room for them. A limit in px misses a reader who has set a
+// larger text size: the controls then lie over the text.
+func TestWorldControlsPlaceFollowsTheTextSize(t *testing.T) {
+	for _, file := range []string{"site.css", "site-min.css"} {
+		raw, err := os.ReadFile(filepath.Join("public", "css", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		css := strings.ReplaceAll(string(raw), ": ", ":")
+		if m := regexp.MustCompile(`@media[^{]*(1199\.98|1200)px[^{]*`).FindAllString(css, -1); m != nil {
+			t.Errorf("%s: limits in px: %q", file, m)
+		}
+		if n := strings.Count(css, "(min-width:75em)"); n != 5 {
+			t.Errorf("%s: %d wide layouts in em, want 5", file, n)
+		}
+	}
+}

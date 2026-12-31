@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
@@ -45,10 +46,11 @@ const (
 
 var srcSkyList = &upstream.Source{
 	Name: "goes-l2-list", Hosts: []string{hostGOES},
-	// the satellite looks every 5 minutes
-	MinInterval: 5 * time.Minute, MaxStale: maxSkyAge,
+	// the satellite looks every 5 minutes, and a rebuild comes no sooner than
+	// skyTTL: with the same interval here the next one would just miss the new scan
+	MinInterval: 4 * time.Minute, MaxStale: maxSkyAge,
 	Timeout: 8 * time.Second, MaxBytes: 256 << 10,
-	HourlyCeiling: 14,
+	HourlyCeiling: 16,
 	Decode:        decodeSkyList,
 }
 
@@ -57,10 +59,11 @@ var srcSkyList = &upstream.Source{
 func skySource(name string, p clouds.Product) *upstream.Source {
 	return &upstream.Source{
 		Name: "goes-l2-" + name, Hosts: []string{hostGOES},
-		MinInterval: 5 * time.Minute, MaxStale: maxSkyAge,
+		MinInterval: 4 * time.Minute, MaxStale: maxSkyAge,
 		Timeout: 20 * time.Second, MaxBytes: 8 << 20,
-		HourlyCeiling: 14 * 20,
-		Ranged: func(r *upstream.Ranger) ([]byte, error) {
+		HourlyCeiling: 16 * 20,
+		Ranged: func(r *upstream.Ranger) (_ []byte, err error) {
+			defer noPanic(&err)
 			w, t, err := clouds.ReadProduct(r, p)
 			if err != nil {
 				return nil, err
@@ -79,12 +82,13 @@ var skySources = func() map[string]*upstream.Source {
 }()
 
 // GFS: four cycles a day, steps of three hours. A posted file never changes, so
-// each is read once: its index, then 30 ranges, 2.8 MB.
+// each is read once: its index, then 30 ranges, 2.8 MB. The interval is for a
+// read that failed: without a forecast there are no clouds, so not half an hour.
 var srcGFSIndex = &upstream.Source{
 	Name: "gfs-index", Hosts: []string{hostGFS},
-	MinInterval: 30 * time.Minute, MaxStale: 12 * time.Hour,
+	MinInterval: 5 * time.Minute, MaxStale: 12 * time.Hour,
 	Timeout: 8 * time.Second, MaxBytes: 512 << 10,
-	HourlyCeiling: 4,
+	HourlyCeiling: 12,
 	Decode: func(b []byte) ([]byte, error) {
 		if !bytes.Contains(b, []byte(":TMP:700 mb:")) {
 			return nil, errors.New("gfs: not an index")
@@ -100,10 +104,11 @@ type storedProfiles struct {
 func gfsSource(idx []byte) *upstream.Source {
 	return &upstream.Source{
 		Name: "gfs", Hosts: []string{hostGFS},
-		MinInterval: 30 * time.Minute, MaxStale: 12 * time.Hour,
+		MinInterval: 5 * time.Minute, MaxStale: 12 * time.Hour,
 		Timeout: 20 * time.Second, MaxBytes: 8 << 20,
-		HourlyCeiling: 80,
-		Ranged: func(r *upstream.Ranger) ([]byte, error) {
+		HourlyCeiling: 160,
+		Ranged: func(r *upstream.Ranger) (_ []byte, err error) {
+			defer noPanic(&err)
 			bend, upwind, err := clouds.ReadProfiles(idx, r.ReadAt)
 			if err != nil {
 				return nil, err
@@ -188,6 +193,15 @@ func skyStations(obs map[string]*Obs, now time.Time) []clouds.Station {
 	return out
 }
 
+// noPanic, deferred, turns a panic of a decoder into an error: the decoders run
+// in goroutines of their own, where one would end the server, and inside the
+// fetch layer, which would wait for that read for ever.
+func noPanic(err *error) {
+	if r := recover(); r != nil {
+		*err = fmt.Errorf("clouds: panicked: %v", r)
+	}
+}
+
 // skyInput gathers one grid's inputs through the fetch layer.
 func (p liveProvider) skyInput(ctx context.Context, now time.Time) (*clouds.Input, error) {
 	alt := clouds.SunAlt(now, 44.06, -121.31)
@@ -250,17 +264,7 @@ func (p liveProvider) skyInput(ctx context.Context, now time.Time) (*clouds.Inpu
 	var failed error
 	for _, k := range keys {
 		wg.Go(func() {
-			key := lists[k][start]
-			r, err := p.c.GetVersion(ctx, skySources[k], "box", fmt.Sprintf(urlSky, key), key)
-			var w *clouds.Raster
-			var t time.Time
-			if err == nil && r.Version != key {
-				// another scan's window: products of two moments don't fit together
-				err = errors.New("clouds: only an older scan of " + k)
-			}
-			if err == nil {
-				w, t, err = clouds.Unpack(r.Body)
-			}
+			w, t, err := p.skyBox(ctx, k, lists[k][start])
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -283,8 +287,23 @@ func (p liveProvider) skyInput(ctx context.Context, now time.Time) (*clouds.Inpu
 	return &clouds.Input{Scan: scan, Stations: skyStations(obs, now), Air: air, Upwind: upwind, SunAlt: alt}, nil
 }
 
+// skyBox is one product's window of the scan with this key.
+func (p liveProvider) skyBox(ctx context.Context, k, key string) (w *clouds.Raster, t time.Time, err error) {
+	defer noPanic(&err)
+	r, err := p.c.GetVersion(ctx, skySources[k], "box", fmt.Sprintf(urlSky, key), key)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if r.Version != key {
+		// another scan's window: products of two moments don't fit together
+		return nil, time.Time{}, errors.New("clouds: only an older scan of " + k)
+	}
+	return clouds.Unpack(r.Body)
+}
+
 // skyAir is the forecast profile for now, over Bend and west of the crest.
 func (p liveProvider) skyAir(ctx context.Context, now time.Time) (bend, upwind *clouds.Profile, err error) {
+	defer noPanic(&err)
 	cycle, a, b := clouds.GFSAt(now)
 	var got [2]storedProfiles
 	for i, step := range []int{a, b} {
@@ -315,7 +334,7 @@ type Sky struct {
 	mu       sync.Mutex
 	body     []byte
 	etag     string
-	built    time.Time // of body
+	scan     time.Time // when the satellite looked, of body
 	tried    time.Time
 	building chan struct{}
 }
@@ -346,6 +365,20 @@ func (p liveProvider) grid(ctx context.Context, now time.Time) ([]byte, error) {
 	return clouds.Compose(*in).Encode(in.Air.Valid)
 }
 
+// scanTime reads from a grid's own head when the satellite looked; now when it
+// does not say.
+func scanTime(body []byte, now time.Time) time.Time {
+	var h struct {
+		Time time.Time `json:"time"`
+	}
+	if len(body) > 8 {
+		if n := binary.LittleEndian.Uint32(body[4:]); uint64(n) <= uint64(len(body)-8) && json.Unmarshal(body[8:8+n], &h) == nil && !h.Time.IsZero() {
+			return h.Time
+		}
+	}
+	return now
+}
+
 func (s *Sky) build(now time.Time) chan struct{} {
 	done := make(chan struct{})
 	s.building, s.tried = done, now
@@ -369,9 +402,7 @@ func (s *Sky) build(now time.Time) chan struct{} {
 		defer s.mu.Unlock()
 		if err == nil {
 			sum := sha256.Sum256(body)
-			s.body, s.etag, s.built = body, `"c`+hex.EncodeToString(sum[:8])+`"`, now
-		} else if now.Sub(s.built) > maxSkyAge {
-			s.body = nil
+			s.body, s.etag, s.scan = body, `"c`+hex.EncodeToString(sum[:8])+`"`, scanTime(body, now)
 		}
 		s.building = nil
 		close(done)
@@ -384,6 +415,10 @@ func (s *Sky) grid(ctx context.Context) ([]byte, string) {
 	now := s.now()
 	if s.building == nil && now.Sub(s.tried) >= skyTTL {
 		s.build(now)
+	}
+	// nobody asked for a while: an old grid is no answer, the page could not use it
+	if now.Sub(s.scan) > maxSkyAge {
+		s.body = nil
 	}
 	body, etag, wait := s.body, s.etag, s.building
 	s.mu.Unlock()

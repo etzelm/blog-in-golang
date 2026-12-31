@@ -164,7 +164,10 @@ test.describe("the opening picture shows Bend as it is now", () => {
           // the other one is never asked for, so nothing swaps
           expect(asked.filter((f) => !f.endsWith(`-${by}.avif`)), visit).toEqual([]);
           expect(asked.length, visit).toBeLessThanOrEqual(1);
-          await expect(page.locator(".hero-title")).toHaveCSS("color", INK[by]);
+          // a phone's picture has the deeper blue of a higher sky behind the name
+          const phone = page.viewportSize().width <= 760;
+          await expect(page.locator(".hero-title")).toHaveCSS("color", INK[phone ? "dark" : by]);
+          if (phone && by === "light") await expect(page.locator(".hero .still")).toHaveCSS("background-color", "rgb(84, 116, 162)");
         }
         // paper is white at any hour
         await page.emulateMedia({ media: "print", colorScheme: theme });
@@ -207,8 +210,53 @@ test.describe("the hero card reads on every sky", () => {
 
 // Reduced motion: every gap has a still picture. Where the hero's meets the first
 // gap's, and at every other end, the picture has faded into the page.
+// a night picture on the white page faded into a thick band of grey smoke
+test("a still picture unlike the page around it has clean edges and a gap to the next @no-wk", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-09T08:43:00Z"));
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("static");
+  const look = () => page.evaluate(() => {
+    const s = [...document.querySelectorAll(".hero .still, .vista .still")], b = s.map((e) => e.getBoundingClientRect());
+    return { still: document.documentElement.dataset.still, tall: b.every((r) => r.height > 100), masks: s.map((e) => getComputedStyle(e).maskImage), gap: b[1].top - b[0].bottom };
+  });
+  // the pictures are laid out a moment after the page says that it is still
+  await expect.poll(async () => (await look()).gap).toBeGreaterThanOrEqual(8);
+  const d = await look();
+  expect(d.still).toBe("dark");
+  expect(d.tall).toBe(true);
+  expect(d.masks).toEqual(Array(7).fill("none"));
+});
+
+// black on deep blue read badly, and turned to white and back as the scene came up
+test("on a phone the name is light on the still's deep blue sky @no-wk", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-09T20:43:00Z"));
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+  await page.goto("/");
+  const color = () => page.evaluate(() => getComputedStyle(document.querySelector(".hero-title")).color);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(color).toBe("rgb(243, 245, 249)");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(color).toBe("rgb(12, 14, 18)");
+});
+
+// the pinned chart took the place of the job's name on a low screen, and the
+// search button of a phone alone among its neighbours stood on a white square
+test("low screens and phones keep the top of the page clear @no-wk", async ({ page }) => {
+  await page.goto("/");
+  const css = (q, k) => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s))[p], [q, k]);
+  await page.setViewportSize({ width: 1280, height: 665 });
+  expect(await css(".route-strip", "position")).toBe("relative");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await css(".route-strip", "position")).toBe("sticky");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.mouse.move(5, 500);
+  await expect.poll(() => css(".search-btn", "backgroundColor")).toBe("rgba(0, 0, 0, 0)");
+});
+
 test("the still pictures end softly, not in a line across the page @no-wk", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.setFixedTime(new Date("2026-10-09T20:43:00Z"));
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
   await page.goto("/");
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("static");
   const masks = await page.evaluate(() => [...document.querySelectorAll(".hero .still, .vista .still")].map((e) => getComputedStyle(e).maskImage));
@@ -370,7 +418,9 @@ test.describe("world path", () => {
         expect(v).toMatchObject({ world: "static", reason: "slow-first-frame" });
         await stillsShown(page);
       } else {
-        expect(v).toMatchObject({ world: "live", tier: String(v.expected) });
+        // the still stays until the first weather is there, two seconds at most
+        expect(v.tier).toBe(String(v.expected));
+        await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("live");
       }
     });
   });
