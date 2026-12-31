@@ -905,6 +905,12 @@ html[data-still="light"] { --still-sky: #82a9d1; }
 html[data-still="dark"] { --still-sky: #101014; }
 @media (max-width: 760px) { html[data-still="light"] { --still-sky: #5474a2; } html[data-still="dark"] { --still-sky: #08080b; } }
 .hero.has-world .still { background: var(--still-sky, none); }
+/* the last light of the evening or the first of the morning over the night's still:
+   the sky the scene shows a moment later (the still's skyline is at 82%) */
+html[data-dusk] .hero.has-world .still::after { content: ""; position: absolute; inset: 0; opacity: var(--dusk); mix-blend-mode: screen; background: linear-gradient(#18222f, #38404a 50%, #645a48 74%, #2a1c1e 82%, #100a10); }
+html[data-dusk="am"] .hero.has-world .still::after { background: linear-gradient(#3a4455, #34465a 50%, #32486a 74%, #1c2c44 82%, #182030); }
+html[data-dusk][data-still="light"] .hero.has-world .still::after { mix-blend-mode: multiply; background: linear-gradient(#98a5b4, #c0b8a8 50%, #ffcf92 78%, #625860 84%, #45404c); }
+html[data-dusk="am"][data-still="light"] .hero.has-world .still::after { background: linear-gradient(#b0bcd8, #ccc4d4 50%, #f0d4d0 78%, #8c8ca4 84%, #74748c); }
 html:not([data-world="live"]) .route-strip { display: none; }
 html[data-world-resting]:not([data-world="live"]) .route-strip { display: block; visibility: hidden; }
 /* without the live scene each gap holds a picture of its own: they fade into the
