@@ -890,6 +890,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const img = root.querySelector(".still img"), at = (name) => { const p = peaks.find((x) => x.name === name); return p && st.cam && project(st.cam.mvp, worldPoint(p, 0, st.cam.exag), st.w, st.h); };
     const a = at("Mount Bachelor"), b = at("North Sister");
     if (img && img.naturalWidth && a && b && win.scrollY < st.h / 4) {
+      st.gliding = img;
       img.style.transformOrigin = "0 0";
       img.style.transition = `transform ${STILL_FADE_MS}ms ease-out`;
       img.style.transform = glide(img.getBoundingClientRect(), { w: img.naturalWidth, h: img.naturalHeight }, a, b);
@@ -1082,6 +1083,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.timer = 0;
     st.raf = 0;
     st.lost = true;
+    // the still is itself again: not where reveal() moved it
+    if (st.gliding) Object.assign(st.gliding.style, { transform: "", transition: "" });
     set("world", "static");
     delete doc.documentElement.dataset.worldResting;
     try {

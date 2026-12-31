@@ -165,6 +165,8 @@ describe("live weather in the world", () => {
     expect(img.style.transform).toMatch(/^translate\(.+px, .+px\) scale\(.+\)$/);
     expect([ds(t).world, ds(t).worldWx, t.doc.querySelector(".world-was")]).toEqual(["live", "live", null]);
     t.w.stop("test");
+    // and the picture is itself again when the scene is gone (lost card, back button)
+    expect([ds(t).world, img.style.transform, img.style.transition]).toEqual(["static", "", ""]);
     // no answer: the clear sky of the hour after a moment, and once only
     const slow = await go(() => new Promise(() => {}));
     slow.late[0]();
