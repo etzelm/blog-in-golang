@@ -12,7 +12,7 @@ import { resolve, resolveSky, themeBlend, firstLight, dirFrom, PRESETS } from ".
 import { skyState, BEND } from "./astro.js";
 import { createAtmosphere, prepareSky, tinted } from "./sky.js";
 import { moonLight } from "./moon.js";
-import { animPlan, paceMs, due, moveScale, readout, effects, angle, WIND, SWEEP_MS, SWEEP_SLOW_MS, sweepFrom, sweepSkip, easeStart } from "./anim.js";
+import { animPlan, paceMs, same, due, moveScale, readout, effects, angle, WIND, SWEEP_MS, SWEEP_SLOW_MS, sweepFrom, sweepSkip, easeStart } from "./anim.js";
 import { readings, renderReadings, fitReadings, pressReading, snowLineM } from "./readings.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
@@ -469,7 +469,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const st = { w: 0, h: 0, dpr: 1, anchors: [], items: [], gaps: [], shots, climb, before: null, skyAt: -1e9, placed: JSON.stringify([shots, climb, []]), lowSky: null, y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: [], skyKey: [], tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, built: false, night: "", starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
@@ -491,7 +491,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const DUSK_DIR = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
 
   function measure() {
-    st.domKey = "";
+    st.domKey = [];
     layStrip();
     // phones and tablets: the controls and the readouts above them end at the
     // foot of the first screen, or start just below the hero card when there is
@@ -559,7 +559,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // label boxes measured once per layout: full (name over elevation) and
   // compact (name only)
   function measureLabels() {
-    st.domKey = "";
+    st.domKey = [];
     st.wpHalf = markerEls.map((el) => el.querySelector(".wp-label").offsetWidth / 2);
     peakEls.forEach((el, id) => {
       const lab = el.querySelector(".peak-label");
@@ -716,7 +716,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // tells it, so that a contrast check compares the name with what is really
   // behind it (site.css). Read from the drawn pixels, when the sky has changed
   function nameSky(scale, ink, key) {
-    if (!nameEl || key === st.skyKey) return;
+    if (!nameEl || same(st.skyKey, key)) return;
     const r = nameEl.getBoundingClientRect(), k = (canvas.width * scale) / st.w;
     if (!(r.width > 0) || r.top < 0 || r.bottom > st.h) return;
     st.skyKey = key;
@@ -792,7 +792,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c, vol ? 1 - 0.85 * vol.high : 1), time: c.time, drift: st.drift, clouds: vol && vol.clouds, starRot: c.starRot, starLim: st.view && cover >= 0.99 ? -9 : c.starLim - (L.auroraKm ? 1.5 * L.aurora[0] : 0), starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind), baseKm: W && W.baseKm != null && cover > 0.5 ? W.baseKm : 99 } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
-    nameSky(scale, ink, [ink, Math.floor(ms / 300000), atmosphere.busy(), vol ? vol.scan : W && W.cover, st.smokeK, st.w, st.h].join());
+    nameSky(scale, ink, [ink, Math.floor((ms || 0) / 300000), atmosphere.busy(), vol ? vol.scan : W && W.cover, st.smokeK, st.w, st.h]);
     const shown = st.ink && st.ink[0] === ink ? st.ink[1] : ink;
     if (root.dataset.worldInk !== shown) set("worldInk", shown);
     if (st.anim) {
@@ -818,8 +818,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     // DOM work only when the view moved: same camera, scroll and size means
     // the markers, labels and HUD are already right
-    const key = [st.w, st.h, win.scrollY, st.mode, st.sight, vol ? vol.scan : 0, ...c.mvp].join();
-    st.moved = key !== st.domKey;
+    const key = [st.w, st.h, win.scrollY, st.mode, st.sight, vol ? vol.scan : 0, ...c.mvp];
+    st.moved = !same(key, st.domKey);
     // the first picture is drawn before the panel with the controls shows: names
     // placed then would tumble out from under it in the next one
     if (!st.moved || root.dataset.world !== "live") return sec;

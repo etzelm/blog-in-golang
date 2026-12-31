@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { animPlan, paceMs, due, moveScale, sweepFrom, sweepSkip, easeStart, STILL_MS, WX_FPS, IDLE_MS, SLOW_MS, MOVE_DPR, SWEEP_BY_MS } from "../../../blog/public/js/terrain/anim.js";
+import { animPlan, paceMs, same, due, moveScale, sweepFrom, sweepSkip, easeStart, STILL_MS, WX_FPS, IDLE_MS, SLOW_MS, MOVE_DPR, SWEEP_BY_MS } from "../../../blog/public/js/terrain/anim.js";
 import { skyState } from "../../../blog/public/js/terrain/astro.js";
 
 describe("paceMs", () => {
@@ -26,6 +26,18 @@ describe("animPlan", () => {
     expect(animPlan({ ...base, idleMs: IDLE_MS })).toEqual({ mode: "run", every: 500 });
     expect(animPlan({ ...base, idleMs: IDLE_MS + 1 })).toEqual({ mode: "slow", every: 2000 });
     expect(animPlan({ ...base, focused: false, pace: STILL_MS })).toEqual({ mode: "slow", every: SLOW_MS });
+  });
+});
+
+describe("same", () => {
+  it("compares inputs value by value, objects by identity", () => {
+    const o = {};
+    expect(same([], [])).toBe(true);
+    expect(same([1, "a", o, null], [1, "a", o, null])).toBe(true);
+    expect(same([1, "a", o], [1, "a", {}])).toBe(false);
+    expect(same([1, 2], [1, 2, 3])).toBe(false);
+    expect(same([1, 2, 3], [1, 2])).toBe(false);
+    expect(same([0.1 + 0.2], [0.3])).toBe(false);
   });
 });
 

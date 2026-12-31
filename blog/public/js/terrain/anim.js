@@ -29,6 +29,10 @@ export function animPlan(s) {
   return { mode: "run", every: s.pace };
 }
 
+// the inputs of a result kept from frame to frame, compared value by value
+// (no key string built every frame): true when a and b hold the same ones
+export const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
 // The view itself moves: while the visitor scrolls or drags, about 60 frames a
 // second whatever the screen's own rate, and half of that for the slow moves
 // (the sway of the start, the lean toward the pointer, light and trees easing
