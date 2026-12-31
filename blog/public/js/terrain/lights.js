@@ -115,6 +115,30 @@ export function glowSources(g, lon0, lat0, block = 12) {
   return out;
 }
 
+// glowTowns: the two brightest towns as [x, n, radius km, light per area] for
+// what they throw on the clouds over them, 1 at 1,500 people per square km (the
+// middle of a small city)
+const TOWN_KM = 10;
+export function glowTowns(sources, count = 2) {
+  let left = sources;
+  const out = [];
+  for (let t = 0; t < count; t++) {
+    const s = { x: 0, n: 0, pop: 0 };
+    let c = left.reduce((a, b) => (b.pop > a.pop ? b : a), s);
+    // the block it starts from may lie at the edge of the town
+    for (let i = 0; i < 3; i++) {
+      const near = left.filter((b) => Math.hypot(b.x - c.x, b.n - c.n) < TOWN_KM);
+      const pop = near.reduce((a, b) => a + b.pop, 0) || 1e-9;
+      const mean = (f) => near.reduce((a, b) => a + f(b) * b.pop, 0) / pop;
+      const x = mean((b) => b.x), n = mean((b) => b.n);
+      c = { x, n, pop, r: 1 + Math.sqrt(mean((b) => (b.x - x) ** 2 + (b.n - n) ** 2)) };
+    }
+    out.push([c.x, c.n, c.r, c.pop / (Math.PI * c.r * c.r) / 1500]);
+    left = left.filter((b) => Math.hypot(b.x - c.x, b.n - c.n) >= TOWN_KM);
+  }
+  return out;
+}
+
 // Walker's law: the fraction the sky 45 degrees up toward a town of pop
 // people d km away is brighter than natural
 export const walker = (pop, d) => 0.01 * pop * Math.pow(d, -2.5);

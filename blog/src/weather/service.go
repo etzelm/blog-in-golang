@@ -250,6 +250,8 @@ func newService(p provider, mode string) *Service {
 //	                       source such as AirNow would be a new value here)
 //	WEATHER_GOES=gibs (default) | off   where the clouds are, from GOES-18
 //	                       imagery via NASA GIBS; any other value turns it off
+//	WEATHER_CLOUDS=off     no clouds as volumes (GOES-18 products and GFS from
+//	                       NOAA's open buckets); the page keeps the sheet
 //	WEATHER_FIRES=off      no satellite fire detections (NASA FIRMS)
 //	WEATHER_FLOW=off       no river gauges (OWRD, USGS)
 //	WEATHER_ICE=off        no season temperatures, so no lake ice

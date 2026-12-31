@@ -6,7 +6,7 @@
 // picks the ones in the picture. Pure: numbers and GLSL, no DOM, no GL.
 
 import { FormatError, viewOf } from "./format.js";
-import { header, grid, HAZE, SHINE } from "./shaders.js";
+import { header, grid, HAZE, SHADE, SHINE } from "./shaders.js";
 import { classAt, URBAN, WATER } from "./landcover.js";
 
 export const HIGHWAY = 0;
@@ -336,6 +336,7 @@ uniform sampler2D uSW;
 uniform sampler2D uSC;
 ${SHINE}
 ${HAZE}
+${SHADE}
 varying vec3 vCol;
 void main() {
   // sizes in km: see createTown
@@ -353,7 +354,7 @@ void main() {
   vec3 p = at + u * aPart.x * half_.x + v * aPart.y * half_.y + vec3(0.0, y * uKeep.y, 0.0);
   if (aKind.z > uKeep.x) p = at;
   vec2 xn = vec2(at.x, -at.z);
-  float lit = dot(uHasCore > 0.5 && inC(xn, 1.0) ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb, uShadowW);
+  float lit = dot(uHasCore > 0.5 && inC(xn, 1.0) ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb, uShadowW) * sunLeft(xn, aAt.y);
   vec3 l = normalize(uLight);
   bool roof = aPart.w == 1.0 || aPart.w == 3.0;
   vec3 n = aPart.w < 0.5 ? v : !roof ? u : normalize(vec3(0.0, half_.y, 0.0) + v * rise * (aPart.w < 2.0 ? 1.0 : -1.0));
@@ -387,6 +388,7 @@ uniform vec3 uShadowW;
 ${HAZE}
 ${grid("W")}
 uniform sampler2D uSW;
+${SHADE}
 varying vec3 vAir;
 varying vec3 vThru;
 varying float vEdge;
@@ -420,7 +422,8 @@ void main() {
   vEdge = (aCorner.x * 2.0 - 1.0) * wide;
   vHalf = wide;
   a.xy += n * side * wide / uView * a.w;
-  vLit = dot(texture2D(uSW, uvW(vec2(p.x, -p.z))).rgb, uShadowW);
+  vec2 xn = vec2(p.x, -p.z);
+  vLit = dot(texture2D(uSW, uvW(xn)).rgb, uShadowW) * sunLeft(xn, (to ? aTo : aFrom).y);
   gl_Position = a.w > 0.0 && c.w > 0.0 ? a : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 

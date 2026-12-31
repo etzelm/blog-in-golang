@@ -26,7 +26,10 @@ const LIMIT = 2667;
 const ROOM = 50;
 // the page itself, icons, the weather and the headers, less what the build takes
 // off the scripts: set once, so that the sums meet the four measured weights
-const REST = 5;
+// (5 before the build also took the shaders' notes: 10 less since)
+const REST = -5;
+// the cloud grid from /api/clouds: 13 to 18 on the skies of December 28, 2026
+const GRID = 18;
 
 const BLOG = resolve(process.cwd(), "../blog");
 const read = (path) => readFileSync(join(BLOG, path));
@@ -121,7 +124,9 @@ async function visit(time, { tier = 3, press = false, early = false } = {}) {
   return [...new Set(t.requests.map((r) => r[0]))];
 }
 
-const weigh = (theme, asked, near) => Math.round(REST + sum(SITE) + sum(stills(theme, near)) + sum(asked));
+// three stills or more, and world.js leaves the clouds a flat sheet
+const CLOUDS = ["clouds", "cloudgl"].map((f) => `public/js/terrain/${f}.js`);
+const weigh = (theme, asked, near = []) => Math.round(REST + (near.length < 3 ? GRID + sum(CLOUDS) : 0) + sum(SITE.filter((f) => !CLOUDS.includes(f))) + sum(stills(theme, near)) + sum(asked));
 
 describe("the home page at the highest quality stays under its weight limit", () => {
   // the pictures follow the sun over Bend, whatever the theme
