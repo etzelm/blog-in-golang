@@ -164,7 +164,10 @@ test.describe("the opening picture shows Bend as it is now", () => {
           // the other one is never asked for, so nothing swaps
           expect(asked.filter((f) => !f.endsWith(`-${by}.avif`)), visit).toEqual([]);
           expect(asked.length, visit).toBeLessThanOrEqual(1);
-          await expect(page.locator(".hero-title")).toHaveCSS("color", INK[by]);
+          // a phone's picture has the deeper blue of a higher sky behind the name
+          const phone = page.viewportSize().width <= 760;
+          await expect(page.locator(".hero-title")).toHaveCSS("color", INK[phone ? "dark" : by]);
+          if (phone && by === "light") await expect(page.locator(".hero .still")).toHaveCSS("background-color", "rgb(84, 116, 162)");
         }
         // paper is white at any hour
         await page.emulateMedia({ media: "print", colorScheme: theme });
