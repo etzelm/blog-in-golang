@@ -885,6 +885,7 @@ for (const width of [1440, 390]) {
 
 // ---------- i. the static path ----------
 const STILL = { featured: "featured", education: "education", about: "about", experience: "experience", skills: "skills", writing: "writing" };
+const CAPTION = { experience: "South Sister", skills: "Mount Bachelor" };
 
 async function expectStaticStills(page) {
   const narrow = page.viewportSize().width <= 760;
@@ -905,8 +906,13 @@ async function expectStaticStills(page) {
     const im = v.locator(".still img");
     await expect.poll(() => im.evaluate((e) => e.complete && e.naturalWidth > 0), { message: `vista ${names[i]}` }).toBe(true);
     expect(await im.evaluate((e) => e.currentSrc)).toMatch(new RegExp(`/stills/${names[i]}-${narrow ? "narrow" : "wide"}-${by}\\.avif`));
-    await expect(v.locator(".vista-caption")).toBeVisible();
+    // a place is named only where the still plainly shows it (the summit, Mount Bachelor)
+    await expect(v.locator(".vista-caption")).toHaveCount(CAPTION[names[i]] ? 1 : 0);
+    if (CAPTION[names[i]]) await expect(v.locator(".vista-caption span").first()).toHaveText(CAPTION[names[i]]);
   }
+  // no place name shows twice on the page
+  const tags = await page.locator(".vista-caption span:first-child").allTextContents();
+  expect(new Set(tags).size).toBe(tags.length);
   // markers and controls stay hidden
   await expect(page.locator("button[data-explore]")).toBeHidden();
   await expect(page.locator("[data-world-hud]")).toBeHidden();

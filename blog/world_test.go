@@ -175,14 +175,18 @@ func TestWorldVistasHoldStillsAndCaptions(t *testing.T) {
 	}
 	// one vista right before each of these sections, with the still of its shot
 	order := []struct{ section, still, place string }{
-		{"featured", "featured", "Tumalo Mountain"},
-		{"education", "education", "Pilot Butte"},
-		{"about", "about", "Broken Top"},
+		{"featured", "featured", ""},
+		{"education", "education", ""},
+		{"about", "about", ""},
 		{"experience", "experience", "South Sister"},
 		{"skills", "skills", "Mount Bachelor"},
-		{"writing", "writing", "Bend"},
+		{"writing", "writing", ""},
 	}
-	wantFt := map[string]string{"Pilot Butte": "4,142", "Broken Top": "9,170", "South Sister": "10,354", "Mount Bachelor": "9,070", "Bend": "3,625"}
+	// a place is named only where its still plainly shows it: the climb's summit
+	// and the cone of Mount Bachelor. The others show a range or a plain, and a
+	// tag there named a peak that is behind the camera (Tumalo Mountain over the
+	// Sisters, Pilot Butte over forest)
+	wantFt := map[string]string{"South Sister": "10,354", "Mount Bachelor": "9,070"}
 	if n := strings.Count(body, `<div class="vista" aria-hidden="true">`); n != len(order) {
 		t.Fatalf("%d vistas, want %d", n, len(order))
 	}
@@ -223,6 +227,12 @@ func TestWorldVistasHoldStillsAndCaptions(t *testing.T) {
 		}
 		if strings.Contains(img, "fetchpriority") {
 			t.Errorf("%s: a vista still must not be prioritised", o.section)
+		}
+		if o.place == "" {
+			if strings.Contains(vista, "vista-caption") {
+				t.Errorf("%s: its still shows no single place, so it gets no caption: %s", o.section, vista)
+			}
+			continue
 		}
 		p := places[o.place]
 		caption := fmt.Sprintf(`<p class="vista-caption"><span>%s</span> <span>%s ft</span></p>`, o.place, view.Commas(p.ElevFt))

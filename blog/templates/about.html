@@ -44,7 +44,8 @@
 
 {{- define "vista" -}}
 {{- /* the open gap before a section: the live world shows through; without it,
-   the still of the next shot. Dict: .S section, .P place */ -}}
+   the still of the next shot. Dict: .S section, .P place (only where the
+   still plainly shows it: the climb's summit, the cone of Mount Bachelor) */ -}}
 <div class="vista" aria-hidden="true">
     {{ template "still" (dict "S" .S) }}
     {{- with .P }}<p class="vista-caption"><span>{{ .Name }}</span> <span>{{ commas .ElevFt }} ft</span></p>{{ end }}
@@ -117,7 +118,7 @@
         </section>
 
         {{- with .Resume.Featured }}
-        {{- if $.Terrain }}{{ template "vista" (dict "S" "featured" "P" (index $.Terrain.Places "Tumalo Mountain")) }}{{ end }}
+        {{- if $.Terrain }}{{ template "vista" (dict "S" "featured") }}{{ end }}
         <section class="container section featured" id="featured" aria-labelledby="featured-title" data-shot="featured">
             <div class="section-head">
                 <h2 id="featured-title">{{ .Title }}</h2>
@@ -136,7 +137,7 @@
             </ul>
         </section>
         {{- end }}
-        {{- if .Terrain }}{{ template "vista" (dict "S" "education" "P" (index .Terrain.Places "Pilot Butte")) }}{{ end }}
+        {{- if .Terrain }}{{ template "vista" (dict "S" "education") }}{{ end }}
         <section class="container section" id="education" aria-labelledby="education-title" data-shot="education">
             <span class="profile" aria-hidden="true"></span>
             <div class="section-head">
@@ -153,7 +154,7 @@
             </div>
         </section>
 
-        {{- if .Terrain }}{{ template "vista" (dict "S" "about" "P" (index .Terrain.Places "Broken Top")) }}{{ end }}
+        {{- if .Terrain }}{{ template "vista" (dict "S" "about") }}{{ end }}
         <section class="container section" id="about" aria-labelledby="about-title" data-shot="about">
             <span class="profile" aria-hidden="true"></span>
             <h2 class="label about-label" id="about-title"><span class="section-index">02</span>About</h2>
@@ -250,7 +251,7 @@
         </section>
         {{- end }}
 
-        {{- if .Terrain }}{{ template "vista" (dict "S" "writing" "P" (index .Terrain.Places "Bend")) }}{{ end }}
+        {{- if .Terrain }}{{ template "vista" (dict "S" "writing") }}{{ end }}
         <section class="container section" id="writing" aria-labelledby="writing-title" data-shot="writing">
             <span class="profile" aria-hidden="true"></span>
             <div class="section-head">
