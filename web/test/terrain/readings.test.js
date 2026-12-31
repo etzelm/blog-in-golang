@@ -37,17 +37,22 @@ describe("the readings", () => {
     expect(read({ flow: { gauges: [gauge({ id: "1", river: "Tumalo Creek" })] } })).toEqual([]);
   });
 
-  it("puts the time in the line itself once a reading is old, or marked stale", () => {
+  it("says in the line how old a reading is once it is old, or marked stale", () => {
     const at = (ms, o) => texts({ bend: bend({ time: iso(NOW - ms), ...o }) })[0];
     expect(at(OLD_MS.obs)).toBe("31°F");
-    expect(at(OLD_MS.obs + MIN)).toBe("31°F at 12:58 PM");
-    expect(at(9 * MIN, { stale: true })).toBe("31°F at 2:05 PM");
+    expect(at(OLD_MS.obs + MIN)).toBe("31°F 76 min ago");
+    expect(at(9 * MIN, { stale: true })).toBe("31°F 9 min ago");
+    // never "0 min ago", and in hours from two on
+    expect(at(0, { stale: true })).toBe("31°F 1 min ago");
+    expect(at(119 * MIN)).toBe("31°F 119 min ago");
+    expect(at(150 * MIN)).toBe("31°F 2 hours ago");
+    expect(at(14 * 60 * MIN)).toBe("31°F 14 hours ago");
     const river = (ms, o) => texts({ flow: { gauges: [gauge({ time: NOW - ms, ...o })] } })[0];
     expect(river(OLD_MS.flow)).toBe("Deschutes 1,204 cfs");
-    expect(river(OLD_MS.flow + MIN)).toBe("Deschutes 1,204 cfs at 11:13 AM");
-    expect(river(60 * MIN, { stale: true })).toBe("Deschutes 1,204 cfs at 1:14 PM");
+    expect(river(OLD_MS.flow + MIN)).toBe("Deschutes 1,204 cfs 3 hours ago");
+    expect(river(60 * MIN, { stale: true })).toBe("Deschutes 1,204 cfs 60 min ago");
     // the evening before is not this afternoon
-    expect(river(17 * 60 * MIN)).toBe("Deschutes 1,204 cfs at 9:14 PM on Dec 27");
+    expect(river(17 * 60 * MIN)).toBe("Deschutes 1,204 cfs on Dec 27");
     const snow = (ms, o) => texts({ snow: snodas({ time: iso(NOW - ms), ...o }) }, { line: 1400 })[0];
     expect(snow(OLD_MS.snow)).toBe("snow line 4,600 ft");
     expect(snow(OLD_MS.snow + MIN)).toBe("snow line 4,600 ft on Dec 26");
@@ -59,7 +64,7 @@ describe("the readings", () => {
     const ahead = 3 * 60 * MIN;
     expect(readings({ skewMs: ahead, bend: bend() }, { now: NOW + ahead, line: null })[0].text).toBe("31°F");
     // and one that is behind does not make an old reading new
-    expect(readings({ skewMs: -ahead, bend: bend({ time: iso(NOW - 2 * 60 * MIN) }) }, { now: NOW - ahead, line: null })[0].text).toBe("31°F at 12:14 PM");
+    expect(readings({ skewMs: -ahead, bend: bend({ time: iso(NOW - 2 * 60 * MIN) }) }, { now: NOW - ahead, line: null })[0].text).toBe("31°F 2 hours ago");
   });
 
   it("says where it was read when that is not Bend", () => {
@@ -91,11 +96,12 @@ describe("the readings", () => {
     expect(list[1]).toEqual({ id: "extra", more: "", text: "smoke aloft", detail: "Smoke aloft: light." });
   });
 
-  it("an old one carries its time, and its detail names the time once", () => {
+  it("an old one says its age, and its detail names the time once", () => {
     const one = (min, detail) => read({}, { extra: { text: "cold air in the valley", detail, time: new Date(NOW - min * 60000).toISOString() } })[0];
     expect(one(30, "Valley inversion.").text).toBe("cold air in the valley");
     const old = one(120, "Valley inversion.");
-    const at = old.text.match(/^cold air in the valley at (\d+:\d\d [AP]M)$/)[1];
+    expect(old.text).toBe("cold air in the valley 2 hours ago");
+    const at = "12:14 PM";
     expect(old.detail).toBe(`Valley inversion. Read at ${at}.`);
     expect(one(120, `Smoke (NOAA HMS, ${at}).`).detail).toBe(`Smoke (NOAA HMS, ${at}).`);
   });
