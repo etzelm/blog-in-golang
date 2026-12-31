@@ -1,9 +1,9 @@
-// The towns by day (town.js): the streets, where the houses stand along them,
-// how the renderer draws both, and when the page asks for them.
+// The towns by day (town.js): the streets, the measured buildings, how the
+// renderer draws both, and when the page asks for them.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as T from "../../../blog/public/js/terrain/town.js";
-import { classAt, decodeLandCover, URBAN, WATER } from "../../../blog/public/js/terrain/landcover.js";
 import { decodeLamps, lampPoints } from "../../../blog/public/js/terrain/lights.js";
+import { LAND_SIZE } from "../../../blog/public/js/terrain/shaders.js";
 import { TILE_KM } from "../../../blog/public/js/terrain/trees.js";
 import { start } from "../../../blog/public/js/terrain/world.js";
 import { createRenderer } from "../../../blog/public/js/terrain/gl.js";
@@ -24,7 +24,6 @@ const all = (it) => {
   return s.value;
 };
 const cut = (roads) => all(T.cut(roads));
-const townOf = (roads, land) => all(T.createTown(cut(roads), land, TILE_KM));
 
 // one line of a road file: class, then points in 2 m steps
 const zig = (n) => {
@@ -105,101 +104,115 @@ describe("the road file", () => {
     expect(steps.n).toBeGreaterThan(20);
     all(T.roadData(P, () => 0));
     expect(steps.n).toBeGreaterThan(20);
-    all(T.createTown(P, landOf(6), TILE_KM));
-    expect(steps.n).toBeGreaterThan(20);
   });
 });
 
-// a land cover with one class everywhere
-const landOf = (c) => {
-  const l = { w: 2, h: 2, x0: -1e5, y0: 1e5, cell: 2e5, data: new Uint8Array(4).fill(c) };
-  return { palette: new Uint8Array(60).fill(50), layers: [l, l] };
-};
-const read = (h) => Array.from({ length: h.n }, (_, i) => {
-  const [x, y, z] = new Float32Array(h.data.buffer, i * T.HOUSE_STRIDE, 3);
-  const [hl, hd, wall, rise, dir, seed, rank] = h.data.subarray(i * T.HOUSE_STRIDE + 12);
-  return { x, y, n: -z, hl: hl / 5000, hd: hd / 5000, wall: wall / 10000, rise: rise / 20000, dir: (dir / 255) * Math.PI, seed, rank };
-});
-
-describe("houses along the streets", () => {
-  // two streets 100 m apart and a cross street, inside one tile
-  const grid = T.decodeRoads(rds([[1, [20, 100], [400, 100]], [1, [20, 150], [400, 150]], [1, [200, 20], [200, 400]]]).buffer);
-  const flat = () => 1100;
-  const flatOut = (t, height = flat) => (i, j) => { const h = t.houses(i, j, height); return h ? read(h) : []; };
-  it("stand back from their own street and never on another, or in each other", () => {
-    const town = townOf(grid, landOf(URBAN)), h = town.houses(0, 0, flat);
-    const list = read(h);
-    expect(list.length).toBeGreaterThan(50);
-    const P = cut(grid);
-    for (const a of list) {
-      const d = Math.min(...Array.from({ length: P.length / T.PIECE }, (_, i) => T.pieceDist(P, i * T.PIECE, a.x, a.n)));
-      expect(d).toBeGreaterThan(0.9 * a.hl + T.ROAD_KM[1] / 2 - 3e-4);
-      expect(d).toBeLessThan(0.022);
-      expect(a.y).toBeCloseTo(1.1, 5);
-      expect(list.every((b) => a === b || Math.hypot(a.x - b.x, a.n - b.n) > 0.85 * (a.hl + b.hl))).toBe(true);
-      expect(a.wall).toBeGreaterThan(0.0025);
+describe("the buildings", () => {
+  const FILE = bin("homes.bin");
+  const read = async (a, b) => FILE.slice(a, b);
+  const head = T.decodeHomesHead(FILE.slice(0, T.HOMES_HEAD));
+  const flat = () => 1000;
+  // Bend's middle: every building of the tiles around it
+  const at = (t, i) => {
+    const v = new DataView(t.data.buffer, t.data.byteOffset + i * T.HOUSE_STRIDE), b = (k) => v.getUint8(12 + k);
+    return { x: v.getFloat32(0, true), y: v.getFloat32(4, true), n: -v.getFloat32(8, true), long: b(0) / 2.5, deep: b(1) / 2.5, wall: b(2) / 4, rise: b(3) / 20, rank: b(6), roof: b(7) };
+  };
+  const wait = () => new Promise((r) => setTimeout(r, 0));
+  async function tile(town, ti, tj, keep = 1, height = flat) {
+    await town.open;
+    let was = null;
+    for (let i = 0; i < 50; i++) {
+      const got = town.houses(ti, tj, keep, height, was);
+      was = got.homes;
+      if (!got.asked) return was;
+      while (!town.idle()) await wait();
     }
-    // in random order, the rank rising
-    expect(list.every((a, i) => !i || a.rank >= list[i - 1].rank)).toBe(true);
-    // no tree in a house or on a road, room for one between
-    const busy = town.busy(0, 0, h.room);
-    expect(busy(list[0].x, list[0].n)).toBe(true);
-    expect(busy(0.6, 0.2)).toBe(true);
-    expect(busy(0.6, 0.6)).toBe(false);
-    // what is kept of a tile is numbers in one block each, no lookups
-    expect(Object.values(h).every((v) => typeof v === "number" || ArrayBuffer.isView(v))).toBe(true);
-    // most look along their street
-    const long = list.filter((a) => Math.abs(a.n - 0.2) < 0.03 && a.x < 0.35);
-    expect(long.filter((a) => a.dir < 0.05 || a.dir > 3.09).length / long.length).toBeGreaterThan(0.5);
+    throw new Error("the buildings never came");
+  }
+  const BEND = [Math.floor(24.4 / TILE_KM), Math.floor(-1.3 / TILE_KM)];
+
+  it("have a header that fits in the first request and accounts for every byte", () => {
+    expect(head.size).toBe(FILE.byteLength);
+    expect(() => T.decodeHomesHead(new ArrayBuffer(3))).toThrow("not a file of HOM1");
+    expect(() => T.decodeHomesHead(bin("roads.bin"))).toThrow("not a file of HOM1");
+    expect(() => T.decodeHomesHead(FILE.slice(0, 40))).toThrow("cut short");
   });
-  it("agree across the tiles: none twice, none in a neighbour's", () => {
-    // streets along and across the corner where four tiles meet
-    const c = Math.round((TILE_KM * 1000) / 2);
-    const cross = T.decodeRoads(rds([-60, -8, 40].flatMap((o) => [[1, [c - 200, c + o], [c + 200, c + o]], [1, [c + o, c - 200], [c + o, c + 200]]])).buffer);
-    const town = townOf(cross, landOf(URBAN)), of = flatOut(town);
-    const list = [of(0, 0), of(1, 0), of(0, 1), of(1, 1)];
-    expect(list.every((l) => l.length > 10)).toBe(true);
-    list.forEach((l, i) => l.forEach((a) => {
-      expect([Math.floor(a.x / TILE_KM), Math.floor(a.n / TILE_KM)]).toEqual([i % 2, i >> 1]);
-      for (const b of list.flat()) if (a !== b) expect(Math.hypot(a.x - b.x, a.n - b.n)).toBeGreaterThan(0.85 * (a.hl + b.hl));
-    }));
-    // a tree of one tile keeps out of a house of the next that reaches over
-    const near = list[1].reduce((a, b) => (a.x - a.hl < b.x - b.hl ? a : b));
-    expect(near.x - near.hl).toBeLessThan(TILE_KM);
-    expect(town.busy(0, 0, town.houses(0, 0, flat).room)(TILE_KM - 1e-6, near.n)).toBe(true);
+  it("lie inside their block with sizes that buildings have", () => {
+    for (const [key, [a, b]] of [...head.at].slice(0, 60)) {
+      const list = T.decodeHomes(new Uint8Array(FILE.slice(a, b)), head.start, Number(key[0]));
+      expect(list.length).toBeGreaterThan(0);
+      for (const h of list) {
+        expect(h.x > 0 && h.x < 2048 && h.y > 0 && h.y < 2048).toBe(true);
+        expect(h.deep).toBeLessThanOrEqual(h.long);
+        expect(h.wall).toBeGreaterThanOrEqual(2);
+        expect(h.roof).toBeLessThan(T.ROOFS.length);
+      }
+    }
   });
-  it("are fewer where the land cover sees no town, and none off the map or away from roads", () => {
-    const n = (c, h = flat) => townOf(grid, landOf(c)).houses(0, 0, h).n;
-    expect(n(6)).toBeLessThan(0.8 * n(URBAN));
-    expect(n(6)).toBeGreaterThan(0.4 * n(URBAN));
-    expect(n(URBAN, () => null)).toBe(0);
-    expect(n(WATER)).toBe(0);
-    expect(townOf(grid, landOf(URBAN)).houses(5, 5, flat)).toBeNull();
+  it("refuse a block that counts more buildings than it holds", () => {
+    expect(() => {
+      for (let s = 1; s < 400; s++) T.decodeHomes(Uint8Array.from({ length: 3000 }, (_, i) => (i * i * 31 + s * 89 + (i >> 3) * 57) & 255), head.start, s % 3);
+    }).toThrow("buildings: count");
   });
-  it("line a highway with larger, flat buildings, only in town", () => {
-    const hwy = T.decodeRoads(rds([[0, [20, 200], [460, 200]]]).buffer);
-    const list = read(townOf(hwy, landOf(URBAN)).houses(0, 0, flat));
-    expect(list.length).toBeGreaterThan(5);
-    expect(list.every((b) => b.rise === 0 && b.hl >= 0.0106)).toBe(true);
-    expect(townOf(hwy, landOf(6)).houses(0, 0, flat).n).toBe(0);
+  it("stand in the middle of Bend: many, on the ground, the large ones first", async () => {
+    const t = await tile(T.createTown(read, TILE_KM), ...BEND, 1, (x, n) => 1000 + n);
+    expect(t.n).toBeGreaterThan(500);
+    const got = Array.from({ length: t.n }, (_, i) => at(t, i));
+    for (const g of got) {
+      expect(Math.floor(g.x / TILE_KM)).toBe(BEND[0]);
+      expect(Math.floor(g.n / TILE_KM)).toBe(BEND[1]);
+      expect(g.y).toBeCloseTo((1000 + g.n) / 1000, 4);
+    }
+    expect(got.every((g, i) => !i || g.rank >= got[i - 1].rank)).toBe(true);
+    const mean = (l) => l.reduce((s, g) => s + g.long * g.deep, 0) / l.length;
+    expect(mean(got.filter((g) => g.rank < 85))).toBeGreaterThan(4 * mean(got.filter((g) => g.rank > 170)));
   });
-  it("puts Bend and Redmond on the map from the real files, the same every time", () => {
-    const land = decodeLandCover(bin("landcover.bin")), roads = T.decodeRoads(bin("roads.bin"));
-    const town = townOf(roads, land);
-    const near = (x, n) => {
-      let c = 0;
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) c += (town.houses(Math.floor(x / TILE_KM) + i, Math.floor(n / TILE_KM) + j, flat) || { n: 0 }).n;
-      return c;
-    };
-    // km from the map's middle: downtown Bend and Redmond, and the Three Sisters
-    expect(near(24.3, -1.3)).toBeGreaterThan(3000);
-    expect(near(35, 22)).toBeGreaterThan(2000);
-    expect(near(-9, 0)).toBe(0);
-    expect(classAt(land, 24.3, -1.3)).toBe(URBAN);
-    expect(near(24.3, -1.3)).toBe(near(24.3, -1.3));
+  it("come class by class as the eye comes closer, and stay when nothing more is wanted", async () => {
+    const town = T.createTown(read, TILE_KM);
+    const large = await tile(town, ...BEND, 0.2), whole = await tile(town, ...BEND, 1);
+    expect(large.have).toBe(1);
+    expect(whole.have).toBe(3);
+    expect(whole.n).toBeGreaterThan(large.n);
+    expect(town.houses(...BEND, 0.5, flat, whole)).toEqual({ homes: whole, asked: false });
+    expect([0.0001, 40, 1e4].map(T.houseKeep)).toEqual([0, expect.closeTo(0.0444, 3), 1]);
   });
-  it("thin out where one is under three pixels wide", () => {
-    expect([1 / T.HOUSE_KM, 2 / T.HOUSE_KM, 9 / T.HOUSE_KM].map(T.houseKeep)).toEqual([0, 0.5, 1]);
+  it("are asked for together, up to a limit, and only once the header is in", async () => {
+    let most = 0, on = 0;
+    const slow = async (a, b) => { most = Math.max(most, ++on); await wait(); on--; return read(a, b); };
+    const arrived = vi.fn();
+    const town = T.createTown(slow, TILE_KM, arrived);
+    expect(town.houses(...BEND, 1, flat, null)).toEqual({ homes: null, asked: true });
+    expect(town.houses(...BEND, 0, flat, null)).toEqual({ homes: null, asked: false });
+    await town.open;
+    for (let k = 0; k < 400; k++) town.houses(BEND[0] - 10 + (k % 20), BEND[1] - 10 + Math.floor(k / 20), 1, flat, null);
+    expect(town.idle()).toBe(false);
+    while (!town.idle()) await wait();
+    expect(most).toBeGreaterThan(10);
+    expect(most).toBeLessThanOrEqual(T.ROOM);
+    expect(arrived.mock.calls.length).toBeGreaterThan(2);
+  });
+  it("are none off the map, where nobody built, or when their bytes do not come", async () => {
+    const town = T.createTown(read, TILE_KM);
+    expect((await tile(town, 200, 0)).n).toBe(0);
+    expect((await tile(town, -200, 0)).n).toBe(0);
+    expect((await tile(town, 0, 200)).n).toBe(0);
+    expect((await tile(town, 0, -200)).n).toBe(0);
+    let n = 0;
+    const broken = T.createTown((a, b) => (n++ ? Promise.reject(new Error("offline")) : read(a, b)), TILE_KM);
+    expect((await tile(broken, ...BEND)).n).toBe(0);
+    // off the ground's own map a building stands at sea level rather than nowhere
+    expect(at(await tile(T.createTown(read, TILE_KM), ...BEND, 1, () => null), 0).y).toBe(0);
+  });
+  it("include the three stacks of the Old Mill, bare metal and taller than anything near", async () => {
+    const [x, n] = T.STACKS[0];
+    const t = await tile(T.createTown(read, TILE_KM), Math.floor(x / TILE_KM), Math.floor(n / TILE_KM), 0.3);
+    const got = Array.from({ length: t.n }, (_, i) => at(t, i)).filter((g) => g.roof === T.METAL);
+    expect(got).toHaveLength(3);
+    for (const g of got) {
+      expect(g.wall).toBeGreaterThan(60);
+      expect(g.rank).toBe(0);
+    }
+    expect(T.houseSource().vs).toContain("bool metal = roofing == 8;");
   });
 });
 
@@ -218,7 +231,7 @@ describe("lights along the streets", () => {
     expect(lamps.length).toBeLessThan(1 / T.LAMP_STEP_KM + 2);
     expect(got.every(([x]) => x > 0.2 && x < 0.8)).toBe(true);
     const homes = got.filter((g) => !post(g));
-    expect(homes.every(([, n]) => Math.abs(Math.abs(n - 0.1) - T.SETBACK_KM) < 1e-6)).toBe(true);
+    expect(homes.every(([, n]) => Math.abs(Math.abs(n - 0.1) - 0.018) < 1e-6)).toBe(true);
     const north = homes.filter(([, n]) => n > 0.1).length / homes.length;
     expect(Math.abs(north - 0.5)).toBeLessThan(0.1);
   });
@@ -245,7 +258,6 @@ describe("lights along the streets", () => {
 });
 
 describe("drawing the town", () => {
-  const land = { tex: { w: 1, h: 1, px: new Uint8Array(4) } };
   const frame = (o = {}) => ({ inv: new Float32Array(16), mvp: new Float32Array(16), eye: [0, 3, 0], exag: 1.25, fogK: [8, 0.02], snowKm: 2.25, contour: 100, route: 0, routeProgress: 0, roads: true, ...o });
   const setup = () => {
     const gl = mockGL();
@@ -281,10 +293,10 @@ describe("drawing the town", () => {
   });
   it("draws the houses of each tile, whole when near, two faces when far", () => {
     const { gl, r } = setup();
-    r.setLand({ w: 1, h: 1, px: new Uint8Array(4), wide: { geo: [0, 0, 1], size: [1, 1], off: 0 }, core: null });
+    r.setLand({ img: { width: 1, height: 1 }, season: [1, 1, 1] });
     const tile = (n) => ({ n: 0, data: new Uint8Array(0), homes: { n, data: new Uint8Array(n * T.HOUSE_STRIDE) } });
     const a = tile(5), b = tile(7), c = tile(1);
-    const of = (t, homes, whole) => ({ tile: t, count: 0, keep: 1, grow: 1, near: 0, homes, homesKeep: 1, whole });
+    const of = (t, homes, whole) => ({ tile: t, count: 0, keep: 1, wide: 0, near: 0, homes, homesKeep: 1, whole });
     const trees = { list: [of(a, 5, true), of(b, 4, false), of(c, 0, false)], gone: [], pxKm: 900, homes: 9 };
     r.draw(frame({ trees }), resolve(1));
     expect(drawn(gl)).toEqual([["TRIANGLES", T.HOUSE_VERTS.length / 4, 5], ["TRIANGLES", T.HOUSE_FAR, 4]]);
@@ -313,9 +325,10 @@ describe("drawing the town", () => {
 
 describe("the town in the world", () => {
   const file = (name) => () => Promise.resolve({ arrayBuffer: async () => bin(name) });
-  const boot = async (quality, { off, roads = file("roads.bin"), core = file("terrain-core.bin"), attr = "", before } = {}) => {
-    const html = MARKUP.replace('data-world-peaks="/t/peaks.json"', `data-world-peaks="/t/peaks.json" data-world-land-src="/t/landcover.bin" ${off ? attr : 'data-world-roads="/t/roads.bin" ' + attr}`);
-    const t = build({ html, store: { "terrain-quality": quality }, fetchOver: { "/t/landcover.bin": file("landcover.bin"), "/t/roads.bin": roads, "/t/core.bin": core } });
+  const boot = async (quality, { off, roads = file("roads.bin"), core = file("terrain-core.bin"), homes = file("homes.bin"), attr = "", before } = {}) => {
+    const html = MARKUP.replace('data-world-peaks="/t/peaks.json"', `data-world-peaks="/t/peaks.json" data-world-land-src="/t/ground.webp" ${off ? attr : 'data-world-roads="/t/roads.bin" data-world-homes="/t/homes.bin" ' + attr}`);
+    const t = build({ html, store: { "terrain-quality": quality }, fetchOver: { "/t/ground.webp": () => Promise.resolve({ blob: async () => ({}) }), "/t/homes.bin": homes, "/t/roads.bin": roads, "/t/core.bin": core } });
+    t.win.createImageBitmap = async () => ({ width: LAND_SIZE[0], height: LAND_SIZE[1] });
     if (before) before(t);
     const w = await start(t.root, t.win);
     t.frame(700);
@@ -359,7 +372,7 @@ describe("the town in the world", () => {
   it("counts the houses it draws", async () => {
     const t = await boot("high");
     const drawn = () => t.calls("drawArraysInstanced").filter((c) => c[1] === t.gl.TRIANGLES || c[1] === "TRIANGLES").map((c) => c[4]);
-    for (let i = 0; i < 60; i++) { t.fire("scroll"); t.run(1); }
+    for (let i = 0; i < 60; i++) { t.fire("scroll"); t.run(1); await t.settle(); }
     const n = Number(t.root.dataset.worldHouses);
     expect(n).toBeGreaterThan(100);
     const all = drawn();
@@ -414,6 +427,11 @@ describe("the town in the world", () => {
     await mid.wait();
     expect(roads).not.toBeNull();
     expect(mid.root.dataset.worldStreets).toBeUndefined();
+  });
+  it("has its streets when the file of buildings does not come", async () => {
+    const t = await boot("high", { homes: () => Promise.reject(new Error("offline")) });
+    expect(Number(t.root.dataset.worldStreets)).toBeGreaterThan(20_000);
+    expect(t.st.lost).toBeFalsy();
   });
   it("has none when switched off, without the file or with a bad one", async () => {
     for (const o of [{ attr: 'data-world-town="0"' }, { off: true }, { roads: () => Promise.resolve({ arrayBuffer: async () => new ArrayBuffer(3) }) }]) {

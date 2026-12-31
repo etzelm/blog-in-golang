@@ -38,7 +38,6 @@ https://mitchelletzel.com/public/js/terrain/interact.js
 https://mitchelletzel.com/public/js/terrain/inversion.js
 https://mitchelletzel.com/public/js/terrain/labels.js
 https://mitchelletzel.com/public/js/terrain/labelsolve.js
-https://mitchelletzel.com/public/js/terrain/landcover.js
 https://mitchelletzel.com/public/js/terrain/light.js
 https://mitchelletzel.com/public/js/terrain/lights.js
 https://mitchelletzel.com/public/js/terrain/mat.js
@@ -65,6 +64,8 @@ https://mitchelletzel.com/public/terrain/contours.svg
 https://mitchelletzel.com/public/terrain/detail/detail.json
 https://mitchelletzel.com/public/terrain/detail/terrain-detail-t2.jpg
 https://mitchelletzel.com/public/terrain/detail/terrain-detail-t3.jpg
+https://mitchelletzel.com/public/terrain/detail/terrain-detail-t2-next.avif
+https://mitchelletzel.com/public/terrain/detail/terrain-detail-t3-next.avif
 https://mitchelletzel.com/public/terrain/peaks.json
 https://mitchelletzel.com/public/terrain/skyline.json
 https://mitchelletzel.com/public/terrain/skyline.svg
@@ -107,8 +108,13 @@ https://mitchelletzel.com/public/terrain/terrain-small.bin
 https://mitchelletzel.com/public/terrain/terrain-wide-small.bin
 https://mitchelletzel.com/public/terrain/terrain-wide.bin
 https://mitchelletzel.com/public/terrain/water.bin
+https://mitchelletzel.com/public/terrain/river.bin
 https://mitchelletzel.com/public/terrain/lights.bin
-https://mitchelletzel.com/public/terrain/landcover.bin
+https://mitchelletzel.com/public/terrain/ground.webp
+https://mitchelletzel.com/public/terrain/ground-small.webp
+https://mitchelletzel.com/public/terrain/terrain-town.bin
+https://mitchelletzel.com/public/terrain/forest.bin
+https://mitchelletzel.com/public/terrain/homes.bin
 https://mitchelletzel.com/public/terrain/roads.bin
 https://mitchelletzel.com/public/site.webmanifest
 https://mitchelletzel.com/public/images/logo.svg

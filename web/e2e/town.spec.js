@@ -17,11 +17,11 @@ async function open(page, quality) {
   await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
   if ((await page.evaluate(() => document.documentElement.dataset.world)) !== "live") return null;
   await page.waitForFunction(() => !!document.querySelector("[data-hero]").dataset.worldShot, null, { timeout: 30_000 });
-  // a paused page draws on demand, and the land cover arrives after its
-  // first frames
+  // a paused page draws on demand, and the ground picture arrives after its
+  // first frames; the houses come a piece at a time
   await page.evaluate(async () => {
     const h = document.querySelector("[data-hero]");
-    for (let i = 0; i < 40 && !(h.dataset.worldLand && (h.dataset.worldLand === "low" || Number(h.dataset.worldHouses) > 0)); i++) {
+    for (let i = 0; i < 40 && !(h.dataset.worldLand && (h.dataset.worldLand === "low" || Number(h.dataset.worldHouses) > 1000)); i++) {
       window.dispatchEvent(new Event("scroll"));
       await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 100)));
     }

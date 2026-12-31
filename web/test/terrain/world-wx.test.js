@@ -4,6 +4,7 @@ import { paceMs, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
 import { source } from "../../../blog/public/js/terrain/shaders.js";
 import { inversionSource } from "../../../blog/public/js/terrain/inversion.js";
 import { bin } from "./data.js";
+import { LAND_SIZE } from "../../../blog/public/js/terrain/shaders.js";
 import { build, fakePast, withPast, MARKUP, start } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -188,9 +189,10 @@ describe("live weather in the world", () => {
   it("a second arrival while the first still fades starts from what is on the screen", async () => {
     let answer, land;
     const t = await boot({
-      html: HTML.replace("data-world-weather=", 'data-world-land-src="/t/landcover.bin" data-world-weather='),
-      fetchOver: { "/api/weather": () => new Promise((ok) => { answer = ok; }), "/t/landcover.bin": () => new Promise((ok) => { land = ok; }), "/t/core.bin": () => new Promise(() => {}) },
+      html: HTML.replace("data-world-weather=", 'data-world-land-src="/t/ground.webp" data-world-weather='),
+      fetchOver: { "/api/weather": () => new Promise((ok) => { answer = ok; }), "/t/ground.webp": () => new Promise((ok) => { land = ok; }), "/t/core.bin": () => new Promise(() => {}) },
     });
+    t.win.createImageBitmap = async () => ({ width: LAND_SIZE[0], height: LAND_SIZE[1] });
     const drawn = [];
     const real = HTMLCanvasElement.prototype.getContext;
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (kind) {
@@ -207,7 +209,7 @@ describe("live weather in the world", () => {
     await flush(t);
     const first = t.doc.querySelector(".world-was");
     t.win.getComputedStyle = () => ({ opacity: "0.4" });
-    land({ arrayBuffer: async () => bin("landcover.bin") });
+    land({ blob: async () => ({}) });
     await flush(t);
     expect(drawn).toEqual([["world-canvas", 1], ["world-canvas", 1], ["world-canvas world-was", 0.4]]);
     const second = t.doc.querySelector(".world-was");

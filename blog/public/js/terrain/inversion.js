@@ -4,7 +4,7 @@
 // it stay clear and sunlit. With no data, old data or no inversion nothing
 // is drawn and nothing is said. Pure, apart from the GLSL text.
 
-import { header, grid, NOISE, HAZE } from "./shaders.js";
+import { header, grid, coreGrid, NOISE, HAZE } from "./shaders.js";
 
 // the oldest reading of an inversion may be this old (server time)
 export const MAX_INVERSION_MS = 3 * 3600000;
@@ -109,7 +109,7 @@ uniform float uSunK;
 uniform vec3 uAmb;
 ${HAZE}
 ${grid("W")}
-${grid("C")}
+${coreGrid}
 uniform float uHasCore;
 varying vec3 vPos;
 varying vec2 vEdge;

@@ -2,7 +2,7 @@
 // Loaded with a dynamic import after first paint; static section images stay
 // until the first frame is drawn.
 
-import { decode, heightAt, parsePeaks } from "./format.js";
+import { decoding, heightAt, parsePeaks, ranged } from "./format.js";
 import { buildMesh } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
 import { decide, readEnv, pixelRatio, HARD_FRAME_MS } from "./caps.js";
@@ -16,10 +16,10 @@ import { animPlan, paceMs, due, moveScale, readout, effects, angle, WIND, SWEEP_
 import { readings, renderReadings, fitReadings, pressReading, snowLineM } from "./readings.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
-import { decodeWater, lakeMesh, riverMesh } from "./water.js";
+import { decodeWater, lakeMesh, riverMesh, banksMesh, banksAt } from "./water.js";
 import { decodeMilkyWay, galacticFrame, mwStrength } from "./milkyway.js";
 import { decodeLamps, lampPoints, lampSteps, glowSources, glowProfile, glowTowns, lampsOn, glowOn } from "./lights.js";
-import { decodeLandCover, landTexture } from "./landcover.js";
+import { season, landMatches } from "./shaders.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
@@ -291,12 +291,16 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     if (r.ok === false) throw new Error("HTTP " + r.status);
     return kind === "json" ? r.json() : r.arrayBuffer();
   });
+  // a file read piece by piece (format.js ranged); a server that sends all of it at
+  // once is fine too
+  const pieces = (u) => ranged((from, to) => win.fetch(u, { priority: "low", headers: { Range: `bytes=${from}-${to - 1}` }, signal: until(ASSET_TIMEOUT_MS) }).then(async (r) => {
+    if (r.ok === false) throw new Error("HTTP " + r.status);
+    return { buf: await r.arrayBuffer(), at: r.status === 206 ? from : 0 };
+  }));
   const gl = ctx.gl;
   const prep = prepare(gl);
   const [wideBuf, peaksDoc] = await Promise.all([get(small ? root.dataset.worldWideSmall : root.dataset.worldWide), get(root.dataset.worldPeaks, "json")]);
   const peaks = parsePeaks(peaksDoc);
-  const wideT = decode(wideBuf);
-  await pause();
   // a row of ground chunks at a time, with room for the page in between
   // steps runs a generator, with a pause whenever ms are used up: on a slow page
   // every pause can cost a whole frame
@@ -310,6 +314,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     return s.value;
   };
+  const wideT = await steps(decoding(wideBuf));
+  await pause();
   const build = (t) => steps(buildMesh(t), 0);
   const wideMesh = await build(wideT);
   // the sky's lookup tables, in short steps
@@ -324,8 +330,9 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     set("worldReason", "gpu-oom");
     return null;
   }
-  let coreT = null;
-  const hAt = (x, n) => (coreT && heightAt(coreT, x, n)) || heightAt(wideT, x, n);
+  // the grid of the mountains and the one around Bend, once they are in
+  let coreT = null, townGround = null;
+  const hAt = (x, n) => (coreT && heightAt(coreT, x, n)) || (townGround && heightAt(townGround, x, n)) || heightAt(wideT, x, n);
 
   // the route and its waypoints
   const wpEls = [...doc.querySelectorAll("[data-waypoint]")];
@@ -1550,14 +1557,21 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
 
   // finer core grid once the probe frames are done (they must measure the
   // steady state, not an upload)
-  const loadCore = () => get(small ? root.dataset.worldCoreSmall : root.dataset.worldCore).then(async (buf) => {
+  const loadCore = () => Promise.all([
+    get(small ? root.dataset.worldCoreSmall : root.dataset.worldCore),
+    // the ground around Bend, as fine as the mountains: without it that part
+    // stays at 250 m
+    small || !root.dataset.worldTownGround ? null : get(root.dataset.worldTownGround).then((b) => steps(decoding(b))).catch(() => null),
+  ]).then(async ([buf, townT]) => {
     if (st.lost || !buf) return;
-    const t = decode(buf);
+    const t = await steps(decoding(buf));
     const m = await build(t);
+    const town = townT && { t: townT, mesh: await build(townT) };
     if (st.lost) return;
     soften();
     coreT = t;
-    renderer.setGrid("core", t, m, EXAG);
+    renderer.setGrid("core", t, m, EXAG, town);
+    townGround = townT;
     newGround(hAt);
     placeCamera(st.lowSky);
     if (renderer.oom()) return stop("gpu-oom");
@@ -1568,10 +1582,6 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // 12.5 m maps and the 30 m core mesh. Nothing for tier 1, Save-Data or
   // phones' coarse pointers at tier 3; all of it stops with the world.
   let detailAbort = null;
-  // whether this session asked for the 25 m maps (kept over page views, so that
-  // the finer ones come from the browser's cache the next time)
-  const MID = "terrain-mid-maps";
-  try { st.midMaps = !!win.sessionStorage.getItem(MID); } catch (e) { /* storage blocked */ }
   function loadDetail() {
     const tier = TIERS[st.tier];
     if (st.lost || !coreT || !tier.detail || env.saveData || !detailMatches(coreT) || st.detailTier >= tier.detail) return;
@@ -1596,14 +1606,9 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       })
       .then((b) => win.createImageBitmap(b, plan.decode));
     const src = root.dataset["worldDetail" + name.toUpperCase()];
-    // the 12.5 m maps after the 25 m ones (High picked, or the frame rate
-    // allows more): in a smaller file, because two sets in one visit are too
-    // heavy. A browser that cannot read it gets the usual one
-    const next = name === "t3" && st.midMaps && root.dataset.worldDetailNext;
-    if (name === "t2") {
-      st.midMaps = true;
-      try { win.sessionStorage.setItem(MID, "1"); } catch (e) { /* storage blocked */ }
-    }
+    // the same maps in a smaller file first; a browser that cannot read it gets
+    // the usual one
+    const next = root.dataset[name === "t3" ? "worldDetailNext" : "worldDetailNextT2"];
     const orUsual = (e) => {
       if (signal.aborted) throw e;
       return load(src);
@@ -1618,7 +1623,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
         kick();
         if (tier.fineCore && !small && root.dataset.worldCoreFine) return get(root.dataset.worldCoreFine).then(async (buf) => {
           if (signal.aborted || !buf || TIERS[st.tier].fineCore !== true) return;
-          const ft = decode(buf);
+          const ft = await steps(decoding(buf));
           const m = await build(ft);
           if (signal.aborted) return;
           renderer.setFine(m);
@@ -1637,6 +1642,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // finest grid loaded and follow it when a finer one lands. No asset, or a
   // bad one: no water, the rest of the scene carries on.
   let water = null;
+  let banks = null;
   let riverSegs = null;
   const newGround = (h) => {
     st.ground = h;
@@ -1649,7 +1655,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   };
   const drapeRivers = () => {
     if (!water) return;
-    const m = riverMesh(water, st.ground);
+    const m = riverMesh(water, st.ground, undefined, banks && banksAt(banks));
+    if (banks) renderer.setWater("banks", banksMesh(banks, st.ground));
     riverSegs = m.segs;
     renderer.setWater("rivers", m);
     // a new mesh is plain: give it the gauges' looks again
@@ -1691,6 +1698,19 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     set("worldIceLakes", String(lakes ? lakes.frozen : 0));
     return { changed: r || l, lines: [live.line, lakes ? iceLine(lakes, live.temps) : ""].filter(Boolean) };
   }
+  // the banks of the river through Bend and the small ponds (data-world-river):
+  // without them the river is a line of one width
+  function loadBanks() {
+    if (small || !root.dataset.worldRiver) return;
+    get(root.dataset.worldRiver).then((buf) => {
+      if (st.lost) return;
+      banks = decodeWater(buf);
+      drapeRivers();
+      if (renderer.oom()) return stop("gpu-oom");
+      set("worldBanks", String(banks.lakes.length));
+      kick();
+    }).catch(() => {});
+  }
   function loadWater() {
     if (!root.dataset.worldWater) return;
     get(root.dataset.worldWater).then((buf) => {
@@ -1701,41 +1721,47 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (renderer.oom()) return stop("gpu-oom");
       set("worldLakes", String(water.lakes.length));
       set("worldRivers", String(water.rivers.length));
+      loadBanks();
       applyWx();
       kick();
     }).catch(() => {});
   }
-  // land cover colours (NLCD and LANDFIRE, built once; data-world-land on the
-  // hero), asked for once after the probe on every live tier. The lowest tier
-  // keeps only the 250 m layer. No asset, or a bad one: the height bands stay.
+  // the ground's colour from the pictures (shaders.js; data-world-land-src
+  // on the hero), asked for once after the probe on every live tier. Above the
+  // lowest one the trees, buildings and streets come with it. No picture, or
+  // another one than the code knows: the height bands stay.
   function showLand() {
-    const wantCore = st.tier > 1;
-    if (!st.land || st.landCore === wantCore) return;
-    st.landCore = wantCore;
-    renderer.setLand(landTexture(st.land, wantCore));
-    if (wantCore && !st.forest) {
-      st.forest = createForest(st.land, (x, n) => st.ground(x, n), () => perf.now(), root.dataset.worldTrees !== "0");
+    const full = st.tier > 1;
+    if (!st.land || st.landFull === full) return;
+    st.landFull = full;
+    if (full && !st.forest) {
+      const trees = root.dataset.worldTrees !== "0" && root.dataset.worldForest;
+      st.forest = createForest(trees ? pieces(trees) : null, (x, n) => st.ground(x, n), kick);
     }
-    if (wantCore) {
+    if (full) {
       loadTown();
       drapeRoads();
     }
     if (renderer.oom()) return stop("gpu-oom");
-    set("worldLand", wantCore ? "full" : "low");
+    set("worldLand", full ? "full" : "low");
     kick();
   }
-  // the streets and the houses along them (town.js; roads.bin, on the hero in
-  // data-world-roads), asked for once and only above the lowest tier. No
-  // asset, or a bad one: no town. data-world-town="0" turns it off
+  // the buildings (homes.bin, on the hero in data-world-homes) and the streets
+  // (roads.bin, data-world-roads; both town.js), asked for once and only above
+  // the lowest tier. No asset, or a bad one: none of them.
+  // data-world-town="0" turns both off
   function loadTown() {
-    if (st.roadsReq || !root.dataset.worldRoads || root.dataset.worldTown === "0") return;
+    if (st.roadsReq || root.dataset.worldTown === "0") return;
     st.roadsReq = true;
+    if (root.dataset.worldHomes) {
+      const town = createTown(pieces(root.dataset.worldHomes), TILE_KM, kick);
+      town.open.then(() => st.forest.setTown(town)).catch(() => {});
+    }
+    if (!root.dataset.worldRoads) return;
     get(root.dataset.worldRoads).then(async (buf) => {
       const roads = await steps(cut(decodeRoads(buf)));
-      const town = await steps(createTown(roads, st.land, TILE_KM));
       if (st.lost) return;
       st.roads = roads;
-      st.forest.setTown(town);
       drapeLamps();
       return drapeRoads();
     }).catch(() => {});
@@ -1755,11 +1781,17 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     kick();
   }
   function loadLand() {
-    if (!root.dataset.worldLandSrc) return;
-    get(root.dataset.worldLandSrc).then((buf) => {
-      if (st.lost) return;
+    const src = (small && root.dataset.worldLandSmall) || root.dataset.worldLandSrc;
+    if (!src) return;
+    win.fetch(src, { priority: "low", signal: until(ASSET_TIMEOUT_MS) }).then((r) => {
+      if (r.ok === false) throw new Error("HTTP " + r.status);
+      return r.blob();
+    }).then((b) => win.createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none" })).then((img) => {
+      if (st.lost || !landMatches(img)) return;
       soften();
-      st.land = decodeLandCover(buf);
+      renderer.setLand({ img, season: season(wallNow()) });
+      if (img.close) img.close();
+      st.land = true;
       showLand();
     }).catch(() => {});
   }

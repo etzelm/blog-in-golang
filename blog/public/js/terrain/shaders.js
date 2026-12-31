@@ -1,5 +1,4 @@
 import { GLSL as DETAIL } from "./detail.js";
-import { GLSL as LAND, EDGES } from "./landcover.js";
 import { HALO } from "./moon.js";
 import { MAG_NORTH_DEG } from "./aurora.js";
 import { EXTINCTION_GLSL, K_EYE } from "./extinction.js";
@@ -22,6 +21,147 @@ export function header(gl2, stage, defines = "") {
   return stage === "vs" ? "precision highp float;\n" + defines : "#extension GL_OES_standard_derivatives : enable\nprecision highp float;\n" + defines;
 }
 
+// ---- the colour of the ground ----
+// (here and not in a script of its own, because every script costs a request
+// with its headers: limit W4)
+// The colour of the ground from pictures of it (ground.webp, built once by
+// dev/ground/groundcolor.py). Around Bend it is the open ground between the
+// trees, 25 m a cell, from the aerial photos of summer 2024 with the trees and
+// their shadows left out, and beside it (100 m a cell) the colour of the whole
+// land there, trees and shade too, and how much of it the crowns cover.
+// Beyond, it is the whole land as Sentinel-2 sees it in July, 250 m a
+// cell. The photos' strips and haze were taken out by fitting them to the same
+// satellite's surface reflectance, and the slope's share of the sun was divided
+// out, so the scene's own light falls on it.
+
+// where the parts lie in the picture (pixels: x, y of the corner, width,
+// height) and on the ground (km: middle of the north west cell, cell size). The
+// small picture for phones is the same at half the size
+export const LAND_SIZE = [2048, 1760];
+export const FINE = { at: [0, 0], size: [2048, 1408], geo: [-15.3475, 14.7075, 0.025] };
+export const FINE_COVER = { at: [0, 1408], size: [512, 352], geo: [-15.31, 14.67, 0.1] };
+export const FINE_WHOLE = { at: [512, 1408], size: [512, 352], geo: [-15.31, 14.67, 0.1] };
+export const WIDE = { at: [1024, 1408], size: [464, 334], geo: [-62.316, 42.254, 0.25] };
+export const WIDE_COVER = { at: [1488, 1408], size: [232, 167], geo: [-62.191, 42.129, 0.5] };
+
+// landMatches: is this the picture the numbers above belong to?
+export const landMatches = (img) => [1, 2].some((k) => img.width * k === LAND_SIZE[0] && img.height * k === LAND_SIZE[1]);
+
+// What the months do to green open ground (fields, lawns, meadows, not trees):
+// red, green and blue against July, from the irrigated fields around Bend in one
+// clear Sentinel-2 scene of every month of 2024 to 2026, for display values
+// (the reflectance ratio to the power 1/2.2)
+export const MONTHS = [
+  [1.4, 0.99, 1.09], [1.51, 1.07, 1.15], [1.44, 1.02, 1.1], [1.25, 1.04, 1.12], [1.22, 1.04, 1.13], [1.13, 1.05, 1.06],
+  [1, 1, 1], [1.04, 0.97, 0.96], [0.93, 0.88, 0.9], [1.09, 0.93, 0.92], [1.19, 0.91, 0.96], [1.33, 0.95, 1],
+];
+// season: the same for a moment (ms), from the middle of one month to the next
+export function season(ms) {
+  const d = new Date(ms);
+  const at = d.getUTCMonth() + (d.getUTCDate() - 15) / 30 + 12;
+  const i = Math.floor(at), f = at - i;
+  return MONTHS[i % 12].map((v, c) => v * (1 - f) + MONTHS[(i + 1) % 12][c] * f);
+}
+
+// the mean ground colour and height (km) of the map's west and east edges, for
+// the land drawn beyond them (shaders.js beyond); measured from the picture
+export const EDGES = { west: { rgb: [0.236, 0.281, 0.217], km: 0.76 }, east: { rgb: [0.394, 0.36, 0.311], km: 1.2 } };
+
+// a mean tree (km) and the sizes on screen (pixels) between which the far trees
+// (trees.js) melt into the ground colour
+export const TREE_KM = 0.018;
+export const FADE_PX = [0.5, 1.2];
+// where trees are drawn but small, this much of what the crowns hide of the
+// ground keeps the forest's colour: the trees between and under them
+export const UNDER = 0.8;
+
+// sunlit needles in the photos: the pines and junipers of the lower ground, the
+// firs and hemlocks above
+export const CROWN_LOW = [0.24, 0.265, 0.215], CROWN_HIGH = [0.19, 0.225, 0.185];
+
+// The picture holds how much light the land gives back. A camera set for this
+// land, not for the snow above it, shows it lighter and a little greener: how
+// much, from the 2024 photos laid over the same view. Dark ground (lava, closed
+// forest: DIM) keeps its own tone, or it would turn to sand. A drawing choice
+export const EXPOSE = [1.32, 1.33, 1.24];
+export const DIM = [0.24, 0.36];
+export const exposed = (rgb) => rgb.map((v, i) => v * EXPOSE[i]);
+
+// how much lighter or darker the open ground is inside a cell, light to dark, at
+// 30 m and at 7 m, and the places along a pixel it is averaged over
+export const GRAIN = [0.2, 0.22];
+export const LAND_TAPS = 4;
+
+const vec = (a) => `vec${a.length}(${a.map((v) => (Number.isInteger(v) ? v.toFixed(1) : v)).join(", ")})`;
+const part = (p) => `${vec([...p.at, ...p.size])}, ${vec(p.geo)}`;
+
+// GLSL for the surface fragment shader. landAt gives the colour of the open
+// ground at xn (km east, km north) and the share of it under crowns; beyond the
+// fine part gFineLand is 0 and the colour holds the trees already. gWhole is the
+// colour of all of it from above, trees too. Needs vnoise (shaders.js NOISE).
+export const LAND = `
+uniform sampler2D uLand;
+uniform float uLandOn;
+uniform vec3 uSeason;
+float gFineLand = 0.0;
+vec3 gWhole;
+// one part of the picture, kept off its rim so the parts never bleed
+vec3 landPart(vec2 xn, vec4 at, vec3 geo) {
+  vec2 cr = clamp(vec2(xn.x - geo.x, geo.y - xn.y) / geo.z, vec2(0.5), at.zw - 1.5);
+  return texture2D(uLand, (at.xy + cr + 0.5) / ${vec(LAND_SIZE)}).rgb;
+}
+vec3 turned(vec3 c, float green) {
+  vec3 t = c * uSeason;
+  t.r = min(t.r, max(c.r, t.g * 1.06));
+  return mix(c, t, green);
+}
+vec4 landAt(vec2 xn) {
+  vec2 e = min(xn - ${vec([FINE.geo[0], FINE.geo[1] - FINE.size[1] * FINE.geo[2]])}, ${vec([FINE.geo[0] + FINE.size[0] * FINE.geo[2], FINE.geo[1]])} - xn);
+  // the fine part gives way over its last kilometre
+  gFineLand = clamp(min(e.x, e.y), 0.0, 1.0);
+  vec4 land = vec4(0.0);
+  if (gFineLand < 1.0) land = vec4(landPart(xn, ${part(WIDE)}), landPart(xn, ${part(WIDE_COVER)}).g);
+  gWhole = land.rgb;
+  if (gFineLand > 0.0) gWhole = mix(gWhole, landPart(xn, ${part(FINE_WHOLE)}), gFineLand);
+  if (gFineLand > 0.0) land = mix(land, vec4(landPart(xn, ${part(FINE)}), landPart(xn, ${part(FINE_COVER)}).g), gFineLand);
+  // green open ground turns with the year, but never past straw to red
+  float green = smoothstep(0.01, 0.1, (land.g - land.r) / (land.g + land.r + 1e-3)) * (1.0 - land.a);
+  land.rgb = turned(land.rgb, green);
+  gWhole = turned(gWhole, green);
+  return land;
+}
+// the edge of a meadow is ragged, not a row of 25 m squares: the place looked
+// up is moved by up to 12 m by noise finer than a cell
+vec2 landEdge(vec2 xn) {
+  vec2 a = vec2(vnoise(xn * 47.0), vnoise(xn * 47.0 + 37.2)) - 0.5;
+  return xn + a * 0.024;
+}
+// inside a cell the ground is not one flat colour: brush, bare soil and tracks
+// make it lighter or darker over 30 and, near the eye, 7 m, by as much as the
+// 1 m photos show (GRAIN; where it is lighter is a drawing choice). Seen from
+// low down a pixel is a strip, long away from the eye and narrow across: the
+// tone is averaged over LAND_TAPS places along it, so it stays sharp across. It
+// fades before it is finer than what one place stands for, so nothing shimmers.
+// dx, dy: how xn (km) changes to the next pixel. Mean 1
+float landTone(vec2 xn, vec2 dx, vec2 dy) {
+  vec2 far = dot(dx, dx) > dot(dy, dy) ? dx : dy;
+  int taps = length(far) > 0.01 ? ${LAND_TAPS} : 1;
+  float px = max(min(length(dx), length(dy)), length(far) / float(taps));
+  float t = 0.0;
+  float b = ${GRAIN[0]} * (1.0 - smoothstep(0.008, 0.03, px)) / float(taps);
+  float c = ${GRAIN[1]} * (1.0 - smoothstep(0.002, 0.007, length(far)));
+  if (b > 0.0) {
+    for (int i = 0; i < taps; i++) {
+      vec2 q = xn + far * ((float(i) + 0.5) / float(taps) - 0.5);
+      t += (vnoise(q * 34.0) - 0.5) * b;
+    }
+  }
+  if (c > 0.0) t += (vnoise(xn * 150.0 + 19.0) - 0.5) * c;
+  return 1.0 + t;
+}
+`;
+
+// ---- the programs' parts ----
 // one height grid: texture, geo = (x0 km, y0 km north of cell (0,0), cell km),
 // size = (w, h), range = (min km, step km)
 export const grid = (n) => `
@@ -43,6 +183,38 @@ bool in${n}(vec2 xn, float m) {
   return uv.x > e.x && uv.y > e.y && uv.x < 1.0 - e.x && uv.y < 1.0 - e.y;
 }`;
 
+// The fine grid ("C") is one texture of two places with the same cells: the
+// mountains (uCGeo, uCSize) and, in the rows under them, the ground around Bend
+// (uCTown: x0, y0 km of its first cell, then its width and height in cells; no
+// width, no town). The functions keep the names of grid(), so nothing that
+// reads the fine grid has to know.
+export const coreGrid = `
+uniform sampler2D uC;
+uniform vec3 uCGeo;
+uniform vec2 uCSize;
+uniform vec2 uCRange;
+uniform vec4 uCTown;
+uniform vec2 uCAtlas;
+bool inTown(vec2 xn, float m) {
+  vec2 cr = vec2(xn.x - uCTown.x, uCTown.y - xn.y) / uCGeo.z + 0.5;
+  return uCTown.z > 0.0 && cr.x > m && cr.y > m && cr.x < uCTown.z - m && cr.y < uCTown.w - m;
+}
+vec2 uvC(vec2 xn) {
+  bool town = inTown(xn, 0.0);
+  vec2 from = town ? uCTown.xy : uCGeo.xy;
+  vec2 cr = vec2(xn.x - from.x, from.y - xn.y) / uCGeo.z + 0.5;
+  if (town) cr.y += uCSize.y;
+  return cr / uCAtlas;
+}
+float hC(vec2 xn) {
+  vec4 c = texture2D(uC, uvC(xn));
+  return uCRange.x + (c.r * 65280.0 + c.g * 255.0) * uCRange.y;
+}
+bool inC(vec2 xn, float m) {
+  vec2 cr = vec2(xn.x - uCGeo.x, uCGeo.y - xn.y) / uCGeo.z + 0.5;
+  return (cr.x > m && cr.y > m && cr.x < uCSize.x - m && cr.y < uCSize.y - m) || inTown(xn, m);
+}`;
+
 const surfaceVS = `
 attribute vec3 aPos;
 uniform mat4 uMVP;
@@ -50,7 +222,7 @@ uniform float uExag;
 uniform float uLower;
 uniform vec3 uEye;
 ${grid("W")}
-${grid("C")}
+${coreGrid}
 uniform float uHasCore;
 varying vec3 vPos;
 varying float vDist;
@@ -229,27 +401,48 @@ vec3 fireGlow(vec3 col, vec2 xn, float fog) {
 
 // Aerial perspective, for everything that stands or lies on the ground. Haze
 // (droplets and dust, uFogK: its start and density) takes all colours alike.
-// Clean air takes blue far more than red (Rayleigh scattering: AIR, per km, is
-// that spread, from red), so dark land goes blue with distance and snow stays
-// warm. AIR adds to the haze, whose own share is HAZE_SHARE. What the air sends
-// back is the colour of the sky at the horizon in that direction: bright toward
-// a low sun, duller and redder opposite it (uFogDir, sky.js; zero keeps one
-// colour all round).
-export const AIR = [0, 0.003, 0.0095], HAZE_SHARE = 0.85;
-export const HAZE = `
+// Clean air takes blue far more than red (Rayleigh scattering: AIR, per km at
+// sea level), so dark land goes blue with distance and snow stays warm. It adds
+// up as light, not as screen values, or dark land far off comes out too dark.
+// Both get thinner with height, haze sooner (AIR_KM, HAZE_KM: the height that
+// leaves 1 / e), so from high up there is less in the way (thinAir). AIR adds
+// to the haze, whose own share is HAZE_SHARE. What the air sends back is the
+// colour of the sky at the horizon in that direction: bright toward a low sun,
+// duller and redder opposite it (uFogDir, sky.js; zero keeps one colour all
+// round).
+export const AIR = [0.0058, 0.0135, 0.029], HAZE_SHARE = 0.85;
+export const AIR_KM = 8, HAZE_KM = 2, LAND_KM = 1.2;
+// the haze of a clear day at most; what is denser (fog, smoke) stays as measured
+export const CLEAR_HAZE = 0.022;
+// what is left of clean air (of sea level's) and of a clear day's haze (of that
+// over the high desert) on the mean way from the eye, km above sea level, to
+// the land
+export function thinAir(eyeKm) {
+  const up = Math.max(0.01, eyeKm - LAND_KM);
+  const mean = (h) => (h * (1 - Math.exp(-up / h))) / up;
+  return [Math.exp(-LAND_KM / AIR_KM) * mean(AIR_KM), mean(HAZE_KM)];
+}
+// a colour through the air, light added up as light
+export const THROUGH = `
+vec3 through(vec3 air, vec3 col, vec3 left) {
+  return pow(mix(pow(air, vec3(2.2)), pow(max(col, 0.0), vec3(2.2)), left), vec3(1.0 / 2.2));
+}`;
+export const HAZE = `${THROUGH}
 uniform vec3 uFog;
 uniform vec2 uFogK;
 uniform mat3 uFogDir;
 uniform vec2 uFogSun;
+uniform vec2 uThin;
 // to: the way there from the eye, x and z in render space
 vec3 airlight(vec2 to) {
   float c = dot(normalize(to + 1e-6), uFogSun);
   return clamp(uFog + uFogDir * vec3(1.0, c, c * c), 0.0, 1.0);
 }
 vec3 clearAir(float d) {
-  return exp(-(${HAZE_SHARE.toFixed(2)} * max(d - uFogK.x, 0.0) * uFogK.y + d * vec3(${AIR.map((v) => v.toFixed(4)).join(", ")})));
+  float haze = uFogK.y - min(uFogK.y, ${CLEAR_HAZE}) * (1.0 - uThin.y);
+  return exp(-(${HAZE_SHARE.toFixed(2)} * max(d - uFogK.x, 0.0) * haze + d * uThin.x * vec3(${AIR.map((v) => v.toFixed(4)).join(", ")})));
 }
-vec3 hazed(vec3 col, float d, vec2 to) { return mix(airlight(to), col, clearAir(d)); }`;
+vec3 hazed(vec3 col, float d, vec2 to) { return through(airlight(to), col, clearAir(d)); }`;
 
 // the sunlight the volumes of cloud leave (clouds.js) on the ground and on what
 // stands on it, 1 without them: points on one ray of the sun share a texel, at
@@ -298,7 +491,7 @@ uniform float uGlow;
 uniform vec3 uGlowCol;
 uniform float uContour;
 ${grid("W")}
-${grid("C")}
+${coreGrid}
 uniform float uHasCore;
 uniform sampler2D uSW;
 uniform sampler2D uSC;
@@ -318,6 +511,9 @@ ${DETAIL}
 ${LAND}
 ${SHADE}
 uniform vec3 uEye;
+// a mean tree's height in pixels a kilometre from the eye, and whether trees stand
+uniform float uTreePx;
+uniform float uStand;
 float gCanopy = -1.0;
 float gLook = 1.0;
 float hAt(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
@@ -350,12 +546,24 @@ void main() {
   vec3 alb = mix(desert, forest, smoothstep(1.2, 1.45, h));
   alb = mix(alb, rock, smoothstep(1.95, 2.25, h) * 0.85 + smoothstep(0.35, 0.6, slope) * 0.4);
   gLook = clamp(length(uEye - vPos) / max(uEye.y - vPos.y, 1e-3), 1.0, 6.0);
-  // with land cover the class colour replaces the height bands; steep faces
-  // still show rock
+  // the pictures' colour replaces the height bands. Up close the trees stand on
+  // the open ground themselves (trees.js); where they are too far to be drawn,
+  // the ground takes on their colour, and the lower the eye the more of it,
+  // because the line of sight then crosses more crowns
   if (uLandOn > 0.5) {
     vec4 land = landAt(landEdge(xn));
-    alb = mix(land.rgb, rock, smoothstep(0.35, 0.6, slope) * 0.4);
-    gCanopy = land.a;
+    float px = uTreePx / max(length(uEye - vPos), 1e-3);
+    // of a closed forest much is finer than what is drawn, less of it near: as
+    // much of the ground takes on the forest's colour as crowns hide of it
+    float seen = 1.0 - pow(1.0 - min(land.a, 0.98), min(gLook, 3.0));
+    float stand = (1.0 - ${UNDER.toFixed(2)} * seen * (1.0 - smoothstep(4.0, 24.0, px))) * smoothstep(${FADE_PX[0].toFixed(1)}, ${FADE_PX[1].toFixed(1)}, px);
+    float far = gFineLand * (1.0 - uStand * stand);
+    vec3 crowns = mix(vec3(${CROWN_LOW.join(", ")}), vec3(${CROWN_HIGH.join(", ")}), smoothstep(1.35, 1.75, h));
+    // gWhole holds the crowns' share from above: what is still missing of it
+    float more = max(0.0, seen - land.a) / (1.0 - min(land.a, 0.98));
+    alb = mix(land.rgb, mix(gWhole, crowns, more), far);
+    alb *= mix(vec3(1.0), vec3(${EXPOSE.join(", ")}), smoothstep(${DIM[0]}, ${DIM[1]}, dot(alb, vec3(0.3, 0.6, 0.1))));
+    gCanopy = land.a * mix(1.0, far, gFineLand);
   }
   if (uFireOn > 0.5) alb = burnt(alb, xn);
   // what a pixel covers: narrow across the view, long away from it
@@ -704,10 +912,10 @@ vec3 beyond(vec3 dir, vec3 col) {
   float east = smoothstep(-0.4, 0.4, dir.x / max(length(dir.xz), 1e-5));
   float above = max(uEye.y - mix(${EDGES.west.km.toFixed(2)}, ${EDGES.east.km.toFixed(2)}, east) * uExag, 0.0);
   float d = above / max(-dir.y, 1e-5);
-  vec3 alb = mix(vec3(${EDGES.west.rgb.join(", ")}), vec3(${EDGES.east.rgb.join(", ")}), east);
+  vec3 alb = mix(vec3(${exposed(EDGES.west.rgb).join(", ")}), vec3(${exposed(EDGES.east.rgb).join(", ")}), east);
   vec2 q = uEye.xz + dir.xz * d;
   alb *= 1.0 + 0.5 * (vnoise(q * 0.07) - 0.5) + 0.4 * (vnoise(q * 0.21 + 5.0) - 0.5) * (1.0 - smoothstep(60.0, 160.0, d));
-  return mix(col, alb * shine(max(uLight.y, 0.0), 1.0), clearAir(d));
+  return through(col, alb * shine(max(uLight.y, 0.0), 1.0), clearAir(d));
 }
 void main() {
   vec4 a = uInvVP * vec4(vNdc, -1.0, 1.0);

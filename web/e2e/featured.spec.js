@@ -90,7 +90,8 @@ for (const [width, height] of [
     test.use({ ...LIVE, viewport: { width, height } });
 
     test("any role and summary length: no overflow, one-line name, no peak label under the text", async ({ page }, testInfo) => {
-      await page.addInitScript(() => localStorage.setItem("terrain-freeze", JSON.stringify({ y: 1 })));
+      // the lowest quality has the same layout and draws faster
+      await page.addInitScript(() => { localStorage.setItem("terrain-freeze", JSON.stringify({ y: 1 })); localStorage.setItem("terrain-quality", "low"); });
       await page.goto("/");
       await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
       const live = (await page.evaluate(() => document.documentElement.dataset.world)) === "live";

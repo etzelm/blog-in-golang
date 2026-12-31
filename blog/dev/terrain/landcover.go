@@ -13,7 +13,7 @@ import (
 	"strconv"
 )
 
-// Land cover classes of the asset. blog/public/js/terrain/landcover.js reads
+// Land cover classes of the asset. dev/ground/groundcolor.py reads
 // their colours from the asset, so only the order and the names live here.
 const (
 	LandNone = iota
@@ -129,7 +129,7 @@ type LandCoverOptions struct {
 // DefaultLandCoverOptions returns the settings for the committed asset.
 func DefaultLandCoverOptions() LandCoverOptions {
 	return LandCoverOptions{
-		Out:  "public/terrain/landcover.bin",
+		Out:  "dev/ground/landcover.bin",
 		Wide: "public/terrain/terrain-wide.bin",
 		Core: "public/terrain/terrain-core.bin",
 		Log:  io.Discard,
