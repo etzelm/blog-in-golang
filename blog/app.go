@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,6 +69,10 @@ var pagePaths = []string{"/", "/posts", "/article/:article_id", "/category/:cate
 
 // pageGzipExclusions matches the request paths of pagePaths.
 var pageGzipExclusions = []string{`^/$`, `^/posts$`, `^/article/`, `^/category/`, `^/search\.json$`}
+
+// piecewiseFiles are packed already and read piece by piece with HTTP ranges
+// (public/js/terrain/format.js), which a gzipped body has no room for.
+var piecewiseFiles = []string{`^/public/terrain/(forest|homes)\.bin$`}
 
 // newPageCache builds the page cache with the server's settings. One hour
 // fresh, seven days stale-on-error, at most 128 pages or 16 MiB. Requests with
@@ -217,7 +222,11 @@ func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 
 	// Live weather for the terrain scene. Our own small cache, not
 	// cache.CachePage (see weather.Service); upstream calls only on demand.
-	server.GET("/api/weather", weatherService().Handler)
+	wx := weatherService()
+	server.GET("/api/weather", wx.Handler)
+	// The clouds as a grid of heights, for the devices that draw them as
+	// volumes; 204 when there is none.
+	server.GET("/api/clouds", wx.Sky().Handler)
 
 	server.NoRoute(handlers.NotFoundPage)
 
@@ -252,7 +261,7 @@ func LoadMiddlewares(server *gin.Engine) {
 	//   "expected a valid start token, got \"\\x1f\" (\"INVALID\")"
 	// The page routes are compressed by the page cache, after the cache.
 	server.Use(gzip.Gzip(gzip.BestCompression, gzip.WithExcludedPaths([]string{"/metrics"}),
-		gzip.WithExcludedPathsRegexs(pageGzipExclusions)))
+		gzip.WithExcludedPathsRegexs(append(slices.Clone(pageGzipExclusions), piecewiseFiles...))))
 
 }
 

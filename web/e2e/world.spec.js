@@ -164,7 +164,10 @@ test.describe("the opening picture shows Bend as it is now", () => {
           // the other one is never asked for, so nothing swaps
           expect(asked.filter((f) => !f.endsWith(`-${by}.avif`)), visit).toEqual([]);
           expect(asked.length, visit).toBeLessThanOrEqual(1);
-          await expect(page.locator(".hero-title")).toHaveCSS("color", INK[by]);
+          // a phone's picture has the deeper blue of a higher sky behind the name
+          const phone = page.viewportSize().width <= 760;
+          await expect(page.locator(".hero-title")).toHaveCSS("color", INK[phone ? "dark" : by]);
+          if (phone && by === "light") await expect(page.locator(".hero .still")).toHaveCSS("background-color", "rgb(84, 116, 162)");
         }
         // paper is white at any hour
         await page.emulateMedia({ media: "print", colorScheme: theme });
@@ -213,13 +216,16 @@ test("a still picture unlike the page around it has clean edges and a gap to the
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
   await page.goto("/");
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("static");
-  const d = await page.evaluate(() => {
+  const look = () => page.evaluate(() => {
     const s = [...document.querySelectorAll(".hero .still, .vista .still")], b = s.map((e) => e.getBoundingClientRect());
-    return { still: document.documentElement.dataset.still, masks: s.map((e) => getComputedStyle(e).maskImage), gap: b[1].top - b[0].bottom };
+    return { still: document.documentElement.dataset.still, tall: b.every((r) => r.height > 100), masks: s.map((e) => getComputedStyle(e).maskImage), gap: b[1].top - b[0].bottom };
   });
+  // the pictures are laid out a moment after the page says that it is still
+  await expect.poll(async () => (await look()).gap).toBeGreaterThanOrEqual(8);
+  const d = await look();
   expect(d.still).toBe("dark");
+  expect(d.tall).toBe(true);
   expect(d.masks).toEqual(Array(7).fill("none"));
-  expect(d.gap).toBeGreaterThanOrEqual(8);
 });
 
 // black on deep blue read badly, and turned to white and back as the scene came up
@@ -412,7 +418,9 @@ test.describe("world path", () => {
         expect(v).toMatchObject({ world: "static", reason: "slow-first-frame" });
         await stillsShown(page);
       } else {
-        expect(v).toMatchObject({ world: "live", tier: String(v.expected) });
+        // the still stays until the first weather is there, two seconds at most
+        expect(v.tier).toBe(String(v.expected));
+        await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("live");
       }
     });
   });
@@ -457,6 +465,8 @@ test.describe("live world", () => {
     page.on("response", (res) => {
       if (/\/public\/js\/terrain\/|\/public\/terrain\/(terrain-|peaks\.json)/.test(res.url())) got.push({ url: res.url(), status: res.status() });
     });
+    // the lowest quality has the same labels and controls and draws faster
+    await page.addInitScript(() => localStorage.setItem("terrain-quality", "low"));
     const s = await openLive(page, testInfo);
     const btn = page.locator("button[data-explore]");
 
@@ -518,8 +528,6 @@ test.describe("live world", () => {
       });
 
       await test.step("terrain assets are same-origin 200 and sized for the screen", async () => {
-        // phones, and computers with 4 cores or 4 GB or less (tiers.js), start with the small maps
-        const small = await page.evaluate(() => matchMedia("(pointer: coarse)").matches || innerWidth < 760 || navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4);
         const origin = new URL(page.url()).origin;
         if (s.gl2) {
           // frozen frames draw only on events: nudge the page until the probe
@@ -547,7 +555,7 @@ test.describe("live world", () => {
           return;
         }
         const bins = files.filter((f) => f.endsWith(".bin")).sort();
-        expect(bins).toEqual(small ? ["terrain-core-small.bin", "terrain-wide-small.bin"] : ["terrain-core.bin", "terrain-wide.bin"]);
+        expect(bins, "the small maps of the lowest quality").toEqual(["terrain-core-small.bin", "terrain-wide-small.bin"]);
         expect(files).toContain("peaks.json");
       });
     }
@@ -631,6 +639,19 @@ test.describe("live world", () => {
         }
       });
     }
+  });
+
+  test("the maps fit the screen and the computer, with the ground around Bend @no-wk", async ({ page }, testInfo) => {
+    const bins = new Set();
+    page.on("response", (res) => { const m = /\/public\/terrain\/(terrain-[\w-]+\.bin)/.exec(res.url()); if (m) bins.add(m[1]); });
+    if (!(await openLive(page, testInfo)).gl2) return expect([...bins]).toEqual([]);
+    // phones, and computers with 4 cores or 4 GB or less (tiers.js), start with the small maps
+    const small = await page.evaluate(() => matchMedia("(pointer: coarse)").matches || innerWidth < 760 || navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4);
+    // frozen frames draw only on events: nudge the page until the probe frames are done
+    let k = 0;
+    await expect
+      .poll(async () => { await page.evaluate((v) => scrollBy(0, v % 2 ? 1 : -1), k++); return [...bins].sort(); }, { timeout: 30_000 })
+      .toEqual(small ? ["terrain-core-small.bin", "terrain-wide-small.bin"] : ["terrain-core.bin", "terrain-town.bin", "terrain-wide.bin"]);
   });
 });
 
@@ -720,6 +741,8 @@ async function contrastRun(page, testInfo, theme, live) {
   await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
   let s = { world: "static", reason: "reduced-motion" };
   if (live) {
+    // the lowest quality has the same panels and draws faster
+    await page.addInitScript(() => localStorage.setItem("terrain-quality", "low"));
     await freezeAt(page, 1);
     await page.goto("/");
     s = await worldState(page);

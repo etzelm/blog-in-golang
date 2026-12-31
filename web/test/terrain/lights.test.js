@@ -1,7 +1,7 @@
 // Town lights: the asset, the points, Walker's law, the sky glow and the lost
 // stars, then the renderer and the world around them.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeLamps, hash, lampPoints, glowSources, glowProfile, walker, elevationShape, nelm, limitLoss, lampsOn, glowOn, TOWN_GLSL, LAMP_VS, AZIMUTHS, LAMP_MIN, NEAR_KM } from "../../../blog/public/js/terrain/lights.js";
+import { decodeLamps, hash, lampPoints, glowSources, glowProfile, glowTowns, walker, elevationShape, nelm, limitLoss, lampsOn, glowOn, TOWN_GLSL, LAMP_VS, AZIMUTHS, LAMP_MIN, NEAR_KM } from "../../../blog/public/js/terrain/lights.js";
 import { FormatError } from "../../../blog/public/js/terrain/format.js";
 import { TIERS } from "../../../blog/public/js/terrain/tiers.js";
 import { source, starsSource } from "../../../blog/public/js/terrain/shaders.js";
@@ -87,6 +87,19 @@ describe("the points", () => {
     expect(s[0].x).toBeCloseTo(1.5 * cellKm, 6);
     expect(s[1].x).toBeCloseTo(2.5 * cellKm, 6);
     expect(glowSources(grid([0, 0]), LON0, LAT0, 2)).toEqual([]);
+  });
+
+  it("finds the two brightest towns for their light on the clouds", () => {
+    const [a, b] = glowTowns(glowSources(G, LON0, LAT0));
+    expect(Math.hypot(a[0] - TOWNS.bend[0], a[1] - TOWNS.bend[1])).toBeLessThan(3);
+    expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeGreaterThan(15); // Redmond
+    for (const t of [a, b]) {
+      expect(t[2]).toBeGreaterThan(2);
+      expect(t[2]).toBeLessThan(8);
+      expect(t[3]).toBeGreaterThan(0.3);
+      expect(t[3]).toBeLessThan(1.5);
+    }
+    for (const t of glowTowns([])) expect(t[3]).toBeCloseTo(0, 9);
   });
 });
 
@@ -243,6 +256,7 @@ const file = (name) => () => Promise.resolve({ arrayBuffer: async () => bin(name
 
 async function boot(o = {}) {
   const t = build({ html: o.html ?? HTML, store: { "terrain-freeze": JSON.stringify({ y: 1, time: o.time ?? NIGHT }), ...o.store }, fetchOver: { "/t/lights.bin": file("lights.bin"), ...o.fetchOver }, ...o.build });
+  t.win.createImageBitmap = async () => ({ width: 2048, height: 1760 });
   const w = await start(t.root, t.win);
   for (let i = 0; i < 6; i++) {
     t.fire("scroll");
@@ -255,9 +269,9 @@ const asked = (t) => t.requests.filter((r) => r[0] === "/t/lights.bin");
 
 describe("lights in the world", () => {
   it("stand along the streets once these are loaded, above the lowest tier", async () => {
-    const TOWN = HTML.replace('data-world-lights="/t/lights.bin"', 'data-world-lights="/t/lights.bin" data-world-land-src="/t/landcover.bin" data-world-roads="/t/roads.bin"');
+    const TOWN = HTML.replace('data-world-lights="/t/lights.bin"', 'data-world-lights="/t/lights.bin" data-world-land-src="/t/ground.webp" data-world-roads="/t/roads.bin"');
     let send;
-    const over = { "/t/landcover.bin": file("landcover.bin"), "/t/core.bin": file("terrain-core.bin"), "/t/roads.bin": () => new Promise((ok) => { send = () => ok({ arrayBuffer: async () => bin("roads.bin") }); }) };
+    const over = { "/t/ground.webp": () => Promise.resolve({ blob: async () => ({}) }), "/t/core.bin": file("terrain-core.bin"), "/t/roads.bin": () => new Promise((ok) => { send = () => ok({ arrayBuffer: async () => bin("roads.bin") }); }) };
     const t = await boot({ html: TOWN, store: { "terrain-quality": "high" }, fetchOver: over });
     const wait = async () => { for (let i = 0; i < 60; i++) await t.settle(); };
     for (let i = 0; i < 12 && !send; i++) {

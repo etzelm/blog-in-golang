@@ -38,7 +38,6 @@ http://$STUDIO_ADDR:85/public/js/terrain/interact.js
 http://$STUDIO_ADDR:85/public/js/terrain/inversion.js
 http://$STUDIO_ADDR:85/public/js/terrain/labels.js
 http://$STUDIO_ADDR:85/public/js/terrain/labelsolve.js
-http://$STUDIO_ADDR:85/public/js/terrain/landcover.js
 http://$STUDIO_ADDR:85/public/js/terrain/light.js
 http://$STUDIO_ADDR:85/public/js/terrain/lights.js
 http://$STUDIO_ADDR:85/public/js/terrain/mat.js
@@ -65,6 +64,8 @@ http://$STUDIO_ADDR:85/public/terrain/contours.svg
 http://$STUDIO_ADDR:85/public/terrain/detail/detail.json
 http://$STUDIO_ADDR:85/public/terrain/detail/terrain-detail-t2.jpg
 http://$STUDIO_ADDR:85/public/terrain/detail/terrain-detail-t3.jpg
+http://$STUDIO_ADDR:85/public/terrain/detail/terrain-detail-t2-next.avif
+http://$STUDIO_ADDR:85/public/terrain/detail/terrain-detail-t3-next.avif
 http://$STUDIO_ADDR:85/public/terrain/peaks.json
 http://$STUDIO_ADDR:85/public/terrain/skyline.json
 http://$STUDIO_ADDR:85/public/terrain/skyline.svg
@@ -107,8 +108,13 @@ http://$STUDIO_ADDR:85/public/terrain/terrain-small.bin
 http://$STUDIO_ADDR:85/public/terrain/terrain-wide-small.bin
 http://$STUDIO_ADDR:85/public/terrain/terrain-wide.bin
 http://$STUDIO_ADDR:85/public/terrain/water.bin
+http://$STUDIO_ADDR:85/public/terrain/river.bin
 http://$STUDIO_ADDR:85/public/terrain/lights.bin
-http://$STUDIO_ADDR:85/public/terrain/landcover.bin
+http://$STUDIO_ADDR:85/public/terrain/ground.webp
+http://$STUDIO_ADDR:85/public/terrain/ground-small.webp
+http://$STUDIO_ADDR:85/public/terrain/terrain-town.bin
+http://$STUDIO_ADDR:85/public/terrain/forest.bin
+http://$STUDIO_ADDR:85/public/terrain/homes.bin
 http://$STUDIO_ADDR:85/public/terrain/roads.bin
 http://$STUDIO_ADDR:85/public/site.webmanifest
 http://$STUDIO_ADDR:85/public/images/logo.svg

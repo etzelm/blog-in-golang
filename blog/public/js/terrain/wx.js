@@ -268,7 +268,7 @@ export function scene(raw, opts) {
     const parts = [denied || b.text || "Conditions not reported"];
     if (b.tempF != null) parts.push(`${b.tempF}°F`);
     if (b.windMph != null) parts.push(b.windMph === 0 ? "calm" : `wind ${b.windDir ? b.windDir + " " : ""}${b.windMph} mph${b.gustMph ? ", gusts " + b.gustMph : ""}`);
-    if (parts.length) lines.push(`${b.name}: ${parts.join(", ")}`);
+    lines.push(`${b.name}: ${parts.join(", ")}`);
   }
   const src = [];
   if (b) src.push(`${b.station} ${clock(Date.parse(b.time), zone)}${b.stale ? " (stale)" : ""}`);
@@ -277,8 +277,10 @@ export function scene(raw, opts) {
   if (snap.precipSource === "station" || snap.precipSource === "radar+station") {
     src.push(`precipitation also from ${snap.localPrecip.map((p) => p.station).join(", ")} (radar shows none there)`);
   }
-  if (sat) src.push(satLine(sat, now - skew - Date.parse(sat.time), ago));
-  if (!placed && c && c.source === "forecast") src.push("cloud cover: forecast");
+  // clouds drawn as volumes come from other data and say so themselves
+  if (opts.solid) src.push(opts.solid);
+  else if (sat) src.push(satLine(sat, now - skew - Date.parse(sat.time), ago));
+  if (!opts.solid && !placed && c && c.source === "forecast") src.push("cloud cover: forecast");
   src.push("NOAA");
   lines.push((out.fixture ? `Fixture "${out.fixture}" · ` : "") + src.join(" · "));
   out.denied = denied;

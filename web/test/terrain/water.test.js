@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeWater, lakeMesh, riverMesh, waterSource, UNIT_M, RIVER_STEP_KM, RIVER_KM, RIVER_MIN } from "../../../blog/public/js/terrain/water.js";
+import { decodeWater, lakeMesh, riverMesh, waterSource, UNIT_M, RIVER_STEP_KM, RIVER_KM, RIVER_MIN, banksMesh, banksAt } from "../../../blog/public/js/terrain/water.js";
 import { FormatError } from "../../../blog/public/js/terrain/format.js";
 import { bin } from "./data.js";
 
@@ -167,5 +167,46 @@ describe("river widths", () => {
     expect(vs).toContain(`vShare = mix(${RIVER_MIN.toFixed(2)}, 1.0, min(1.0, half_ / uWidth));`);
     expect(fs).toContain("* vShare, uRiver);");
     expect(waterSource("lake").vs).toContain("vShare = 1.0;");
+  });
+});
+
+describe("the banks of the Deschutes (river.bin)", () => {
+  const w = decodeWater(bin("river.bin"));
+  // a slope to the north, 1 m in 100
+  const slope = (x, n) => 1100 + n * 10;
+  it("holds one draped river and flat ponds, all inside the scene", () => {
+    expect(w.lakes.filter((l) => l.heightM === 65535).map((l) => l.name)).toEqual(["Deschutes River"]);
+    expect(w.lakes.length).toBeGreaterThan(30);
+    expect(w.rivers).toHaveLength(0);
+    for (let k = 0; k < w.xy.length; k += 2) {
+      expect(w.xy[k] / 1000).toBeGreaterThan(-15.5);
+      expect(w.xy[k] / 1000).toBeLessThan(36);
+    }
+  });
+  it("leaves lakes with a height of their own alone, and stands at sea level off the map", () => {
+    const lake = { ...w, lakes: [{ ...w.lakes[0], heightM: 1500 }, w.lakes[1]] };
+    const m = banksMesh(lake, () => null);
+    expect(m.verts[3 * lake.lakes[0].v0 + 1]).toBeCloseTo(1.5, 6);
+    expect(m.verts[3 * lake.lakes[1].v0 + 1]).toBeCloseTo(0.0012, 6);
+  });
+  it("lays the river on the slope and every pond flat at its lowest shore", () => {
+    const m = banksMesh(w, slope);
+    const y = (k) => m.verts[3 * k + 1];
+    for (const l of w.lakes) {
+      const n = Array.from({ length: l.nv }, (_, i) => w.xy[2 * (l.v0 + i) + 1] / 1000);
+      const low = (1100 + Math.min(...n) * 10) / 1000;
+      for (let i = 0; i < l.nv; i += 7) {
+        const want = l.heightM === 65535 ? slope(0, n[i]) / 1000 : low;
+        expect(y(l.v0 + i) - want).toBeCloseTo(0.0012, 5);
+      }
+    }
+  });
+  it("marks the river's line only where its banks are", () => {
+    const line = decodeWater(bin("water.bin"));
+    const at = riverMesh(line, slope, undefined, banksAt(w));
+    const sides = (name, near) => at.segs.map((s, i) => [s, Math.abs(at.verts[i * 28 + 6])]).filter(([s]) => line.rivers[s.r].name === name && near(s)).map(([, side]) => side >= 1);
+    const inBend = sides("Deschutes River", (s) => s.n > -8 && s.n < 1);
+    expect(inBend.filter(Boolean).length / inBend.length).toBeGreaterThan(0.85);
+    expect(sides("Metolius River", () => true).some(Boolean)).toBe(false);
   });
 });

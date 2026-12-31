@@ -1,8 +1,10 @@
 // Command minjs takes the comments and spare white space out of the browser
-// scripts, in place. The images run it on their own copy of public/js (blog/
-// Dockerfile and web/e2e/Dockerfile), so the files in the repository stay
-// readable and visitors don't download the notes in them: that is a third of
-// the scripts' compressed size. Names and code are left as they are.
+// scripts and shortens the names inside them, in place. The images run it on
+// their own copy of public/js (blog/Dockerfile and web/e2e/Dockerfile), so the
+// files in the repository stay readable and visitors don't download the notes
+// in them. That and the names are two fifths of the scripts' compressed size.
+// The code stays as it is, and so does every name another file or the page
+// uses. The shaders are text to esbuild: their own comment lines go too.
 //
 //	go run ./dev/cmd/minjs public/js
 package main
@@ -12,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/evanw/esbuild/pkg/api"
@@ -55,15 +58,30 @@ func run(dir string) (files, before, after int, err error) {
 	return files, before, after, err
 }
 
-// strip returns src without comments and spare white space. Imports, exports,
-// names and the text of strings and templates (the shaders) stay.
+// a line of a shader that is only a comment, and the indent of the others. After
+// esbuild the only line breaks left are those inside template strings
+var (
+	shaderNote   = regexp.MustCompile("\\n[ \\t]*//[^\\n`$]*(\\n|$)")
+	shaderIndent = regexp.MustCompile("\\n[ \\t]+")
+)
+
+// strip returns src without comments and spare white space, its own names cut
+// short. Imports, exports and the text of strings stay, and of templates (the
+// shaders) all but comment lines and indents.
 func strip(src string) (string, error) {
 	r := api.Transform(src, api.TransformOptions{
 		Loader: api.LoaderJS, Target: api.ESNext, Charset: api.CharsetUTF8,
-		MinifyWhitespace: true, LegalComments: api.LegalCommentsInline,
+		MinifyWhitespace: true, MinifyIdentifiers: true, LegalComments: api.LegalCommentsInline,
 	})
 	if len(r.Errors) > 0 {
 		return "", fmt.Errorf("%s", r.Errors[0].Text)
 	}
-	return string(r.Code), nil
+	code := string(r.Code)
+	for {
+		next := shaderNote.ReplaceAllString(code, "\n")
+		if next == code {
+			return shaderIndent.ReplaceAllString(code, "\n"), nil
+		}
+		code = next // notes on neighbouring lines share a line break
+	}
 }

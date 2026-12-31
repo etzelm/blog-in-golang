@@ -8,7 +8,11 @@ Milky Way attribution line: Milky Way: ESO/S. Brunier (CC BY 4.0), modified.
 
 Planets attribution line: Planets: JPL Solar System Dynamics, Keplerian elements for approximate positions (Standish and Williams).
 
-Land cover attribution line: Land cover: USGS Annual NLCD 2024 (MRLC) and LANDFIRE 2024; colours from USGS The National Map orthoimagery. Public domain.
+Ground colour attribution line: Contains modified Copernicus Sentinel data 2025-2026; Oregon Statewide Imagery Program 2024 (State of Oregon); LANDFIRE 2024.
+
+Trees attribution line: Trees measured from lidar by the Oregon Lidar Consortium (DOGAMI) and the USDA Forest Service, via NOAA Digital Coast, and from 2024 imagery of the State of Oregon.
+
+Buildings and river banks attribution line: © OpenStreetMap contributors, Microsoft, Overture Maps Foundation (ODbL 1.0).
 
 Water attribution line: Lakes and rivers: USGS National Hydrography Dataset (NHD). Public domain.
 
@@ -86,8 +90,13 @@ and the changes are not approved by it.
   1.25 times. JPEG 4:4:4, lossy: the root mean square error is about 1.8
   degrees of surface normal for t3 and 2.9 for t2 (see detail.json for the encoding). They are derived data and
   do not show surveyed values.
-* detail/terrain-detail-t3-next.avif: the maps of terrain-detail-t3.jpg saved again
-  as AVIF 4:4:4 in a smaller file, for a visit that asked for the 25 m maps before. It differs from the JPEG by about 1.1 degrees of surface normal.
+* Where forest covers the ground (NLCD 2024 and LANDFIRE classes) both maps are smoothed over
+  about 40 m: crowns hide what is finer.
+* detail/terrain-detail-t3-next.avif and detail/terrain-detail-t2-next.avif: the same maps
+  saved as AVIF 4:4:4 in smaller files, tried first, with about the error of the JPEGs (1.8 and
+  3.0 degrees of surface normal). The JPEGs are for browsers that cannot read them.
+* terrain-town.bin: the ground round Bend at 75 m cells, mean of the source pixels of the 1/3
+  arc-second tiles, format TRN1, the same projection.
 
 ## Resolution of each asset
 
@@ -153,7 +162,7 @@ motion) show the real sky and light over Bend, Oregon, on 27 December 2026: the 
 same assets and code as the live page at its best quality, without live weather or snow data
 (blog/dev/terrain-demo/world-snap.js, web/scripts/terrain-snapshot.mjs). In the dark ones the
 Moon is 5.4 degrees below the horizon, so none shows it. All 28, and hero-wide-dark.webp,
-were rendered again on 2026-12-28.
+were rendered again on 2026-12-28, and on 2026-12-30 with the measured trees and buildings.
 
 ## Milky Way (milkyway.bin)
 
@@ -385,54 +394,80 @@ How it is drawn (blog/public/js/terrain/lights.js):
 * Not modelled: cloud or snow reflecting the glow back, smoke and haze scattering it, and
   mountains shading it (the terrain only covers the sky behind it).
 
-## Ground colour (landcover.bin)
+## Ground colour (ground.webp, ground-small.webp)
 
-| Data | Name and URL | Fetched | Bytes, SHA-256 |
-| --- | --- | --- | --- |
-| Land cover classes | USGS Annual NLCD, land cover 2024 (Collection 1.1), MRLC coverage service: https://www.mrlc.gov/geoserver/ows?service=WCS&version=2.0.1&request=GetCoverage, coverage `mrlc_display__Annual_NLCD_LndCov_2024_CU_C1V1-wmstest` | 2026-12-27 | 14059716, 90841ef3517c7830329122c35c74e0094f997e7dc8d75adc018605c5f287fd7d |
-| Vegetation types | LANDFIRE 2024 Existing Vegetation Type (USDA Forest Service and USGS), same service, coverage `landfire_wcs__LF2024_EVT_CONUS` | 2026-12-27 | 41575004, 8beb52b87ffa1d710e89cddb3914974ec0cccdf787f7312707610cbc89def9f2 |
-| Vegetation type names | https://landfire.gov/sites/default/files/CSV/2024/LF2024_EVT.csv | 2026-12-27 | 304624, c4d79eff91595488f8197eedf7560bb8b6b3745fc6785ae8f1d350949f934777 |
-| Orthoimagery (colours only) | USGS The National Map, USGSImageryOnly map service (mostly USDA NAIP): https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export, 2048 x 1059 JPEG | 2026-12-27 | 461184, f811585bb67e8fc65870be402b036ab6784224b0c507a2798d0f7cde896d683f |
+| Data | Name and URL | Fetched |
+| --- | --- | --- |
+| Surface reflectance | Copernicus Sentinel-2 level 2A, summer scenes of 2025 and 2026 and one clear scene of every month, from https://registry.opendata.aws/sentinel-2-l2a-cogs/ | 2026-12-28 to 30 |
+| Aerial photographs | Oregon Statewide Imagery Program (OSIP) 2024, State of Oregon, https://imagery.oregonexplorer.info/ | 2026-12-28 |
+| Vegetation types | LANDFIRE 2024 Existing Vegetation Type (USDA Forest Service and USGS), as committed in blog/dev/ground/landcover.bin with its sources in blog/dev/terrain/landcover_fetch.go | 2026-12-27 |
 
-Query: all four cover 122.40 to 120.95 W, 43.70 to 44.45 N. The two coverages were asked with
-`subsettingCrs` and `outputCrs` EPSG:4326 and `format=image/geotiff`; the full URLs are in
-blog/dev/terrain/landcover_fetch.go (LandCoverSources). One pull with
-`go run ./dev/cmd/landcover -fetch <dir>` (User-Agent names this repository); the LANDFIRE
-coverage answered a connection reset once and was asked once more. Before that pull, a few
-small probe requests (service capabilities, one small test cut, the legend and the image) were
-made to find the right services.
+Licence: Sentinel data are free, full and open; the notice they ask for is the attribution line
+above. LANDFIRE and NLCD are works of the United States Government. No picture of the State's
+is on this site or in the repository: what is here is a mean colour for each cell of 25 m or more.
+Nobody named here endorses this site.
 
-Licence: works of the United States Government (USGS, USDA) are in the public domain in the
-United States. No key, login or form. Not endorsed by USGS, USDA, MRLC or LANDFIRE.
-The MRLC coverage name of the 2024 layer ends in `-wmstest`; the answer holds the raw NLCD
-class codes. If MRLC removes it, the committed asset keeps working.
+What it holds (blog/dev/ground/groundcolor.py): for 25 m cells round Bend and 250 m beyond, the
+colour of the open ground between the trees, the colour of all of it seen from above, and the
+share under crowns. The photos give the detail, Sentinel-2 the level; the shading of slopes is
+divided out. The months change only green open ground (fields, lawns), by what one clear scene of
+each month shows around Bend (shaders.js MONTHS).
 
-Modifications and build (`go run ./dev/cmd/landcover -src <dir> -out public/terrain/landcover.bin`):
+Drawing choices: the picture is shown about a third lighter than the ground is, as a camera set
+for it would; edges of meadows are ragged by up to 12 m of noise; brush and tracks vary the tone
+inside a cell; how the tree colour takes over from single trees with distance.
 
-* One class for every vertex cell of terrain-wide.bin (250 m) and terrain-core.bin (75 m): the
-  class most source pixels in the cell have. 14 classes: water, urban, lava, rock, ice,
-  ponderosa, mixed conifer, juniper, sagebrush, shrub, grass, crops and pasture, wetland, dry
-  grass. They are our grouping, not NLCD's or LANDFIRE's.
-* NLCD gives the main class. LANDFIRE splits forest into ponderosa (type 7053), juniper (7017)
-  and other conifers, marks sagebrush and dry grass, and marks lava (type 9160, active volcanic
-  rock and cinder; also NLCD barren below 2100 m that LANDFIRE calls alpine bedrock and scree,
-  which in this box is young basalt such as Belknap Crater). NLCD developed open space (roads
-  in forest) does not count as urban.
-* Each class colour is the median red, green and blue of the orthoimage pixels of that class.
-  The imagery was taken through air, which adds blue-green light to every pixel, so the browser
-  takes that out by dark-object subtraction (Chavez 1988, Remote Sensing of Environment 24):
-  the water class is set to the reflectance of clear, nutrient-poor lake water (0.5, 1.2 and 3 percent in red,
-  green and blue; our choice) and the same light is taken from every class. Mixed conifer goes
-  from (58, 81, 73) to (46, 62, 38), sagebrush from (138, 131, 121) to (135, 123, 108). Each class also has a canopy share (mixed conifer 1, ponderosa 0.7, juniper 0.35,
-  wetland 0.3, shrub 0.1, others 0) that the snow code uses; that is a drawing choice.
-* The browser also moves the class edges by up to 45 m of noise, so a stand does not end in a
-  row of squares, and varies the tone within a class by up to a fifth. Both are drawing choices.
-  Trees hide more of the snow the lower the eye is over the ground (gap fraction to the power
-  1 / sin of the angle, capped at 6).
-* Format LCV1 (blog/dev/terrain/landcover.go EncodeLandCover): 306082 bytes
-  (39744 gzipped), SHA-256 2535912218eda28321f5ca2573192080c1b2b01ea61dde7633cb7e680530ff85.
+## Trees (forest.bin)
 
-## Streets and houses (roads.bin)
+| Data | Name and URL | Fetched |
+| --- | --- | --- |
+| Laser scan, 2009 to 2011 | NOAA Digital Coast data sets 8397, 1452, 1454 and 1455 (Oregon Lidar Consortium, DOGAMI, and partners), with 8896 (2017, Pole Creek), as point clouds in https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com/ | 2026-12-28 to 30 |
+| What still stands, and the parts the scan leaves out | OSIP 2024 photographs, as above | 2026-12-28 |
+| Fires and logging since the scan | US interagency fire perimeter history and USDA Forest Service timber harvest records (FACTS) | 2026-12-28 |
+| Kinds | LANDFIRE 2024 Existing Vegetation Type | 2026-12-27 |
+
+Licence: NOAA publishes the lidar on Digital Coast for anyone to use, and works of the United
+States Government are in the public domain. Not endorsed by any of these agencies.
+
+How it was made (blog/dev/ground): a 0.5 m map of heights above the ground from the laser
+returns; treetops and crowns by the methods of lidR's lmf and silva2016 (compiled anew; checked
+against lidR's own result on seven squares); roofs and poles taken out. A tree that the 2024
+photos no longer show is dropped inside recorded burns and logging, elsewhere only where most of
+its neighbours are gone too. Where the scan has no data, crowns read from the photos stand in:
+their places are measured, the heights are estimates (off by 3 to 5 m on average), and the places
+of trees inside a clump are drawn at random. Three kinds: ponderosa, juniper, other conifers.
+
+The file keeps the tallest tree of every 80 m cell first, then of 40, 20, 10 and 5 m cells, and
+the page asks only for what a view can show. A tree far away stands for its cell: it is drawn as
+a group of up to seven, whose places inside the cell are a drawing choice. Heights are those of
+the scan: growth since then is not added. A test against data the build never used found about
+two thirds of the trees of 10 m and more that Forest Service plots count (just over half where
+ponderosa rules), and tall trees within a metre or two of the plots' heights.
+
+## Buildings and the Old Mill stacks (homes.bin)
+
+| Data | Name and URL | Fetched |
+| --- | --- | --- |
+| Outlines | Overture Maps Foundation, buildings, release 2026-12-16.0: https://overturemaps.org/ (OpenStreetMap contributors and Microsoft) | 2026-12-28 |
+| Wall and roof heights | the laser scan above | 2026-12-28 to 30 |
+| Roof colours | OSIP 2024 photographs, as above | 2026-12-28 |
+
+Licence: Open Database License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/). homes.bin is
+made from that database, so it is offered under the same licence.
+
+Each building is one or more boxes with a flat or pitched roof in one of a few typical colours.
+Heights come from the scan where it shows the building; for those built since, or outside it, from
+the outline data, or a typical height for the size. The file holds no address, name, owner or lot
+line, and the page points to no house. Walls, their colour and the lack of windows are drawing
+choices. The three stacks of the Old Mill are measured in the scan: 61.3, 62.3 and 62 m.
+
+## The banks of the Deschutes (river.bin)
+
+The outline of the river through Bend and 60 small ponds: Overture Maps Foundation, base theme
+(water), release 2026-12-16.0, from OpenStreetMap contributors. Open Database License 1.0, as is
+river.bin. The river follows the ground of the terrain grid; a pond lies at its lowest shore.
+
+## Streets (roads.bin)
 
 | Data | Name and URL | Fetched | SHA-256 |
 | --- | --- | --- | --- |
@@ -454,9 +489,6 @@ Modifications and build (`go run ./dev/cmd/roads -src <zip> -out public/terrain/
   gzipped), SHA-256 3e3be4842059a7a81af0fb04f2a6393bc6959aa7d2da02f8b769860a3af01847. Street
   names are not in the file.
 * Road widths (15 m for a highway, 9.5 m for a street) and colours are rounded typical values.
-* The houses along the streets (blog/public/js/terrain/town.js) are a drawing choice, not a
-  survey and not anyone's real house: where on its street one stands, its size, shape and
-  colour come from a fixed hash. So are the trees in the yards.
 
 ## Snow on the ground (live data, and two recorded test files)
 

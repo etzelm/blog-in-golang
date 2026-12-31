@@ -296,10 +296,46 @@ the image is not used and the station sheet stays. Low cloud away from all
 stations can be missed. Thin high cloud reads warmer than it is, so its
 estimated height is low. Tops colder than -70 C are not told apart.
 
-Not chosen: the ABI L2 Clear Sky Mask on AWS (`noaa-goes18`, ACMC) is a better
+Not chosen for this sheet: the ABI L2 Clear Sky Mask on AWS (`noaa-goes18`, ACMC) is a better
 cloud mask (many bands, handles low cloud at night) but is NetCDF4/HDF5, which
 needs a reader we do not have. NESDIS STAR sector JPGs are in satellite
 projection with drawn borders and about 740 KB each.
+
+## The clouds as volumes (GOES-18 raw products, GFS)
+
+Sources, both NOAA Open Data Dissemination buckets, read without a key:
+
+- `noaa-goes18`: ABI level 2, the 48 states, every 5 minutes: cloud mask, top
+  height, phase, optical depth, and the images of band 2 (0.64 um) and band 13
+  (10.3 um).
+- `noaa-gfs-bdp-pds`: the GFS forecast at 1 degree: wind, temperature, humidity
+  and height by pressure level.
+
+Terms (license field of both datasets in the Registry of Open Data on AWS, read
+2026-12-28): "NOAA data disseminated through NODD are open to the public and can
+be used as desired." NOAA asks for attribution, allows no hint of endorsement,
+and changed data may not be called original NOAA data. What the page shows is
+worked out from NOAA data, and the readout says so.
+
+Demand driven, through `src/upstream`, by byte range: only the window around
+Bend is read, 2.5 MB for a scan and 5 MB for a forecast step (every 3 hours).
+With somebody on the page all day that is about 0.8 GB a day. Switch:
+`WEATHER_CLOUDS=off`; the page then keeps the sheet.
+
+What the server does (`src/weather/clouds`): two layers on a grid of 128 x 128
+cells, finest over Bend. Measured: where cloud is, its top, its depth, and the
+base over an airport that reports one. Worked out: the base elsewhere (from the
+depth, or hanging from the cloud above where a layer thins out), the second
+layer under a thin one, the wind that carries it. High clouds are moved back to
+where they stand (the satellite looks 53 degrees off vertical). Filled in by the
+page: all detail finer than 2 km, and the sky between two scans.
+
+Limits: the top of thin cloud is off by a kilometre or two, so it is levelled
+into one sheet. At night there is no optical depth: it is worked out from
+the infrared, and opaque cloud gets 16. Cloud under a thick deck is not seen
+unless an airport reports it; in the dark such a deck is taken to go on for some
+90 km under high cloud, since nothing says where it ends. An airport's "CLR"
+only means nothing below 12,000 ft.
 
 ## Recorded days
 

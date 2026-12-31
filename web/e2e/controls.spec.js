@@ -74,9 +74,10 @@ async function check(page, sizes) {
   }
 }
 
+// (the lowest quality has the same layout and draws faster)
 for (const theme of ["dark", "light"]) {
   test(`wide screens: the controls stay beside the résumé panel, ${theme} @desktop-only`, async ({ page, baseURL }) => {
-    if (!(await live(page, baseURL, theme))) return;
+    if (!(await live(page, baseURL, theme, "low"))) return;
     await check(page, [[1101, 800], [1180, 820], [1280, 720], [1366, 657], [1440, 900], [1200, 861]]);
   });
 
@@ -85,18 +86,18 @@ for (const theme of ["dark", "light"]) {
   test(`large text: the controls stay off the résumé, ${theme} @desktop-only`, async ({ page, baseURL }) => {
     const browser = await page.context().newCDPSession(page);
     await browser.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
-    if (!(await live(page, baseURL, theme))) return;
+    if (!(await live(page, baseURL, theme, "low"))) return;
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
     await check(page, [[1440, 900], [1280, 800]]);
   });
 
   test(`tablets: no control runs off the screen, ${theme} @desktop-only`, async ({ page, baseURL }) => {
-    if (!(await live(page, baseURL, theme))) return;
+    if (!(await live(page, baseURL, theme, "low"))) return;
     await check(page, [[761, 1000], [768, 1024], [1024, 600], [820, 1180]]);
   });
 
   test(`phones: the readout stays off the hero card, ${theme} @mobile-only @no-wk`, async ({ page, baseURL }) => {
-    if (!(await live(page, baseURL, theme))) return;
+    if (!(await live(page, baseURL, theme, "low"))) return;
     await check(page, [[360, 640], [393, 659], [844, 390], [659, 393], [390, 844]]);
   });
 }

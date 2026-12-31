@@ -84,18 +84,22 @@ func TestWorldHeroCarriesTheTerrainAttributes(t *testing.T) {
 		}
 	}
 	for attr, file := range map[string]string{
-		"data-terrain-src":      "/public/js/terrain/world.js",
-		"data-world-wide":       "/public/terrain/terrain-wide.bin",
-		"data-world-wide-small": "/public/terrain/terrain-wide-small.bin",
-		"data-world-core":       "/public/terrain/terrain-core.bin",
-		"data-world-core-small": "/public/terrain/terrain-core-small.bin",
-		"data-world-peaks":      "/public/terrain/peaks.json",
-		"data-stars-src":        "/public/terrain/stars.bin",
-		"data-milkyway-src":     "/public/terrain/milkyway.bin",
-		"data-world-water":      "/public/terrain/water.bin",
-		"data-world-lights":     "/public/terrain/lights.bin",
-		"data-world-land-src":   "/public/terrain/landcover.bin",
-		"data-world-roads":      "/public/terrain/roads.bin",
+		"data-terrain-src":       "/public/js/terrain/world.js",
+		"data-world-wide":        "/public/terrain/terrain-wide.bin",
+		"data-world-wide-small":  "/public/terrain/terrain-wide-small.bin",
+		"data-world-core":        "/public/terrain/terrain-core.bin",
+		"data-world-core-small":  "/public/terrain/terrain-core-small.bin",
+		"data-world-peaks":       "/public/terrain/peaks.json",
+		"data-stars-src":         "/public/terrain/stars.bin",
+		"data-milkyway-src":      "/public/terrain/milkyway.bin",
+		"data-world-water":       "/public/terrain/water.bin",
+		"data-world-lights":      "/public/terrain/lights.bin",
+		"data-world-land-src":    "/public/terrain/ground.webp",
+		"data-world-land-small":  "/public/terrain/ground-small.webp",
+		"data-world-town-ground": "/public/terrain/terrain-town.bin",
+		"data-world-forest":      "/public/terrain/forest.bin",
+		"data-world-homes":       "/public/terrain/homes.bin",
+		"data-world-roads":       "/public/terrain/roads.bin",
 	} {
 		m := regexp.MustCompile(` ` + attr + `="([^"]*)"`).FindStringSubmatch(hero)
 		if m == nil {

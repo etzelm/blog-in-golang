@@ -2,17 +2,18 @@
 // All maths lives in the pure modules; this file only talks to the GPU.
 
 import { nearDeck } from "./wx.js";
-import { header, source, starsSource } from "./shaders.js";
+import { header, source, starsSource, thinAir, TREE_KM } from "./shaders.js";
 import { discRad, pixelRad } from "./moon.js";
 import { IDENTITY } from "./sky.js";
 import { waterSource } from "./water.js";
 import { inversionSource } from "./inversion.js";
-import { treeSource, TREE_KM, CAST_PX, STRIDE as TREE_STRIDE } from "./trees.js";
+import { treeSource, CAST_PX, STRIDE as TREE_STRIDE } from "./trees.js";
 import { milkyWaySource } from "./milkyway.js";
 import { LAMP_VS, LAMP_FS } from "./lights.js";
 import { houseSource, roadSource, HOUSE_VERTS, HOUSE_FAR, HOUSE_STRIDE, ROAD_FLOATS } from "./town.js";
 import { PRESETS, dirFrom } from "./light.js";
 import { chunksFor } from "./mesh.js";
+import { withTown } from "./format.js";
 
 export function probe(canvas) {
   // the browser picks the graphics chip: a laptop with two is not made to wake
@@ -146,12 +147,14 @@ function buffer(gl, target, data) {
 
 // a mesh: grid t plus its arrays from mesh.js buildMesh
 const geometry = (gl, m) => ({ vbo: buffer(gl, gl.ARRAY_BUFFER, m.verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.idx), list: m.list });
-function mesh(gl, t, m) {
-  const g = gridUniforms(t);
+// town: { t, mesh } of the ground around Bend, in the same texture (shaders.js coreGrid)
+function mesh(gl, t, m, town) {
+  const all = town ? withTown(t, town.t) : t;
+  const g = { ...gridUniforms(t), range: gridUniforms(all).range, atlas: [all.w, all.h], town: town ? [town.t.x0 / 1000, town.t.y0 / 1000, town.t.w, town.t.h] : [0, 0, 0, 0] };
   // where a coarser mesh under this one never shows: a few cells in from its edge
   const [x0, n0, cell] = g.geo;
   const under = [x0 + 3 * cell, x0 + (t.w - 4) * cell, -n0 + 3 * cell, -n0 + (t.h - 4) * cell];
-  return { t, g, under, tex: texture(gl, t), ...geometry(gl, m), shadow: null };
+  return { t, g, all, under, tex: texture(gl, all), ...geometry(gl, m), town: town ? { t: town.t, ...geometry(gl, town.mesh) } : null, shadow: null };
 }
 
 export const LIGHTS = ["night", "day", "dusk"].map((k) => dirFrom(PRESETS[k].az, PRESETS[k].alt));
@@ -209,6 +212,36 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   let atm = null;
   // the part of the canvas this frame draws into (draw)
   let vw = 1, vh = 1;
+  // clouds as volumes (cloudgl.js) and what they need of the scene
+  let volumes = null;
+  function addVolumes(mod) {
+    if (volumes) return;
+    for (const n of mod.CLOUD_PROGRAMS) LATE[n] = [() => mod.cloudProgram(n), ["aPos"]];
+    volumes = mod.createClouds(gl, late, sky);
+    compile(mod.CLOUD_PROGRAMS);
+  }
+  // once compiled() is true: throws, and lets the volumes go, when one of their
+  // programs does not link. Found in a frame it would end the whole scene
+  function checkVolumes(names) {
+    const done = names.map((n) => built.get(n)).filter(Boolean), bad = done.find((d) => d.error);
+    if (!bad) return;
+    for (const d of done) if (d.p) gl.deleteProgram(d.p);
+    for (const n of names) built.delete(n);
+    volumes.dispose();
+    volumes = null;
+    throw bad.error;
+  }
+  // the sun on what stands on the ground: under volumes of cloud as in the open,
+  // with their shadow taken off where each thing stands; else the mean
+  let shading = false;
+  function sunOn(u, L) {
+    gl.uniform3fv(u.uSun, (shading && L.sunOpen) || L.sun);
+    gl.uniform1f(u.uShadeOn, shading ? 1 : 0);
+    if (shading) volumes.bindShade(u, 13);
+    else gl.uniform1i(u.uShadeMap, 13);
+  }
+  const setVolumes = (d, next) => { if (volumes) volumes.set(d, next); };
+  const hooks = { sky: drawAtmosphere, haze: setHaze, ground: drawWide };
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
 
@@ -218,7 +251,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     exagNow = exag;
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, m.t.w, m.t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, m.all.w, m.all.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -226,7 +259,6 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     const fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.viewport(0, 0, m.t.w, m.t.h);
     gl.disable(gl.DEPTH_TEST);
     const b = progs.bake;
     gl.useProgram(b.p);
@@ -234,8 +266,6 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(b.u.uL0, lights[0]);
     gl.uniform3fv(b.u.uL1, lights[1]);
     gl.uniform3fv(b.u.uL2, lights[2]);
-    gl.uniform3fv(b.u.uTGeo, m.g.geo);
-    gl.uniform2fv(b.u.uTSize, m.g.size);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, wide.tex);
     gl.uniform1i(b.u.uW, 0);
@@ -245,15 +275,21 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.bindBuffer(gl.ARRAY_BUFFER, sky);
     gl.enableVertexAttribArray(b.a.aPos);
     gl.vertexAttribPointer(b.a.aPos, 2, gl.FLOAT, false, 0, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (const [t, row] of m.town ? [[m.t, 0], [m.town.t, m.t.h]] : [[m.t, 0]]) {
+      const part = gridUniforms(t);
+      gl.viewport(0, row, t.w, t.h);
+      gl.uniform3fv(b.u.uTGeo, part.geo);
+      gl.uniform2fv(b.u.uTSize, part.size);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     gl.disableVertexAttribArray(b.a.aPos);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(fb);
     m.shadow = tex;
   }
 
-  function setGrid(which, t, built, exag) {
-    const m = mesh(gl, t, built);
+  function setGrid(which, t, built, exag, town = null) {
+    const m = mesh(gl, t, built, town);
     if (which === "core") {
       if (core) dead.push(core);
       core = m;
@@ -342,7 +378,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // compiled when the asset arrives; rivers are replaced when a finer grid
   // lands under them
   function waterProgs() {
-    if (!water) water = { lake: late("lake"), river: late("river"), lakes: null, rivers: null };
+    if (!water) water = { lake: late("lake"), river: late("river"), lakes: null, banks: null, rivers: null };
     return water;
   }
   const meshOf = (m) => ({ vbo: buffer(gl, gl.ARRAY_BUFFER, m.verts), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.idx), count: m.count });
@@ -367,8 +403,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   }
 
   function drawWater(f, L) {
-    for (const kind of ["lake", "river"]) {
-      const m = water[kind === "lake" ? "lakes" : "rivers"];
+    for (const [kind, which] of [["lake", "lakes"], ["lake", "banks"], ["river", "rivers"]]) {
+      const m = water[which];
       if (!m) continue;
       const p = water[kind];
       const u = p.u;
@@ -427,22 +463,17 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     }
   }
 
-  function bindLand(u) {
+  // the ground's colour; f.trees says how much of the forest stands on it
+  function bindLand(u, f) {
     gl.uniform1f(u.uLandOn, land ? 1 : 0);
-    if (land) {
-      gl.activeTexture(gl.TEXTURE7);
-      gl.bindTexture(gl.TEXTURE_2D, land.tex);
-      gl.uniform1i(u.uLand, 7);
-      gl.uniform2fv(u.uLandSize, land.size);
-      gl.uniform3fv(u.uLandWGeo, land.wide.geo);
-      gl.uniform2fv(u.uLandWCells, land.wide.size);
-      // offset 0: no core layer (the wide one sits at 0)
-      gl.uniform1f(u.uLandCOff, land.core ? land.core.off : 0);
-      if (land.core) {
-        gl.uniform3fv(u.uLandCGeo, land.core.geo);
-        gl.uniform2fv(u.uLandCCells, land.core.size);
-      }
-    }
+    if (!land) return;
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, land.tex);
+    gl.uniform1i(u.uLand, 7);
+    gl.uniform3fv(u.uSeason, land.season);
+    const T = f.trees;
+    gl.uniform1f(u.uStand, T && T.stand ? T.stand : 0);
+    gl.uniform1f(u.uTreePx, T && T.pxKm ? (TREE_KM * T.pxKm) / T.fine : 0);
   }
 
   // standing trees (trees.js createForest): f.trees = { list, gone, pxKm },
@@ -450,8 +481,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   // it is drawn. The program is compiled the first time there are any.
   function dropTiles(tiles) {
     for (const t of tiles) {
-      for (const b of [t.gpu, t.old]) if (b) gl.deleteBuffer(b);
-      t.gpu = t.old = null;
+      if (t.gpu) gl.deleteBuffer(t.gpu);
+      t.gpu = null;
       if (t.homes && t.homes.gpu) {
         gl.deleteBuffer(t.homes.gpu);
         t.homes.gpu = null;
@@ -470,11 +501,12 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uEye, f.eye);
     gl.uniform3fv(u.uLight, L.dir);
     gl.uniform3fv(u.uShadowW, L.shadowW);
-    gl.uniform3fv(u.uSun, L.sun);
+    sunOn(u, L);
     gl.uniform3fv(u.uAmb, L.amb);
     gl.uniform1f(u.uLin, L.lin || 0);
     setHaze(u, f, L);
     gl.uniform1f(u.uPxKm, T.pxKm);
+    gl.uniform1f(u.uFine, T.fine);
     gl.uniform1f(u.uCast, cast ? 1 : 0);
     // a shadow is worth its pixels only under trees tall enough to see it
     const castKm = (TREE_KM * f.exag * T.pxKm) / CAST_PX;
@@ -500,18 +532,18 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.enableVertexAttribArray(a[k]);
       gl.vertexAttribDivisor(a[k], 1);
     }
-    for (const { tile, count, keep, grow, near } of T.list) {
+    for (const { tile, count, keep, wide, near } of T.list) {
       if (cast && near > castKm) continue;
       if (!count) continue;
       if (!tile.gpu) {
-        if (tile.old) gl.deleteBuffer(tile.old);
-        tile.old = null;
+        // the page keeps the measured trees, not what is made of them
         tile.gpu = buffer(gl, gl.ARRAY_BUFFER, tile.data);
+        tile.data = null;
       } else gl.bindBuffer(gl.ARRAY_BUFFER, tile.gpu);
       gl.vertexAttribPointer(a.aAt, 3, gl.FLOAT, false, TREE_STRIDE, 0);
       gl.vertexAttribPointer(a.aTree, 4, gl.UNSIGNED_BYTE, true, TREE_STRIDE, 12);
       gl.vertexAttribPointer(a.aCol, 4, gl.UNSIGNED_BYTE, true, TREE_STRIDE, 16);
-      gl.uniform2f(u.uKeep, keep, grow);
+      gl.uniform2f(u.uKeep, keep, wide);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     }
     for (const k of ["aAt", "aTree", "aCol"]) {
@@ -614,7 +646,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform3fv(u.uEye, f.eye);
     gl.uniform3fv(u.uLight, L.dir);
     gl.uniform3fv(u.uShadowW, L.shadowW);
-    gl.uniform3fv(u.uSun, L.sun);
+    sunOn(u, L);
     gl.uniform3fv(u.uAmb, L.amb);
     gl.uniform1f(u.uLin, L.lin || 0);
     setHaze(u, f, L);
@@ -673,9 +705,11 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     for (const t of f.trees.list) {
       if (!t.homes) continue;
       const h = t.tile.homes;
-      if (!h.gpu) h.gpu = buffer(gl, gl.ARRAY_BUFFER, h.data);
-      else gl.bindBuffer(gl.ARRAY_BUFFER, h.gpu);
-      gl.uniform2f(u.uKeep, t.homesKeep, t.grow);
+      if (!h.gpu) {
+        h.gpu = buffer(gl, gl.ARRAY_BUFFER, h.data);
+        h.data = null;
+      } else gl.bindBuffer(gl.ARRAY_BUFFER, h.gpu);
+      gl.uniform2f(u.uKeep, t.homesKeep, 1);
       const verts = t.whole ? HOUSE_VERTS.length / 4 : HOUSE_FAR;
       instanced(a, [["aAt", 3, gl.FLOAT, 0], ["aSize", 4, gl.UNSIGNED_BYTE, 12], ["aKind", 4, gl.UNSIGNED_BYTE, 16]], HOUSE_STRIDE, () => gl.drawArraysInstanced(gl.TRIANGLES, 0, verts, t.homes));
     }
@@ -688,6 +722,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform2fv(u.uFogK, f.fogK);
     gl.uniformMatrix3fv(u.uFogDir, false, L.fogDir || NO_DIR);
     gl.uniform2fv(u.uFogSun, L.fogSun || ZERO2);
+    gl.uniform2fv(u.uThin, thinAir(f.eye[1] / f.exag));
   }
 
   // the sky glow over towns for a program that holds TOWN_GLSL
@@ -869,7 +904,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   }
   const setFront = (f) => record && record.setFires(f);
 
-  // land cover colours (landcover.landTexture); null removes them
+  // the picture of the ground's colour (shaders.js) and what the month does
+  // to it: { img, season }; null removes it
   function setLand(d) {
     if (land) gl.deleteTexture(land.tex);
     land = null;
@@ -877,12 +913,27 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.w, d.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d.px);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, d.img);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    land = { tex, size: [d.w, d.h], wide: d.wide, core: d.core };
+    land = { tex, season: d.season };
+  }
+
+  // the wide height mesh alone, for the depth picture of the clouds
+  let fNow = null;
+  function drawWide(p, h) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, wide.vbo);
+    gl.enableVertexAttribArray(p.a.aPos);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wide.ibo);
+    for (const c of chunksFor(wide.list, fNow, h)) {
+      gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 12, c.first * 12);
+      gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_SHORT, c.off);
+    }
+    gl.disableVertexAttribArray(p.a.aPos);
   }
 
   function drawDeck(f, L, W) {
@@ -942,7 +993,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
 
   // translucent weather after the opaque scene: no depth writes; the sheet
   // and the curtains are ordered by which side of the sheet the eye is on
-  function drawWeather(f, L) {
+  function drawWeather(f, L, solid) {
     const W = f.wx;
     if (!W || !wx || (wx.off && !sat)) return;
     gl.enable(gl.BLEND);
@@ -950,7 +1001,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.depthMask(false);
     // a forecast-only base (floor) is a lower bound: the real cloud may be
     // far higher, so that sheet is never drawn from above the eye
-    const deck = (sat || !wx.off) && W.deckKm > 0 && W.cover > 0 && !(W.floor && f.eye[1] > W.deckKm * f.exag);
+    const deck = !solid && (sat || !wx.off) && W.deckKm > 0 && W.cover > 0 && !(W.floor && f.eye[1] > W.deckKm * f.exag);
     const rain = !wx.off && wx.count > 0 && W.rain !== false;
     const above = deck && f.eye[1] > W.deckKm * f.exag;
     if (deck && !above) drawDeck(f, L, W);
@@ -965,8 +1016,10 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       const m = dead.pop();
       gl.deleteTexture(m.tex);
       if (m.shadow) gl.deleteTexture(m.shadow);
-      gl.deleteBuffer(m.vbo);
-      gl.deleteBuffer(m.ibo);
+      for (const part of m.town ? [m, m.town] : [m]) {
+        gl.deleteBuffer(part.vbo);
+        gl.deleteBuffer(part.ibo);
+      }
     }
   }
 
@@ -982,6 +1035,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     };
     set("W", wide, 0);
     set("C", core || wide, 1);
+    gl.uniform4fv(u.uCTown, (core || wide).g.town);
+    gl.uniform2fv(u.uCAtlas, (core || wide).g.atlas);
     gl.uniform1f(u.uHasCore, core ? 1 : 0);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, wide.shadow);
@@ -1071,6 +1126,9 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   function draw(f, L) {
     vw = Math.round(gl.drawingBufferWidth * (f.scale || 1));
     vh = Math.round(gl.drawingBufferHeight * (f.scale || 1));
+    fNow = f;
+    const solid = !!volumes && !!wide && volumes.prepare(f, L, f.clouds, hooks);
+    shading = solid;
     gl.viewport(0, 0, vw, vh);
     gl.clearColor(L.horizon[0], L.horizon[1], L.horizon[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1108,12 +1166,15 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uCover, W ? W.cover : -1);
     // with cloud shadows on the ground the sun is given as in the open; without
     // them it is the mean under the cloud
-    gl.uniform3fv(u.uSun, (W && L.sunOpen) || L.sun);
+    gl.uniform3fv(u.uSun, ((W || solid) && L.sunOpen) || L.sun);
     gl.uniform3fv(u.uAmbOpen, (W && L.ambOpen) || L.amb);
     // satellite cloud shadows only above the lowest tier
     bindClouds(u, W && sat && sat.detail);
     if (sat) gl.uniform4fv(u.uSatBox, sat.box);
     gl.uniform1f(u.uDeckKm, W && W.deckKm ? W.deckKm : 0);
+    gl.uniform1f(u.uShadeOn, solid ? 1 : 0);
+    if (solid) volumes.bindShade(u, 13);
+    else gl.uniform1i(u.uShadeMap, 13);
     gl.uniform1f(u.uWxOn, radarOn ? 1 : 0);
     if (radarOn) {
       gl.activeTexture(gl.TEXTURE4);
@@ -1143,7 +1204,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform4fv(u.uFireBox, fires.box);
       gl.uniform1f(u.uFireNight, F.night);
     }
-    bindLand(u);
+    bindLand(u, f);
     bindGrids(p);
     gl.uniform1f(u.uDetailAmt, detail && core ? 1 : 0);
     if (detail && core) {
@@ -1153,7 +1214,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform4fv(u.uDetailRect, detail.rect);
       gl.uniform2fv(u.uDetailFade, detail.fade);
     }
-    for (const m of core ? [fine && f.fine !== false ? fine : core, wide] : [wide]) {
+    for (const m of core ? [fine && f.fine !== false ? fine : core, ...(core.town ? [core.town] : []), wide] : [wide]) {
       gl.uniform1f(u.uLower, m === wide && core ? 0.09 : 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
       gl.enableVertexAttribArray(p.a.aPos);
@@ -1209,7 +1270,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.disableVertexAttribArray(r.a.aK);
       gl.disableVertexAttribArray(r.a.aOff);
     }
-    drawWeather(f, L);
+    if (solid) volumes.over(f.clouds.only);
+    drawWeather(f, L, solid);
     // before the clouds, which hang behind the fires and over them
     if (record) record.over(f, L);
   }
@@ -1253,6 +1315,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       stars = null;
     }
     setMilkyWay(null);
+    if (volumes) volumes.dispose();
+    volumes = null;
     gl.deleteBuffer(sky);
     if (atm) gl.deleteTexture(atm.tex);
     atm = null;
@@ -1297,5 +1361,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setRecord, setFront, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, oom, draw, sync, rowColor, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setRecord, setFront, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, addVolumes, checkVolumes, setVolumes, oom, draw, sync, rowColor, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }
