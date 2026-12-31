@@ -47,42 +47,52 @@ describe("the sky's slow motion", () => {
   const dusk = [0, 0.2, -1];
   const sun = (alt) => ({ alt, az: 180 });
 
-  // the sun drifts from 30 degrees to just short of a step
+  // the sun drifts from 30 degrees to just short of a step; later queues the
+  // page's timer tasks for the test to run
   const settled = (low = false) => {
-    const sky = A.createAtmosphere();
+    const tasks = [];
+    const sky = A.createAtmosphere({ later: (f, ms) => tasks.push([f, ms]) });
     const first = sky(light(), sun(30), 0, dusk, low, 0).atm.table;
     for (let a = 29.95; a > 29.76; a -= 0.05) expect(sky(light(), sun(a), 0, dusk, low, (30 - a) * 240000).atm.table).toBe(first);
-    return { sky, first };
+    expect(tasks).toHaveLength(0);
+    const run = () => { let n = 0; while (tasks.length) tasks.shift()[0](), n++; return n; };
+    return { sky, first, tasks, run };
   };
 
-  it("bakes the next full table a few rows a frame and shows the last one until it is done", () => {
-    const { sky, first } = settled();
+  it("bakes the next full table a few rows a task between frames, and the next frame takes it", () => {
+    const { sky, first, tasks, run } = settled();
     expect(first.w).toBe(A.SKY_TABLE.full.w);
-    // a step from the table: it stays for now
-    let frames = 0, t = first;
-    while (t === first) {
-      t = sky(light(), sun(29.74), 0, dusk, false, 60000 + 33 * frames++).atm.table;
-      if (t === first) expect(sky.busy()).toBe(true);
-    }
-    // the rows in steps of BAKE_ROWS, and one for the probes
-    expect(frames).toBe(A.SKY_TABLE.full.h / A.BAKE_ROWS + 1);
+    // a step from the table: it stays, and no frame is asked for
+    expect(sky(light(), sun(29.74), 0, dusk, false, 60000).atm.table).toBe(first);
+    expect(sky.busy()).toBe(false);
+    expect(tasks[0][1]).toBe(0);
+    // the rows in tasks of BAKE_ROWS, and one for the probes
+    expect(run()).toBe(A.SKY_TABLE.full.h / A.BAKE_ROWS + 1);
+    const t = sky(light(), sun(29.74), 0, dusk, false, 61000).atm.table;
+    expect(t).not.toBe(first);
     expect(t.sunAlt).toBe(29.74);
     expect(t.data).toEqual(A.bake(29.74, t.w, t.h, A.SKY_TABLE.full.steps).data);
     expect(t.probe.zenith).toEqual(A.skyRadiance(90, 90, 29.74, A.SKY_TABLE.full.steps));
+    // frames meanwhile start nothing more
+    expect(sky(light(), sun(29.73), 0, dusk, false, 62000).atm.table).toBe(t);
+    expect(tasks).toHaveLength(0);
   });
 
-  it("starts again when the sun drifts on a step meanwhile", () => {
-    const { sky, first } = settled();
-    // five frames of the bake for 29.74, the sun a little further each
-    for (const a of [29.74, 29.68, 29.62, 29.56, 29.5]) expect(sky(light(), sun(a), 0, dusk, false, 60000).atm.table).toBe(first);
-    let frames = 0, t = first;
-    while (t === first) t = sky(light(), sun(29.44), 0, dusk, false, 61000 + 33 * frames++).atm.table;
-    expect(t.sunAlt).toBe(29.44);
-    expect(frames).toBe(A.SKY_TABLE.full.h / A.BAKE_ROWS + 1);
+  it("starts again when the sun drifts on a step meanwhile, and drops the old bake", () => {
+    const { sky, first, tasks, run } = settled();
+    sky(light(), sun(29.74), 0, dusk, false, 60000);
+    tasks.shift()[0]();
+    // still drifting, not yet a step from the bake under way: nothing new
+    for (const a of [29.68, 29.62, 29.56, 29.5]) expect(sky(light(), sun(a), 0, dusk, false, 60000).atm.table).toBe(first);
+    expect(tasks).toHaveLength(1);
+    sky(light(), sun(29.44), 0, dusk, false, 61000);
+    // the old bake's next task does nothing; the new one runs to its end
+    expect(run()).toBe(A.SKY_TABLE.full.h / A.BAKE_ROWS + 2);
+    expect(sky(light(), sun(29.44), 0, dusk, false, 62000).atm.table.sunAlt).toBe(29.44);
   });
 
-  it("bakes a jump, a move, the lowest tier and a still at once, as before", () => {
-    const { sky, first } = settled();
+  it("bakes a jump, a move, the lowest tier, a still and a page without a timer at once, as before", () => {
+    const { sky, first, tasks } = settled();
     sky(light(), sun(29.74), 0, dusk, false, 60000);
     // the visitor jumps in time halfway through a bake: the full table at once
     const jump = sky(light(), sun(25), 0, dusk, false, 61000).atm.table;
@@ -92,9 +102,17 @@ describe("the sky's slow motion", () => {
     expect(sky(light(), sun(24.5), 0, dusk, false, 61033).atm.table).toMatchObject({ w: A.SKY_TABLE.low.w, sunAlt: 24.5 });
     // a still (no clock) is final at once
     expect(sky(light(), sun(24), 0, dusk).atm.table).toMatchObject({ w: A.SKY_TABLE.full.w, sunAlt: 24 });
+    // the bake that was under way is dropped
+    tasks.shift()[0]();
+    expect(tasks).toHaveLength(0);
     // the lowest tier's small table follows the sun at once
     const low = settled(true);
     expect(low.sky(light(), sun(29.74), 0, dusk, true, 60000).atm.table).toMatchObject({ w: A.SKY_TABLE.low.w, sunAlt: 29.74 });
+    // so does a page that gives no timer
+    const plain = A.createAtmosphere();
+    plain(light(), sun(30), 0, dusk, false, 0);
+    plain(light(), sun(29.8), 0, dusk, false, 48000);
+    expect(plain(light(), sun(29.74), 0, dusk, false, 60000).atm.table.sunAlt).toBe(29.74);
   });
 });
 

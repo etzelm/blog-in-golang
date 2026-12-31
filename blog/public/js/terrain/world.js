@@ -475,7 +475,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
     lampsReq: false, lampGrid: null, sources: null, ground: hAt, grounds: 0, lampTurn: 0, town: null };
   root.__world = st;
-  const atmosphere = createAtmosphere();
+  const atmosphere = createAtmosphere({ later });
   // terrain-freeze {"opening": true} lets a pinned page play it (e2e)
   const sweepWhy = () => {
     const nav = win.navigator || {};

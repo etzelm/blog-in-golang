@@ -311,7 +311,7 @@ export function exposureFor(L, y) {
 export const SKY_TABLE = { low: { w: 16, h: 24, steps: 20, stepDeg: 0.25 }, full: { w: 32, h: 48, steps: 32, stepDeg: 0.25 } };
 export const SETTLE_MS = 250;
 // the full table that follows the sun's slow motion is baked this many rows a
-// frame, the one before it shown meanwhile: at once it was a long task
+// task between frames, the one before it shown meanwhile
 export const BAKE_ROWS = 8;
 // slow motion is a sun that moved less than this since the last frame; a jump
 // (a time or section change) is baked at once, as before
@@ -370,8 +370,21 @@ function* rebake(alt, size) {
   yield;
   return probe(t, size.steps);
 }
-export function createAtmosphere() {
+// later(f, 0): the page's timer. With it, the full table that follows the
+// sun's slow drift is baked a few rows a task between frames, and the next
+// frame takes it; without it (stills, tests) every table is baked at once
+export function createAtmosphere({ later } = {}) {
   let table = null, bakedAt = 0, shown = 0, last = 0, busy = false, next = null, was = null;
+  const bakeLater = (alt) => {
+    const it = rebake(alt, SKY_TABLE.full), job = (next = { alt, table: null });
+    const run = () => {
+      if (next !== job) return;
+      const s = it.next();
+      if (s.done) job.table = s.value;
+      else later(run, 0);
+    };
+    later(run, 0);
+  };
   const apply = (L, sun, dusk, duskDir, low, now) => {
     let { alt, az } = sun;
     if (dusk > 0) {
@@ -388,21 +401,21 @@ export function createAtmosphere() {
       return L;
     }
     const live = now !== undefined;
+    const drift = Math.abs(alt - was) < DRIFT_DEG;
+    was = alt;
+    // the sun's own slow motion over a full table: the last table is shown
+    // until the next is done (a step is a minute or more of the sun's path)
+    const slow = later && live && table && drift && !low && table.w === SKY_TABLE.full.w && now - bakedAt >= SETTLE_MS;
+    if (slow && next && next.table) {
+      table = next.table;
+      bakedAt = now;
+      next = null;
+    }
     const moved = !table || Math.abs(table.sunAlt - alt) >= SKY_TABLE.full.stepDeg;
     const moving = live && table && now - bakedAt < SETTLE_MS;
     const size = low || (moving && (moved || table.w === SKY_TABLE.low.w)) ? SKY_TABLE.low : SKY_TABLE.full;
-    const drift = Math.abs(alt - was) < DRIFT_DEG;
-    was = alt;
-    if (live && table && drift && moved && !moving && table.w === size.w && size === SKY_TABLE.full) {
-      // the sun's own slow motion: a few rows a frame, the last table shown
-      // until the new one is done (a step is about a minute of the sun's path)
-      if (!next || Math.abs(next.alt - alt) >= size.stepDeg) next = { alt, it: rebake(alt, size) };
-      const s = next.it.next();
-      if (s.done) {
-        table = s.value;
-        bakedAt = now;
-        next = null;
-      } else busy = true;
+    if (slow && moved) {
+      if (!next || Math.abs(next.alt - alt) >= SKY_TABLE.full.stepDeg) bakeLater(alt);
     } else if (moved || table.w !== size.w) {
       table = bake(alt, size.w, size.h, size.steps);
       bakedAt = now;
