@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { build, MARKUP, start } from "./harness.js";
 import { LAND_SIZE } from "../../../blog/public/js/terrain/shaders.js";
 import { bin } from "./data.js";
+import { decode } from "../../../blog/public/js/terrain/format.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -67,6 +68,10 @@ describe("planting the trees", () => {
     await t.wait();
     expect(t.root.dataset.worldFine).toBe("1");
     expect(moved).toHaveBeenCalledTimes(1);
+    // its heights go to the graphics card once, two bytes a cell, for the
+    // trees' shader to stand them on
+    const ft = decode(bin("terrain-core-fine.bin"));
+    expect(t.calls("texImage2D").filter((c) => c[3] === "RG8" && c[4] === ft.w && c[5] === ft.h)).toHaveLength(1);
   });
 
   it("plants on the wide grid when the core grid does not come, and not at all once stopped", async () => {

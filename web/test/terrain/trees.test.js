@@ -159,20 +159,27 @@ describe("the forest over time", () => {
     expect(arrived.mock.calls.length).toBeGreaterThan(3);
     expect(got.total).toBe((await full(createForest(read, flat), c)).total);
   });
-  it("are made ready a few thousand a frame on new ground, and keep what they show until then", async () => {
+  it("stand on new ground as they are: nothing is made, handed back or sent again", async () => {
     const f = createForest(read, flat), c = cam();
     const was = await full(f, c);
     was.list.forEach((x) => { x.tile.gpu = {}; });
     f.reground();
-    let frames = 0, got;
+    const got = pick(f, c, { all: false, now: 1016 });
+    expect([got.gone.length, got.pending, got.total]).toEqual([0, 0, was.total]);
+    expect(got.list.every((x) => x.tile.gpu)).toBe(true);
+  });
+  it("are made ready a few thousand a frame when their levels come in, and keep what they show until then", async () => {
+    const f = createForest(read, flat), c = cam();
+    await f.open;
+    let frames = 0, most = 0, got;
     do {
       got = pick(f, c, { all: false, now: 1000 + 16 * ++frames });
-      expect(got.gone.length).toBeGreaterThan(0);
-      expect(got.gone.length).toBeLessThan(was.list.length / 2);
-      expect(got.total).toBe(was.total);
-    } while (got.pending);
-    expect(frames).toBeGreaterThan(5);
-    expect(frames).toBeLessThan(was.total / MAKE + 10);
+      most = Math.max(most, got.pending);
+      while (!f.idle()) await wait();
+    } while ((got.pending || got.asked) && frames < 600);
+    expect(most).toBeGreaterThan(0);
+    expect(got.total).toBe((await full(createForest(read, flat), c)).total);
+    expect(MAKE).toBe(6000);
   });
   it("answers a still view from the last frame, and works again when anything changes", async () => {
     const height = vi.fn(flat);
@@ -186,7 +193,7 @@ describe("the forest over time", () => {
     pick(f, cam({ eye: [19.01, 1, 1.5] }));
     expect(height.mock.calls.length).toBeGreaterThan(n);
   });
-  it("moves onto new ground and hands back what was drawn on the old", async () => {
+  it("leave their height on new ground to the shader, which reads the finest grid loaded", async () => {
     let base = 1000;
     const f = createForest(read, () => base);
     const was = await full(f, cam());
@@ -194,10 +201,14 @@ describe("the forest over time", () => {
     base = 1010;
     f.reground();
     const now = pick(f, cam());
-    expect(now.gone.length).toBe(was.list.length);
-    expect(now.list.every((x) => Math.abs(x.tile.lo - 1.01) < 1e-9)).toBe(true);
+    expect(now.gone).toEqual([]);
+    expect(now.list.every((x) => Math.abs(x.tile.lo - 1) < 1e-9)).toBe(true);
     // a little nearer to the eye, so a few more or fewer of them count
     expect(Math.abs(now.total / was.total - 1)).toBeLessThan(0.01);
+    const { vs } = treeSource();
+    expect(vs).toContain("float h = ground(xn);");
+    expect(vs).toContain("uHasFine > 0.5 && inF(xn, 1.0) ? hF(xn) : uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn)");
+    expect(vs).not.toMatch(/aAt\.y \*/);
   });
   it("lives with pieces that do not come, showing the levels it has", async () => {
     let n = 0;
@@ -329,6 +340,33 @@ describe("drawing the trees", () => {
     r.draw(frame({ trees: set({ list: [{ tile: tile(), count: 3, keep: 1, wide: 0, near: 1 }], gone: [{ gpu: a.gpu }, b] }) }), resolve(1));
     expect(called(gl, "deleteBuffer").map((c) => c[1])).toHaveLength(2);
     expect(b.gpu).toBeNull();
+  });
+  it("stand on the fine heights once they are in, and on the coarser grids without them", () => {
+    const { gl, r } = setup();
+    const fineOn = () => u(gl, "uHasFine");
+    r.draw(frame(), resolve(1));
+    expect(fineOn()).toEqual([0, 0]);
+    const t = grid();
+    // a fine mesh without heights: the trees keep to the grids they have
+    r.setFine(meshOf(t));
+    gl.calls.length = 0;
+    r.draw(frame(), resolve(1));
+    expect(fineOn()).toEqual([0, 0]);
+    r.setFine(meshOf(t), t);
+    const up = called(gl, "texImage2D").at(-1);
+    expect([up[3], up[4], up[5], up[7], up[9].length]).toEqual(["RG8", t.w, t.h, "RG", t.w * t.h * 2]);
+    gl.calls.length = 0;
+    r.draw(frame(), resolve(1));
+    expect(fineOn()).toEqual([1, 1]);
+    expect(called(gl, "uniform1i").filter((c) => c[1] && c[1].name === "uF").map((c) => c[2])).toEqual([12, 12]);
+    // new heights free the old ones; none takes them away
+    gl.calls.length = 0;
+    r.setFine(meshOf(t), t);
+    r.setFine(null);
+    expect(called(gl, "deleteTexture")).toHaveLength(2);
+    gl.calls.length = 0;
+    r.draw(frame(), resolve(1));
+    expect(fineOn()).toEqual([0, 0]);
   });
   it("casts no shadows without direct light", () => {
     const { gl, r } = setup();

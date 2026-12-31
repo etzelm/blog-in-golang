@@ -1670,7 +1670,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
           const ft = await steps(decoding(buf));
           const m = await build(ft);
           if (signal.aborted) return;
-          renderer.setFine(m);
+          renderer.setFine(m, ft);
           if (renderer.oom()) return stop("gpu-oom");
           // the route follows the finer surface it now lies on
           renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), ROUTE_W));
@@ -1692,7 +1692,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.ground = h;
     st.grounds++;
     drapeLamps();
-    // the trees move onto the new ground one tile at a time
+    // the trees stand on it in their shader; the buildings move onto it
     if (st.forest) st.forest.reground();
     drapeRivers();
     drapeRoads();

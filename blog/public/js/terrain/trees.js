@@ -382,10 +382,12 @@ export function createForest(read, height, arrived = () => {}) {
     again(t);
     t.n = t.made = 0;
   }
-  // the ground changed (a finer grid landed): every tree is stood on it again
+  // the ground changed (a finer grid landed): the trees stand on whatever
+  // ground is loaded in the shader (ground()), so nothing of theirs is made or
+  // sent again; the buildings are stood on it again
   function reground() {
     last = null;
-    for (const t of tiles.values()) again(t);
+    for (const t of tiles.values()) if (t.homes) t.homes.have = 0;
   }
   // the buildings arrived (town.js createTown): the trees stay as they are
   function setTown(t) {
@@ -424,6 +426,8 @@ ${HAZE}
 ${grid("W")}
 ${coreGrid}
 uniform float uHasCore;
+${grid("F")}
+uniform float uHasFine;
 uniform sampler2D uSW;
 uniform sampler2D uSC;
 ${SHADE}
@@ -436,10 +440,14 @@ varying vec3 vTo;
 varying vec2 vFar;
 varying vec3 vAir;
 varying vec3 vThru;
-float ground(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
+// the finest ground loaded, as the surface under the trees is drawn
+float ground(vec2 xn) { return uHasFine > 0.5 && inF(xn, 1.0) ? hF(xn) : uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
 void main() {
   vec2 xn = vec2(aAt.x, -aAt.z);
-  vec3 at = vec3(aAt.x, aAt.y * uExag - 0.0008, aAt.z);
+  // a tree stands on the ground of now, not the one it was made on (aAt.y):
+  // a finer grid landing moves it with the surface, nothing is made again
+  float h = ground(xn);
+  vec3 at = vec3(aAt.x, h * uExag - 0.0008, aAt.z);
   // the last trees kept at this distance are still growing, so nothing pops
   float tall = aTree.y * 0.051 * (uKeep.x >= 1.0 ? 1.0 : 1.0 - smoothstep(uKeep.x * 0.8, uKeep.x, aTree.x));
   float dist = distance(at, uEye);
@@ -465,7 +473,7 @@ void main() {
   vAir = airlight(-to.xz);
   vThru = clearAir(dist);
   vec3 shs = uHasCore > 0.5 && inC(xn, 1.0) ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb;
-  vTree = vec4(aTree.w, fract(aTree.x * 91.7), dot(shs, uShadowW) * sunLeft(xn, aAt.y), aCol.a);
+  vTree = vec4(aTree.w, fract(aTree.x * 91.7), dot(shs, uShadowW) * sunLeft(xn, h), aCol.a);
   vCol = aCol.rgb * 0.5;
   vec3 p = at + vRight * vUv.x * wide + vec3(0.0, aPos.y * tall, 0.0);
   vGroup = vec4(1.0, 0.0, 1.0, 0.0);
