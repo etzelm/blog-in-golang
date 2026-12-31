@@ -21,7 +21,7 @@ const LIGHT_MOVE = 0.35, MAP_MOVE = 0.03, SHADE_MOVE = 0.06, SUN_TURN = 0.0045;
 
 export function createClouds(gl, late, tri) {
   let progs = null, noise = null, volume = null, shade = null, data = null, pic = null;
-  let maps = null, lit = null, shaded = null, mapped = null, marched = [], drawn = [], passes = 0;
+  let maps = null, lit = null, shaded = null, mapped = null, marched = [], drawn = [], passes = 0, lightIn = [], light = null;
   // how far the wind has carried the invented detail (km)
   const blown = { upper: [0, 0], lower: [0, 0] };
   let blownAt = 0;
@@ -191,7 +191,12 @@ export function createClouds(gl, late, tri) {
     const d = (data.now = between(data.d, data.to, C.ms, C.mix));
     if (data.to || data.at < 0) finer(C.ms, d.k || 0);
     const s = (C.ms - d.time) / 1000;
-    const light = cloudLight(L, C.under.down, C.under.beam, C.under.high);
+    // the clouds' light only changes with the scene's light and the clouds over the eye
+    const now0 = [L, C.under.down, C.under.beam, C.under.high];
+    if (!same(lightIn, now0)) {
+      lightIn = now0;
+      light = cloudLight(L, C.under.down, C.under.beam, C.under.high);
+    }
     // the pattern inside the layers goes on with the wind from scan to scan
     const step = Math.abs(C.ms - blownAt) < 3600000 ? (C.ms - blownAt) / 1e6 : 0;
     blownAt = C.ms;

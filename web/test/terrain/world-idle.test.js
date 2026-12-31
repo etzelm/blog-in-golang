@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { build, fakePast, MARKUP, start } from "./harness.js";
 
 // What a frame does not do again when nothing it depends on has changed: read
-// the page's layout.
+// the page's layout, or make the light.
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -60,5 +60,25 @@ describe("the page's layout", () => {
     t.fire("resize");
     t.run(5);
     expect(boxes()).toBe(b + 3);
+  });
+});
+
+describe("the light", () => {
+  it("is kept while nothing it is made of changes, and made again when something does", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(DAY);
+    const t = await boot({ html: ANIM });
+    warm(t);
+    t.run(600);
+    const sky = t.st.skyL, light = t.st.lightL;
+    t.run(60);
+    expect([t.st.skyL, t.st.lightL]).toEqual([sky, light]);
+    expect(t.st.skyL).toBe(sky);
+    expect(t.st.lightL).toBe(light);
+    // smoke changes the light, not the clear sky's
+    t.st.smokeK = 0.4;
+    t.fire("scroll");
+    t.run(5);
+    expect(t.st.skyL).toBe(sky);
+    expect(t.st.lightL).not.toBe(light);
   });
 });

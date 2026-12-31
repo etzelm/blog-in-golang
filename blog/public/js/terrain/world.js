@@ -469,7 +469,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const st = { w: 0, h: 0, dpr: 1, anchors: [], items: [], gaps: [], shots, climb, before: null, skyAt: -1e9, placed: JSON.stringify([shots, climb, []]), lowSky: null, y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: [], skyKey: [], boxes: null, tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: [], skyKey: [], boxes: null, skyIn: [], skyL: null, lightIn: [], lightL: null, tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, built: false, night: "", starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
@@ -705,7 +705,13 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     const glow = freeze ? 0 : firstLight(sec, st.sky.sun.alt) * (1 - st.sky.dayK);
     // the sky's colours from the atmosphere model; the lowest tier bakes a small table
-    const L = { ...atmosphere(resolveSky(st.sky, shot.dusk, glow), st.sky.sun, shot.dusk * st.sky.dayK, DUSK_DIR, st.tier < 2, freeze && !freeze.animate ? undefined : now), ...effects(st.sky) };
+    // the same sky, section and glow give the same light once the exposure has settled
+    const skyIn = [st.sky, shot.dusk, glow, st.tier < 2];
+    if (!same(st.skyIn, skyIn) || atmosphere.busy()) {
+      st.skyIn = skyIn;
+      st.skyL = { ...atmosphere(resolveSky(st.sky, shot.dusk, glow), st.sky.sun, shot.dusk * st.sky.dayK, DUSK_DIR, st.tier < 2, freeze && !freeze.animate ? undefined : now), ...effects(st.sky) };
+    }
+    const L = st.skyL;
     st.bakeDue = !st.baked || L.bake.some((d, i) => angle(d, st.baked[i]) > Math.max(BAKE_DEG, TIERS[st.tier].rebakeDeg));
     if (st.bakeDue && now - st.bakedAt > BAKE_MS) {
       st.bakeDue = false;
@@ -767,20 +773,29 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.sight = st.view && st.view.sight && W ? sightKm(W.visKm) : Infinity;
     if (st.sight < Infinity) fogK = sightFog(st.sight);
     else if (st.view && st.view.sight && st.smokeK > 0) fogK = sightFog(SMOKY_KM);
-    L = tinted(L, (x) => smokeLight(vol ? { ...x, valley: W.fog } : W ? { ...wxDim(x, W, W.baseKm != null ? overDeck(c.eye[1] / c.exag - W.baseKm) : 0), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
+    const cover = vol ? 1 - vol.beam : W ? W.cover : 0;
+    const deck = W && W.baseKm != null ? overDeck(c.eye[1] / c.exag - W.baseKm) : 0;
+    // the light changes only with what it is made of: the clear sky's, the
+    // weather and the eye's height under its deck, smoke, moon and aurora
+    const lightIn = [L, W && st.wx, inv, layer, deck, st.smokeK, cover, st.sky, st.aurora, st.tier];
+    if (!same(st.lightIn, lightIn)) {
+      st.lightIn = lightIn;
+      L = tinted(L, (x) => smokeLight(vol ? { ...x, valley: W.fog } : W ? { ...wxDim(x, W, deck), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
+      // the moon at its true size and phase, dimmed by cloud and smoke like the sun
+      if (st.anim) L = { ...L, ...moonLight(st.sky, cover, st.smokeK) };
+      // northern lights: its own additive term in the sky pass (aurora.js)
+      if (st.anim && st.aurora) {
+        L = { ...L, aurora: auroraLight(st.aurora, st.sky, cover, st.smokeK, st.tier), auroraKm: st.aurora.reach };
+        // bright enough to colour the ground a little
+        if (st.aurora.reach) L.amb = L.amb.map((v, i) => v + [0.035, 0.018, 0.03][i] * L.aurora[0]);
+        const a = auroraState(st.aurora, L.aurora, st.tier);
+        if (root.dataset.worldAurora !== a) set("worldAurora", a);
+      }
+      st.lightL = L;
+    }
+    L = st.lightL;
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
-    // the moon at its true size and phase, dimmed by cloud and smoke like the sun
-    const cover = vol ? 1 - vol.beam : W ? W.cover : 0;
-    if (st.anim) L = { ...L, ...moonLight(st.sky, cover, st.smokeK) };
-    // northern lights: its own additive term in the sky pass (aurora.js)
-    if (st.anim && st.aurora) {
-      L = { ...L, aurora: auroraLight(st.aurora, st.sky, cover, st.smokeK, st.tier), auroraKm: st.aurora.reach };
-      // bright enough to colour the ground a little
-      if (st.aurora.reach) L.amb = L.amb.map((v, i) => v + [0.035, 0.018, 0.03][i] * L.aurora[0]);
-      const a = auroraState(st.aurora, L.aurora, st.tier);
-      if (root.dataset.worldAurora !== a) set("worldAurora", a);
-    }
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;

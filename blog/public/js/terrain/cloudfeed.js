@@ -3,6 +3,8 @@
 // are built in the background, a new scan fades in over the one before it, and
 // anything missing or old leaves the flat sheet of cloud (sat.js) as it was.
 
+import { same } from "./anim.js";
+
 export const FADE_MS = 20000;
 export const FEED_TIMEOUT_MS = 10000;
 const POLL_MS = 60, BUILD_MS = 20000;
@@ -10,7 +12,7 @@ const POLL_MS = 60, BUILD_MS = 20000;
 export const AGAIN_MS = 20000;
 
 export function createFeed({ win, renderer, later, now, before, onChange, again, url, ground, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
-  const s = { state: "off", cur: null, next: null, since: 0, busy: null, lib: null, retried: false };
+  const s = { state: "off", cur: null, next: null, since: 0, busy: null, lib: null, retried: false, litIn: [], lit: null };
   // now is the page's clock; again asks once more, if the page still wants clouds
   const old = (d, ms) => Math.abs(ms - d.time) > s.lib.MAX_CLOUD_MS;
   const drop = () => {
@@ -121,7 +123,13 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     const [x, n, z] = eye;
     const a = s.lib.overLand(s.cur, z), b = s.next ? s.lib.overLand(s.next, z) : a;
     const under = { down: a.down + (b.down - a.down) * mix, beam: a.beam + (b.beam - a.beam) * mix, near: s.lib.sunNear(newest, x, n, L.dir), high: s.lib.overLow(newest, x, n, z) };
-    return { L: s.lib.under(L, under), beam: under.beam, high: under.high, scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? s.lib.NEAR_KM : 0 } };
+    // the same light over the same clouds is lit the same: kept until either changes
+    const litIn = [L, under.down, under.beam, under.near, under.high];
+    if (!same(s.litIn, litIn)) {
+      s.litIn = litIn;
+      s.lit = s.lib.under(L, under);
+    }
+    return { L: s.lit, beam: under.beam, high: under.high, scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? s.lib.NEAR_KM : 0 } };
   }
 
   // is a point (km east, north, up) lost in the clouds for this eye? A summit that
