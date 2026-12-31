@@ -121,7 +121,7 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     const [x, n, z] = eye;
     const a = s.lib.overLand(s.cur, z), b = s.next ? s.lib.overLand(s.next, z) : a;
     const under = { down: a.down + (b.down - a.down) * mix, beam: a.beam + (b.beam - a.beam) * mix, near: s.lib.sunNear(newest, x, n, L.dir) };
-    return { L: s.lib.under(L, under), beam: under.beam, scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? CLEAR_KM : 0 } };
+    return { L: s.lib.under(L, under), beam: under.beam, high: s.lib.overLow(newest, x, n, z), scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? s.lib.NEAR_KM : 0 } };
   }
 
   // the readout's words: what is measured, and what is not
@@ -145,6 +145,3 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
   }
   return { ask, frame, line, sky, stop, state: () => s.state };
 }
-
-// from inside a cloud there is nothing to see: the air this close is kept clear
-export const CLEAR_KM = 5;

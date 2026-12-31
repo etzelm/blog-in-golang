@@ -8,6 +8,7 @@
 // the GLSL text.
 
 import { HAZE, atmosGLSL } from "./shaders.js";
+import { EXAG } from "./shots.js";
 import { ATMOS, OBSERVER_KM, columns, transmit, toRgb, skyRadiance, RIM_DEG } from "./sky.js";
 
 export const HEIGHT_KM = 0.125 * 255, DEPTH_K = 5;
@@ -171,6 +172,9 @@ function cellOf(d) {
 // pull the camera to the ground; to 100 m, so that it stays from scan to scan
 const LEFT = 0.25;
 export function skyFor(d) {
+  return Object.assign(shotSky(d), { keep: (shot, low, ground, peaks) => keepSight(d, shot, low, ground, peaks) });
+}
+function shotSky(d) {
   const at = cellOf(d), layers = [d.lower.px, d.upper.px], base = (px, i) => (px[i + 1] / 255) * HEIGHT_KM;
   // the share of the ground that the veils with a base under z hide
   const hides = (z) => (x, n) => 1 - Math.exp(-0.7 * layers.reduce((s, px) => s + (base(px, at(x, n)) < z ? tauOf(px[at(x, n) + 2]) : 0), 0));
@@ -183,10 +187,96 @@ export function skyFor(d) {
   };
 }
 
+// Every stop shows some of the land, or a summit over the clouds. Where a shot,
+// after underClouds (low), shows only cloud, keepSight takes it somewhere else: over
+// the clouds or under them, then closer, around or further off, then with the head
+// turned. Where nothing helps it stays, and the day is as dull as that.
+// ground(x, n) is the terrain in metres, peaks are [x, n, km]
+const ENOUGH = 0.2, PLENTY = 0.45, MAX_EYE_KM = 6, AWAY_KM = 0.35, GROUND_KM = 0.2;
+const RAYS = [-0.75, -0.25, 0.25, 0.75].flatMap((x) => [-0.8, -0.45, -0.1].map((y) => [x, y]));
+const deg = Math.PI / 180;
+// what is left of the view from a to b, straight through the layers
+export function seen(d, a, b) {
+  const cell = cellOf(d), px = [d.lower.px, d.upper.px];
+  const far = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = 24;
+  let tau = 0;
+  for (let i = 0.5; i < n; i++) {
+    const k = i / n;
+    const z = a[2] + (b[2] - a[2]) * k, c = cell(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k);
+    for (const p of px) {
+      const lo = (p[c + 1] / 255) * HEIGHT_KM, hi = (p[c] / 255) * HEIGHT_KM;
+      if (p[c + 2] && z > lo && z < hi) tau += (tauOf(p[c + 2]) / (hi - lo)) * (far / n);
+    }
+  }
+  return Math.exp(-0.7 * tau);
+}
+// how much of the land a shot shows (0..1, a summit in sight counts for more)
+export function landIn(d, { eye, look, fov, at }, ground, peaks) {
+  const up = Math.tan((fov / 2) * deg), wide = up * 1.6;
+  const v = [look[0] - eye[0], look[1] - eye[1], (look[2] - eye[2]) * EXAG], l = Math.hypot(...v), h = Math.hypot(v[0], v[1]);
+  const f = v.map((c) => c / l), r = [v[1] / h, -v[0] / h, 0], u = [r[1] * f[2], -r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  let sum = 0;
+  for (const [x, y] of RAYS) {
+    const w = f.map((c, i) => c + r[i] * x * wide + u[i] * y * up), k = Math.hypot(...w);
+    for (let s = 0.4; s < 90; s *= 1.2) {
+      const z = eye[2] + (w[2] / k / EXAG) * s;
+      // over all summits
+      if (z > 3.3) continue;
+      const p = [eye[0] + (w[0] / k) * s, eye[1] + (w[1] / k) * s, z], g = ground(p[0], p[1]);
+      if (g === null || p[2] * 1000 > g) continue;
+      sum += seen(d, eye, p) > 0.4 ? 1 / RAYS.length : 0;
+      break;
+    }
+  }
+  for (const p of at ? [...peaks, at] : peaks) {
+    const q = [p[0] - eye[0], p[1] - eye[1], (p[2] - eye[2]) * EXAG], z = q[0] * f[0] + q[1] * f[1] + q[2] * f[2];
+    const x = (q[0] * r[0] + q[1] * r[1]) / z / wide, y = (q[0] * u[0] + q[1] * u[1] + q[2] * u[2]) / z / up;
+    if (z > 0.5 && z < 90 && Math.abs(x) < 0.9 && Math.abs(y) < 0.9 && seen(d, eye, p) > 0.5) sum += 0.07;
+  }
+  return sum;
+}
+function keepSight(d, shot, low, ground, peaks) {
+  const land = (s) => landIn(d, s, ground, peaks);
+  let most = land(low), best = low;
+  if (most >= ENOUGH) return low;
+  const cell = cellOf(d), h = (x, n) => (ground(x, n) || 0) / 1000;
+  const { eye, look } = shot, about = shot.at || look, spot = eye.slice(0, 2);
+  // a point turned about another, and k times as far from it
+  const turn = (p, by, a, k = 1) => {
+    const c = Math.cos(a * deg) * k, s = Math.sin(a * deg) * k;
+    return [by[0] + (p[0] - by[0]) * c - (p[1] - by[1]) * s, by[1] + (p[0] - by[0]) * s + (p[1] - by[1]) * c];
+  };
+  // the heights in clear air over a spot: as it was, over the clouds, under them
+  const clear = (x, n) => {
+    const i = cell(x, n), ls = [d.lower.px, d.upper.px].filter((p) => tauOf(p[i + 2]) > 0.3).map((p) => [(p[i + 1] / 255) * HEIGHT_KM, (p[i] / 255) * HEIGHT_KM]);
+    const zs = [eye[2], Math.max(eye[2], ...ls.map((q) => Math.ceil((q[1] + AWAY_KM) * 10) / 10)), ...ls.map((q) => Math.floor((q[0] - AWAY_KM) * 10) / 10)];
+    return zs.filter((z) => z >= h(x, n) + GROUND_KM && z <= Math.max(eye[2], MAX_EYE_KM) && !within(d, x, n, z));
+  };
+  // the less it leaves the shot the better, and more land than plenty is no better
+  const to = (at, aim, cost) => {
+    for (const z of clear(...at)) {
+      const s = { ...shot, eye: [...at, z], look: aim, under: 1 }, v = Math.min(PLENTY, land(s)) - cost - 0.03 * Math.abs(z - eye[2]);
+      if (v > most + 0.02) [best, most] = [s, v];
+    }
+  };
+  to(spot, look, 0);
+  for (const [f, far] of [[1, 0], [0.7, 0.04], [0.45, 0.08], [1.8, 0.08], [3, 0.12]]) if (most < ENOUGH - 0.05) for (const a of [0, 30, -30, 60, -60, 90, -90, 135, -135, 180]) to(turn(eye, about, a, f), [...turn(look, about, a, f), look[2]], far + Math.abs(a) / 1800);
+  if (most < ENOUGH - 0.12) for (const a of [30, -30, 60, -60, 90, -90, 130, -130, 180]) to(spot, [...turn(look, eye, a), Math.max(look[2], 2.4)], 0);
+  return best;
+}
+
+// from inside one the air this close is kept clear
+export const NEAR_KM = 5;
 // is the point (km east, north, up) inside a cloud one can't see far in?
 export function within(d, x, n, z) {
   const i = cellOf(d)(x, n);
   return [d.upper.px, d.lower.px].some((px) => tauOf(px[i + 2]) > 0.5 && z > (px[i + 1] / 255) * HEIGHT_KM - 0.3 && z < (px[i] / 255) * HEIGHT_KM + 0.1);
+}
+// 1 for an eye over a low cloud, 0 under or beside it: the airport's fog and the
+// lamps of the towns are then below
+export function overLow(d, x, n, z) {
+  const i = cellOf(d)(x, n), px = d.lower.px;
+  return tauOf(px[i + 2]) > 1 ? Math.max(0, Math.min(1, (z - (px[i] / 255) * HEIGHT_KM) / 0.3)) : 0;
 }
 // what is left of the sunbeam (from dir) on the ground within a few km of a point:
 // for the houses and trees, which take no shadow of their own from the clouds

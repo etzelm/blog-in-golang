@@ -333,6 +333,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const wps = waypoints(p3, wpEls.length);
   renderer.setRoute(ribbon(p3, ROUTE_W));
   const shots = sectionShots(peaks);
+  const summits = peaks.filter((p) => p.kind !== "place").map((p) => [p.x / 1000, p.y / 1000, p.elevM / 1000]);
   const climb = wps.map((w, i) => climbShot(w, i));
   // waypoint markers and profile marks, built from the job text on the page
   // (title and dates from resume.json); route index 0 is the oldest entry
@@ -469,7 +470,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // function that gives this for a shot
   function placeCamera(sky) {
     st.lowSky = sky;
-    const under = (s) => underClouds(s, typeof sky === "function" ? sky(s) : sky, hAt);
+    const low = (s) => underClouds(s, typeof sky === "function" ? sky(s) : sky, hAt);
+    const under = sky && sky.keep ? (s) => sky.keep(s, low(s), hAt, summits) : low;
     const next = Object.fromEntries(Object.entries(shots).map(([k, s]) => [k, under(s)])), up = climb.map(under);
     const key = JSON.stringify([next, up]);
     if (key === st.placed) return;
@@ -676,17 +678,19 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const layer = inv && TIERS[st.tier].inversionLayer && c.eye[1] > inv.topKm * c.exag ? inv : null;
     if (inv) ({ wx: W, frame: wxFrame } = clearAbove(W, wxFrame, inv));
     let L = fr.L;
-    let fogK = small ? [8, 0.022] : [12, 0.014];
-    if (W) {
-      // measured: cloud cover dims the sun, fog and visibility thicken the air
-      if (W.visKm != null && W.visKm < 12) fogK = [fogK[0] * Math.max(0.2, W.visKm / 12), fogK[1] * Math.min(6, 12 / Math.max(0.5, W.visKm))];
-    }
-    // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
-    if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
     // clouds as volumes: they shade the ground and grey the light themselves.
     // Always as they are now, also while the sun still runs back from another time
     const vol = W && solidNow() && !inv ? st.feed.frame(L, wallNow(), c.eyeR, st.tier, st.moving) : null;
     if (vol) L = vol.L;
+    let fogK = small ? [8, 0.022] : [12, 0.014];
+    if (W) {
+      // measured: cloud cover dims the sun, fog and visibility thicken the air
+      // over a low cloud the airport's sight is not the reader's
+      const see = W.visKm != null && W.visKm < 12 ? W.visKm + (12 - W.visKm) * (vol ? vol.high : 0) : 12;
+      fogK = [fogK[0] * Math.max(0.2, see / 12), fogK[1] * Math.min(6, 12 / Math.max(0.5, see))];
+    }
+    // smoke aloft (NOAA HMS): a duller, warmer sky and more distance haze
+    if (st.smokeK > 0) fogK = smokeFog(fogK, st.smokeK);
     // standing in the air that the airport measured, what lies beyond the sight
     // it reported is gone (smoke.js)
     st.sight = st.view && st.view.sight && W ? sightKm(W.visKm) : Infinity;
@@ -722,7 +726,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       st.scale = scale;
       canvas.style.transform = scale < 1 ? `scale(${canvas.width / Math.round(canvas.width * scale)}, ${canvas.height / Math.round(canvas.height * scale)})` : "";
     }
-    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c), time: c.time, drift: st.drift, clouds: vol && vol.clouds, starRot: c.starRot, starLim: st.view && cover >= 0.99 ? -9 : c.starLim - (L.auroraKm ? 1.5 * L.aurora[0] : 0), starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind), baseKm: W && W.baseKm != null && cover > 0.5 ? W.baseKm : 99 } : null }, L);
+    renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c, vol ? 1 - 0.85 * vol.high : 1), time: c.time, drift: st.drift, clouds: vol && vol.clouds, starRot: c.starRot, starLim: st.view && cover >= 0.99 ? -9 : c.starLim - (L.auroraKm ? 1.5 * L.aurora[0] : 0), starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind), baseKm: W && W.baseKm != null && cover > 0.5 ? W.baseKm : 99 } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
     nameSky(scale, ink, [ink, Math.floor(ms / 300000), atmosphere.busy(), vol ? vol.scan : W && W.cover, st.smokeK, st.w, st.h].join());
@@ -1468,10 +1472,10 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   }
   // the frame's share: how bright the lamps are, and the glow around the eye
   // (worked out again when it has moved half a kilometre)
-  function townFrame(c) {
+  function townFrame(c, through) {
     if (!st.lampGrid) return { lamps: 0, town: null };
     const lamps = lampsOn(st.sky.sun.alt);
-    const k = TIERS[st.tier].skyGlow ? glowOn(st.sky.sun.alt, st.sky.moon) : 0;
+    const k = TIERS[st.tier].skyGlow ? glowOn(st.sky.sun.alt, st.sky.moon) * through : 0;
     let town = null;
     if (k > 0) {
       const x = c.eye[0];

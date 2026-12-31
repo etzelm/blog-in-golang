@@ -96,6 +96,7 @@ type Field struct {
 const (
 	cloudyProb = 0.5
 	opaque     = 0.93  // infrared emissivity from which nothing below shows
+	iceTopK    = 263   // no cloud top warmer than -10 C is all ice
 	nightDepth = 16    // optical depth given to opaque cloud at night (assumed)
 	maxDepth   = 90    // the product's upper values are noise at low sun
 	lowTopM    = 4600  // a liquid top below this is the low layer itself
@@ -152,6 +153,9 @@ func (in *Input) see(lat, lon float64) (column, bool) {
 		if !(top >= h) {
 			continue
 		}
+		if s.Phase.at(x, y) == 4 && in.Air.At(top).K > iceTopK {
+			top = in.cirrus(x, y, top)
+		}
 		// neighbours at about the same height smooth the steps between pixels
 		t := s.Top.smooth(x, y, func(v float64) float64 {
 			if math.Abs(v-top) > 1200 {
@@ -167,6 +171,39 @@ func (in *Input) see(lat, lon float64) (column, bool) {
 		return c, true
 	}
 	return column{}, false
+}
+
+// cirrus gives a height to ice cloud that the satellite puts where the air is
+// too warm for it: thin cirrus lets the land's warmth through, and beside pixels
+// placed right it would hang down in walls. It takes the mean height of the ice
+// round it, else the moistest air high up.
+func (in *Input) cirrus(x, y, top float64) float64 {
+	s := in.Scan
+	sum, w := 0.0, 0.0
+	for r := 1.0; r <= 4 && w < 6; r++ {
+		for i := -r; i <= r; i++ {
+			for j := -r; j <= r; j++ {
+				if math.Max(math.Abs(i), math.Abs(j)) < r {
+					continue
+				}
+				px, py := x+j*2*s.Top.DX, y+i*2*s.Top.DY
+				if t := s.Top.at(px, py); s.Phase.at(px, py) == 4 && t > 300 && in.Air.At(t).K <= iceTopK {
+					sum += t
+					w++
+				}
+			}
+		}
+	}
+	if w > 0 {
+		return sum / w
+	}
+	best := 0.0
+	for m := 6000.0; m <= 11000; m += 250 {
+		if rh := in.Air.At(m).RH; rh > best && in.Air.At(m).K <= iceTopK {
+			best, top = rh, m
+		}
+	}
+	return top
 }
 
 func (in *Input) heightOf(k float64) float64 {
@@ -325,17 +362,24 @@ func Compose(in Input) *Field {
 		r    Reported
 		hang float64
 	}
+	// nothing hangs below this height at a place, by its airport
+	type under struct{ x, n, m, near, far float64 }
 	var lows []low
-	var clear []low
+	var floors []under
 	for _, s := range in.Stations {
 		x, n := Km(s.Lat, s.Lon)
 		if r, ok := s.lowest(); ok {
 			lows = append(lows, low{x: x, n: n, r: r})
+			base := r.BaseM
+			for _, l := range s.Layers {
+				base = min(base, l.BaseM)
+			}
+			floors = append(floors, under{x, n, base - 50, 25, 45})
 			if f.Report == "" {
 				f.Report = s.ID
 			}
 		} else if s.ClearUpTo > 0 {
-			clear = append(clear, low{x: x, n: n, r: Reported{BaseM: s.ClearUpTo}})
+			floors = append(floors, under{x, n, s.ClearUpTo, 35, 55})
 		}
 	}
 	westBase, westOk := in.Upwind.MoistBase(900, 90)
@@ -402,11 +446,17 @@ func Compose(in Input) *Field {
 				}
 				reach = math.Min(1, holds*1.5) * ramp(crestX-6, crestX+6, x)
 			}
-			// nothing below this height near an airport that reports no cloud
-			floor := 0.0
-			for _, l := range clear {
+			// nothing below this height round an airport: its lowest cloud, or as high
+			// as it sees none. Between two airports the nearer one counts more
+			floor, fw := 0.0, 0.0
+			for _, l := range floors {
 				d := math.Hypot(x-l.x, n-l.n)
-				floor = math.Max(floor, l.r.BaseM*ramp(55, 35, d))
+				w := math.Exp(-d * d / (stationKm * stationKm / 9))
+				floor += w * l.m * ramp(l.far, l.near, d)
+				fw += w
+			}
+			if fw > 0 {
+				floor /= fw
 			}
 			up, dn := &f.Upper.Cells[i], &f.Lower.Cells[i]
 			rest := 0.0
@@ -423,6 +473,11 @@ func Compose(in Input) *Field {
 					// sees no cloud up to above that top there is none
 					if floor < c.top-150 {
 						*dn = Cell{float32(c.top), float32(math.Max(base, floor)), float32(c.tau * k)}
+					} else if reach > 0.1 {
+						// thin cloud lets the warm land through and is taken for a lower one:
+						// it hangs where the airport has it
+						base = math.Max(floor, sbase)
+						*dn = Cell{float32(base + Thickness(c.tau, topK)), float32(base), float32(c.tau * k)}
 					}
 				} else {
 					rest = rests[i]
@@ -487,7 +542,13 @@ func Compose(in Input) *Field {
 					}
 				}
 				if tau > 0.3 && has && floor < base && (up.Tau == 0 || base < float64(up.BaseM)-250) {
-					top := base + Thickness(tau, in.Air.At(base+700).K)
+					deep := Thickness(tau, in.Air.At(base+700).K)
+					if !ok {
+						// the airport's few clouds that the satellite cannot make out are
+						// small, but each as deep as it is dense
+						deep = math.Max(deep, math.Min(500, Thickness(tau/math.Max(scover, 0.2), in.Air.At(base+700).K)))
+					}
+					top := base + deep
 					if up.Tau > 0 && top > float64(up.BaseM)-100 {
 						top = math.Max(base+150, float64(up.BaseM)-100)
 					}
@@ -504,7 +565,12 @@ func Compose(in Input) *Field {
 			// themselves, whatever else the satellite sees over them
 			if w := onCrest * math.Exp(-math.Pow((x-crestX)/crestKm, 2)); w > 0.15 && ok && floor < crestBase {
 				tau := math.Max(float64(dn.Tau), w*math.Min(math.Max(c.tau, 1), 4))
-				*dn = Cell{float32(crestBase + math.Max(700, summitM+350-crestBase)), float32(crestBase), float32(tau)}
+				top := crestBase + math.Max(700, summitM+350-crestBase)
+				if dn.Tau > 0 && up.Tau == 0 {
+					// its top is in plain sight: summits over it stand clear
+					top = math.Min(top, math.Max(crestBase+250, c.top))
+				}
+				*dn = Cell{float32(top), float32(crestBase), float32(tau)}
 				if up.Tau > 0 {
 					// what it takes of the light it takes from the cloud above, but no more
 					// than the infrared allows, or that would end in a line along the range

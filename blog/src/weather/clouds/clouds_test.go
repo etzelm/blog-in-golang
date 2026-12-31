@@ -539,3 +539,102 @@ func TestLowDeckIsLevel(t *testing.T) {
 		t.Errorf("a step of %.0f m in the top of a low deck", worst)
 	}
 }
+
+// Nov 30, 2026: thin cloud over warm land was taken for one lower than any that
+// the airport under it had
+func TestNoCloudUnderTheAirportsLowest(t *testing.T) {
+	in := sky(1900, 1.4, 1, 275)
+	in.Stations = []Station{{ID: "KBDN", Lat: bendLat, Lon: bendLon, Layers: []Reported{{Cover: 0.75, BaseM: 3800}, {Cover: 0.44, BaseM: 2365}}}}
+	f := Compose(in)
+	c := f.Above(bendLat, bendLon, false)
+	near(t, "base", float64(c.BaseM), 2365, 40)
+	near(t, "depth", float64(c.Tau), 1.4, 0.1)
+	if far := f.Above(45.5, -120, false); far.TopM > 1950 || far.Tau == 0 {
+		t.Errorf("far from it the satellite has the word: %+v", far)
+	}
+}
+
+// fog at one airport under a clear sky at the other: the nearer one counts
+func TestFogBesideAClearAirport(t *testing.T) {
+	in := sky(1500, 8, 1, 272)
+	in.Stations = []Station{{ID: "KBDN", Lat: bendLat, Lon: bendLon, Layers: []Reported{{Cover: 1, BaseM: 1146}}}, {ID: "KRDM", Lat: 44.25, Lon: -121.15, ClearUpTo: 4596}}
+	f := Compose(in)
+	if c := f.Above(bendLat, bendLon, false); c.Tau < 6 || c.BaseM > 1250 {
+		t.Errorf("no fog over Bend: %+v", c)
+	}
+	if c := f.Above(44.27, -121.14, false); c.BaseM > 0 && c.BaseM < 3000 {
+		t.Errorf("fog where the airport sees none up to 4.6 km: %+v", c)
+	}
+}
+
+// Jan 23, 2026: the satellite saw the top of the low cloud at 2.9 km and the
+// Sisters over it, which the range's own cloud then hid
+func TestTheRangesCloudEndsWhereItsTopIsSeen(t *testing.T) {
+	in := sky(2900, 12, 1, 268)
+	for i := range in.Upwind.Levels {
+		if m := in.Upwind.Levels[i].M; m > 1600 && m < 3400 {
+			in.Upwind.Levels[i].RH = 96
+		}
+	}
+	if base, sure := in.Upwind.cap(); sure < 0.9 || base < 1700 {
+		t.Fatalf("no cloud on the range: %v %v", base, sure)
+	}
+	lat, lon := LatLon(-12, 4)
+	near(t, "top", float64(Compose(in).Above(lat, lon, false).TopM), 2900, 40)
+	// under high cloud nobody sees it: over the summits, as before
+	in.Scan.Top, in.Scan.Phase, in.Scan.IR = all(9000), all(4), all(250)
+	near(t, "top under high cloud", float64(Compose(in).Above(lat, lon, false).TopM), 3450, 40)
+}
+
+// May 25, 2026: thin cirrus over the Sisters came with a top at 3.8 km, where
+// it was 0 C, beside the same cloud at 11 km, and hung down in a ribbed wall
+func TestIceIsNotPutWhereItIsWarm(t *testing.T) {
+	lat, lon := LatLon(-12, 4)
+	in := sky(0, 0.5, 4, 270)
+	in.Scan.Top = raster(func(y, x float64) float64 {
+		if la, lo := seenAt(y, x); math.Hypot(la-lat, (lo-lon)*0.7) < 0.05 {
+			return 3000
+		}
+		return 11000
+	})
+	near(t, "beside high ice", float64(Compose(in).Above(lat, lon, true).TopM), 11000, 60)
+	// nothing beside it: where the forecast has the high air moist
+	in.Scan.Top = all(3000)
+	for i := range in.Air.Levels {
+		if m := in.Air.Levels[i].M; m > 8500 && m < 9000 {
+			in.Air.Levels[i].RH = 90
+		}
+	}
+	near(t, "alone", float64(Compose(in).Above(lat, lon, true).TopM), 8700, 260)
+	// and it stays where it was if that is no help either
+	for i := range in.Air.Levels {
+		in.Air.Levels[i].K = 275
+	}
+	if m := in.cirrus(0, 0, 3000); m != 3000 {
+		t.Errorf("moved to %v", m)
+	}
+}
+
+func seenAt(y, x float64) (lat, lon float64) {
+	best := 1.0
+	for la := 42.5; la < 45.8; la += 0.02 {
+		for lo := -123.6; lo < -119.4; lo += 0.03 {
+			gx, gy := scanAngle(la, lo, 11000)
+			if d := math.Hypot(gx-x, gy-y); d < best {
+				best, lat, lon = d, la, lo
+			}
+		}
+	}
+	return lat, lon
+}
+
+// a few small clouds the satellite cannot make out are not thin plates
+func TestSmallCloudsAreAsDeepAsTheyAreDense(t *testing.T) {
+	in := sky(math.NaN(), math.NaN(), 0, 290)
+	in.Scan.Prob = all(0)
+	in.Stations = []Station{{ID: "KBDN", Lat: bendLat, Lon: bendLon, Layers: []Reported{{Cover: 1.5 / 8, BaseM: 3493}}}}
+	c := Compose(in).Above(bendLat, bendLon, false)
+	if deep := c.TopM - c.BaseM; c.Tau == 0 || deep < 400 || deep > 520 {
+		t.Errorf("%+v", c)
+	}
+}
