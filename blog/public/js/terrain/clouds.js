@@ -214,7 +214,7 @@ export function seen(d, a, b) {
 export function skyCover(d) {
   const eye = [24.3, -1.3, 1.1];
   let sum = 0, all = 0;
-  for (const el of [12, 25, 40, 65]) {
+  for (const el of [6, 12, 25, 40, 65]) {
     const k = Math.cos(el * deg), r = 12 / Math.tan(el * deg);
     for (let az = 0; az < 360; az += 30) {
       all += k;

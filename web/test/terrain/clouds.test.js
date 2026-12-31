@@ -133,6 +133,14 @@ describe("the cloud grid", () => {
     expect(west).toBeGreaterThan(0.05);
     expect(west).toBeLessThan(0.5);
   });
+  it("counts a bank of high cloud that lies low in the west (the recorded 2026-05-25 hour)", () => {
+    const d = decodeClouds(gridBody({ n: 64, up: (x) => (x < 28 ? [8, 10, 1] : null) }));
+    const eye = [24.3, -1.3, 1.1];
+    // nothing hangs above 12 degrees over Bend, so only the low ring sees the bank
+    expect(seen(d, eye, [eye[0] - 12 / Math.tan(0.35), eye[1], 13.1])).toBe(1);
+    expect(skyCover(d)).toBeGreaterThan(0.1);
+    expect(skyCover(d)).toBeLessThan(0.35);
+  });
   it("sees through a thin cloud and not through a thick one", () => {
     const by = (tau) => seen(decodeClouds(gridBody({ low: [3, 4, tau] })), [6, 0, 6], [6, 0, 1]);
     expect(by(0)).toBe(1);
