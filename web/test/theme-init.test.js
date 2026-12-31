@@ -150,6 +150,18 @@ describe("theme-init.js", () => {
     vi.useRealTimers();
   });
 
+  it("keeps the yellow of a low sun over the peaks, not on them: their snow melted into it", () => {
+    const css = readFileSync(resolve(process.cwd(), "../blog/public/css/site.css"), "utf8");
+    const rules = [...css.matchAll(/data-dusk[^{\n]*data-still="light"[^{]*\{([^}]*)\}/g)];
+    expect(rules).toHaveLength(2);
+    for (const [, body] of rules) {
+      // the peaks stand at 74 to 82 percent of the still
+      const on = [...body.matchAll(/#(\w{2})\w{2}(\w{2}) (\d+)%/g)].filter((m) => m[3] >= 74 && m[3] <= 82);
+      expect(on.length).toBeGreaterThan(0);
+      for (const [, red, blue] of on) expect(parseInt(blue, 16) / parseInt(red, 16)).toBeGreaterThan(0.85);
+    }
+  });
+
   describe("the stills further down", () => {
     // three gaps, and an observer the test moves by hand
     let seen;
