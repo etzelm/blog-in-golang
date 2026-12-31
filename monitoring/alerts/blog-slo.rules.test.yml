@@ -74,6 +74,35 @@ tests:
               summary: "Pages slower than 0.5 s far above the latency budget (gcp)"
               runbook: docs/reliability/runbooks/page-latency.md
 
+  # Card f5ba2c52: slow pages with almost no traffic (100 requests in 100 minutes,
+  # then silence; 30 percent slow) do not raise the ticket; normal traffic does.
+  - interval: 1m
+    input_series:
+      - series: 'blog_http_request_duration_seconds_count{job="blog-gcp",env="gcp",route="/",method="GET",status="200"}'
+        values: '0+0.1x100 10+0x1400'
+      - series: 'blog_http_request_duration_seconds_bucket{job="blog-gcp",env="gcp",route="/",method="GET",status="200",le="0.5"}'
+        values: '0+0.07x100 7+0x1400'
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: BlogPageLatencyBurnSlow
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'blog_http_request_duration_seconds_count{job="blog",env="prod",route="/",method="GET",status="200"}'
+        values: '0+1x1500'
+      - series: 'blog_http_request_duration_seconds_bucket{job="blog",env="prod",route="/",method="GET",status="200",le="0.5"}'
+        values: '0+0.7x1500'
+    alert_rule_test:
+      - eval_time: 1450m
+        alertname: BlogPageLatencyBurnSlow
+        exp_alerts:
+          - exp_labels:
+              env: prod
+              severity: ticket
+            exp_annotations:
+              summary: "Pages steadily slower than the latency SLO (prod)"
+              runbook: docs/reliability/runbooks/page-latency.md
+
   # A third of the page responses are degraded for longer than 15 minutes.
   - interval: 1m
     input_series:

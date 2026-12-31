@@ -104,6 +104,11 @@ groups:
           sum by (env) (increase(blog_http_request_duration_seconds_count{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[1h]))
           - sum by (env) (increase(blog_http_request_duration_seconds_bucket{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD",le="0.5"}[1h]))
 
+      # Page requests in the last day, used as a minimum-traffic guard by
+      # BlogPageLatencyBurnSlow (card f5ba2c52).
+      - record: blog:page_requests:increase1d
+        expr: sum by (env) (increase(blog_http_request_duration_seconds_count{job=~"blog|blog-gcp",route=~"/|/posts|/article/:article_id|/category/:category",method=~"GET|HEAD"}[1d]))
+
   - name: blog-slo-alerts
     rules:
       # Availability SLO: 99.5% of page requests (GET/HEAD on /, /posts,
@@ -150,6 +155,12 @@ groups:
         annotations:
           summary: "Pages slower than 0.5 s far above the latency budget ({{ $labels.env }})"
           runbook: docs/reliability/runbooks/page-latency.md
+      # Minimum-traffic guard (>= 50 page requests in the last day). env=gcp serves 4 to 115
+      # page requests a day (median 12), so one or two slow requests moved the
+      # 1d ratio over 3% and this ticket fired 4 times in 7 days (12-29 07:03,
+      # 12-29 22:26, 12-30 20:00, 12-31 03:27 PT) while prod (about 1450 a day)
+      # never fired. A 30 d replay shows env=prod unchanged. To reverse: delete
+      # the "blog:page_requests:increase1d >= 50" line (and the recording rule).
       - alert: BlogPageLatencyBurnSlow
         expr: |
           (
@@ -158,6 +169,7 @@ groups:
             (blog:page_slow:ratio_rate3d > (1 * 0.01) and blog:page_slow:ratio_rate6h > (1 * 0.01))
           )
           and on (env) blog:page_slow:increase1h >= 1
+          and on (env) blog:page_requests:increase1d >= 50
         labels:
           severity: ticket
         annotations:
