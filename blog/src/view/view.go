@@ -4,6 +4,7 @@ package view
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"math"
@@ -19,6 +20,7 @@ import (
 func Funcs() template.FuncMap {
 	return template.FuncMap{
 		"asset":     AssetURL,
+		"importMap": TerrainImportMap,
 		"lazy":      LazyImages,
 		"cover":     CoverImage,
 		"hero":      HeroImage,
@@ -57,6 +59,71 @@ func AssetURL(url string) string {
 	out := url + "?v=" + hex.EncodeToString(sum[:])[:10]
 	assetCache.Store(url, out)
 	return out
+}
+
+const terrainDir = "/public/js/terrain/"
+
+var (
+	importMapOnce sync.Once
+	importMapHTML template.HTML
+	terrainGraph  string
+)
+
+// TerrainImportMap returns an import map script that sends every scene module
+// to "/public/v/<graph>/js/terrain/<name>.js", where graph is one hash over all
+// of them (TerrainGraph). The modules import each other by relative path
+// ("./trees.js"); from there those stay under the same prefix, so the whole
+// graph is cached for good and a new build, with any module changed, moves it
+// all to a new prefix. The hash is in the path, not in ?v=, because the CDN in
+// front of the site does not pass query strings on. Built on first use and
+// kept: like AssetURL it is fixed for the life of the process.
+func TerrainImportMap() template.HTML {
+	importMapOnce.Do(buildImportMap)
+	return importMapHTML
+}
+
+// TerrainGraph is the hash over every scene module ("" without any).
+func TerrainGraph() string {
+	importMapOnce.Do(buildImportMap)
+	return terrainGraph
+}
+
+func buildImportMap() {
+	importMapHTML, terrainGraph = "", ""
+	files, _ := filepath.Glob(filepath.Join(PublicRoot, "js", "terrain", "*.js"))
+	urls := make([]string, 0, len(files))
+	sum := sha256.New()
+	for _, f := range files {
+		url := terrainDir + filepath.Base(f)
+		if hashed := AssetURL(url); hashed != url {
+			urls = append(urls, url)
+			sum.Write([]byte(hashed + "\n"))
+		}
+	}
+	if len(urls) == 0 {
+		return
+	}
+	terrainGraph = hex.EncodeToString(sum.Sum(nil))[:10]
+	imports := make(map[string]string, len(urls))
+	for _, url := range urls {
+		imports[url] = "/public/v/" + terrainGraph + "/" + strings.TrimPrefix(url, "/public/")
+	}
+	b, _ := json.Marshal(map[string]map[string]string{"imports": imports})
+	importMapHTML = template.HTML(`<script type="importmap">` + string(b) + `</script>`)
+}
+
+var hashedModule = regexp.MustCompile(`^/public/v/([0-9a-f]{10})/(js/terrain/[A-Za-z0-9_-]+\.js)$`)
+
+// HashedModule reads a request path from TerrainImportMap
+// ("/public/v/1a2b3c4d5e/js/terrain/trees.js"). ok: it is one; file: the path
+// of the module itself; current: its graph hash is the one served now (an old
+// one gets the file too, but must not be kept).
+func HashedModule(path string) (file string, current, ok bool) {
+	m := hashedModule.FindStringSubmatch(path)
+	if m == nil {
+		return path, false, false
+	}
+	return "/public/" + m[2], m[1] == TerrainGraph(), true
 }
 
 var imgTag = regexp.MustCompile(`<img\s`)

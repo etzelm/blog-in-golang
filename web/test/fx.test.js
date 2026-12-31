@@ -914,6 +914,16 @@ describe("initTerrain", () => {
     expect(doc.querySelector("iframe")).toBeNull();
   });
 
+  it("gives the frame the page's import map, ahead of the module script", () => {
+    const doc = makeDoc();
+    const map = doc.createElement("script");
+    map.type = "importmap";
+    map.textContent = '{"imports":{"/js/a.js":"/js/a.js?v=1"}}';
+    doc.head.append(map);
+    frameLoad(doc, "/js/world.js?v=1");
+    expect(doc.querySelector("iframe").srcdoc).toBe('<script>onerror = () => true</script><script type="importmap">{"imports":{"/js/a.js":"/js/a.js?v=1"}}</script><script type="module" src="/js/world.js?v=1"></script>');
+  });
+
   it("uses a frame by default, and gives up when the module does not load", async () => {
     const doc = makeDoc(html.replace("/js/terrain/hero.js", "/missing/never.js"));
     setReady(doc, "complete");

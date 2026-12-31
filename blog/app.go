@@ -13,6 +13,7 @@ import (
 	"github.com/etzelm/blog-in-golang/src/handlers"
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/etzelm/blog-in-golang/src/pagecache"
+	"github.com/etzelm/blog-in-golang/src/view"
 	"github.com/etzelm/blog-in-golang/src/weather"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-contrib/static"
@@ -351,9 +352,18 @@ func staticCacheMiddleware() gin.HandlerFunc {
 		for _, prefix := range staticPrefixes {
 			if strings.HasPrefix(c.Request.URL.Path, prefix) {
 				// Enhanced caching with ETag support. The terrain modules import
-				// each other by relative path, so only the entry carries the ?v=
-				// content hash; unversioned requests there must revalidate.
-				if strings.HasPrefix(c.Request.URL.Path, "/public/js/terrain/") && c.Query("v") == "" {
+				// each other by relative path; the import map in the page
+				// (view.TerrainImportMap) sends them under a prefix with the hash
+				// of all of them, served from the files themselves and kept only
+				// while the hash is current. Unversioned requests must revalidate.
+				if file, current, ok := view.HashedModule(c.Request.URL.Path); ok {
+					c.Request.URL.Path = file
+					if current {
+						c.Header("Cache-Control", "public, max-age=31536000, immutable")
+					} else {
+						c.Header("Cache-Control", "no-cache")
+					}
+				} else if strings.HasPrefix(c.Request.URL.Path, "/public/js/terrain/") && c.Query("v") == "" {
 					c.Header("Cache-Control", "no-cache")
 				} else {
 					c.Header("Cache-Control", "public, max-age=31536000, immutable")

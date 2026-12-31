@@ -471,8 +471,9 @@ func TestStaticCacheMiddlewareTerrainModules(t *testing.T) {
 	}
 }
 
-// The real server: the entry module is served with its hash and every module
-// it imports revalidates.
+// The real server: the entry module is served with its hash, the import map in
+// the head hashes every module it imports, and a request without a hash still
+// revalidates.
 func TestIntegrationTerrainModulesCaching(t *testing.T) {
 	r, _ := integrationServer(t)
 	body := get(r, http.MethodGet, "/", "").Body.String()
@@ -492,8 +493,43 @@ func TestIntegrationTerrainModulesCaching(t *testing.T) {
 			t.Errorf("GET %s = %d, Cache-Control %q, want 200 no-cache", url, iw.Code, iw.Header().Get("Cache-Control"))
 		}
 	}
+	head, _, _ := strings.Cut(body, "</head>")
+	at := strings.Index(head, `<script type="importmap">`)
+	if at < 0 || at > strings.Index(head, `type="module"`) {
+		t.Fatal("home needs the import map in head, before the first module script")
+	}
+	mapJSON, _, _ := strings.Cut(head[at+len(`<script type="importmap">`):], "</script>")
+	var doc struct {
+		Imports map[string]string `json:"imports"`
+	}
+	if err := json.Unmarshal([]byte(mapJSON), &doc); err != nil {
+		t.Fatalf("import map is not JSON: %v", err)
+	}
+	if len(doc.Imports) < 30 {
+		t.Errorf("import map has %d modules, want every file in public/js/terrain", len(doc.Imports))
+	}
+	for from, to := range doc.Imports {
+		if !regexp.MustCompile(`^/public/v/[0-9a-f]{10}/` + regexp.QuoteMeta(strings.TrimPrefix(from, "/public/")) + `$`).MatchString(to) {
+			t.Errorf("import map entry %q -> %q", from, to)
+			continue
+		}
+		hw := get(r, http.MethodGet, to, "")
+		if hw.Code != http.StatusOK || !strings.Contains(hw.Header().Get("Cache-Control"), "immutable") {
+			t.Errorf("GET %s = %d, Cache-Control %q, want 200 immutable", to, hw.Code, hw.Header().Get("Cache-Control"))
+		}
+		if plain := get(r, http.MethodGet, from, ""); hw.Body.String() != plain.Body.String() {
+			t.Errorf("GET %s is not the file %s", to, from)
+		}
+	}
+	// a hash from an older build still gets the file, but must revalidate
+	if sw := get(r, http.MethodGet, "/public/v/0000000000/js/terrain/trees.js", ""); sw.Code != http.StatusOK || sw.Header().Get("Cache-Control") != "no-cache" || sw.Body.Len() == 0 {
+		t.Errorf("stale hash: %d, Cache-Control %q, %d bytes; want 200 no-cache with the file", sw.Code, sw.Header().Get("Cache-Control"), sw.Body.Len())
+	}
 	for _, other := range []string{"/posts", "/article/4", "/contact"} {
 		b := get(r, http.MethodGet, other, "").Body.String()
+		if strings.Contains(b, "importmap") {
+			t.Errorf("%s must not carry the import map", other)
+		}
 		if strings.Contains(b, "/public/js/terrain") || strings.Contains(b, `class="world"`) {
 			t.Errorf("%s must not load the terrain", other)
 		}
