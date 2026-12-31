@@ -814,6 +814,12 @@ jobs:
           files: |
             blog/data/resume.json
             blog/data/resume.typ
+      - name: Get Changed files robots.txt
+        id: changed-files-robots
+        uses: tj-actions/changed-files@v47
+        with:
+          files: |
+            blog/data/files-robots.txt
       - name: Compile Résumé PDF
         id: compile
         if: steps.changed-resume.outputs.any_changed == 'true' || github.event.inputs.force_deploy == 'true'
@@ -880,4 +886,29 @@ jobs:
               --paths "/Mitchell-Etzel*"
           else
             echo "::warning::DISTRIBUTION_ID2 unset — uploaded the PDF but skipped CloudFront invalidation"
+          fi
+      # files.mitchelletzel.com/robots.txt lives at the bucket root. It used to
+      # be a hand-placed object that turned every crawler away, so link
+      # previews showed no picture. It now comes from blog/data/files-robots.txt
+      # and goes out with a release, like the PDF.
+      - name: Publish robots.txt to files.mitchelletzel.com (prod only)
+        if: (steps.changed-files-robots.outputs.any_changed == 'true' || github.event.inputs.force_deploy == 'true') && github.ref == 'refs/heads/master'
+        shell: bash
+        env:
+          DISTRIBUTION_ID_FILES: ${{ secrets.DISTRIBUTION_ID2 }}
+        run: |
+          set -e
+          set -o pipefail
+          # --acl public-read: the bucket root is not covered by the public/*
+          # bucket policy (see the PDF step above).
+          aws s3 cp blog/data/files-robots.txt s3://blog-in-golang/robots.txt \
+            --content-type text/plain \
+            --cache-control "public, max-age=86400" \
+            --acl public-read
+          if [ -n "$DISTRIBUTION_ID_FILES" ]; then
+            aws cloudfront create-invalidation \
+              --distribution-id "$DISTRIBUTION_ID_FILES" \
+              --paths "/robots.txt"
+          else
+            echo "::warning::DISTRIBUTION_ID2 unset — uploaded robots.txt but skipped CloudFront invalidation"
           fi
