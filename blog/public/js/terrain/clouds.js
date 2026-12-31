@@ -698,7 +698,7 @@ float uneven(vec2 p, vec4 kind, vec2 flow, float z, float ds, float tau) {
   float ice = fibre(vec3(q.x * 0.33, q.y, z), 7.0, ds) * 0.34 + fibre(vec3(q.x * 0.33, q.y, z + 2.0), 3.0, ds) * 0.33 + fibre(vec3(q.x * 0.33, q.y, z + 3.0), 1.3, ds) * 0.33 - 0.71;
   // a deep deck is nearly even, drawn out along the wind; separate clouds and
   // thin ones are not
-  float deck = mix(0.85, 1.0, max(kind.y, 1.0 - smoothstep(4.0, 20.0, tau)));
+  float deck = mix(0.95, 1.0, max(kind.y, 1.0 - smoothstep(4.0, 20.0, tau)));
   // the thinner a veil, the more of it is streaks with open sky between
   float open = kind.x * (1.0 - smoothstep(0.3, 2.0, tau));
   return exp(clamp(mix(1.6, 1.0, kind.x) * ((a * 2.4 + b * 2.6) * mix(1.0, 0.35, kind.x) + mix(wet * mix(1.2, 1.5, kind.y), ice * mix(3.5, 6.0, open), kind.x)) * mix(1.0, 0.75, kind.z) * deck, mix(-1.8, -3.5, open), 1.4) - 0.08 - 0.05 * open);
@@ -968,7 +968,8 @@ void main() {
       // evenly to the far one, and more of it moves that way than back. So a top
       // sends back only what does not leak through, and a thick base is dark
       float me = clamp((tu + 0.02) / (ts + 0.02), max(uSunDir.y, 0.02), 1.0);
-      float in1 = ts * me, slab = 1.0 / (1.0 + 0.105 * (in1 + under)), open2 = 1.0 / (1.0 + 0.105 * (tu + under));
+      // open2: the sky's share runs brighter toward the sun (mean 1)
+      float in1 = ts * me, slab = 1.0 / (1.0 + 0.105 * (in1 + under)), open2 = (0.88 + 1.5 * few) / (1.0 + 0.105 * (tu + under));
       float side = (me - max(uSunDir.y, 0.02)) / (1.02 - max(uSunDir.y, 0.02));
       vec3 E = sunAt(P.z);
       float many = 1.0 - exp(-0.3 * (in1 + under));
