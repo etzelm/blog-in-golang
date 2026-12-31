@@ -504,6 +504,15 @@ describe("rain close by", () => {
     expect(fs).toContain("vH * 30.0");
     expect(fs).not.toContain("float rain = vnoise");
   });
+  it("is a veil with fine texture up close, not a comb of dark and clear", () => {
+    const [, lo, span] = fs.match(/float rain = ([\d.]+) \+ ([\d.]+) \* vnoise/);
+    const [, tex] = fs.match(/float tex = ([^;]*);/);
+    const step = (a, b, x) => ((t) => t * t * (3 - 2 * t))(Math.min(1, Math.max(0, (x - a) / (b - a))));
+    const draw = (rain) => new Function("smoothstep", "mix", "rain", "flake", "snow", "near", `return ${tex};`)(step, (a, b, t) => a + (b - a) * t, rain, 0, 0, 1);
+    // the thinnest streak still holds more than half the haze of the densest
+    expect(draw(+lo) / draw(+lo + +span)).toBeGreaterThan(0.5);
+    expect(draw(+lo + +span) - draw(+lo)).toBeGreaterThan(0.2);
+  });
 });
 
 // showers far off hung over the ridges like the teeth of a comb
