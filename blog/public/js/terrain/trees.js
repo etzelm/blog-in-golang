@@ -517,7 +517,9 @@ float speck(vec2 p) {
 }
 void main() {
   float v = vUv.y, x0 = vUv.x, seed = vTree.y;
-  float cone = smoothstep(0.62, 0.95, vTree.x), pine = smoothstep(0.12, 0.35, vTree.x) * (1.0 - cone);
+  // mixed conifer is fir and hemlock spires, but as much lodgepole, whose
+  // crown is narrow and round-topped: about a third of them each way
+  float cone = smoothstep(0.62, 0.95, vTree.x) * smoothstep(0.25, 0.65, fract(seed * 7.13)), pine = smoothstep(0.12, 0.35, vTree.x) * (1.0 - cone);
   float fine = max(fwidth(vUv.x), 1e-4), tone = 1.0, best = 0.0, bw = 0.0;
   if (vGroup.x > 1.5) {
     // the trees of the group, the near ones first, no two alike

@@ -402,3 +402,23 @@ describe("trees in the world", () => {
     expect(t.calls("deleteBuffer").length).toBeGreaterThan(before + 10);
   });
 });
+
+describe("the shapes of the mixed conifer", () => {
+  // the shader's own line, run as JS: how much of a spire and of a pine a tree is
+  const line = /float (cone = [^\n]*pine = [^\n]*;)/.exec(treeSource().fs)[1];
+  const shape = new Function("smoothstep", "fract", "vTree", "seed", `const ${line} return { cone, pine };`);
+  const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const of = (spire) => Array.from({ length: 1000 }, (_, i) => shape(smoothstep, (v) => v - Math.floor(v), { x: spire }, (i + 0.5) / 1000));
+  it("are spires (fir, hemlock) and round-topped lodgepole, about a third each, the rest between", () => {
+    const got = of(KINDS[2].spire);
+    const share = (f) => got.filter(f).length / got.length;
+    expect(share((s) => s.cone > 0.95)).toBeGreaterThan(0.25);
+    expect(share((s) => s.cone > 0.95)).toBeLessThan(0.45);
+    expect(share((s) => s.cone < 0.05 && s.pine > 0.95)).toBeGreaterThan(0.25);
+    expect(share((s) => s.cone < 0.05 && s.pine > 0.95)).toBeLessThan(0.45);
+  });
+  it("leave the ponderosa and the juniper as they were", () => {
+    for (const s of of(KINDS[0].spire)) expect([s.cone, s.pine]).toEqual([0, 1]);
+    for (const s of of(KINDS[1].spire)) expect(s.cone + s.pine).toBe(0);
+  });
+});
