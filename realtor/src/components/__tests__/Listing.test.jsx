@@ -306,11 +306,79 @@ describe('Listing Component', () => {
       expect(fetchMock).toHaveBeenCalledWith(`/listing/${mlsId}`);
     });
 
-    // Should still render basic structure but no listing details
-    expect(screen.getByText(/last updated/i)).toBeInTheDocument();
+    // No such home any more: the not-listed message replaces the empty card
+    expect(await screen.findByText("This home isn't listed any more.")).toBeInTheDocument();
     expect(screen.queryByText(/Price:/)).not.toBeInTheDocument();
 
     // Restore window.location
     window.location = originalLocation;
+  });
+});
+describe('Listing that is no longer listed', () => {
+  const renderAt = (mlsId) => render(
+    <MemoryRouter initialEntries={[`/realtor/listing?MLS=${mlsId}`]}>
+      <Routes>
+        <Route path="/realtor/listing" element={<Listing />} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+  let originalLocation;
+  const setSearch = (search) => {
+    originalLocation = window.location;
+    delete window.location;
+    window.location = { ...originalLocation, search };
+  };
+  afterEach(() => {
+    if (originalLocation) window.location = originalLocation;
+    originalLocation = undefined;
+  });
+
+  it('says the home is not listed and links back to the listings when the API finds nothing', async () => {
+    setSearch('?MLS=gone-0001');
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve([]) });
+    renderAt('gone-0001');
+
+    const heading = await screen.findByRole('heading', { name: "This home isn't listed any more." });
+    expect(heading).toBeInTheDocument();
+    const back = screen.getByRole('link', { name: 'Back to the listings' });
+    expect(back).toHaveAttribute('href', '/realtor/search');
+    expect(screen.queryByText(/last updated/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Price:/)).not.toBeInTheDocument();
+  });
+
+  it('says the same for a home its owner has taken down', async () => {
+    const { listings } = await import('../../../test-data');
+    setSearch(`?MLS=${listings[0].MLS}`);
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve([{ ...listings[0], deleted: 'true' }]),
+    });
+    renderAt(listings[0].MLS);
+
+    expect(await screen.findByText("This home isn't listed any more.")).toBeInTheDocument();
+    expect(screen.queryByText(/Price:/)).not.toBeInTheDocument();
+  });
+
+  it('keeps showing a listed home', async () => {
+    const { listings } = await import('../../../test-data');
+    setSearch(`?MLS=${listings[1].MLS}`);
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve([{ ...listings[1], deleted: 'false' }]),
+    });
+    renderAt(listings[1].MLS);
+
+    expect(await screen.findByText(/^Price:/)).toBeInTheDocument();
+    expect(screen.queryByText("This home isn't listed any more.")).not.toBeInTheDocument();
+  });
+
+  it('does not call a failed request a removed home', async () => {
+    setSearch('?MLS=1234567890');
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500, statusText: 'Server Error' });
+    renderAt('1234567890');
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/listing/1234567890'));
+    expect(screen.queryByText("This home isn't listed any more.")).not.toBeInTheDocument();
   });
 });

@@ -13,6 +13,17 @@ test.describe("realtor demo", () => {
     }
   });
 
+  test("a home that is no longer listed says so and links back to the listings", async ({ page }) => {
+    await page.goto("/realtor/listing?MLS=no-such-home");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("This home isn't listed any more.");
+    await expect(page.getByText(/last updated/i)).toHaveCount(0);
+    const back = page.getByRole("link", { name: "Back to the listings" });
+    await expect(back).toHaveAttribute("href", "/realtor/search");
+    await back.click();
+    await expect(page).toHaveURL(/\/realtor\/search$/);
+    await expect(page.locator('a[data-testid^="tile-"]')).toHaveCount(listings.length);
+  });
+
   test("the Blog nav link points to the reactRealtor article", async ({ page }) => {
     await page.goto("/realtor");
     const blog = page.locator("nav a", { hasText: /^Blog$/ });
