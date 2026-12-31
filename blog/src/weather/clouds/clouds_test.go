@@ -516,6 +516,48 @@ func TestAnAirportsDeckEndsWhereTheSatelliteSeesTheLand(t *testing.T) {
 	}
 }
 
+// Nov 30 and Dec 22, 2026: where the base jumped from one height to another the
+// cloud was drawn as a curtain that hung from the sky
+func TestCloudDoesNotHangLikeACurtain(t *testing.T) {
+	in := sky(7000, 9, 4, 245)
+	in.Scan.Top = raster(func(_, x float64) float64 {
+		if x0, _ := scanAngle(bendLat, bendLon, 6000); x > x0 {
+			return 5200
+		}
+		return 9000
+	})
+	for name, stations := range map[string][]Station{"no airport": nil, "one": {{ID: "KBDN", Lat: bendLat, Lon: bendLon, Layers: []Reported{{Cover: 1, BaseM: 2400}}}}} {
+		in.Stations = stations
+		f := Compose(in)
+		for _, l := range []Layer{f.Upper, f.Lower} {
+			for i, c := range l.Cells {
+				if j := i + 1; j%N > 0 && c.Tau > 0 && l.Cells[j].Tau > 0 {
+					if d := math.Abs(float64(c.BaseM-l.Cells[j].BaseM)) / (Axis(j%N) - Axis(i%N)); d > 200 && math.Hypot(Axis(i%N), Axis(i/N)) < 60 {
+						t.Fatalf("%s: the base climbs %.0f m in a km at %.0f, %.0f", name, d, Axis(i%N), -Axis(i/N))
+					}
+				}
+			}
+		}
+		if c := f.Above(bendLat, bendLon, false); stations != nil {
+			near(t, "the base the airport reports", float64(c.BaseM), 2400, 100)
+		}
+	}
+}
+
+func TestBasesOverTwoAirportsStay(t *testing.T) {
+	l, n := Layer{Cells: make([]Cell, N*N)}, N/2*N
+	for i := range l.Cells {
+		l.Cells[i] = Cell{6000, 3000 + float32(i%N-N/2), 9}
+	}
+	a, b := n+N/2-8, n+N/2+8
+	l.Cells[a].BaseM, l.Cells[b].BaseM = 1000, 5000
+	l.flat([]int{a, b, b})
+	near(t, "the low one", float64(l.Cells[a].BaseM), 1000, 30)
+	near(t, "the high one", float64(l.Cells[b].BaseM), 5000, 30)
+	near(t, "between", float64(l.Cells[n+N/2].BaseM), 3000, 300)
+	near(t, "a gentle slope", float64(l.Cells[5].BaseM), 3005-N/2, 1)
+}
+
 func TestLowDeckIsLevel(t *testing.T) {
 	// the product steps from one height to the next along a line
 	in := sky(1600, 8, 1, 272)

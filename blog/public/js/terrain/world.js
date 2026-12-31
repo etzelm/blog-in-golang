@@ -199,6 +199,14 @@ export function anchorsFrom(items, shots, climb, vh) {
   return out.sort((a, b) => a.y - b.y);
 }
 
+// overGaps: between two sections the page shows nothing but the picture, and the
+// camera is on its way from one shot to the next. Where that spot (gaps: document
+// y) lies in a cloud, keep gives it a shot of its own
+export function overGaps(anchors, gaps, keep) {
+  const more = gaps.map((y) => ({ y, was: cameraAt(anchors, y) })).map(({ y, was }) => ({ y, was, shot: keep(was), gap: true })).filter((g) => g.shot !== g.was);
+  return more.length ? [...anchors, ...more].sort((a, b) => a.y - b.y) : anchors;
+}
+
 // how far (px) to move the picture down so the highest summit stands room px
 // clear of the hero panel, or up (negative) where it would sit lower than
 // SKYLINE of the height with open sky above it (tall screens); never closer
@@ -431,7 +439,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const frozenAt = freeze && !freeze.animate ? Date.parse(freeze.time || FREEZE_TIMES[themeK(doc) ? "light" : "dark"]) : 0;
   const wallNow = () => (freeze && !freeze.animate ? frozenAt : (win.Date || Date).now());
   const fine = !!(win.matchMedia && win.matchMedia("(pointer: fine)").matches);
-  const st = { w: 0, h: 0, dpr: 1, anchors: [], items: [], shots, climb, before: null, skyAt: -1e9, placed: JSON.stringify([shots, climb]), lowSky: null, y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
+  const st = { w: 0, h: 0, dpr: 1, anchors: [], items: [], gaps: [], shots, climb, before: null, skyAt: -1e9, placed: JSON.stringify([shots, climb, []]), lowSky: null, y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
     anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
@@ -481,9 +489,15 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       items.push({ waypoint: wpEls.length - 1 - p, top: r.top + win.scrollY, height: r.height });
     });
     st.items = items;
+    st.gaps = [...doc.querySelectorAll(".vista")].map((el) => { const r = el.getBoundingClientRect(); return r.top + win.scrollY + r.height / 2; });
     // a camera on its way to a new sky's shots carries on in the new layout
-    if (st.before) st.before = anchorsFrom(items, ...st.placedWas, win.innerHeight);
-    st.anchors = anchorsFrom(items, st.shots, st.climb, win.innerHeight);
+    if (st.before) st.before = lay(...st.placedWas);
+    st.anchors = lay(st.shots, st.climb);
+  }
+  // the page's shots at their places in it
+  function lay(a, b) {
+    const sky = st.lowSky, at = anchorsFrom(st.items, a, b, win.innerHeight);
+    return sky && sky.keep ? overGaps(at, st.gaps, (s) => sky.keep(s, s, hAt, summits)) : at;
   }
 
   // the page's shots under this sky (underClouds): the camera eases over to the
@@ -494,7 +508,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const low = (s) => underClouds(s, typeof sky === "function" ? sky(s) : sky, hAt);
     const under = sky && sky.keep ? (s) => sky.keep(s, low(s), hAt, summits) : low;
     const next = Object.fromEntries(Object.entries(shots).map(([k, s]) => [k, under(s)])), up = climb.map(under);
-    const key = JSON.stringify([next, up]);
+    const at = lay(next, up), key = JSON.stringify([next, up, at.filter((a) => a.gap).map((a) => a.shot)]);
     if (key === st.placed) return;
     st.placed = key;
     st.placedWas = [st.shots, st.climb];
@@ -502,7 +516,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.climb = up;
     set("worldUnder", [...Object.values(next), ...up].filter((s) => s.under).map((s) => s.name).join(" "));
     const before = st.anchors;
-    st.anchors = anchorsFrom(st.items, next, up, win.innerHeight);
+    st.anchors = at;
     // under the still nobody sees it move
     st.before = freeze || root.dataset.world !== "live" ? null : before;
     st.skyAt = perf.now();
@@ -1868,7 +1882,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const snap = past || st.snap || (st.wxFailed ? WX_UNAVAILABLE : null);
     // in a valley's fog the volumes are not drawn, so the readout has the sheet's words
     const foggy = () => inversionScene(snap, { enabled: root.dataset.worldInversion !== "0", mode: clockMode() }).sigma > 0;
-    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow(), solid: solidNow() && !foggy() ? st.feed.line(wallNow(), ago) : "" });
+    const solid = solidNow() && !foggy() && { solid: st.feed.line(wallNow(), ago), over: st.feed.cover() };
+    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow(), ...solid });
     const was = st.wx;
     st.wx = wx;
     // snow on the ground (data-world-snow="0" keeps the fixed line)

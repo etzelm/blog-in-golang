@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { glide, themeK, isSoftwareGL, freezeOf, frameMsOf, pausedPref, anchorsFrom, compose, frameDrop, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
+import { glide, overGaps, themeK, isSoftwareGL, freezeOf, frameMsOf, pausedPref, anchorsFrom, compose, frameDrop, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
 import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { project } from "../../../blog/public/js/terrain/mat.js";
 import { readFileSync } from "node:fs";
@@ -51,6 +51,15 @@ describe("pure helpers", () => {
     expect(a.map((x) => [x.y, x.shot.n])).toEqual([[0, "hero"], [1000 + 140, "about"], [2000 + 35, "c0"], [3000 + 280, "c1"]]);
   });
 
+  // Nov 30, 2026, 1:15 PM: the view between two sections stood inside a cloud
+  it("gives a spot between two sections a shot of its own where that one shows only cloud", () => {
+    const at = [{ y: 0, shot: { eye: [0, 0, 0] } }, { y: 100, shot: { eye: [10, 0, 4] } }, { y: 200, shot: { eye: [20, 0, 4] } }];
+    const out = { eye: [5, 0, 1] };
+    const all = overGaps(at, [50, 150], (s) => (s.eye[0] < 9 ? out : s));
+    expect(all.map((a) => a.y)).toEqual([0, 50, 100, 200]);
+    expect(all[1]).toMatchObject({ shot: out, was: { eye: [5, 0, 2] } });
+    expect(overGaps(at, [50, 150], (s) => s)).toBe(at);
+  });
   it("lays the still over the scene, summit on summit, unless they are far apart", () => {
     const size = { w: 1600, h: 900 }, box = { left: 0, top: 60, width: 1440, height: 840 };
     const on = (tr, [x, y], k = Math.max(1440 / 1600, 840 / 900)) => {

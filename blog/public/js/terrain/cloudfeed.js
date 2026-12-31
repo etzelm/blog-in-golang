@@ -120,12 +120,16 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     }
     const [x, n, z] = eye;
     const a = s.lib.overLand(s.cur, z), b = s.next ? s.lib.overLand(s.next, z) : a;
-    const under = { down: a.down + (b.down - a.down) * mix, beam: a.beam + (b.beam - a.beam) * mix, near: s.lib.sunNear(newest, x, n, L.dir) };
-    return { L: s.lib.under(L, under), beam: under.beam, high: s.lib.overLow(newest, x, n, z), scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? s.lib.NEAR_KM : 0 } };
+    const under = { down: a.down + (b.down - a.down) * mix, beam: a.beam + (b.beam - a.beam) * mix, near: s.lib.sunNear(newest, x, n, L.dir), high: s.lib.overLow(newest, x, n, z) };
+    return { L: s.lib.under(L, under), beam: under.beam, high: under.high, scan: newest.time, clouds: { ms, tier, moving, mix, under, clear: s.lib.within(newest, x, n, z) ? s.lib.NEAR_KM : 0 } };
   }
 
-  // is a point (km east, north, up) lost in the clouds for this eye?
-  const hides = (eye, p) => !!s.cur && s.lib.seen(s.next || s.cur, eye, p) < 0.1;
+  // is a point (km east, north, up) lost in the clouds for this eye? A summit that
+  // one can make out has more than half of the sight left, one in cloud a fifth
+  const hides = (eye, p) => !!s.cur && s.lib.seen(s.next || s.cur, eye, p) < 0.3;
+
+  // the share of Bend's sky with cloud in it
+  const cover = () => s.lib.skyCover(s.next || s.cur);
 
   // the readout's words: what is measured, and what is not
   function line(ms, ago) {
@@ -146,5 +150,5 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     drop();
     s.state = "off";
   }
-  return { ask, frame, hides, line, sky, stop, state: () => s.state };
+  return { ask, cover, frame, hides, line, sky, stop, state: () => s.state };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, nearest, landIn, overLow, seen, skyFor, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
+import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, nearest, landIn, overLow, seen, skyCover, skyFor, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
 import { resolveSky, dirFrom, PRESETS } from "../../../blog/public/js/terrain/light.js";
 import { createAtmosphere } from "../../../blog/public/js/terrain/sky.js";
 import { skyState } from "../../../blog/public/js/terrain/astro.js";
@@ -115,6 +115,13 @@ describe("the cloud grid", () => {
     expect(landIn(open, shot, () => null, [])).toBe(0);
     expect(skyFor(all).keep(shot, shot, () => null, [])).toBe(shot);
   });
+  it("counts how much of the sky over Bend has cloud in it", () => {
+    const by = (low) => skyCover(decodeClouds(gridBody({ n: 64, low })));
+    expect([by(null), by([3, 4, 9])]).toEqual([0, 1]);
+    const west = by((x) => (x < 38 ? [3, 4, 9] : null));
+    expect(west).toBeGreaterThan(0.05);
+    expect(west).toBeLessThan(0.5);
+  });
   it("sees through a thin cloud and not through a thick one", () => {
     const by = (tau) => seen(decodeClouds(gridBody({ low: [3, 4, tau] })), [6, 0, 6], [6, 0, 1]);
     expect(by(0)).toBe(1);
@@ -205,6 +212,20 @@ describe("light under and over the clouds", () => {
     expect(lum([late.sun[0], late.sun[1], late.sun[2]])).toBe(0);
     expect(lum([late.sun[21], late.sun[22], late.sun[23]])).toBeGreaterThan(0);
     expect(late.sun[21]).toBeGreaterThan(late.sun[23]);
+  });
+  // Dec 30, 2026, 8:55 PM: ice cloud from end to end and no moon stood there as an
+  // even grey, three times as bright as the clear sky beside it
+  it("is no brighter than the sky by night without a moon, but a sea of cloud below shows", () => {
+    const L = lightAt(Date.parse("2026-12-31T04:55:00Z")), lin = (v) => Math.pow(v, 2.2), face = (c) => lum(c.sky) + (lum(c.sun) * c.dir[1]) / Math.PI;
+    expect(L.moon).toBe(0);
+    const over = cloudLight(L, 0.3, 0);
+    expect(face(over)).toBeGreaterThan(0);
+    expect(face(over)).toBeLessThan(1.5 * lin(lum(L.horizon)));
+    expect(face(cloudLight(L, 0.3, 0, 1))).toBeGreaterThan(5 * face(over));
+    // the moon two days after it was full
+    const full = lightAt(Date.parse("2026-12-26T08:00:00Z"));
+    expect(full.moon).toBeGreaterThan(0.6);
+    expect(face(cloudLight(full, 0.3, 0))).toBeGreaterThan(5 * face(over));
   });
   it("takes the moon at night", () => {
     const L = lightAt(Date.parse("2026-12-28T08:00:00Z"));
