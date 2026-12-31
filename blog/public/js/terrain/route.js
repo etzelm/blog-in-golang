@@ -61,13 +61,58 @@ export function ribbon(p3, w = 0.035) {
   return out;
 }
 
-// waypoints: n points along the route, oldest at the trailhead (index 0),
-// newest at the summit. k runs from `start` to 1.
+// span reads the dates of a job as the page shows them ("Month YYYY - Month
+// YYYY", a bare year, "Present") into years with the month as a fraction:
+// { from, to }, or null without a date. now is the year "Present" means.
+const MONTHS = "janfebmaraprmayjunjulaugsepoctnovdec";
+export function span(text, now) {
+  const at = [];
+  for (const m of String(text).matchAll(/(?:([a-z]{3})[a-z]*\.?\s+)?(\d{4})|\b(present|now|current)\b/gi)) {
+    const mi = m[1] ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
+    at.push(m[3] ? now : Number(m[2]) + (mi % 3 === 0 ? mi / 36 : 0));
+  }
+  return at.length ? { from: at[0], to: at[at.length - 1] } : null;
+}
+
+// timeline: where each stop goes along the route (k), by date. spans are in
+// route order (oldest first), each { from, to } or null. The earliest start is
+// at `start`, the latest end at the summit (k = 1); a stop without a date
+// stands with the one before it. at(year) gives the k of any date. With fewer
+// than two different dates the stops are evenly spaced and at is null.
+export function timeline(spans, start = 0.06) {
+  const ds = spans.filter(Boolean);
+  const t0 = Math.min(...ds.map((s) => s.from)), t1 = Math.max(...ds.map((s) => s.to));
+  if (!(t1 > t0)) return { ks: spans.map((_, i, a) => (a.length === 1 ? 1 : start + ((1 - start) * i) / (a.length - 1))), at: null, end: t1 };
+  const at = (t) => start + ((1 - start) * (t - t0)) / (t1 - t0);
+  let k = start;
+  return { ks: spans.map((s) => (k = s ? at(s.from) : k)), at, end: t1 };
+}
+
+// thin: which of these labels (x ascending) to show so that they stand at
+// least `gap` apart; the last one, the summit, always stays
+export function thin(xs, gap) {
+  const keep = [];
+  const room = (x) => !keep.length || x - xs[keep[keep.length - 1]] >= gap;
+  xs.forEach((x, i) => {
+    if (i < xs.length - 1) {
+      if (room(x)) keep.push(i);
+      return;
+    }
+    while (!room(x)) keep.pop();
+    keep.push(i);
+  });
+  return keep;
+}
+
+// waypoints: points along the route, oldest at the trailhead (index 0),
+// newest at the summit. n is how many, evenly spaced with k from `start` to
+// 1, or the list of their k (timeline).
 export function waypoints(p3, n, start = 0.06) {
   const total = p3[p3.length - 1][3];
+  const ks = Array.isArray(n) ? n : null;
   const out = [];
-  for (let i = 0; i < n; i++) {
-    const k = n === 1 ? 1 : start + ((1 - start) * i) / (n - 1);
+  for (let i = 0; i < (ks ? ks.length : n); i++) {
+    const k = ks ? ks[i] : n === 1 ? 1 : start + ((1 - start) * i) / (n - 1);
     const want = k * total;
     let j = 1;
     while (j < p3.length - 1 && p3[j][3] < want) j++;
