@@ -90,3 +90,76 @@ test.describe("home (résumé)", () => {
     }
   });
 });
+
+// Real phones (iPhone 15 and its Safari window, iPhone SE): the intro card is
+// compact, so the first screen shows the name, the card with its buttons, a
+// band of mountains and the world controls under it. "Read more" opens the
+// rest of the summary without script; wide screens keep the full card.
+// three lines or fewer (WebKit reports no overflow for a clamped box, so by height)
+const clamped = (page) => page.locator(".hero-summary").evaluate((el) => el.getBoundingClientRect().height < 3.5 * parseFloat(getComputedStyle(el).lineHeight));
+
+test.describe("phones: a compact intro card", () => {
+  for (const [width, height] of [[393, 852], [393, 659], [375, 667]]) {
+    test(`${width}x${height}: the first screen shows the card, the mountains and the controls`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1}'));
+      await page.goto("/");
+      await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+      const at = () => page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const shown = (q) => [...document.querySelectorAll(q)].filter((e) => e.offsetWidth > 0).map(box);
+        const buttons = shown(".world-buttons .btn");
+        const dots = shown(".peak.is-near .peak-dot").filter((r) => r.right > 0 && r.left < innerWidth);
+        return {
+          world: document.documentElement.dataset.world, vh: innerHeight,
+          card: box(document.querySelector(".hero-text")).bottom,
+          cta: Math.max(...shown(".hero .cta-row .btn").map((r) => r.bottom)),
+          top: buttons.length ? Math.min(...buttons.map((r) => r.top)) : null,
+          low: buttons.length ? Math.max(...buttons.map((r) => r.bottom)) : null,
+          dot: dots.length ? Math.min(...dots.map((r) => r.top)) : null, n: dots.length,
+        };
+      });
+      const m = await at();
+      expect(m.cta, "the card's buttons are on the first screen").toBeLessThanOrEqual(m.card);
+      expect(m.card, "the card leaves the lower third or more for the mountains").toBeLessThan(m.vh * 0.67);
+      if (m.world !== "live") return;
+      await expect.poll(async () => (await at()).n).toBeGreaterThan(1);
+      const l = await at();
+      expect(l.low, "the controls end on the first screen").toBeLessThanOrEqual(l.vh);
+      expect(l.top - l.card, "a band of mountains between the card and the controls").toBeGreaterThan(100);
+      expect(l.dot, "the summits stand under the card").toBeGreaterThan(l.card);
+    });
+  }
+
+  test("Read more opens the whole summary and Show less folds it, by tap and by keyboard", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto("/");
+    const summary = page.locator(".hero-summary");
+    await expect(summary).toHaveText(resume.summary);
+    const toggle = page.getByRole("checkbox", { name: "Read more" });
+    await expect(page.locator(".hero-more-label")).toHaveText("Read more", { useInnerText: true });
+    expect(await clamped(page), "three lines at first").toBe(true);
+    const short = (await summary.boundingBox()).height;
+    await page.locator(".hero-more-label").click();
+    await expect(toggle).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: "Show less" })).toBeChecked();
+    await expect(page.locator(".hero-more-label")).toHaveText("Show less", { useInnerText: true });
+    expect(await clamped(page), "the whole summary").toBe(false);
+    expect((await summary.boundingBox()).height).toBeGreaterThan(short * 1.5);
+    await page.locator("#hero-more").focus();
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("checkbox", { name: "Read more" })).not.toBeChecked();
+    expect(await clamped(page)).toBe(true);
+  });
+
+  test("wide screens keep the full card, with no Read more", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await expect(page.locator(".hero-summary")).toBeVisible();
+    await expect(page.locator(".hero-more-label")).toBeHidden();
+    await expect(page.locator("#hero-more")).toBeHidden();
+    expect(await clamped(page)).toBe(false);
+    await expect(page.locator(".hero-role")).toHaveCSS("font-size", "24px");
+    await expect(page.locator(".hero-summary")).toHaveCSS("font-size", "18px");
+  });
+});

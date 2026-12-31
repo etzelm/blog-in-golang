@@ -849,7 +849,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       el.style.setProperty("--ly", `${(l.box.y - it.y).toFixed(1)}px`);
       el.style.setProperty("--lt", `${(l.leader.y0 - it.y).toFixed(1)}px`);
       el.style.setProperty("--lead", `${(l.leader.y1 - l.leader.y0).toFixed(1)}px`);
-      el.classList.toggle("is-compact", l.shown && sol.compact);
+      el.classList.toggle("is-compact", l.shown ? sol.compact : l.compact);
       el.classList.toggle("is-on", l.shown && showAll);
       el.dataset.label = l.shown ? (sol.compact ? "compact" : "full") : "tucked";
     });
@@ -1576,7 +1576,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   if (qualityBtn) {
     const label = { auto: "Auto", low: "Low", high: "High" };
     const show = (q) => {
-      qualityBtn.textContent = label[q];
+      qualityBtn.textContent = "Quality: " + label[q];
       qualityBtn.setAttribute("aria-label", "Rendering quality: " + label[q]);
     };
     qualityBtn.hidden = false;

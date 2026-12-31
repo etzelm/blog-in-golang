@@ -1540,7 +1540,7 @@ describe("page life and layout helpers", () => {
     t.root.click();
     expect(html.querySelector("[data-hero]")).toBe(t.root);
     expect(html.dataset.explore).toBe("0");
-    expect(html.querySelector("button[data-world-quality]").textContent).toBe("Auto");
+    expect(html.querySelector("button[data-world-quality]").textContent).toBe("Quality: Auto");
   });
 
   it.each([["cannot load", (t) => { t.win.fetch = vi.fn(() => Promise.reject(new Error("offline"))); }, "error"], ["is not wanted any more", (t) => { t.win.matchMedia = vi.fn((q) => ({ matches: /reduced-motion/.test(q) })); }, "reduced-motion"]])("keeps the still when the scene %s after the page is shown again", async (_, change, reason) => {

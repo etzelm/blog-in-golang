@@ -297,6 +297,23 @@ func TestFocusableSliders(t *testing.T) {
 	}
 }
 
+func TestFocusableTables(t *testing.T) {
+	in := template.HTML(`<div class="table-responsive"><table></table></div><p>x</p><div class="table-responsive"></div>`)
+	got := string(FocusableTables(in))
+	want := `<div class="table-responsive" tabindex="0" role="region" aria-label="Table 1"><table></table></div><p>x</p>` +
+		`<div class="table-responsive" tabindex="0" role="region" aria-label="Table 2"></div>`
+	if got != want {
+		t.Errorf("FocusableTables = %q, want %q", got, want)
+	}
+	plain := template.HTML(`<p>no table</p>`)
+	if FocusableTables(plain) != plain {
+		t.Error("HTML without tables must be returned unchanged")
+	}
+	if _, ok := Funcs()["tables"]; !ok {
+		t.Error("tables is not registered in Funcs")
+	}
+}
+
 func TestDict(t *testing.T) {
 	m, err := Dict("S", "hero", "Eager", true, "N", 3)
 	if err != nil {

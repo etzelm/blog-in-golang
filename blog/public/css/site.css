@@ -781,7 +781,8 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 .world .peak, .world .wp { position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; transition: opacity 250ms var(--ease), visibility 0s 250ms; }
 [data-world="live"] .world .peak.is-near, [data-world="live"] .world .wp.is-on { opacity: 1; visibility: visible; transition: opacity 250ms var(--ease); pointer-events: auto; }
 .peak-dot, .wp-dot { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--heading); box-shadow: 0 0 0 2px var(--bg); }
-.world .wp-label { max-width: none; }
+/* one line where it fits; a job's line wider than a phone wraps inside the screen */
+.world .wp-label { max-width: calc(100vw - 16px); white-space: normal; text-wrap: balance; }
 .wp-label { bottom: 14px; transform: translateX(calc(-50% + var(--wx, 0px))); }
 .peak-label, .wp-label {
   position: absolute; left: 0; width: max-content; max-width: 16rem; white-space: nowrap;
@@ -816,20 +817,20 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 /* weather over the scene clock, always on their own rows above the buttons */
 .world-ui > .world-readouts { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
 [data-world="live"] .world-ui { display: flex; }
-.world-hud { margin: 0; font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
+.world-hud { margin: 0; font: 400 0.75rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
 /* the scene clock */
-.world-time { max-width: 100%; margin: 0; font: 400 0.6875rem/1.35 var(--font-mono); letter-spacing: 0.01em; text-align: right; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.33rem 0.55rem; }
+.world-time { max-width: 100%; margin: 0; font: 400 0.8125rem/1.35 var(--font-mono); letter-spacing: 0.01em; text-align: right; text-transform: uppercase; color: var(--text); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.33rem 0.55rem; }
 .world-time:empty { display: none; }
 /* live weather readout (measured values and their sources) */
-.world-wx { max-width: 100%; margin: 0; font: 400 0.6875rem/1.5 var(--font-mono); letter-spacing: 0.04em; text-align: right; white-space: pre-line; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.4rem 0.55rem; }
+.world-wx { max-width: 100%; margin: 0; font: 400 0.8125rem/1.5 var(--font-mono); letter-spacing: 0.04em; text-align: right; white-space: pre-line; color: var(--text); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.4rem 0.55rem; }
 .world-wx[hidden] { display: none; }
 .world-wx .wx-line { display: block; }
 .world-ui .btn { min-height: 2.75rem; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 /* what is live over Bend, in one quiet line; a press says where a reading comes
    from. In explore the full readout takes its place */
-.world-now { max-width: 100%; font: 400 0.6875rem/1.5 var(--font-mono); letter-spacing: 0.02em; text-align: right; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 0.55rem; }
+.world-now { max-width: 100%; font: 400 0.8125rem/1.5 var(--font-mono); letter-spacing: 0.02em; text-align: right; color: var(--text); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 0.55rem; }
 .now-line { margin: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 0.75rem; }
-.now-place { padding: 0.3rem 0; color: var(--muted); }
+.now-place { padding: 0.3rem 0; color: var(--text-2); }
 .now-line button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0.3rem 0; cursor: pointer; text-decoration: underline dotted transparent; text-underline-offset: 3px; }
 .now-line button:hover, .now-line button[aria-expanded="true"] { color: var(--heading); text-decoration-color: currentColor; }
 .now-line.is-short [data-reading="extra"], .now-line.is-shortest .now-more { display: none; }
@@ -918,6 +919,14 @@ html[data-world-resting]:not([data-world="live"]) .route-strip { display: block;
    page where they end, or one's ground stood on the next one's sky in a hard line */
 :is(html[data-world="static"], html:not([data-world-wait]):not([data-world])) .hero.has-world .still { -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
 :is(html[data-world="static"], html:not([data-world-wait]):not([data-world])) .vista .still { -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+/* beside the panels the scene would show through; without it that side was a bare
+   page for screens on end. On a wide page the hero's picture, already loaded, stays
+   behind the whole page as the scene does, and the gap pictures lie over it. Its
+   box (and sky colour) stay in the hero: only the picture is pinned to the window */
+@media screen and (min-width: 761px) {
+  :is(html[data-world="static"], html:not([data-world-wait]):not([data-world])) .hero.has-world .still { transform: none; margin-left: -50vw; -webkit-mask-image: none; mask-image: none; }
+  :is(html[data-world="static"], html:not([data-world-wait]):not([data-world])) .hero.has-world .still img { position: fixed; inset: 0; }
+}
 /* a night picture on a white page, or a bright one on a black page, does not fade
    into it: the fade is a thick band of grey smoke. It ends in a clean edge, with
    a strip of the page between it and the next one */
@@ -997,6 +1006,25 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   .world-quality, .world-wx .wx-src { display: none; }
 }
 
+/* phones: a compact card, so the first screen still shows the mountains and the
+   controls under it. The summary keeps three lines; "Read more" (a checkbox, no
+   script) opens the rest. Without :has() the card stays as it was */
+.hero-more, .hero-more-label { display: none; }
+@media screen and (max-width: 760px) {
+  .hero.has-world { padding-top: var(--space-5); }
+  .hero.has-world .hero-inner { gap: var(--space-4); }
+  .hero.has-world .hero-role { font-size: var(--text-lg); }
+  .hero.has-world .hero-summary { margin-top: var(--space-2); font-size: var(--text-md); line-height: 1.5; }
+  .hero.has-world .cta-row { margin-top: var(--space-3); }
+  @supports selector(:has(*)) {
+    .hero.has-world .hero-more { display: block; position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+    .hero.has-world .hero-more-label { display: inline-flex; align-items: center; min-height: 2rem; font-size: var(--text-sm); color: var(--heading); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+    .hero-more:checked + .hero-more-label > :first-child, .hero-more:not(:checked) + .hero-more-label > :last-child { display: none; }
+    .hero-more:focus-visible + .hero-more-label { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+    .hero.has-world .hero-text:has(.hero-more:not(:checked)) .hero-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  }
+}
+
 /* phones, tablets and short landscape screens: the world controls belong to
    the first screen (over the hero's terrain, below the hero card; world.js
    sets --world-ui-top) and scroll away with it instead of covering panel
@@ -1031,8 +1059,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 @media (min-width: 75em) and (max-height: 860px) {
   html:not([data-explore="1"]) :is(.world-wx .wx-src, .world-readouts:has(.world-now:not([hidden])) .world-time) { display: none; }
 }
-/* beside the panels the four buttons fit one row */
-@media (min-width: 75em) { .world-buttons .btn { padding-inline: 0.6rem; } }
+/* beside the panels the four buttons fit one row, Quality: Auto and all */
+@media (min-width: 75em) { .world-buttons { gap: 0.375rem; } .world-buttons .btn { padding-inline: 0.5rem; font-size: 0.8125rem; } }
 /* low laptop windows: beside the hero card there is room for the readings and
    the buttons; the rest shows in explore */
 @media (min-width: 75em) and (min-height: 500.02px) and (max-height: 767.98px) {

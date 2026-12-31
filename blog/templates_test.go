@@ -243,6 +243,8 @@ func TestTemplatesHomeRendersEveryResumeStringOnce(t *testing.T) {
 		`id="hero-name">` + resume.Basics.Name + `</h1>`:                          1,
 		`<p class="hero-role rise" style="--i:1">` + resume.Basics.Label + `</p>`: 1,
 		`<p class="hero-summary rise" style="--i:2">` + resume.Summary + `</p>`:   1,
+		`<input type="checkbox" id="hero-more" class="hero-more">`:                1,
+		`<label class="hero-more-label rise" style="--i:2" for="hero-more">`:      1,
 	})
 
 	titles, companies, dates, subDates := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}

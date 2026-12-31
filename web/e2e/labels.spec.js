@@ -172,3 +172,16 @@ test.describe("the route beside the jobs", () => {
     if (page.viewportSize().width > 1000) expect(seen).toBeGreaterThan(0);
   });
 });
+
+// A job's line (title and dates) was wider than an upright phone, so no shift
+// could keep it inside: it ran off both edges, first and last letters cut.
+// Each line must fit the screen less its 8 px margins (clampShift does the rest).
+test("@mobile-only a job's line beside the route fits the screen", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("terrain-freeze", '{"y":1}'));
+  await page.goto("/");
+  await page.waitForFunction(() => ["live", "static"].includes(document.documentElement.dataset.world), null, { timeout: 30_000 });
+  if (await page.evaluate(() => document.documentElement.dataset.world) !== "live") return;
+  const { widths, vw } = await page.evaluate(() => ({ widths: [...document.querySelectorAll(".world .wp-label")].map((e) => [e.textContent.trim(), e.offsetWidth]), vw: innerWidth }));
+  expect(widths.length).toBeGreaterThan(0);
+  for (const [t, w] of widths) expect(w, t).toBeLessThanOrEqual(vw - 16);
+});
