@@ -26,17 +26,23 @@
   // the theme and however old this copy of the page is: the live scene that
   // follows has the real light. Low-precision formula for the sun of the
   // Astronomical Almanac (0.1 degree is plenty here; astro.js has the exact
-  // one); day until the sun is 3 degrees down, when the sky is still bright.
-  function byDay(ms) {
+  // one); day until the sun is 3 degrees down, when the sky is still bright, then
+  // the night's picture under the last light (site.css) until it is 12 down.
+  function sunAt(ms) {
     var r = Math.PI / 180, sin = function (x) { return Math.sin(x * r); }, cos = function (x) { return Math.cos(x * r); };
     var n = ms / 864e5 - 10957.5, g = 357.529 + 0.98560028 * n;
     var l = 280.459 + 0.98564736 * n + 1.915 * sin(g) + 0.02 * sin(2 * g), dec = Math.asin(sin(23.439) * sin(l)) / r;
     var ha = 280.4606 + 360.98564737 * n - 121.3153 - Math.atan2(cos(23.439) * sin(l), cos(l)) / r;
-    return sin(44.0582) * sin(dec) + cos(44.0582) * cos(dec) * cos(ha) > sin(-3);
+    return { alt: Math.asin(sin(44.0582) * sin(dec) + cos(44.0582) * cos(dec) * cos(ha)) / r, am: sin(ha) < 0 };
   }
   if (window.customElements) {
-    var still = byDay(Date.now()) ? "light" : "dark";
+    var sun = sunAt(Date.now()), still = sun.alt > -3 ? "light" : "dark";
     d.setAttribute("data-still", still);
+    // a low sun: the day's picture is drawn at noon and the night's at midnight
+    if (sun.alt > -12 && sun.alt < 5) {
+      d.setAttribute("data-dusk", sun.am ? "am" : "pm");
+      d.style.setProperty("--dusk", (still === "dark" ? Math.min(1, (sun.alt + 14) / 7) : (5 - sun.alt) / 8).toFixed(2));
+    }
     customElements.define("bend-still", class extends HTMLElement {
       // the parser calls this on the spot, before it reads on: the first picture
       // the page asks for is the right one

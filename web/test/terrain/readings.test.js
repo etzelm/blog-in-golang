@@ -29,7 +29,7 @@ describe("the readings", () => {
     expect(read({ bend: bend({ tempF: undefined }) })).toEqual([]);
     expect(read({ bend: bend({ text: undefined, tempF: 0 }) })).toMatchObject([{ text: "0°F", more: "" }]);
     // the airport's sky, denied by a newer satellite picture (wx.js)
-    expect(readings({ bend: bend() }, { now: NOW, denied: true })).toMatchObject([{ text: "31°F", more: "" }]);
+    expect(readings({ bend: bend() }, { now: NOW, denied: "High cloud" })).toMatchObject([{ text: "31°F", more: "high cloud" }]);
     // snow without a line, a line without snow, and no gauge on the Deschutes
     expect(read({ snow: snodas() })).toEqual([]);
     expect(readings({ snow: snodas() }, { now: NOW })).toEqual([]);

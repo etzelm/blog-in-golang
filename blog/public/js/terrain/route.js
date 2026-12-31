@@ -42,11 +42,12 @@ export function drape(poly, height) {
   });
 }
 
-// ribbon: a flat strip `w` km wide along the route as TRIANGLE_STRIP data
-// (x, hKm, z = -n, k = fraction along the route)
+// ribbon: a flat strip reaching `w` km to either side of the route as TRIANGLE_STRIP
+// data (x, hKm, z = -n of the route itself, k = fraction along it, and the way in
+// x and z from there to the strip's edge)
 export function ribbon(p3, w = 0.035) {
   const total = p3[p3.length - 1][3] || 1;
-  const out = new Float32Array(p3.length * 8);
+  const out = new Float32Array(p3.length * 12);
   for (let i = 0; i < p3.length; i++) {
     const a = p3[Math.max(0, i - 1)], b = p3[Math.min(p3.length - 1, i + 1)];
     let dx = b[0] - a[0], dn = b[1] - a[1];
@@ -55,7 +56,7 @@ export function ribbon(p3, w = 0.035) {
     dn /= l;
     const [x, n, h, d] = p3[i];
     const k = d / total;
-    out.set([x - dn * w, h, -(n + dx * w), k, x + dn * w, h, -(n - dx * w), k], i * 8);
+    out.set([x, h, -n, k, -dn * w, -dx * w, x, h, -n, k, dn * w, dx * w], i * 12);
   }
   return out;
 }

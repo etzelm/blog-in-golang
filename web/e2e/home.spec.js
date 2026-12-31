@@ -51,6 +51,13 @@ test.describe("home (résumé)", () => {
     }
   });
 
+  test("no scrap of a skyline stands between a still and the card below it", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-world", "static");
+    for (const p of await page.locator(".section > .profile").all()) await expect(p).toBeHidden();
+  });
+
   test("a skill keeps off the edge of its column", async ({ page }) => {
     await page.goto("/");
     for (const width of [900, 1280, 1440]) {

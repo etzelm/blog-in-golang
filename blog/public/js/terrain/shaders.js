@@ -813,13 +813,23 @@ void main() {
 }`;
 
 // the route: a ribbon draped on the terrain, drawn after it
+// a line on a map, not a road: far away it stays wide enough to see, and close by
+// it does not grow into a blue motorway between the trees
 const routeVS = `
 attribute vec3 aPos;
 attribute float aK;
+attribute vec2 aOff;
 uniform mat4 uMVP;
 uniform float uExag;
+uniform vec2 uWide; // least and most reach to one side, km for each km of distance
 varying float vK;
-void main() { vK = aK; gl_Position = uMVP * vec4(aPos.x, aPos.y * uExag + 0.012, aPos.z, 1.0); }`;
+void main() {
+  vK = aK;
+  vec4 p = vec4(aPos.x, aPos.y * uExag + 0.012, aPos.z, 1.0);
+  float d = max((uMVP * p).w, 0.05), reach = max(length(aOff), 1e-5);
+  p.xz += aOff * clamp(reach, uWide.x * d, uWide.y * d) / reach;
+  gl_Position = uMVP * p;
+}`;
 
 const routeFS = `
 uniform vec3 uRouteCol;
