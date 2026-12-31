@@ -198,9 +198,9 @@ func bodyLimitMiddleware() gin.HandlerFunc {
 		}
 		limit := int64(defaultBodyLimit)
 		switch {
-		case strings.HasPrefix(c.FullPath(), "/upload/image/"):
+		case strings.HasPrefix(c.FullPath(), "/upload/image"):
 			limit = uploadBodyLimit
-		case strings.HasPrefix(c.FullPath(), "/listings/add/"):
+		case strings.HasPrefix(c.FullPath(), "/listings/add"):
 			limit = listingBodyLimit
 		}
 		if c.Request.ContentLength > limit {

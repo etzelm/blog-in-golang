@@ -89,6 +89,11 @@ COPY --from=react-builder /app/realtor/coverage/ /app/react-coverage/
 # Stage 3: Final Runtime Image
 FROM alpine:3.25 AS runtime
 
+# The Google client ID is public (it ships in the realtor bundle); the server
+# checks sign-in tokens against it.
+ARG GAPI
+ENV GOOGLE_CLIENT_ID=$GAPI
+
 # Create a non-root user and group for security. This runs before the package
 # upgrade on purpose: on alpine 3.25 `apk upgrade` pulls a busybox update that
 # adds a `klogd` group, which takes the first free system gid. Run after the

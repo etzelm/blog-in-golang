@@ -3,7 +3,13 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"io"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -56,152 +62,226 @@ func ListingGETAPI(c *gin.Context) {
 
 }
 
-// ListingPOSTAPI : Saves the user's data in DynamoDB and displays static response.html
+const (
+	maxListingField = 5000
+	maxListingPhoto = 30
+	maxMLSLength    = 64
+	// maxImageBytes is the largest image accepted.
+	maxImageBytes = 10 << 20
+	// multipartOverhead leaves room for the form framing around the file.
+	multipartOverhead = 1 << 20
+	imageURLBase      = "https://realtor-site-images.s3-us-west-1.amazonaws.com/"
+)
+
+var mlsPattern = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+// existingListings looks up listings by MLS; a seam for tests.
+var existingListings = models.GetRealtorListing
+
+// putImage stores one image in S3; a seam for tests.
+var putImage = func(ctx context.Context, key, contentType string, body io.Reader) error {
+	svc, err := createS3Client(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = svc.PutObject(ctx, &s3.PutObjectInput{
+		Bucket:      aws.String("blog-in-golang"),
+		Key:         aws.String(key),
+		Body:        body,
+		ContentType: aws.String(contentType),
+	})
+	return err
+}
+
+func listingFieldsValid(l *models.Listing) bool {
+	fields := []string{l.MLS, l.Street1, l.Street2, l.City, l.State, l.ZipCode, l.Neighborhood,
+		l.SalesPrice, l.DateListed, l.LastModified, l.Bedrooms, l.ListPhoto, l.Bathrooms,
+		l.GarageSize, l.SquareFeet, l.LotSize, l.Description, l.User, l.Deleted}
+	fields = append(fields, l.PhotoArray...)
+	for _, f := range fields {
+		if len(f) > maxListingField {
+			return false
+		}
+	}
+	return len(l.PhotoArray) <= maxListingPhoto
+}
+
+// ListingPOSTAPI : Saves a listing in DynamoDB for the signed-in Google user
 func ListingPOSTAPI(c *gin.Context) {
 	c.Header("Cache-Control", "no-cache")
 
-	if key := c.Param("key"); key == "HowMuchDoesSecurityCost" {
-
-		var listing models.Listing
-		c.BindJSON(&listing)
-
-		ctx, cancel := context.WithTimeout(c.Request.Context(), models.DataTimeout)
-		defer cancel()
-		dbSvc, err := createDynamoDBClient(ctx)
-		if err != nil {
-			log.Error("Unable to create DynamoDB client:", err)
-			c.HTML(
-				http.StatusInternalServerError,
-				"error.html",
-				gin.H{
-					"title": "500 Internal Server Error",
-					"error": err.Error(),
-				},
-			)
-			return
-		}
-
-		av, err := attributevalue.MarshalMap(listing)
-		if err != nil {
-			log.Error("Error marshalling listing:", err)
-			c.HTML(
-				http.StatusInternalServerError,
-				"error.html",
-				gin.H{
-					"title": "500 Internal Server Error",
-					"error": err.Error(),
-				},
-			)
-			return
-		}
-
-		input := &dynamodb.PutItemInput{
-			Item:      av,
-			TableName: aws.String("Listings"),
-		}
-
-		_, err = dbSvc.PutItem(ctx, input)
-
-		if err != nil {
-			log.Error("Got error calling PutItem:")
-			log.Error(err.Error())
-			c.HTML(
-				// Set the HTTP status to 500 (Internal Server Error)
-				http.StatusInternalServerError,
-				// Use the error.html template
-				"error.html",
-				// Pass the data that the page uses
-				gin.H{
-					"title": "500 Internal Server Error",
-					"error": err.Error(),
-				},
-			)
-			return
-		}
-
-		success := []byte(`{"status":"success"}`)
-
-		// Call the JSON method of the Context to return the results
-		c.JSON(200, success)
-
-	} else {
-
-		empty := []byte(``)
-
-		// Call the JSON method of the Context to 404
-		c.JSON(404, empty)
-
+	email, ok := requireGoogleUser(c)
+	if !ok {
+		return
+	}
+	if rateLimited(c, listingLimiter, email) {
+		return
 	}
 
+	var listing models.Listing
+	if err := c.ShouldBindJSON(&listing); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid listing"})
+		return
+	}
+	if listing.MLS == "" || len(listing.MLS) > maxMLSLength || !mlsPattern.MatchString(listing.MLS) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid MLS"})
+		return
+	}
+	if !listingFieldsValid(&listing) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "listing too large"})
+		return
+	}
+	if !strings.EqualFold(listing.User, email) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "listing belongs to another user"})
+		return
+	}
+	listing.User = email
+	for _, old := range existingListings(listing.MLS) {
+		if !strings.EqualFold(old.User, email) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "listing belongs to another user"})
+			return
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), models.DataTimeout)
+	defer cancel()
+	dbSvc, err := createDynamoDBClient(ctx)
+	if err != nil {
+		log.Error("Unable to create DynamoDB client:", err)
+		c.HTML(
+			http.StatusInternalServerError,
+			"error.html",
+			gin.H{
+				"title": "500 Internal Server Error",
+				"error": err.Error(),
+			},
+		)
+		return
+	}
+
+	av, err := attributevalue.MarshalMap(listing)
+	if err != nil {
+		log.Error("Error marshalling listing:", err)
+		c.HTML(
+			http.StatusInternalServerError,
+			"error.html",
+			gin.H{
+				"title": "500 Internal Server Error",
+				"error": err.Error(),
+			},
+		)
+		return
+	}
+
+	input := &dynamodb.PutItemInput{
+		Item:      av,
+		TableName: aws.String("Listings"),
+	}
+
+	_, err = dbSvc.PutItem(ctx, input)
+
+	if err != nil {
+		log.Error("Got error calling PutItem:")
+		log.Error(err.Error())
+		c.HTML(
+			http.StatusInternalServerError,
+			"error.html",
+			gin.H{
+				"title": "500 Internal Server Error",
+				"error": err.Error(),
+			},
+		)
+		return
+	}
+
+	success := []byte(`{"status":"success"}`)
+
+	// Call the JSON method of the Context to return the results
+	c.JSON(200, success)
 }
 
 // uploadTimeout bounds one image upload request to S3.
 const uploadTimeout = 30 * time.Second
 
-// UploadImagePOSTAPI : Upload an image to S3
+var imageExtensions = map[string]string{
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/gif":  ".gif",
+	"image/webp": ".webp",
+}
+
+// UploadImagePOSTAPI : Upload an image to S3 for the signed-in Google user
 func UploadImagePOSTAPI(c *gin.Context) {
 	c.Header("Cache-Control", "no-cache")
 
-	if user := c.Param("user"); user != "" {
-
-		ctx, cancel := context.WithTimeout(c.Request.Context(), uploadTimeout)
-		defer cancel()
-		svc, err := createS3Client(ctx)
-		if err != nil {
-			log.Error("Unable to create S3 client:", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-
-		form, err := c.MultipartForm()
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid upload"})
-			return
-		}
-
-		files := form.File["file"]
-
-		for _, file := range files {
-
-			f, err := file.Open()
-
-			if err != nil {
-				log.Error(err)
-			}
-
-			defer f.Close()
-
-			size := file.Size
-			buffer := make([]byte, size)
-
-			f.Read(buffer)
-			fileBytes := bytes.NewReader(buffer)
-			fileType := http.DetectContentType(buffer)
-			path := "/media/" + user + "/" + file.Filename
-			params := &s3.PutObjectInput{
-				Bucket:      aws.String("blog-in-golang"),
-				Key:         aws.String(path),
-				Body:        fileBytes,
-				ContentType: aws.String(fileType),
-			}
-			resp, err := svc.PutObject(ctx, params)
-			if err != nil {
-				log.Error("Error uploading to S3:", err)
-			} else {
-				log.Debug("S3 upload response:", resp)
-			}
-		}
-
-		empty := []byte(``)
-		c.JSON(http.StatusOK, empty)
-
-	} else {
-
-		empty := []byte(``)
-
-		// Call the JSON method of the Context to 404
-		c.JSON(404, empty)
-
+	email, ok := requireGoogleUser(c)
+	if !ok {
+		return
+	}
+	if rateLimited(c, uploadLimiter, email) {
+		return
 	}
 
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxImageBytes+multipartOverhead)
+	form, err := c.MultipartForm()
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "image too large"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid upload"})
+		return
+	}
+	defer form.RemoveAll()
+
+	files := form.File["file"]
+	if len(files) != 1 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "send exactly one file"})
+		return
+	}
+	fh := files[0]
+	if fh.Size > maxImageBytes {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "image too large"})
+		return
+	}
+	f, err := fh.Open()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid upload"})
+		return
+	}
+	head := make([]byte, 512)
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		f.Close()
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid upload"})
+		return
+	}
+	head = head[:n]
+	contentType := http.DetectContentType(head)
+	ext, allowed := imageExtensions[contentType]
+	if !allowed {
+		f.Close()
+		c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": "unsupported image type"})
+		return
+	}
+	rnd := make([]byte, 16)
+	if _, err := rand.Read(rnd); err != nil {
+		f.Close()
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "upload failed"})
+		return
+	}
+	key := "media/" + email + "/" + hex.EncodeToString(rnd) + ext
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), uploadTimeout)
+	defer cancel()
+	// The first 512 bytes were already read; send them again, then the rest.
+	err = putImage(ctx, key, contentType, io.MultiReader(bytes.NewReader(head), io.LimitReader(f, maxImageBytes)))
+	f.Close()
+	if err != nil {
+		log.Error("Error uploading to S3:", err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "upload failed"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"url": imageURLBase + key})
 }
