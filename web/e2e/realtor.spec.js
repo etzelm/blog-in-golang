@@ -47,6 +47,42 @@ test.describe("realtor demo", () => {
     await expect(page.locator("#hero-name")).toBeVisible();
   });
 
+  test("the pages have headings", async ({ page }) => {
+    const heads = () => page.getByRole("heading").evaluateAll((els) => els.map((e) => [e.getAttribute("aria-level") || e.tagName.slice(1), e.textContent].join(" ")));
+    // leaving a page while the homes' pictures load makes WebKit report each as failed
+    const pictures = (n) => expect.poll(() => page.locator('img[src*="house"]').evaluateAll((els) => els.filter((i) => i.complete).length)).toBeGreaterThanOrEqual(n);
+    await page.goto("/realtor");
+    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(listings.length);
+    expect((await heads())[0]).toBe("1 Listings");
+    await pictures(listings.length);
+    await page.goto("/realtor/search");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search Listings");
+    await pictures(listings.length);
+    await page.goto(`/realtor/listing?MLS=${listings[0].MLS}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(listings[0].Street1);
+  });
+
+  test("large text set in the browser: the bar folds into its menu and nothing in it overlaps @desktop-only", async ({ page }) => {
+    const browser = await page.context().newCDPSession(page);
+    await browser.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/realtor");
+    const laps = () => page.evaluate(() => {
+      const els = [...document.querySelectorAll(".navbar-brand, .demo-note, .navbar-toggler, .navbar .nav-link, #loginButton")].filter((e) => e.checkVisibility());
+      const at = els.map((e) => e.getBoundingClientRect()), out = [];
+      at.forEach((a, i) => at.slice(i + 1).forEach((b, j) => {
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`${els[i].textContent} / ${els[i + 1 + j].textContent}`);
+      }));
+      return out;
+    });
+    await expect(page.locator(".navbar-toggler")).toBeVisible();
+    await expect(page.locator("nav a", { hasText: /^Blog$/ })).toBeHidden();
+    expect(await laps()).toEqual([]);
+    await page.locator(".navbar-toggler").click();
+    await expect(page.locator("nav a", { hasText: /^Blog$/ })).toBeVisible();
+    expect(await laps()).toEqual([]);
+  });
+
   test("a listing opens from its tile", async ({ page }) => {
     await page.goto("/realtor");
     const l = listings[0];

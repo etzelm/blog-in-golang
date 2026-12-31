@@ -134,7 +134,7 @@ export default class Listing extends React.Component {
                     <br/>
                     <Card>
                         <Card.Body>
-                        <Card.Title>{addr}</Card.Title>
+                        <Card.Title role={addr ? "heading" : undefined} aria-level={addr ? 1 : undefined}>{addr}</Card.Title>
                             <Card.Text>
                             { card && card['Description']}
                             </Card.Text>

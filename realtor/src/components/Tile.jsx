@@ -117,7 +117,7 @@ export default class Tile extends React.Component {
             />
           )}
           <Card.Body>
-            <Card.Title>{addr}</Card.Title>
+            <Card.Title role="heading" aria-level={2}>{addr}</Card.Title>
             <Card.Text>{price}</Card.Text>
             <Card.Text>{desc2}</Card.Text>
             <Card.Text>{desc1}</Card.Text>

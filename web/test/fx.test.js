@@ -5,7 +5,7 @@ const fx = await import("../../blog/public/js/fx.js");
 const {
   reducedMotion, finePointer, rafThrottle, parseCount, formatNumber, countText, easeOutExpo,
   initCountUp, initOffscreen, timelineProgress, initTimeline, initSpotlight,
-  initNavScroll, initSlideGroups, initCardTransitions, init, initTerrain, frameLoad,
+  initNavScroll, initSlideGroups, initCardTransitions, init, initTerrain, frameLoad, initPictures,
 } = fx;
 
 const { dropRoom } = fx;
@@ -647,11 +647,31 @@ describe("initCardTransitions", () => {
   });
 });
 
+describe("initPictures", () => {
+  it("asks again for the pictures that failed when the connection is back, and only for those", () => {
+    const doc = makeDoc('<img id="failed" src="/a.png"><img id="shown" src="/b.png"><img id="coming" src="/c.png"><picture><source srcset="/d.avif"><img id="chosen"></picture>');
+    const state = { failed: [true, 0], shown: [true, 40], coming: [false, 0], chosen: [true, 0] };
+    const asked = [];
+    for (const [id, [complete, naturalWidth]] of Object.entries(state)) {
+      const img = doc.getElementById(id), set = img.setAttribute.bind(img);
+      Object.defineProperties(img, { complete: { value: complete }, naturalWidth: { value: naturalWidth } });
+      img.setAttribute = (k, v) => { asked.push([id, k, v]); set(k, v); };
+    }
+    const put = vi.spyOn(doc.querySelector("picture"), "append");
+    const win = makeWin();
+    initPictures(doc, win);
+    expect(asked).toEqual([]);
+    win.dispatchEvent(new Event("online"));
+    expect(asked).toEqual([["failed", "src", "/a.png"]]);
+    expect(put.mock.calls).toEqual([[doc.getElementById("chosen")]]);
+  });
+});
+
 describe("init", () => {
   it("is safe on an empty page", () => {
     const r = init(makeDoc(), makeWin({ matchMedia: media({}) }));
     expect(Object.keys(r).sort()).toEqual(
-      ["cards", "countUp", "nav", "offscreen", "slide", "spotlight", "terrain", "timeline"],
+      ["cards", "countUp", "nav", "offscreen", "pictures", "slide", "spotlight", "terrain", "timeline"],
     );
     expect(typeof r.nav).toBe("function");
     expect(r.slide).toEqual([]);
@@ -807,6 +827,52 @@ describe("initTerrain", () => {
     const { root } = initTerrain(doc, win, () => Promise.resolve({ start: () => { throw new Error("y"); } }));
     await settle();
     expect(root.dataset.terrainReason).toBe("error");
+  });
+
+  it("tries again when the connection is back, once per failure and without the first frame", async () => {
+    const doc = makeDoc(html), root_ = doc.documentElement.dataset;
+    setReady(doc, "complete");
+    const drop = vi.fn(), start = vi.fn()
+      .mockImplementationOnce(() => Promise.reject(new TypeError("Failed to fetch")))
+      .mockImplementationOnce(() => Promise.reject(new TypeError("Failed to fetch")))
+      .mockImplementationOnce(async () => { root_.world = "live"; });
+    const load = vi.fn(() => Promise.resolve({ start, drop }));
+    const win = makeWin({ MutationObserver: FakeMO, requestIdleCallback: (cb) => cb() });
+    initTerrain(doc, win, load);
+    await settle();
+    for (const n of [1, 2]) {
+      expect([root_.world, root_.worldReason]).toEqual(["static", "error"]);
+      expect([start.mock.calls.length, drop.mock.calls.length]).toEqual([n, n]);
+      win.dispatchEvent(new Event("online"));
+      await settle();
+    }
+    expect(root_.world).toBe("live");
+    win.dispatchEvent(new Event("online"));
+    await settle();
+    expect([start.mock.calls.length, drop.mock.calls.length]).toEqual([3, 2]);
+  });
+
+  it.each([["live", "error"], ["static", "reduced-motion"]])("leaves a page alone that is %s (%s) by the time the connection is back", async (world, worldReason) => {
+    const doc = makeDoc(html);
+    setReady(doc, "complete");
+    const load = vi.fn(() => Promise.reject(new TypeError("Failed to fetch")));
+    const win = makeWin({ MutationObserver: FakeMO, requestIdleCallback: (cb) => cb() });
+    initTerrain(doc, win, load);
+    await settle();
+    Object.assign(doc.documentElement.dataset, { world, worldReason });
+    win.dispatchEvent(new Event("online"));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the frame of a scene that is live when its start fails late", async () => {
+    const doc = makeDoc(html), drop = vi.fn();
+    setReady(doc, "complete");
+    const start = async () => { doc.documentElement.dataset.world = "live"; throw new Error("late"); };
+    initTerrain(doc, makeWin({ MutationObserver: FakeMO, requestIdleCallback: (cb) => cb() }), async () => ({ start, drop }));
+    await settle();
+    expect(drop).not.toHaveBeenCalled();
+    expect(doc.documentElement.dataset.world).toBe("live");
   });
 
   it("lets go of the scene with its frame when the page is kept, and starts a new one when it is shown again", async () => {

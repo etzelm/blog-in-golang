@@ -36,6 +36,20 @@ test.describe("contact form", () => {
     expect(posts).toEqual([]);
   });
 
+  test("a wrong field is marked for screen readers as it is for the eye, and unmarked when it is right", async ({ page }) => {
+    await page.goto("/contact");
+    const marked = () => page.locator("#contactForm [aria-invalid=true]").evaluateAll((els) => els.map((e) => e.name));
+    expect(await marked()).toEqual([]);
+    await page.locator("#cEmail").fill("not-an-email");
+    await page.locator("#cMessage").focus();
+    await expect(page.locator("#cEmail-error")).toBeVisible();
+    expect(await marked()).toEqual(["email"]);
+    await page.locator("#submit").click();
+    expect(await marked()).toEqual(["name", "email", "message", "number", "robot"]);
+    await fill(page, { number: await sum(page) });
+    expect(await marked()).toEqual([]);
+  });
+
   test("a name is taken as its owner writes it, and markup is not", async ({ page }) => {
     const posts = [];
     page.on("request", (r) => r.method() === "POST" && posts.push(r.url()));

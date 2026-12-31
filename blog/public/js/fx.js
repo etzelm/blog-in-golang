@@ -314,25 +314,48 @@ export function initTerrain(doc, win, load = (src) => frameLoad(doc, src)) {
   // hold on to m, the scene that is gone
   const rest = () => startOnShow(root, win, run);
   const watch = (seen) => longTasks(win, seen);
-  const run = () => load(root.dataset.terrainSrc).then((m) => m.start(root, win, {
+  const { dataset } = doc.documentElement;
+  const run = () => load(root.dataset.terrainSrc).then((m) => Promise.resolve(m.start(root, win, {
     rest: () => {
       m.drop();
       rest();
     },
     longTasks: watch,
+  })).catch((e) => {
+    // a scene that never came up leaves no frame behind
+    if (dataset.world !== "live") m.drop();
+    throw e;
   }));
   const go = () => run().catch(() => {
     root.dataset.terrain = "static";
     root.dataset.terrainReason = "error";
-    if (doc.documentElement.dataset.world !== "live") {
-      doc.documentElement.dataset.world = "static";
-      doc.documentElement.dataset.worldReason = "error";
-    }
+    if (dataset.world === "live") return;
+    dataset.world = "static";
+    dataset.worldReason = "error";
+    // what failed may have been the connection: once it is back, try again,
+    // unless the page has got its scene another way or decided against it
+    win.addEventListener("online", () => { if (dataset.world === "static" && dataset.worldReason === "error") go(); }, { once: true });
   });
   const idle = () => (win.requestIdleCallback ? win.requestIdleCallback(go, { timeout: 2000 }) : win.setTimeout(go, 200));
   if (doc.readyState === "complete") idle();
   else win.addEventListener("load", idle, { once: true });
   return { root, observer: mo };
+}
+
+/* ---------- pictures: ask again when the connection is back ---------- */
+// A browser does not ask again for a picture that failed: it stays broken until
+// the page is loaded anew.
+export function initPictures(doc, win) {
+  const again = () => doc.querySelectorAll("img").forEach((img) => {
+    if (!img.complete || img.naturalWidth) return;
+    const src = img.getAttribute("src");
+    // in a <picture> an image can do without an address of its own; put in
+    // place again, it chooses one anew
+    if (src === null) img.parentNode.append(img);
+    else img.setAttribute("src", src);
+  });
+  win.addEventListener("online", again);
+  return again;
 }
 
 /* ---------- boot ---------- */
@@ -359,6 +382,7 @@ export function init(doc, win) {
     spotlight: g("spotlight", () => initSpotlight(doc, win)),
     cards: g("cards", () => initCardTransitions(doc, win)),
     terrain: g("terrain", () => initTerrain(doc, win)),
+    pictures: g("pictures", () => initPictures(doc, win)),
   };
 }
 
