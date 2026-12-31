@@ -289,15 +289,17 @@ How it is drawn (blog/public/js/terrain/moon.js, shaders.js skyFS):
 
 | Data | Name and URL | Fetched | SHA-256 |
 | --- | --- | --- | --- |
-| Lakes and reservoirs | USGS National Hydrography Dataset, map service https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer, layer 12 (Waterbody, large scale): `where=FTYPE IN (390,436) AND AREASQKM>=0.05`, envelope 122.40 to 120.95 W, 43.70 to 44.45 N, `outSR=4326`, `maxAllowableOffset=0.0002`; 117 features, 122162 bytes | 2026-12-27 | 0f00aea59117c227840af80e4822773de1f2e14b7b87c01110d05be9596d52ad |
-| Rivers | same service, layer 6 (Flowline, large scale): `where=FTYPE IN (460,558) AND GNIS_NAME IN ('Deschutes River','Little Deschutes River','Tumalo Creek','Whychus Creek','Paulina Creek','Metolius River','McKenzie River')`, same envelope and settings; 508 features, 164187 bytes | 2026-12-27 | 396cef5d1904be3723de7aadf35df9eb0a01aa5081c5f2182c5a0cb62ec79704 |
+| Lakes and reservoirs | USGS National Hydrography Dataset, map service https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer, layer 12 (Waterbody, large scale): `where=FTYPE IN (390,436) AND AREASQKM>=0.05`, envelope 122.40 to 120.95 W, 43.70 to 44.45 N, `outSR=4326`, `maxAllowableOffset=0.00005`; 117 features, 267733 bytes | 2026-12-31 | 9ec63577b60193258f1276d61bb936732325ba573600659ce47a5372ae813bce |
+| Rivers | same service, layer 6 (Flowline, large scale): `where=FTYPE IN (460,558) AND GNIS_NAME IN ('Deschutes River','Little Deschutes River','Tumalo Creek','Whychus Creek','Paulina Creek','Metolius River','McKenzie River')`, same envelope and settings; 508 features, 265333 bytes | 2026-12-31 | d70eb2e85b501816c33b01ae6628df5c18f1b1775fe1f534e9797892f9d0b645 |
 
 The full query URLs are in blog/dev/terrain/water_fetch.go (WaterQueries). The answers were
 pulled once with `go run ./dev/cmd/water -fetch <dir>` (User-Agent names this repository).
 A first pass the same day asked for stream type 460 only and missed the wide stretches of the
 Deschutes, Little Deschutes and Metolius, which NHD draws as areas with a type 558 centre
-line; the second pass above adds type 558. Lakes came back identical both times. No other
-request was made.
+line; the second pass above adds type 558. Lakes came back identical both times. On
+2026-12-31 both layers were pulled once more with `maxAllowableOffset=0.00005` (about 5 m
+where it was about 20 m), because the coarser answer cut shores into long straight sides.
+No other request was made.
 
 Licence: USGS-authored data are in the public domain in the United States
 (https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits, read
@@ -306,12 +308,12 @@ Licence: USGS-authored data are in the public domain in the United States
 Modifications and build (`go run ./dev/cmd/water -src <dir> -out public/terrain/water.bin`):
 
 * Projected to the grids' local plane, cut to the wide grid (terrain-wide.bin), outlines
-  simplified to about 30 m (Douglas-Peucker; the tolerance is halved where 30 m would make
+  simplified to about 20 m (Douglas-Peucker; the tolerance is halved where 20 m would make
   an outline cross itself). Islands of 2000 m2 or more are kept as holes.
 * Lakes: 117 kept (100 named). The surface height is not taken from NHD (its ELEVATION field
   is empty for most lakes). It is the lowest cell of our own terrain grid inside the lake:
   the 30 m core grid (terrain-core-fine.bin) where it covers the whole lake (22 lakes), else
-  the 250 m wide grid (89), else, for 6 lakes too small to hold a cell centre, the lowest
+  the 250 m wide grid (90), else, for 5 lakes too small to hold a cell centre, the lowest
   bilinear sample along the outline. The 3DEP grids are hydro-flattened, so a lake's cells
   share one height. Checked against the nine lakes that do carry an NHD elevation: Waldo
   Lake 1651 m (NHD 5414 ft, 1650 m), Big Lake 1417 m (4644 ft, 1416 m), Clear Lake 921 m
@@ -320,14 +322,14 @@ Modifications and build (`go run ./dev/cmd/water -src <dir> -out public/terrain/
   value, as their levels vary. Wickiup Reservoir, Waldo Lake and Hills Creek Lake cross the
   south edge of the box and are cut there.
 * Lakes are triangulated (ear clipping with the islands joined by bridges). Sparks Lake's
-  outline crosses itself in the source as thinned by the service, so its triangles overlap
-  by about 4% of its area; at the scene's scale this is not visible.
+  outline crossed itself in the coarser answer of 2026-12-27 (4% overlap); in this one its
+  triangles cover its area exactly.
 * Rivers: the seven named rivers, without the stretches inside lakes, cut to the box and
-  simplified to about 30 m: 341 lines, 2208 points. The browser drapes them on the finest
+  simplified to about 20 m: 344 lines, 2798 points. The browser drapes them on the finest
   terrain grid loaded.
 * Stored as WTR1 (described in blog/dev/terrain/water.go EncodeWater): positions in 2 m
-  steps, lake surfaces in whole metres, 36241 bytes (25503 gzipped), SHA-256
-  bfc8a78c003fe101d5e348b232ec33cd251a9339f1bd1a026ff1420def261d5c. Derived data: the
+  steps, lake surfaces in whole metres, 47181 bytes (33496 gzipped), SHA-256
+  a659dc681022219f105083c0ce6c6e65c8b24165839e92cd6d04db7171434e39. Derived data: the
   outlines are simplified and the heights are ours, not surveyed values.
 * The stills in stills/ (dark and light, all 28 .avif files) were rendered again on
   2026-12-27 with the lakes and rivers drawn by the same asset and code

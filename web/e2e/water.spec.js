@@ -30,7 +30,7 @@ test("@desktop-only the lakes and rivers load once, after the scene is live, and
   page.on("request", (r) => { if (/water\.bin/.test(r.url())) asked.push(r.url()); });
   if ((await open(page)) !== "live") return expect(await page.evaluate(() => document.documentElement.dataset.worldReason)).toBeTruthy();
   await expect(page.locator("html")).toHaveAttribute("data-world-lakes", "117", { timeout: 30_000 });
-  await expect(page.locator("html")).toHaveAttribute("data-world-rivers", "341");
+  await expect(page.locator("html")).toHaveAttribute("data-world-rivers", "344");
   expect(asked).toHaveLength(1);
   expect(asked[0]).toMatch(/\/public\/terrain\/water\.bin\?v=[0-9a-f]{10}$/);
   expect(new URL(asked[0]).origin).toBe(new URL(page.url()).origin);

@@ -324,7 +324,7 @@ func TestWaterQueries(t *testing.T) {
 			t.Errorf("rivers where lacks %s: %s", n, w)
 		}
 	}
-	if !strings.HasPrefix(w, "FTYPE IN (460,558) AND ") || l.Query().Get("outSR") != "4326" || l.Query().Get("geometry") != "-122.4,43.7,-120.95,44.45" || l.Query().Get("maxAllowableOffset") != "0.0002" {
+	if !strings.HasPrefix(w, "FTYPE IN (460,558) AND ") || l.Query().Get("outSR") != "4326" || l.Query().Get("geometry") != "-122.4,43.7,-120.95,44.45" || l.Query().Get("maxAllowableOffset") != "5e-05" {
 		t.Errorf("query %s", qs[0].URL)
 	}
 }
