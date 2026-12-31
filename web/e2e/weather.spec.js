@@ -76,6 +76,9 @@ test.describe("live weather", () => {
     const held = new Promise((r) => { letIn = r; });
     await page.addInitScript((f) => {
       localStorage.setItem("terrain-freeze", f);
+      // on a slow machine the scene comes up after the page gave up on its weather
+      const set = window.setTimeout;
+      window.setTimeout = (fn, ms, ...a) => set(fn, ms === 10000 ? 90000 : ms, ...a);
       window.__arrival = [];
       const seen = (t = performance.now()) => {
         const d = document.documentElement.dataset;

@@ -151,15 +151,22 @@ describe("live weather in the world", () => {
       t.win.setTimeout = (f, ms) => (ms === SKY_WAIT_MS ? late.push(f) : set(f, ms));
       const w = await start(t.root, t.win, t.past.load);
       for (let i = 0; i < 30 && !t.requests.some((r) => r[0] === "/api/weather"); i++) { t.run(2); await flush(t); }
-      return { ...t, w, late };
+      return { ...t, w, st: w.state, late };
     };
     let answer;
     const t = await go(() => new Promise((r) => { answer = r; }));
     expect([ds(t).world, t.late.length]).toEqual([undefined, 1]);
+    const img = t.root.querySelector(".still img") || t.root.appendChild(Object.assign(t.doc.createElement("div"), { className: "still" })).appendChild(t.doc.createElement("img"));
+    Object.defineProperties(img, { naturalWidth: { value: 1600 }, naturalHeight: { value: 900 } });
+    img.getBoundingClientRect = () => ({ left: 0, top: 0, width: t.st.w, height: t.st.h });
     answer(ok());
     await flush(t);
+    // its mountains move onto the scene's on the way
+    expect(img.style.transform).toMatch(/^translate\(.+px, .+px\) scale\(.+\)$/);
     expect([ds(t).world, ds(t).worldWx, t.doc.querySelector(".world-was")]).toEqual(["live", "live", null]);
     t.w.stop("test");
+    // and the picture is itself again when the scene is gone (lost card, back button)
+    expect([ds(t).world, img.style.transform, img.style.transition]).toEqual(["static", "", ""]);
     // no answer: the clear sky of the hour after a moment, and once only
     const slow = await go(() => new Promise(() => {}));
     slow.late[0]();

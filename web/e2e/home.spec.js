@@ -51,6 +51,22 @@ test.describe("home (résumé)", () => {
     }
   });
 
+  test("the card is never empty: its words are there from the first frame", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => {
+      window.__least = 1;
+      const look = () => {
+        document.querySelectorAll(".hero .rise").forEach((el) => { window.__least = Math.min(window.__least, Number(getComputedStyle(el).opacity)); });
+        if (performance.now() < 1200) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await page.goto("/");
+    await page.waitForTimeout(1300);
+    expect(await page.locator(".hero .rise").count()).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.__least)).toBe(1);
+  });
+
   test("no scrap of a skyline stands between a still and the card below it", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");

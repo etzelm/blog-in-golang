@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { themeK, isSoftwareGL, freezeOf, frameMsOf, pausedPref, anchorsFrom, compose, frameDrop, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
+import { glide, themeK, isSoftwareGL, freezeOf, frameMsOf, pausedPref, anchorsFrom, compose, frameDrop, SNOW_KM, TAKEOVER_MS, FREEZE_TIMES, clampShift, inkFor } from "../../../blog/public/js/terrain/world.js";
 import { sectionShots, climbShot, EXAG } from "../../../blog/public/js/terrain/shots.js";
 import { project } from "../../../blog/public/js/terrain/mat.js";
 import { readFileSync } from "node:fs";
@@ -49,6 +49,21 @@ describe("pure helpers", () => {
     ];
     const a = anchorsFrom(items, shots, climb, 800);
     expect(a.map((x) => [x.y, x.shot.n])).toEqual([[0, "hero"], [1000 + 140, "about"], [2000 + 35, "c0"], [3000 + 280, "c1"]]);
+  });
+
+  it("lays the still over the scene, summit on summit, unless they are far apart", () => {
+    const size = { w: 1600, h: 900 }, box = { left: 0, top: 60, width: 1440, height: 840 };
+    const on = (tr, [x, y], k = Math.max(1440 / 1600, 840 / 900)) => {
+      const [, tx, ty, s] = /translate\((.+)px, (.+)px\) scale\((.+)\)/.exec(tr).map(Number);
+      return [box.left + tx + s * (720 + (x - 0.5) * 1600 * k), box.top + ty + s * (420 + (y - 0.5) * 900 * k)];
+    };
+    const tr = glide(box, size, { x: 90, y: 600 }, { x: 1180, y: 596 });
+    expect(on(tr, [0.155, 0.707]).map(Math.round)).toEqual([90, 600]);
+    expect(on(tr, [0.8, 0.703]).map(Math.round)).toEqual([1180, 596]);
+    // a phone's picture has its own places for them
+    expect(glide({ left: 0, top: 0, width: 390, height: 700 }, { w: 720, h: 1280 }, { x: 35, y: 560 }, { x: 338, y: 560 })).toMatch(/scale\((1\.0|0\.99)/);
+    expect(glide(box, size, { x: 90, y: 600 }, { x: 400, y: 600 })).toBe("");
+    expect(glide(box, size, { x: 90, y: 60 }, { x: 1180, y: 60 })).toBe("");
   });
 
   describe("compose", () => {

@@ -152,4 +152,17 @@ describe("clouds as volumes in the world", () => {
     expect(none.asked.length).toBeGreaterThan(0);
     expect(shaded(none)).toBe(0);
   });
+  // names and rings hung over grey cloud where no mountain was to be seen
+  it("names no summit that the clouds hide", async () => {
+    const near = (t) => t.doc.querySelectorAll(".peak.is-near").length;
+    const open = await boot({ grid: { low: [6, 7, 5] } });
+    await vi.waitFor(async () => { await open.go(1); expect(open.root.dataset.worldCloudVolumes).toBe("live"); });
+    await open.go(2);
+    expect(near(open)).toBeGreaterThan(0);
+    const shut = await boot({ grid: { low: [1.3, 7, 60] } });
+    await vi.waitFor(async () => { await shut.go(1); expect(shut.root.dataset.worldCloudVolumes).toBe("live"); });
+    await shut.go(2);
+    expect(near(shut)).toBe(0);
+    for (const t of [open, shut]) t.w.stop("test");
+  });
 });

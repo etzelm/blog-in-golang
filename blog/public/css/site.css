@@ -898,6 +898,7 @@ html:not([data-world="live"]) .hero.has-world .still { display: block; }
 /* the handover: the scene is whole from its first frame, and the still on top of
    it fades out, so the bare page never shows between the two. A browser that
    cannot hold the still back (display ... allow-discrete) cuts straight over */
+[data-world="live"] .hero.has-world .still { background: none; }
 [data-world="live"] .still { opacity: 0; transition: opacity 500ms var(--ease), display 500ms allow-discrete; }
 /* the sky of the hero's still at the name, by day and by night: there before the
    picture is, so that the page never opens dark by day (theme-init.js) */
@@ -909,8 +910,8 @@ html[data-still="dark"] { --still-sky: #101014; }
    the sky the scene shows a moment later (the still's skyline is at 82%) */
 html[data-dusk] .hero.has-world .still::after { content: ""; position: absolute; inset: 0; opacity: var(--dusk); mix-blend-mode: screen; background: linear-gradient(#18222f, #38404a 50%, #645a48 74%, #2a1c1e 82%, #100a10); }
 html[data-dusk="am"] .hero.has-world .still::after { background: linear-gradient(#3a4455, #34465a 50%, #32486a 74%, #1c2c44 82%, #182030); }
-html[data-dusk][data-still="light"] .hero.has-world .still::after { mix-blend-mode: multiply; background: linear-gradient(#98a5b4, #c0b8a8 50%, #ffcf92 78%, #625860 84%, #45404c); }
-html[data-dusk="am"][data-still="light"] .hero.has-world .still::after { background: linear-gradient(#b0bcd8, #ccc4d4 50%, #f0d4d0 78%, #8c8ca4 84%, #74748c); }
+html[data-dusk][data-still="light"] .hero.has-world .still::after { mix-blend-mode: multiply; background: linear-gradient(#98a5b4, #c0b8a8 50%, #f0c08e 69%, #b8a0a0 76%, #6e6470 83%, #45404c); }
+html[data-dusk="am"][data-still="light"] .hero.has-world .still::after { background: linear-gradient(#b0bcd8, #ccc4d4 50%, #ecd0ce 69%, #b8b4c4 76%, #8c8ca4 83%, #74748c); }
 html:not([data-world="live"]) .route-strip { display: none; }
 html[data-world-resting]:not([data-world="live"]) .route-strip { display: block; visibility: hidden; }
 /* without the live scene each gap holds a picture of its own: they fade into the
@@ -1066,7 +1067,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 }
 
 /* ---------- motion: few, short, one easing ---------- */
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+/* no fade: until it was in, the card stood empty on the first picture */
+@keyframes rise { from { transform: translateY(12px); } }
 @keyframes draw-y { from { clip-path: inset(0 0 100% 0); } }
 @keyframes beam { 0% { opacity: 0; transform: translateY(-9rem); } 8% { opacity: 0.5; } 70% { opacity: 0.5; } 100% { opacity: 0; transform: translateY(100vh); } }
 @media (prefers-reduced-motion: no-preference) {
