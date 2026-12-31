@@ -537,9 +537,9 @@ test.describe("live world", () => {
             .poll(
               async () => {
                 await page.evaluate((v) => scrollBy(0, v % 2 ? 1 : -1), k++);
-                return got.some((g) => /terrain-core/.test(g.url));
+                return got.some((g) => /terrain-core/.test(g.url)) && (small || got.some((g) => /terrain-town/.test(g.url)));
               },
-              { timeout: 15_000, message: "the core grid is requested" },
+              { timeout: 15_000, message: "the finer grids are requested" },
             )
             .toBe(true);
         }
@@ -555,7 +555,7 @@ test.describe("live world", () => {
           return;
         }
         const bins = files.filter((f) => f.endsWith(".bin")).sort();
-        expect(bins).toEqual(small ? ["terrain-core-small.bin", "terrain-wide-small.bin"] : ["terrain-core.bin", "terrain-wide.bin"]);
+        expect(bins).toEqual(small ? ["terrain-core-small.bin", "terrain-wide-small.bin"] : ["terrain-core.bin", "terrain-town.bin", "terrain-wide.bin"]);
         expect(files).toContain("peaks.json");
       });
     }
@@ -728,6 +728,8 @@ async function contrastRun(page, testInfo, theme, live) {
   await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
   let s = { world: "static", reason: "reduced-motion" };
   if (live) {
+    // the lowest quality has the same panels and draws faster
+    await page.addInitScript(() => localStorage.setItem("terrain-quality", "low"));
     await freezeAt(page, 1);
     await page.goto("/");
     s = await worldState(page);
