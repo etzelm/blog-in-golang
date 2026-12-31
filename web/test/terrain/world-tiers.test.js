@@ -234,17 +234,17 @@ describe("the quality control", () => {
     const t = await boot();
     const btn = t.doc.querySelector("[data-world-quality]");
     expect(btn.hidden).toBe(false);
-    expect([btn.textContent, btn.getAttribute("aria-label")]).toEqual(["Auto", "Rendering quality: Auto"]);
+    expect([btn.textContent, btn.getAttribute("aria-label")]).toEqual(["Quality: Auto", "Rendering quality: Auto"]);
     btn.click();
     expect(t.store["terrain-quality"]).toBe("low");
-    expect([btn.textContent, btn.getAttribute("aria-label")]).toEqual(["Low", "Rendering quality: Low"]);
+    expect([btn.textContent, btn.getAttribute("aria-label")]).toEqual(["Quality: Low", "Rendering quality: Low"]);
     expect(tierOf(t)).toEqual(["1", "choice-low"]);
     expect(t.doc.querySelector("canvas").width).toBe(1280);
     // a choice is not kept as this session's measurement
     expect(stored(t)).toBeNull();
     btn.click();
     expect(t.store["terrain-quality"]).toBe("high");
-    expect(btn.textContent).toBe("High");
+    expect(btn.textContent).toBe("Quality: High");
     expect(tierOf(t)).toEqual(["3", "choice-high"]);
     expect(t.doc.querySelector("canvas").width).toBe(2560);
     // back to Auto: tier 2 until the next visit measures again

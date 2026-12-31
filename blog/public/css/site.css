@@ -816,20 +816,20 @@ textarea.input { min-height: 9rem; resize: vertical; line-height: 1.55; }
 /* weather over the scene clock, always on their own rows above the buttons */
 .world-ui > .world-readouts { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
 [data-world="live"] .world-ui { display: flex; }
-.world-hud { margin: 0; font: 400 0.6875rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
+.world-hud { margin: 0; font: 400 0.75rem/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; white-space: nowrap; }
 /* the scene clock */
-.world-time { max-width: 100%; margin: 0; font: 400 0.6875rem/1.35 var(--font-mono); letter-spacing: 0.01em; text-align: right; text-transform: uppercase; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.33rem 0.55rem; }
+.world-time { max-width: 100%; margin: 0; font: 400 0.8125rem/1.35 var(--font-mono); letter-spacing: 0.01em; text-align: right; text-transform: uppercase; color: var(--text); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.33rem 0.55rem; }
 .world-time:empty { display: none; }
 /* live weather readout (measured values and their sources) */
-.world-wx { max-width: 100%; margin: 0; font: 400 0.6875rem/1.5 var(--font-mono); letter-spacing: 0.04em; text-align: right; white-space: pre-line; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.4rem 0.55rem; }
+.world-wx { max-width: 100%; margin: 0; font: 400 0.8125rem/1.5 var(--font-mono); letter-spacing: 0.04em; text-align: right; white-space: pre-line; color: var(--text); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.4rem 0.55rem; }
 .world-wx[hidden] { display: none; }
 .world-wx .wx-line { display: block; }
 .world-ui .btn { min-height: 2.75rem; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 /* what is live over Bend, in one quiet line; a press says where a reading comes
    from. In explore the full readout takes its place */
-.world-now { max-width: 100%; font: 400 0.6875rem/1.5 var(--font-mono); letter-spacing: 0.02em; text-align: right; color: var(--text-2); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 0.55rem; }
+.world-now { max-width: 100%; font: 400 0.8125rem/1.5 var(--font-mono); letter-spacing: 0.02em; text-align: right; color: var(--text); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 0.55rem; }
 .now-line { margin: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 0.75rem; }
-.now-place { padding: 0.3rem 0; color: var(--muted); }
+.now-place { padding: 0.3rem 0; color: var(--text-2); }
 .now-line button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0.3rem 0; cursor: pointer; text-decoration: underline dotted transparent; text-underline-offset: 3px; }
 .now-line button:hover, .now-line button[aria-expanded="true"] { color: var(--heading); text-decoration-color: currentColor; }
 .now-line.is-short [data-reading="extra"], .now-line.is-shortest .now-more { display: none; }
@@ -1031,8 +1031,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 @media (min-width: 75em) and (max-height: 860px) {
   html:not([data-explore="1"]) :is(.world-wx .wx-src, .world-readouts:has(.world-now:not([hidden])) .world-time) { display: none; }
 }
-/* beside the panels the four buttons fit one row */
-@media (min-width: 75em) { .world-buttons .btn { padding-inline: 0.6rem; } }
+/* beside the panels the four buttons fit one row, Quality: Auto and all */
+@media (min-width: 75em) { .world-buttons { gap: 0.375rem; } .world-buttons .btn { padding-inline: 0.5rem; font-size: 0.8125rem; } }
 /* low laptop windows: beside the hero card there is room for the readings and
    the buttons; the rest shows in explore */
 @media (min-width: 75em) and (min-height: 500.02px) and (max-height: 767.98px) {

@@ -132,7 +132,7 @@ async function visit(time, { tier = 3, press = false, early = false } = {}) {
   await rest();
   if (press) {
     const btn = t.doc.querySelector("[data-world-quality]");
-    while (btn.textContent !== "High") btn.click();
+    while (btn.textContent !== "Quality: High") btn.click();
     await rest();
     if (early) come();
     await rest();

@@ -1576,7 +1576,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   if (qualityBtn) {
     const label = { auto: "Auto", low: "Low", high: "High" };
     const show = (q) => {
-      qualityBtn.textContent = label[q];
+      qualityBtn.textContent = "Quality: " + label[q];
       qualityBtn.setAttribute("aria-label", "Rendering quality: " + label[q]);
     };
     qualityBtn.hidden = false;
