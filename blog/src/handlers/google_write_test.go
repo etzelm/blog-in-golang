@@ -481,7 +481,7 @@ func TestUploadWriteChecks(t *testing.T) {
 		require.Len(t, f.puts, 1)
 		key := f.puts[0].key
 		assert.Regexp(t, regexp.MustCompile(`^media/agent@example\.com/[0-9a-f]{32}\.png$`), key)
-		assert.Equal(t, "https://realtor-site-images.s3-us-west-1.amazonaws.com/"+key, resp["url"])
+		assert.Equal(t, "https://files.mitchelletzel.com/"+key, resp["url"])
 		assert.Equal(t, "image/png", f.puts[0].contentType)
 		assert.Equal(t, pngBytes, f.puts[0].body, "whole file is sent")
 		assert.NotContains(t, key, "..")

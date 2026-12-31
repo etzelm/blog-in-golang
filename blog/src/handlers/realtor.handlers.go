@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
@@ -71,7 +72,12 @@ const (
 	maxImageBytes = 10 << 20
 	// multipartOverhead leaves room for the form framing around the file.
 	multipartOverhead = 1 << 20
-	imageURLBase      = "https://realtor-site-images.s3-us-west-1.amazonaws.com/"
+	// imageBucket holds uploaded photos. files.mitchelletzel.com is the
+	// CloudFront address in front of it; the stored listing photos are all
+	// read from there. (The old address, bucket realtor-site-images, no
+	// longer exists.)
+	imageBucket  = "blog-in-golang"
+	imageURLBase = "https://files.mitchelletzel.com/"
 )
 
 var mlsPattern = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
@@ -83,10 +89,13 @@ var putImage = func(ctx context.Context, key, contentType string, body io.Reader
 		return err
 	}
 	_, err = svc.PutObject(ctx, &s3.PutObjectInput{
-		Bucket:      aws.String("blog-in-golang"),
+		Bucket:      aws.String(imageBucket),
 		Key:         aws.String(key),
 		Body:        body,
 		ContentType: aws.String(contentType),
+		// Objects in this bucket are private unless they say otherwise
+		// (the résumé PDF needed the same, commit 134167b1).
+		ACL: s3types.ObjectCannedACLPublicRead,
 	})
 	return err
 }
