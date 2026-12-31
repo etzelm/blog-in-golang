@@ -5,7 +5,7 @@ import { project } from "../../../blog/public/js/terrain/mat.js";
 import { readFileSync } from "node:fs";
 import { bin } from "./data.js";
 import { build, fakePast, withPast, BARE, PEAKS, MARKUP, start } from "./harness.js";
-import { paceMs, WIND } from "../../../blog/public/js/terrain/anim.js";
+import { paceMs, WIND, TICK_LATE_MS } from "../../../blog/public/js/terrain/anim.js";
 const { readableInk } = await import("../../../blog/public/js/terrain/world.js");
 
 afterEach(() => vi.restoreAllMocks());
@@ -1302,6 +1302,8 @@ describe("animation", () => {
   });
 
   it("runs on a frame budget: the pace of the wind in use, a slow tick when idle or unfocused, nothing when hidden or paused", async () => {
+    // 1:04:30 PM in Bend: the drift of the day's cloud shadows sets the pace
+    vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 11, 31, 21, 4, 30));
     const t = await boot({ html: ANIM });
     warm(t);
     t.run(600);
@@ -1313,12 +1315,13 @@ describe("animation", () => {
     // the drawn drift alone, at about 9 m/s
     expect(t.delays).toContain(paceMs(WIND));
     expect(Math.hypot(...t.calls("uniform2fv").filter((c) => c[1].name === "uDrift").pop()[2])).toBeGreaterThan(0);
-    // twenty seconds without input
+    // twenty seconds without input: nothing until the clock's next minute
     t.at.now += 21000;
     t.delays.length = 0;
     t.run(2);
     expect(t.root.dataset.worldAnim).toBe("slow");
-    expect(t.delays).toContain(4 * paceMs(WIND));
+    expect(t.delays).toContain(30000 + TICK_LATE_MS);
+    expect(t.delays).not.toContain(paceMs(WIND));
     t.fire("blur", { type: "blur" });
     t.run(1);
     expect(t.st.focused).toBe(false);

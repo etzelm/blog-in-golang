@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build, fakePast, MARKUP, start } from "./harness.js";
+import { paceMs, WIND, STILL_MS, TICK_LATE_MS } from "../../../blog/public/js/terrain/anim.js";
 
 // What a frame does not do again when nothing it depends on has changed: read
-// the page's layout, or make the light.
+// the page's layout, make the light, or draw at all for a page nobody looks at.
 
 afterEach(() => vi.restoreAllMocks());
 
 const ANIM = MARKUP.replace('data-world-animate="0"', 'data-world-animate="1"').replace('<h1 class="hero-title">Hi</h1>', '<h1 class="hero-title">Hi</h1><div class="hero-text">card</div>');
-// 1:04:30 PM in Bend
-const DAY = Date.UTC(2026, 11, 31, 21, 4, 30);
+// 1:04:30 PM and 12:04:30 AM in Bend
+const DAY = Date.UTC(2026, 11, 31, 21, 4, 30), NIGHT = Date.UTC(2027, 0, 1, 8, 4, 30);
 
 async function boot(o = {}) {
   const t = build(o);
@@ -80,5 +81,55 @@ describe("the light", () => {
     t.run(5);
     expect(t.st.skyL).toBe(sky);
     expect(t.st.lightL).not.toBe(light);
+  });
+});
+
+describe("the idle loop", () => {
+  it("rests at night without weather: its faint cloud shadows are not worth a frame", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(NIGHT);
+    const t = await boot({ html: ANIM });
+    warm(t);
+    t.run(600);
+    t.fire("focus", { type: "focus" });
+    t.fire("wheel", {});
+    t.delays.length = 0;
+    t.run(3);
+    expect(t.st.air).toBeNull();
+    expect(t.root.dataset.worldAnim).toBe("run");
+    expect(t.delays).toContain(STILL_MS);
+    expect(t.delays).not.toContain(paceMs(WIND));
+  });
+
+  it("waits for the clock's next minute when nobody looks, and gives that wait up for the pace once someone is back", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(DAY);
+    const minute = 30000 + TICK_LATE_MS;
+    const t = await boot({ html: ANIM, hold: minute });
+    warm(t);
+    t.run(600);
+    t.fire("focus", { type: "focus" });
+    t.at.now += 21000;
+    t.run(50);
+    expect(t.root.dataset.worldAnim).toBe("slow");
+    expect(t.timers.map((x) => x.ms)).toContain(minute);
+    // nothing else asked for: the loop is idle
+    expect(t.raf.cb).toBeNull();
+    // a frame meanwhile (a new size) keeps the minute's timer
+    const n = t.timers.length;
+    t.fire("resize");
+    t.run(50);
+    expect(t.timers.length).toBe(n);
+    expect(t.raf.cb).toBeNull();
+    // a key: the loop wakes, and the wind's pace takes the minute's place
+    const clear = vi.spyOn(t.win, "clearTimeout");
+    t.fire("keydown", {});
+    expect(t.raf.cb).not.toBeNull();
+    t.delays.length = 0;
+    t.run(10);
+    expect(clear).toHaveBeenCalled();
+    expect(t.root.dataset.worldAnim).toBe("run");
+    expect(t.delays).toContain(paceMs(WIND));
+    // the minute comes: one frame, the readout moves on
+    t.timers.find((x) => x.ms === minute).fn();
+    expect(t.raf.cb).not.toBeNull();
   });
 });

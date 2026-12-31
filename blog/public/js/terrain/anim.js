@@ -11,8 +11,12 @@ export const STILL_MS = 5000;
 export const WX_STEP_KM = 0.005;
 export const WX_FPS = 6;
 export const IDLE_MS = 20000;
-export const SLOW_K = 4;
-export const SLOW_MS = 10000;
+// nobody looking: no frame until something happens, or until the clock's next
+// minute, when the readout and the sun move on (TICK_LATE_MS past it, so that
+// the readout already shows the new minute)
+export const TICK_MS = 60000;
+export const TICK_LATE_MS = 200;
+export const tickIn = (ms) => TICK_MS - (ms % TICK_MS) + TICK_LATE_MS;
 
 // how often a picture nobody is moving is drawn again (ms). wind is what carries
 // the clouds, the fog or the rain in it (km/s east, north), or null without any
@@ -22,10 +26,10 @@ export function paceMs(wind) {
 }
 
 // how the loop runs: "stop" (draw on demand only), "slow" (nobody is looking:
-// a quarter of the pace) or "run" (a frame every s.pace ms)
+// only the clock's next minute, s.tick ms away) or "run" (a frame every s.pace ms)
 export function animPlan(s) {
   if (!s.enabled || s.paused || s.hidden || s.reducedMotion || s.saveData || s.weak) return { mode: "stop", every: 0 };
-  if (!s.focused || s.idleMs > IDLE_MS) return { mode: "slow", every: Math.min(SLOW_MS, SLOW_K * s.pace) };
+  if (!s.focused || s.idleMs > IDLE_MS) return { mode: "slow", every: s.tick };
   return { mode: "run", every: s.pace };
 }
 

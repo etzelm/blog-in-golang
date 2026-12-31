@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveSky, resolve, PRESETS, daylight, dirFrom } from "../../../blog/public/js/terrain/light.js";
-import { animPlan, bendDay0, readout, effects, angle, WIND, IDLE_MS, SLOW_MS, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
+import { animPlan, bendDay0, readout, effects, angle, WIND, IDLE_MS, STILL_MS } from "../../../blog/public/js/terrain/anim.js";
 import { skyState } from "../../../blog/public/js/terrain/astro.js";
 
 const utc = (s) => Date.parse(s + "Z");
@@ -57,11 +57,11 @@ describe("animation plan", () => {
     expect(animPlan(base)).toEqual({ mode: "run", every: 500 });
     expect(animPlan({ ...base, pace: STILL_MS })).toEqual({ mode: "run", every: 5000 });
   });
-  it("drops to a quarter of it without focus or after a while without input, ten seconds at most", () => {
-    expect(animPlan({ ...base, focused: false })).toEqual({ mode: "slow", every: 2000 });
-    expect(animPlan({ ...base, idleMs: IDLE_MS + 1, pace: STILL_MS })).toEqual({ mode: "slow", every: SLOW_MS });
+  it("waits for the clock's next minute without focus or after a while without input, whatever the pace", () => {
+    expect(animPlan({ ...base, focused: false, tick: 41000 })).toEqual({ mode: "slow", every: 41000 });
+    expect(animPlan({ ...base, idleMs: IDLE_MS + 1, pace: STILL_MS, tick: 41000 })).toEqual({ mode: "slow", every: 41000 });
     expect(animPlan({ ...base, idleMs: IDLE_MS }).mode).toBe("run");
-    expect([IDLE_MS, SLOW_MS]).toEqual([20000, 10000]);
+    expect(IDLE_MS).toBe(20000);
   });
   it("stops when off, paused, hidden, with reduced motion, Save-Data or on a weak device", () => {
     for (const k of ["paused", "hidden", "reducedMotion", "saveData", "weak"]) expect(animPlan({ ...base, [k]: true })).toEqual({ mode: "stop", every: 0 });

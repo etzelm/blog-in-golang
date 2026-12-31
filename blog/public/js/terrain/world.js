@@ -12,7 +12,7 @@ import { resolve, resolveSky, themeBlend, firstLight, dirFrom, PRESETS } from ".
 import { skyState, BEND } from "./astro.js";
 import { createAtmosphere, prepareSky, tinted } from "./sky.js";
 import { moonLight } from "./moon.js";
-import { animPlan, paceMs, same, due, moveScale, readout, effects, angle, WIND, SWEEP_MS, SWEEP_SLOW_MS, sweepFrom, sweepSkip, easeStart } from "./anim.js";
+import { animPlan, paceMs, tickIn, same, due, moveScale, readout, effects, angle, WIND, SWEEP_MS, SWEEP_SLOW_MS, sweepFrom, sweepSkip, easeStart } from "./anim.js";
 import { readings, renderReadings, fitReadings, pressReading, snowLineM } from "./readings.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
@@ -469,7 +469,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const st = { w: 0, h: 0, dpr: 1, anchors: [], items: [], gaps: [], shots, climb, before: null, skyAt: -1e9, placed: JSON.stringify([shots, climb, []]), lowSky: null, y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: [], skyKey: [], boxes: null, skyIn: [], skyL: null, lightIn: [], lightL: null, tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: [], skyKey: [], boxes: null, timerAt: 0, skyIn: [], skyL: null, lightIn: [], lightL: null, tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, built: false, night: "", starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
@@ -799,9 +799,10 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
-    // what the wind carries in this picture sets how often it is drawn again
+    // what the wind carries in this picture sets how often it is drawn again;
+    // without weather the night's faint cloud shadows are not worth a frame
     const wind = W && W.wind ? W.wind : WIND;
-    st.air = (W ? W.cover > 0 || W.fog > 0 || /radar|station/.test(W.precipSource) : L.cloud > 0) || inv ? wind : null;
+    st.air = (W ? W.cover > 0 || W.fog > 0 || /radar|station/.test(W.precipSource) : L.cloud > 0 && st.sky.dayK > 0) || inv ? wind : null;
     // how far it has carried it (km), so a new wind goes on from here
     const air = c.time - st.airAt;
     st.airAt = c.time;
@@ -1116,13 +1117,20 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // the animation loop: a frame every plan.every ms while it runs
   function schedule(spent, armed) {
     // terrain-freeze {"animate": true} keeps the camera pinned but lets the loop run (e2e)
-    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, pace: st.trip && (st.front || (st.aurora && st.aurora.reach)) ? RECORD_MS : paceMs(st.air) });
+    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, pace: st.trip && (st.front || (st.aurora && st.aurora.reach)) ? RECORD_MS : paceMs(st.air), tick: tickIn(wallNow()) });
     if (plan.mode !== st.plan) set("worldAnim", (st.plan = plan.mode));
-    if (!armed || st.raf || st.timer || plan.mode === "stop") return;
+    if (!armed || st.raf || plan.mode === "stop") return;
+    // a timer for a later frame (an idle page's next minute) gives way to a sooner one
+    const wait = Math.max(0, plan.every - spent), at = perf.now() + wait;
+    if (st.timer) {
+      if (st.timerAt <= at) return;
+      win.clearTimeout(st.timer);
+    }
+    st.timerAt = at;
     st.timer = win.setTimeout(() => {
       st.timer = 0;
       kick();
-    }, Math.max(0, plan.every - spent));
+    }, wait);
   }
 
   function loop(again = true) {
@@ -1235,7 +1243,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     kick();
   };
   // any input restarts the full frame rate; focus and blur pick the budget
-  const onInput = () => { st.touched = true; st.lastInput = perf.now(); settle(SETTLE_MS); };
+  const onInput = () => { st.touched = true; st.lastInput = perf.now(); settle(SETTLE_MS); if (st.plan === "slow") kick(); };
   const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
   const mo = new win.MutationObserver(() => {
     const k = themeK(doc);
