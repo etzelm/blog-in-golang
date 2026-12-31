@@ -1489,6 +1489,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // a lower tier drops the extra geometry and the big maps at once
     if (t < 2) clearForest();
     if (st.feed && t < 2) st.feed.stop();
+    else if (st.feed && st.feed.state() !== "live") askClouds();
     if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
       renderer.setFine(null);
       renderer.setRoute(ribbon(p3, ROUTE_W));
@@ -1764,7 +1765,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // applyWx never throws out: a snapshot the scene cannot use (or weather
   // programs that do not compile) turns weather off for this page view
   // the cloud grid: only where volumes are drawn, only for now
-  if (wxOn && root.dataset.worldVolumes !== "0") st.feed = createFeed({ win, renderer, later, ground: hAt, url: root.dataset.worldCloudsSrc || "/api/clouds", before: () => soften(), onChange: () => { set("worldCloudVolumes", st.feed.state()); applyWx(); kick(); } });
+  if (wxOn && root.dataset.worldVolumes !== "0") st.feed = createFeed({ win, renderer, later, ground: hAt, url: root.dataset.worldCloudsSrc || "/api/clouds", now: wallNow, again: askClouds, before: () => soften(), onChange: () => { set("worldCloudVolumes", st.feed.state()); applyWx(); kick(); } });
   function applyWx() {
     try {
       showWx();
@@ -1791,7 +1792,9 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // no copy yet and the request failed: unavailable (not "loading" forever)
     const past = st.trip && st.trip.snap;
     const snap = past || st.snap || (st.wxFailed ? WX_UNAVAILABLE : null);
-    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow(), solid: solidNow() ? st.feed.line(wallNow(), ago) : "" });
+    // in a valley's fog the volumes are not drawn, so the readout has the sheet's words
+    const foggy = () => inversionScene(snap, { enabled: root.dataset.worldInversion !== "0", mode: clockMode() }).sigma > 0;
+    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow(), solid: solidNow() && !foggy() ? st.feed.line(wallNow(), ago) : "" });
     const was = st.wx;
     st.wx = wx;
     // snow on the ground (data-world-snow="0" keeps the fixed line)
@@ -1910,6 +1913,12 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     return v;
   }
+  // the cloud grid, with every weather report and when the quality comes up. A
+  // reader who stopped at three pictures on the way has had this page's weight
+  // already: the sheet stays (home-weight.test.js)
+  function askClouds() {
+    if (st.feed && st.snap && st.visible && !st.lost && st.tier > 1 && doc.querySelectorAll(".vista[data-near]").length < 3) st.feed.ask();
+  }
   function wxFetch() {
     wxTimer = 0;
     if (!wxOn || st.wxBroken || st.lost || !st.visible) return;
@@ -1935,9 +1944,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
         st.snapAt = perf.now();
         st.wxFailed = false;
         applyWx();
-        // a reader who stopped at three pictures on the way has had this page's
-        // weight already: the sheet stays (home-weight.test.js)
-        if (st.feed && st.tier > 1 && doc.querySelectorAll(".vista[data-near]").length < 3) st.feed.ask();
+        askClouds();
         wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
       })
       .catch(() => {

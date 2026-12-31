@@ -215,6 +215,17 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     volumes = mod.createClouds(gl, late, sky);
     compile(mod.CLOUD_PROGRAMS);
   }
+  // once compiled() is true: throws, and lets the volumes go, when one of their
+  // programs does not link. Found in a frame it would end the whole scene
+  function checkVolumes(names) {
+    const done = names.map((n) => built.get(n)).filter(Boolean), bad = done.find((d) => d.error);
+    if (!bad) return;
+    for (const d of done) if (d.p) gl.deleteProgram(d.p);
+    for (const n of names) built.delete(n);
+    volumes.dispose();
+    volumes = null;
+    throw bad.error;
+  }
   // the sun on what stands on the ground: under volumes of cloud as in the open,
   // with their shadow taken off where each thing stands; else the mean
   let shading = false;
@@ -1331,5 +1342,5 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     return hit;
   }
 
-  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setRecord, setFront, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, addVolumes, setVolumes, oom, draw, sync, rowColor, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
+  return { compile, compiled, dropTiles, setRoads, setGrid, setLights, setRoute, setStars, setPlanets, setWater, setWeather, setSnow, setClouds, setDetail, setFine, setFires, setRecord, setFront, setInversion, setWaterLook, setMilkyWay, setLamps, setLand, addVolumes, checkVolumes, setVolumes, oom, draw, sync, rowColor, dispose, has: () => ({ wide: !!wide, core: !!core, route: !!route, wx: !!(wx && !wx.off), detail: !!detail, fine: !!fine }) };
 }

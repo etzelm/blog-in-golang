@@ -712,10 +712,7 @@ ${HAZE}
 ${atmosGLSL}
 // the sky's own brighter rim (shaders.js atmosphere) holds for what stands in it
 float gGain = 1.0;
-vec3 curve(vec3 L) {
-  vec3 c = 1.0 - exp(-uExpo * gGain * max(L, 0.0));
-  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-}
+vec3 curve(vec3 L) { return shown(1.0 - exp(-uExpo * gGain * max(L, 0.0))); }
 // the clear sky behind, in the same units
 vec3 skyLin(vec3 dir) {
   float t = pow(smoothstep(-0.02, 0.6, dir.y), 0.6);

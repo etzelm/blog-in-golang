@@ -626,13 +626,16 @@ vec3 skyLight(vec3 dir) {
   float pm = 0.119366 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
   return texture2D(uAtm, uv).rgb * pr + texture2D(uAtm, uv + vec2(0.0, 0.5)).rgb * mix(0.0795775, pm, uMieK);
 }
+// exposed light to the screen, for the sky and the clouds in it (clouds.js)
+vec3 shown(vec3 c) {
+  c += 0.45 * pow(min(c.r, c.g), 3.0) * (max(max(c.r, c.g), c.b) - c);
+  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
 vec3 atmosphere(vec3 dir) {
   vec3 L = skyLight(dir);
   // the eye adapts to the bright rim of the sky by itself (sky.js rimGain)
   float gain = 1.0 + uLow * exp(-degrees(asin(clamp(dir.y, 0.0, 1.0))) / ${RIM_DEG.toFixed(1)});
-  vec3 c = 1.0 - exp(-uAtmE * gain * max(L, 0.0));
-  c += 0.45 * pow(min(c.r, c.g), 3.0) * (max(max(c.r, c.g), c.b) - c);
-  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  return shown(1.0 - exp(-uAtmE * gain * max(L, 0.0)));
 }`;
 
 const skyFS = `

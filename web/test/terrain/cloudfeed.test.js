@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFeed, CLEAR_KM, FADE_MS, FEED_TIMEOUT_MS } from "../../../blog/public/js/terrain/cloudfeed.js";
+import { createFeed, AGAIN_MS, CLEAR_KM, FADE_MS, FEED_TIMEOUT_MS } from "../../../blog/public/js/terrain/cloudfeed.js";
 import * as lib from "../../../blog/public/js/terrain/clouds.js";
 import { gridBody } from "./cloudgrid.js";
 
@@ -11,12 +11,14 @@ function rig(o = {}) {
   let now = 0;
   const timers = [];
   const answers = [];
-  const renderer = { addVolumes: vi.fn(), setVolumes: vi.fn(), compiled: vi.fn(() => true), ...o.renderer };
+  const renderer = { addVolumes: vi.fn(), setVolumes: vi.fn(), compiled: vi.fn(() => true), checkVolumes: vi.fn(), ...o.renderer };
   const win = { performance: { now: () => now }, AbortController, setTimeout: (f, ms) => timers.push([f, ms]), clearTimeout: (id) => { timers[id - 1] = null; }, fetch: vi.fn((url, opt) => { const a = answers.shift(); return typeof a === "function" ? a(opt) : Promise.resolve(a); }) };
-  const said = [];
-  const feed = createFeed({ win, renderer, later: (f) => { now += 60; Promise.resolve().then(f); }, before: () => said.push("before"), onChange: () => said.push(feed.state()), url: "/api/clouds", load: o.load || (async () => [{}, lib]) });
+  const said = [], waits = [];
+  // short waits pass at once, longer ones wait for the test
+  const later = (f, ms) => { if (ms > 1000) return void waits.push([f, ms]); now += 60; Promise.resolve().then(f); };
+  const feed = createFeed({ win, renderer, later, now: () => o.clock ?? T, again: () => said.push("again"), before: () => said.push("before"), onChange: () => said.push(feed.state()), url: "/api/clouds", load: o.load || (async () => [{}, lib]) });
   const ask = (a) => { answers.push(a); return feed.ask(); };
-  return { feed, renderer, win, said, ask, timers, pass: (ms) => { now += ms; } };
+  return { feed, renderer, win, said, ask, timers, waits, pass: (ms) => { now += ms; } };
 }
 const ok = (b) => ({ ok: true, status: 200, arrayBuffer: async () => gridBody(b) });
 const deck = { low: [3, 4.5, 30] };
@@ -78,7 +80,33 @@ describe("the cloud feed", () => {
       expect(t.feed.frame(L, ms, EYE, 3, false)).toBeNull();
       expect(t.feed.state()).toBe("old");
       expect(t.renderer.setVolumes.mock.lastCall).toEqual([null]);
+      // the page hears of it once the picture is done
+      expect(t.said).toEqual(["before", "live"]);
+      await Promise.resolve();
+      expect(t.said).toEqual(["before", "live", "old"]);
     }
+  });
+  it("never shows an old scan the server or a cache still had, and asks once more soon", async () => {
+    const t = rig({ clock: T + 3 * 3600000 });
+    await t.ask(ok(deck));
+    expect(t.feed.state()).toBe("off");
+    expect(t.said).toEqual([]);
+    expect(t.waits.map((w) => w[1])).toEqual([AGAIN_MS]);
+    t.waits[0][0]();
+    expect(t.said).toEqual(["again"]);
+    // still none: from then on with the weather only
+    await t.ask({ ok: true, status: 204 });
+    expect(t.waits).toHaveLength(1);
+  });
+  it("asks once more soon when there was no grid yet, and again after one was shown and lost", async () => {
+    const t = rig();
+    await t.ask({ ok: true, status: 204 });
+    expect(t.waits).toHaveLength(1);
+    await t.ask(ok(deck));
+    expect(t.waits).toHaveLength(1);
+    await t.ask({ ok: true, status: 204 });
+    expect(t.feed.state()).toBe("none");
+    expect(t.waits).toHaveLength(2);
   });
   it("goes back to the sheet when the server has none, and keeps the last grid through errors", async () => {
     const t = rig();
@@ -97,6 +125,12 @@ describe("the cloud feed", () => {
     expect(slow.feed.state()).toBe("broken");
     await slow.feed.ask();
     expect(slow.win.fetch).toHaveBeenCalledTimes(1);
+    // a program that does not link is found before anything is shown
+    const bad = rig({ renderer: { checkVolumes: () => { throw new Error("link"); } } });
+    await bad.ask(ok(deck));
+    expect(bad.said).toEqual(["broken"]);
+    expect(bad.renderer.setVolumes).not.toHaveBeenCalled();
+    expect(bad.waits).toEqual([]);
   });
   it("asks once at a time, gives up a slow answer and stops when told to", async () => {
     const t = rig();
@@ -120,6 +154,8 @@ describe("the cloud feed", () => {
     go();
     await p;
     expect(u.renderer.setVolumes).not.toHaveBeenCalled();
+    expect(u.renderer.addVolumes).not.toHaveBeenCalled();
+    expect(u.waits).toEqual([]);
     // or while the driver was still at it: that says nothing about the device
     const v = rig({ renderer: { compiled: () => { v.feed.stop(); return false; } } });
     await v.ask(ok(deck));
@@ -127,7 +163,7 @@ describe("the cloud feed", () => {
   });
   it("loads its own code by default", async () => {
     const t = rig();
-    const feed = createFeed({ win: t.win, renderer: t.renderer, later: (f) => f(), before: () => {}, onChange: () => {}, url: "/x" });
+    const feed = createFeed({ win: t.win, renderer: t.renderer, later: (f) => f(), now: () => T, again: () => {}, before: () => {}, onChange: () => {}, url: "/x" });
     t.win.fetch.mockResolvedValueOnce(ok(deck));
     await feed.ask();
     expect(feed.state()).toBe("live");

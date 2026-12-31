@@ -303,6 +303,8 @@ describe("weather and smoke on top of the sky table", () => {
     const out = A.tinted(L, (x) => x);
     expect(out.atm.tintZ).toEqual(A.IDENTITY);
     expect(out.atm.mieK).toBe(1);
+    // a map that says nothing of the table keeps it
+    expect(A.tinted(L, ({ atm, ...x }) => x).atm.table).toBe(L.atm.table);
     const night = resolve(0);
     expect(A.tinted(night, (x) => x)).toBe(night);
     expect(A.tinted({ ...L, atm: { ...L.atm, sunK: 0 } }, (x) => x).atm.mieK).toBe(0);

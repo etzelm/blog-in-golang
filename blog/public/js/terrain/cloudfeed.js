@@ -6,9 +6,13 @@
 export const FADE_MS = 20000;
 export const FEED_TIMEOUT_MS = 10000;
 const POLL_MS = 60, BUILD_MS = 20000;
+// the server makes a grid in a few seconds when nobody has asked for a while
+export const AGAIN_MS = 20000;
 
-export function createFeed({ win, renderer, later, before, onChange, url, ground, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
-  const s = { state: "off", cur: null, next: null, since: 0, busy: null, lib: null };
+export function createFeed({ win, renderer, later, now, before, onChange, again, url, ground, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
+  const s = { state: "off", cur: null, next: null, since: 0, busy: null, lib: null, retried: false };
+  // now is the page's clock; again asks once more, if the page still wants clouds
+  const old = (d, ms) => Math.abs(ms - d.time) > s.lib.MAX_CLOUD_MS;
   const drop = () => {
     if (s.cur) renderer.setVolumes(null);
     s.cur = s.next = null;
@@ -30,10 +34,13 @@ export function createFeed({ win, renderer, later, before, onChange, url, ground
     look();
   });
 
-  async function code() {
+  async function code(signal) {
     const [gl, lib] = await load();
+    // stopped meanwhile: nothing is built for a scene that is gone
+    if (signal.aborted) return;
     renderer.addVolumes(gl);
     await built();
+    renderer.checkVolumes(gl.CLOUD_PROGRAMS);
     s.lib = lib;
   }
 
@@ -54,7 +61,7 @@ export function createFeed({ win, renderer, later, before, onChange, url, ground
     win.clearTimeout(to);
     if (body) {
       try {
-        if (!s.lib) await code();
+        if (!s.lib) await code(ac.signal);
         if (!ac.signal.aborted) show(s.lib.decodeClouds(body, ground));
       } catch (e) {
         // this device cannot draw them: not tried again on this page
@@ -64,12 +71,20 @@ export function createFeed({ win, renderer, later, before, onChange, url, ground
         }
       }
     }
-    if (s.busy === ac) s.busy = null;
+    if (s.busy !== ac) return;
+    s.busy = null;
+    // none yet, or only an old one: once more soon, then with the weather
+    if (!s.cur && !s.retried && s.state !== "broken") {
+      s.retried = true;
+      later(again, AGAIN_MS);
+    }
   }
 
   function show(d) {
-    // a body the page cannot read: the last good grid stays until it is old
-    if (!d || (s.cur && d.time <= (s.next || s.cur).time)) return;
+    // a body the page cannot read, or an old scan: the last good grid stays
+    // until it is old itself
+    if (!d || old(d, now()) || (s.cur && d.time <= (s.next || s.cur).time)) return;
+    s.retried = false;
     if (s.next) s.cur = s.next;
     const first = !s.cur;
     // the first grid takes the flat sheet's place
@@ -86,9 +101,11 @@ export function createFeed({ win, renderer, later, before, onChange, url, ground
   function frame(L, ms, eye, tier, moving) {
     const newest = s.next || s.cur;
     if (!newest) return null;
-    if (ms - newest.time > s.lib.MAX_CLOUD_MS || ms < newest.time - s.lib.MAX_CLOUD_MS) {
+    if (old(newest, ms)) {
       drop();
       s.state = "old";
+      // the readout and the camera go back to the sheet, after this picture
+      later(onChange, 0);
       return null;
     }
     let mix = 0;
