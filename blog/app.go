@@ -217,7 +217,11 @@ func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 
 	// Live weather for the terrain scene. Our own small cache, not
 	// cache.CachePage (see weather.Service); upstream calls only on demand.
-	server.GET("/api/weather", weatherService().Handler)
+	wx := weatherService()
+	server.GET("/api/weather", wx.Handler)
+	// The clouds as a grid of heights, for the devices that draw them as
+	// volumes; 204 when there is none.
+	server.GET("/api/clouds", wx.Sky().Handler)
 
 	server.NoRoute(handlers.NotFoundPage)
 

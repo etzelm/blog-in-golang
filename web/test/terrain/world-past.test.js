@@ -8,6 +8,7 @@ import { VIEWS, layer, fronts } from "../../../blog/public/js/terrain/moments.js
 import { decode, heightAt } from "../../../blog/public/js/terrain/format.js";
 import { toKm } from "../../../blog/public/js/terrain/wx.js";
 import { bin } from "./data.js";
+import { gridBody } from "./cloudgrid.js";
 import { build, fakePast, withPast, MARKUP, start } from "./harness.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -27,7 +28,7 @@ async function boot(o = {}) {
   t.win.AbortController = AbortController;
   t.win.localStorage.setItem = () => {};
   const short = t.win.setTimeout;
-  t.win.setTimeout = (f, ms) => (ms < 60000 ? short(f, ms) : 0);
+  t.win.setTimeout = (f, ms) => (ms < (o.patience || 60000) ? short(f, ms) : 0);
   t.win.clearTimeout = () => {};
   const past = fakePast();
   const w = await start(t.root, t.win, ...("load" in o ? [o.load].filter(Boolean) : [past.load]));
@@ -72,6 +73,23 @@ describe("travel", () => {
     expect(nowLine(t)).toEqual(["31°F, clear"]);
     expect(q(t, "p[data-world-time]").textContent).toMatch(/^Bend 2:14 PM/);
     near(t.st.skyMs, NOW);
+  });
+
+  it("draws the satellite's clouds only for now, and has them still on the way back", async () => {
+    const t = await boot({ patience: 9000, snap: live({ clouds: { cover: 1, baseM: 3000, source: "KBDN" } }), store: { "terrain-quality": "high" }, fetchOver: { "/api/clouds": () => Promise.resolve({ ok: true, status: 200, arrayBuffer: async () => gridBody({ time: iso(NOW - 6 * MIN), low: [3, 4.5, 30] }) }) } });
+    const shaded = () => sent(t, "uniform1f", "uShadeOn").at(-1);
+    await vi.waitFor(async () => { t.run(4); await t.settle(); expect([ds(t).worldCloudVolumes, shaded()]).toEqual(["live", 1]); });
+    const o = await t.past.open(t);
+    o.travel(STORM_AT, storm());
+    t.run(4, 300);
+    expect(shaded()).toBe(0);
+    btn(t).click();
+    // the sun is still on its way back from the night
+    t.run(2, 30);
+    expect(Math.abs(t.st.skyMs - NOW)).toBeGreaterThan(3 * HOUR);
+    expect(shaded()).toBe(1);
+    t.run(200, 30);
+    expect([ds(t).worldCloudVolumes, shaded()]).toEqual(["live", 1]);
   });
 
   it("keeps the record while only the clock moves on, and drops it for a moment of today", async () => {

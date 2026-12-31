@@ -17,6 +17,23 @@ const SLOW = { offline: false, latency: 150, downloadThroughput: (1638.4 * 1024)
 const NIGHT = 6; // 6 o'clock UTC is 10 or 11 PM in Bend: stars, the Milky Way and lamps come on top
 const QUALITY = "button[data-world-quality]";
 
+/**
+ * The answer of /api/clouds (blog/src/weather/clouds/encode.go), which the server
+ * here has none of: without one the page never loads the code that draws clouds
+ * as volumes, and neither it nor its work would count. 64 x 64 cells weigh what a
+ * real grid of 128 does once it is packed (12 to 18 KiB).
+ */
+export function cloudGrid(time) {
+  const n = 64, head = { v: 1, time, n, half: 224, warp: 2.6, mid: [6, 0], cover: 0.5, night: true, wave: 0.2 };
+  for (const [k, ice] of [["upper", 1], ["lower", 0]]) head[k] = { ice, broken: 0.4, wave: 0, wind: [10, 5], any: true };
+  const h = Buffer.from(JSON.stringify(head)), size = Buffer.alloc(4), planes = [];
+  size.writeUInt32LE(h.length);
+  // each plane holds differences to its neighbours: one step, then all cells alike
+  const even = (cells, v) => { const p = Buffer.alloc(cells); p[0] = v; return p; };
+  for (const [top, base] of [[160, 140], [60, 40]]) planes.push(even((n / 2) ** 2, top), even((n / 2) ** 2, base), even(n * n, 90));
+  return Buffer.concat([Buffer.from("CLD1"), size, h, ...planes]);
+}
+
 /** First visits that weigh the page, each in its heaviest light: after dark in Bend. */
 export const FIRST = [
   ["phone", "light", { theme: "light" }],
@@ -68,6 +85,10 @@ async function open(form, { theme = "dark", hour, frame = 4, slow, sharp = true 
   const browser = await chromium.launch({ channel: "chromium", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"], ignoreDefaultArgs: ["--disable-back-forward-cache"] });
   const context = await browser.newContext({ ...SCREENS[form], ...(sharp ? {} : { deviceScaleFactor: 1 }), colorScheme: theme });
   await context.addInitScript(setUp, { frame, hour });
+  await context.route("**/api/clouds", async (r) => {
+    const now = await r.request().frame().evaluate(() => Date.now()).catch(() => Date.now());
+    await r.fulfill({ contentType: "application/octet-stream", body: cloudGrid(new Date(now - 6e5).toISOString()) });
+  });
   const page = await context.newPage(), cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
   // processor time, not time on the clock: other visits run beside this one
@@ -81,7 +102,7 @@ async function open(form, { theme = "dark", hour, frame = 4, slow, sharp = true 
 // the scene must be live, or nothing measured here counts
 async function live(page) {
   await page.waitForFunction(() => document.documentElement.dataset.world, null, { timeout: 60000 });
-  const d = await page.evaluate(() => { const d = document.documentElement.dataset; return { world: d.world, why: d.worldReason, tier: Number(d.worldTier), sky: d.worldSky, draws: document.querySelector("[data-hero]")?.__world?.draws }; });
+  const d = await page.evaluate(() => { const d = document.documentElement.dataset; return { world: d.world, why: d.worldReason, tier: Number(d.worldTier), sky: d.worldSky, clouds: d.worldCloudVolumes || document.querySelector("[data-hero]")?.dataset.worldCloudVolumes, draws: document.querySelector("[data-hero]")?.__world?.draws }; });
   if (d.world !== "live" || !d.draws) throw new Error(`the scene is not live (${d.world}, ${d.why})`);
   return d;
 }
@@ -98,16 +119,18 @@ const toTop = (page) => page.evaluate(() => scrollTo(0, 0));
 export async function firstVisit(site, form, restLimit, { high, tier, ...o }) {
   const { browser, page, cdp, metric, heap } = await open(form, { hour: NIGHT, ...o });
   try {
-    let bytes = 0; const url = new Map(), files = new Map();
+    let bytes = 0, js = 0; const url = new Map(), files = new Map(), scripts = new Set();
+    cdp.on("Network.responseReceived", (e) => { if (e.type === "Script") scripts.add(e.requestId); });
     cdp.on("Network.requestWillBeSent", (e) => url.set(e.requestId, e.request.url.replace(site, "").replace(/\?.*/, "").split("/").pop()));
-    cdp.on("Network.loadingFinished", (e) => { bytes += e.encodedDataLength; files.set(url.get(e.requestId), (files.get(url.get(e.requestId)) || 0) + e.encodedDataLength); });
+    cdp.on("Network.loadingFinished", (e) => { bytes += e.encodedDataLength; if (scripts.has(e.requestId)) js += e.encodedDataLength; files.set(url.get(e.requestId), (files.get(url.get(e.requestId)) || 0) + e.encodedDataLength); });
     await page.goto(site + "/", { waitUntil: "load", timeout: 60000 });
     const loaded = performance.now(); await live(page);
     const after = ((performance.now() - loaded) / 1000).toFixed(1);
     if (high) { await sleep(5000); await press(page, QUALITY); await press(page, QUALITY); }
     await sleep(30000 - (performance.now() - loaded));
-    const weight = bytes / 1024, s = await live(page), at30 = await heap(), rests = [];
+    const weight = bytes / 1024, code = js / 1024, s = await live(page), at30 = await heap(), rests = [];
     if (tier && s.tier !== tier) throw new Error(`the scene runs at quality ${s.tier}, not ${tier}`);
+    if (tier && s.clouds !== "live") throw new Error(`no clouds as volumes (${s.clouds})`);
     while (!rests.length || (rests.length < 3 && rests.at(-1) > restLimit)) {
       const busy = await metric("TaskDuration"), t = performance.now();
       await sleep(30000);
@@ -117,7 +140,7 @@ export async function firstVisit(site, form, restLimit, { high, tier, ...o }) {
     for (let i = 0; i < 10; i++) { await toFoot(page); await toTop(page); await sleep(200); }
     await sleep(5000); await live(page);
     const heaviest = [...files].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, b]) => `${n} ${Math.round(b / 1024)}`).join(", ");
-    return { got: { weight, heap: at30, rest: rests.at(-1), scrolls: (await heap()) - start }, note: `live after ${after} s, at rest ${rests.map((r) => r.toFixed(1)).join(", then ")}%, quality ${s.tier}, ${s.sky}; ${heaviest}` };
+    return { got: { js: code, weight, heap: at30, rest: rests.at(-1), scrolls: (await heap()) - start }, note: `live after ${after} s, at rest ${rests.map((r) => r.toFixed(1)).join(", then ")}%, quality ${s.tier}, ${s.sky}; ${heaviest}` };
   } finally { await browser.close(); }
 }
 
