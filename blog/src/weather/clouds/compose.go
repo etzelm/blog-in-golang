@@ -597,12 +597,18 @@ func Compose(in Input) *Field {
 			}
 		}
 	}
+	var over []int
+	for _, s := range in.Stations {
+		over = append(over, cellAt(Km(s.Lat, s.Lon)))
+	}
 	f.Upper.level(1.5, 5, math.Inf(1))
 	f.Upper.settle()
+	f.Upper.flat(nil)
 	// a low deck is as level as the air it lies under; the retrieval gives it steps
 	// of 250 m
 	f.Lower.level(1e3, 1e4, 500)
 	f.Lower.settle()
+	f.Lower.flat(over)
 	f.Cover = mean(inner, 0)
 	f.Upper.Ice = mean(ices, 1)
 	air := in.Upwind
@@ -750,6 +756,75 @@ func (l *Layer) settle() {
 			n.BaseM = float32(math.Min(base/w, float64(n.TopM)-100))
 		}
 	}
+}
+
+// flat keeps the underside of a cloud from leaning: air makes cloud from one
+// height up, so a base changes slowly along a sheet. A steep one comes from two
+// heights that do not fit together, and is seen as a curtain that hangs from the
+// sky or as folded cloth. Each base goes halfway between the lowest and the
+// highest that its neighbours allow it at leanM metres a kilometre, which leaves
+// every gentler slope as it is. Over an airport (at) it stays, and the others go
+// by that. The top of thin cloud, no better known, goes along with its base
+func (l *Layer) flat(at []int) {
+	const leanM = 120.0
+	lo, hi := l.allowed(leanM, func(int) bool { return true })
+	// as steep as two airports with cloud ask for, if they do
+	lean := leanM
+	for _, i := range at {
+		for _, j := range at {
+			if a, b := l.Cells[i], l.Cells[j]; i != j && a.Tau > 0 && b.Tau > 0 {
+				lean = math.Max(lean, math.Abs(float64(a.BaseM-b.BaseM))/math.Hypot(Axis(i/N)-Axis(j/N), Axis(i%N)-Axis(j%N)))
+			}
+		}
+	}
+	most, least := l.allowed(lean, func(i int) bool { return slices.Contains(at, i) })
+	for i := range l.Cells {
+		c := &l.Cells[i]
+		if c.Tau <= 0 {
+			continue
+		}
+		by := float32(math.Max(least[i], math.Min(most[i], (lo[i]+hi[i])/2))) - c.BaseM
+		c.TopM += by * float32(1-ramp(1.5, 5, float64(c.Tau)))
+		c.BaseM = min(c.BaseM+by, c.TopM-100)
+	}
+}
+
+// allowed is how high and how low each base may be to lie no steeper than lean (m
+// a km, along the cloud) from the bases of the cells that count.
+func (l *Layer) allowed(lean float64, counts func(int) bool) (lo, hi []float64) {
+	lo, hi = make([]float64, N*N), make([]float64, N*N)
+	for i, c := range l.Cells {
+		lo[i], hi[i] = math.Inf(1), math.Inf(-1)
+		if counts(i) {
+			lo[i], hi[i] = float64(c.BaseM), float64(c.BaseM)
+		}
+	}
+	// there and back over the grid until nothing changes, or as good as nothing
+	for pass, moved := 0, true; moved && pass < 24; pass++ {
+		moved = false
+		for k := range l.Cells {
+			i := k
+			if pass%2 == 1 {
+				i = N*N - 1 - k
+			}
+			if l.Cells[i].Tau <= 0 {
+				continue
+			}
+			for dr := -1; dr <= 1; dr++ {
+				for dc := -1; dc <= 1; dc++ {
+					r, q := i/N+dr, i%N+dc
+					if r < 0 || r >= N || q < 0 || q >= N || l.Cells[r*N+q].Tau <= 0 {
+						continue
+					}
+					d := lean * math.Hypot(Axis(r)-Axis(i/N), Axis(q)-Axis(i%N))
+					a, b := math.Min(lo[i], lo[r*N+q]+d), math.Max(hi[i], hi[r*N+q]-d)
+					moved = moved || lo[i]-a > 1 || b-hi[i] > 1
+					lo[i], hi[i] = a, b
+				}
+			}
+		}
+	}
+	return lo, hi
 }
 
 func mean(v []float64, none float64) float64 {
