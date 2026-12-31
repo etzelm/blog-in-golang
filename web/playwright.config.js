@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig, devices } from "@playwright/test";
 import { PULL_COUNT } from "./e2e/pull-count.js";
 
@@ -59,11 +60,13 @@ export default defineConfig({
   testMatch: /.*\.spec\.js/,
   fullyParallel: false,
   // The world tests freeze the camera (terrain-freeze), so they do not depend
-  // on frame timing; a few workers share the one Go server.
-  workers: 3,
+  // on frame timing; a few workers share the one Go server. A fourth where the
+  // machine has cores to spare: with 1,000 tests three came to 12 minutes on a
+  // busy day, all the time the run has.
+  workers: availableParallelism() >= 8 ? 4 : 3,
   retries: 0,
   // A stalled run fails with its output instead of holding the runner: the
-  // whole run gets 12 minutes (about 4 on a quiet machine) and stops after 10
+  // whole run gets 12 minutes (about 8 on a quiet machine) and stops after 10
   // failures. Each failure prints when it happens (failures-reporter.js).
   globalTimeout: ci ? 12 * 60_000 : 0,
   maxFailures: ci ? 10 : 0,
