@@ -16,6 +16,17 @@ const log = (message, data = {}) => {
 // Replace with your actual Google OAuth client ID
 const GOOGLE_CLIENT_ID = 'ThisIsSupposedToBeAnId';
 
+// A Google ID token lasts an hour. One that has expired, or cannot be read,
+// would only bring a "sign in again" on the next save.
+export const tokenExpired = (token) => {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return !(payload.exp * 1000 > Date.now());
+  } catch {
+    return true;
+  }
+};
+
 function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [user, setUser] = useState(null);
@@ -28,9 +39,17 @@ function App() {
     const storedUser = localStorage.getItem('user');
     const isSignedOut = localStorage.getItem('signedOut') === 'true';
     
+    const storedToken = localStorage.getItem('idToken');
+
+    if (storedToken && tokenExpired(storedToken)) {
+      localStorage.removeItem('user');
+      localStorage.removeItem('idToken');
+      log('Saved sign-in expired');
+      return;
+    }
     if (storedUser && !isSignedOut) {
       setUser(storedUser);
-      setIdToken(localStorage.getItem('idToken'));
+      setIdToken(storedToken);
       setLoggedIn(true);
       log('Session restored', { email: storedUser });
     }

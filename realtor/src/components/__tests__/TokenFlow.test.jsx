@@ -20,7 +20,11 @@ vi.mock('../Main', () => ({
   default: ({ idToken }) => <div data-testid="main-token">{String(idToken)}</div>,
 }));
 
-import App from '../../App';
+import App, { tokenExpired } from '../../App';
+
+const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const tokenWith = (exp) => `h.${b64url({ email: 't@ex.com', exp })}.sig`;
+const fresh = () => tokenWith(Math.floor(Date.now() / 1000) + 3600);
 
 beforeEach(() => {
   localStorage.clear();
@@ -43,10 +47,29 @@ describe('App Google ID token', () => {
   });
 
   it('restores the token with the user on mount', async () => {
+    const saved = fresh();
     localStorage.setItem('user', 't@ex.com');
-    localStorage.setItem('idToken', 'saved-token');
+    localStorage.setItem('idToken', saved);
     renderApp();
-    await waitFor(() => expect(screen.getByTestId('main-token')).toHaveTextContent('saved-token'));
+    await waitFor(() => expect(screen.getByTestId('main-token')).toHaveTextContent(saved));
+  });
+
+  it('starts signed out when the saved token has expired', async () => {
+    localStorage.setItem('user', 't@ex.com');
+    localStorage.setItem('idToken', tokenWith(Math.floor(Date.now() / 1000) - 60));
+    renderApp();
+    expect(screen.getByTestId('main-token')).toHaveTextContent('null');
+    expect(screen.getByTestId('login')).toBeInTheDocument();
+    expect(localStorage.getItem('user')).toBeNull();
+    expect(localStorage.getItem('idToken')).toBeNull();
+  });
+
+  it('reads token expiry, treating unreadable tokens as expired', () => {
+    expect(tokenExpired(fresh())).toBe(false);
+    expect(tokenExpired(tokenWith(1))).toBe(true);
+    expect(tokenExpired(`h.${b64url({ email: 'x' })}.s`)).toBe(true);
+    expect(tokenExpired('not-a-token')).toBe(true);
+    expect(tokenExpired('h.%%%.s')).toBe(true);
   });
 
   it('does not restore a token after an explicit sign-out', async () => {
