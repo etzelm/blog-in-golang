@@ -497,17 +497,22 @@ uniform vec4 uKindU;
 uniform vec4 uKindL;
 uniform vec3 uSunDir;
 uniform float uExag;
-const float KM = ${HEIGHT_KM.toFixed(5)}, DEPTH = ${(255 / DEPTH_K).toFixed(4)};
+const float KM = ${HEIGHT_KM.toFixed(5)}, DEPTH = ${(255 / DEPTH_K).toFixed(4)}, GRID_END = 1.3;
+// where a point is on the grid's warped axes: -1 .. 1 inside it
+vec2 gridAt(vec2 p) { return asinh((p - uMap.xy) / uMap.z) / uMap.w; }
+// past its edge the grid goes on mirrored, so a deck seen far out keeps its
+// own pattern instead of ending in a straight line
 vec2 gridUv(vec2 p) {
-  vec2 u = asinh((p - uMap.xy) / uMap.z) / uMap.w;
-  return vec2(u.x, -u.y) * 0.5 + 0.5;
+  vec2 u = gridAt(p);
+  return 1.0 - abs(1.0 - abs(vec2(u.x, -u.y) * 0.5 + 0.5));
 }
 // base, top (km) and optical depth of a layer over a point
 vec3 column(sampler2D s, vec2 p) {
-  vec2 uv = gridUv(p);
-  vec4 c = textureLod(s, uv, 0.0);
-  vec2 e = min(uv, 1.0 - uv);
-  float tau = 0.1 * (exp2(c.b * DEPTH) - 1.0) * smoothstep(0.0, 0.03, min(e.x, e.y));
+  vec4 c = textureLod(s, gridUv(p), 0.0);
+  vec2 e = abs(gridAt(p));
+  // and thins away between about 290 and 490 km out, where the haze has taken
+  // nearly all of it
+  float tau = 0.1 * (exp2(c.b * DEPTH) - 1.0) * (1.0 - smoothstep(1.1, GRID_END, max(e.x, e.y)));
   float b = c.g * KM, t = max(c.r * KM, b + 0.05);
   // a cloud thins out in height too where it ends, more from the top than from
   // the base: a rounded shoulder, not a wall
@@ -844,6 +849,9 @@ vec3 airLeft(float d, float z) {
   float low = abs(dz) < 0.05 ? exp(-max(a - 1.1, 0.0) / 1.5) : 1.5 * (exp(-max(a - 1.1, 0.0) / 1.5) - exp(-max(z - 1.1, 0.0) / 1.5)) / dz;
   return exp(-d * (vec3(0.0058, 0.0135, 0.0290) * thin + uFogK.y * 0.7 * clamp(low, 0.0, 1.0)));
 }
+// how far a ray goes to climb dz (km) with the round earth under it, now rising
+// by up per km: no more, so that it never steps over a layer
+float rise(float dz, float up) { float r = sqrt(up * up + dz / 3662.5); return up > 0.0 ? 2.0 * dz / (r + up) : 7325.0 * (r - up); }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 // the land far out drops below the flat map's horizon with the round earth
 float bend(float d) { float f = max(d - 60.0, 0.0); return f * f / 14650.0; }
@@ -866,8 +874,10 @@ void main() {
     if (z >= 1.0) open = true;
     else if ((x == 0 && y == 0) || hit > 9e4) hit = distOf(o, z);
   }
-  float end = 1e4;
-  if (dir.y < -1e-4) end = max(uEye.y - 1.1 * uExag, 0.0) / -dir.y;
+  // the ground under open sky, 1.1 km up, drops away with the round earth (bend):
+  // a ray a little under level misses it and goes on to meet the clouds far out
+  float slope = dir.y / uExag, h = max(uEye.y / uExag - 1.1, 0.0), q = h + slope * 60.0, disc = slope * slope - q / 3662.5;
+  float end = slope >= 0.0 ? 1e4 : q <= 0.0 ? h / -slope : disc >= 0.0 ? 60.0 - (slope + sqrt(disc)) * 7325.0 : 1e4;
   if (!open) end = hit;
   gGain = uAtmW > 0.0 ? 1.0 + uLow * exp(-degrees(asin(clamp(dir.y, 0.0, 1.0))) / ${RIM_DEG.toFixed(1)}) : 1.0;
   gGain *= mix(1.0, uOver, smoothstep(0.0, 0.16, -dir.y));
@@ -879,7 +889,6 @@ void main() {
   vec4 ground = vec4(0.0, 0.0, 0.0, 0.0);
   bool saved = false;
   float jit = fract(ign(gl_FragCoord.xy) + uPass);
-  float slope = dir.y / uExag;
   float last = 0.0;
   float came = 0.0, slow = -1.0;
   for (int i = 0; i < STEPS; i++) {
@@ -896,13 +905,16 @@ void main() {
     float ds = clamp(min(uStep * t, 0.8 / max(last, 0.01)), 0.045, 5.0);
     // over, under and between the layers: straight to the next one
     float up = slope + 2.0 * max(d - 60.0, 0.0) / 14650.0;
-    float go = P.z < uSpan.x ? (up > 0.0 ? (uSpan.x - P.z) / up : -1.0)
+    // upward along the curve the round earth puts on a ray, not a straight line:
+    // that went past the deck for a ray near level, and the deck ended in a
+    // straight line a little over it
+    float go = P.z < uSpan.x ? rise(uSpan.x - P.z, up)
       : P.z > uSpan.w ? (up < 0.0 ? (uSpan.w - P.z) / up : -1.0)
-      : P.z > uSpan.y && P.z < uSpan.z ? (up > 0.0 ? (uSpan.z - P.z) / up : up < 0.0 ? (uSpan.y - P.z) / up : 9.0) : 0.0;
+      : P.z > uSpan.y && P.z < uSpan.z ? (up < 0.0 ? (uSpan.y - P.z) / up : rise(uSpan.z - P.z, up)) : 0.0;
     if (go < 0.0) { t = 1e5; if (hit > 9e4) break; continue; }
     if (go > 0.0) { t += max(go + ds * jit * 0.5, 0.02); continue; }
     vec2 far2 = abs(P.xy - uMap.xy);
-    if (max(far2.x, far2.y) > uMap.z * sinh(uMap.w) * 1.02) { if (hit > 9e4) break; t = 1e5; continue; }
+    if (max(far2.x, far2.y) > uMap.z * sinh(GRID_END * uMap.w)) { if (hit > 9e4) break; t = 1e5; continue; }
     vec3 cu = column(uU, P.xy - uMove.xy), cl = column(uL, P.xy - uMove.zw);
     // clear air here: on by how far the nearest cloud over or under can be
     float gap = min(apart(cu, P.z), apart(cl, P.z));
@@ -910,7 +922,8 @@ void main() {
       last = 0.0;
       // the least stride: a thin layer is not stepped over, however far off
       float least = min(ds, 0.4 * max(min(cu.y - cu.x, cl.y - cl.x), 0.2) / (abs(up) + 0.07));
-      float side = 1.2 + 0.12 * length(far2), steep = abs(up) + 0.9;
+      // far out a stride may be longer: what it could step over is less than a pixel
+      float side = 1.2 + 0.12 * length(far2), steep = abs(up) + 27.0 / (30.0 + t);
       float hop = max(least, 0.8 * min(
         cu.z < 0.02 ? max(textureLod(uUk, gridUv(P.xy - uMove.xy), 0.0).g * 63.75, min(0.3 + 0.022 * t, hole(cu, up))) : min(apart(cu, P.z) / steep, side),
         cl.z < 0.02 ? max(textureLod(uLk, gridUv(P.xy - uMove.zw), 0.0).g * 63.75, min(0.3 + 0.022 * t, hole(cl, up))) : min(apart(cl, P.z) / steep, side)));
