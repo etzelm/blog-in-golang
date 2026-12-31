@@ -1,0 +1,561 @@
+[
+ {
+  "title": "Peak labels and dots hang over empty cloud",
+  "what": "The mountains are completely swallowed by cloud or haze, yet peak names, heights and dots still hang in the blank sky, pointing at nothing. On the hero and in the gaps it looks as if the mountains failed to load.",
+  "where": "Middle band of the scene, hero and gaps",
+  "visits": {
+   "c081": [
+    "t10000",
+    "s01-gap-1",
+    "s17-gap-5"
+   ],
+   "c077": [
+    "s01-gap-1",
+    "s09-job-1",
+    "s17-gap-5"
+   ],
+   "c084": [
+    "s01-gap-1",
+    "s03-gap-2",
+    "s05-gap-3"
+   ]
+  },
+  "how_bad": 5,
+  "sure": 5
+ },
+ {
+  "title": "Year chart covers the job title and dates",
+  "what": "The sticky year chart lies on top of the entry being read. On short screens the job title and company are hidden or sliced through, so a visitor sees details without knowing which job. On phones the date line is cut through its middle.",
+  "where": "Top of the work history card, just under the header",
+  "visits": {
+   "c086": [
+    "s08-job-0",
+    "s09-job-1",
+    "s11-job-3"
+   ],
+   "c078": [
+    "s09-job-1"
+   ],
+   "c082": [
+    "s11-job-3",
+    "s08-job-0"
+   ],
+   "c081": [
+    "s09-job-1",
+    "s08-job-0"
+   ],
+   "c087": [
+    "s08-job-0",
+    "s11-job-3"
+   ],
+   "c084": [
+    "s09-job-1",
+    "s10-job-2"
+   ],
+   "f04": [
+    "s09-job-1",
+    "s10-job-2"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Whole scene flips to other weather seconds after opening",
+  "what": "The page opens on a clear blue (or clear night) picture, then sky, light and ground change abruptly to brown smoke, white overcast or streaky cloud. The visitor sees two or three contradictory weathers in the first seconds.",
+  "where": "Whole background, opening",
+  "visits": {
+   "c086": [
+    "t01300",
+    "t02500",
+    "t03500"
+   ],
+   "c088": [
+    "t02500",
+    "t03500"
+   ],
+   "c090": [
+    "t01700",
+    "t02000"
+   ],
+   "c082": [
+    "t05600",
+    "t07000"
+   ],
+   "c077": [
+    "t05600",
+    "t07000"
+   ],
+   "c081": [
+    "t02500",
+    "t03500"
+   ],
+   "c084": [
+    "t05000",
+    "t07000",
+    "t10000"
+   ],
+   "f02": [
+    "t01700",
+    "t02000",
+    "t02500"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Info panel covers the Middle and North Sister",
+  "what": "On a short laptop window the time and position lines lie right on top of two of the main peaks and their dots; the dots half show at the edges and the labels point into the panel.",
+  "where": "Lower right of the hero",
+  "visits": {
+   "c087": [
+    "s00-top",
+    "t07000"
+   ],
+   "c082": [
+    "t05000",
+    "t00900"
+   ],
+   "c081": [
+    "t01500",
+    "t07000"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Scene ends on an empty grey plain with giant black bars",
+  "what": "At the writing section the view shows a barren flat plain with thick dark strips like tarmac slabs lying across it, no mountains and nothing recognisable. Just before it a hard-edged dark blob lies on the ground. It looks like a broken 3D model, and other visits show a mountain here.",
+  "where": "Right half of the scene, gap before and at Writing & projects",
+  "visits": {
+   "c076": [
+    "s20-writing",
+    "s19-gap-6"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Phone gap shows only a dark blurry hillside",
+  "what": "The gap named Mount Bachelor shows a nearly black, blurred slope filling the picture, with South Sister and Broken Top labels squeezed against the card above. The next gap is a smeared olive slope with a row of vertical streaks along the cloud. Neither shows the place it names.",
+  "where": "Gaps before Skills and before Writing",
+  "visits": {
+   "c084": [
+    "s17-gap-5",
+    "s19-gap-6"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 4
+ },
+ {
+  "title": "Mountains change shape while loading: smooth domes instead of peaks",
+  "what": "The sharp picture of the peaks is replaced by blurry, smooth cones and a flat, featureless foreground, and only later by detailed ones. It looks like the picture gets worse, and like plastic hills, before it settles.",
+  "where": "Horizon and foreground, opening",
+  "visits": {
+   "c088": [
+    "t01300",
+    "t01500"
+   ],
+   "c090": [
+    "t00500",
+    "t00900"
+   ],
+   "f02": [
+    "t00500",
+    "t00900"
+   ],
+   "f03": [
+    "t01300",
+    "t01500",
+    "t03500"
+   ],
+   "f05": [
+    "t01300",
+    "t01500",
+    "t03500"
+   ],
+   "f01": [
+    "t01300",
+    "t01500"
+   ],
+   "c081": [
+    "t01100",
+    "t01500"
+   ],
+   "c082": [
+    "t00500",
+    "t00900"
+   ],
+   "c080": [
+    "t02000"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Snow vanishes from the mountains during the opening",
+  "what": "The mountains start snow-white and seconds later are bare brown or dark rock. Two different seasons in one opening.",
+  "where": "Peaks, opening",
+  "visits": {
+   "c088": [
+    "t02500",
+    "t03500"
+   ],
+   "c090": [
+    "t01700",
+    "t02500"
+   ],
+   "c082": [
+    "t05600",
+    "t07000"
+   ],
+   "f01": [
+    "t02500",
+    "t03500"
+   ],
+   "c070": [
+    "t02500",
+    "s00-top"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Text shows through the header and collides with its icons",
+  "what": "Scrolled text and the weather line stay visible behind the translucent header, ghosted and with rectangular holes around the icons. Letters run into the logo and buttons and it looks messy.",
+  "where": "Header bar",
+  "visits": {
+   "c084": [
+    "s01-gap-1",
+    "s05-gap-3",
+    "s09-job-1"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Buttons and info panel slide under the header",
+  "what": "In the first gap on a phone the buttons are cut off by the header and the weather line is hidden behind it. On a tablet the panel has jumped from the bottom to the top right. On a landscape phone the Bend position label is sliced in half.",
+  "where": "Under the header, first gap",
+  "visits": {
+   "f04": [
+    "s01-gap-1"
+   ],
+   "c084": [
+    "s01-gap-1"
+   ],
+   "c078": [
+    "s01-gap-1"
+   ],
+   "c079": [
+    "s01-gap-1"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Night scene is almost pure black",
+  "what": "Mountains and ground are barely distinguishable from the sky for most of the scroll. Only small rings and labels float in the dark, so the background looks empty or switched off.",
+  "where": "Whole background",
+  "visits": {
+   "c070": [
+    "s03-gap-2",
+    "s00-top"
+   ],
+   "f01": [
+    "s00-top",
+    "s03-gap-2",
+    "s05-gap-3"
+   ],
+   "f04": [
+    "s03-gap-2",
+    "s05-gap-3"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Route is broken into pieces, with dots off the line",
+  "what": "The blue route beside the jobs stops and starts, leaves gaps on the slopes, ends in mid-air, and several of its dots stand alone in the sky or over cloud. It does not read as one path up a mountain.",
+  "where": "Right of the work history",
+  "visits": {
+   "c081": [
+    "s08-job-0",
+    "s09-job-1"
+   ],
+   "c077": [
+    "s09-job-1",
+    "s08-job-0"
+   ],
+   "c087": [
+    "s08-job-0"
+   ],
+   "c090": [
+    "s09-job-1"
+   ],
+   "c088": [
+    "s09-job-1"
+   ],
+   "f01": [
+    "s09-job-1"
+   ],
+   "f05": [
+    "s08-job-0"
+   ],
+   "c080": [
+    "s08-job-0"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Labels and dots pile up before Skills",
+  "what": "Peak labels, white dots and blue route dots crowd on one small spot. A blue dot lies on the text of the Middle Sister label, lines cross, and labels sit nearer to another dot than their own, so it is unclear which name belongs to which peak.",
+  "where": "Scene in the gap before Skills and beside Skills",
+  "visits": {
+   "c090": [
+    "s17-gap-5"
+   ],
+   "c077": [
+    "s17-gap-5"
+   ],
+   "f01": [
+    "s17-gap-5"
+   ],
+   "f03": [
+    "s17-gap-5"
+   ],
+   "f05": [
+    "s17-gap-5"
+   ],
+   "c086": [
+    "s17-gap-5"
+   ],
+   "c078": [
+    "s17-gap-5"
+   ],
+   "f04": [
+    "s17-gap-5"
+   ],
+   "c081": [
+    "s17-gap-5",
+    "s18-skills"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Orange glow on the peaks in the middle of the night",
+  "what": "While the panel says the sun is 31 to 51 degrees below the horizon, the peaks glow orange-pink as at sunset, then lose it again.",
+  "where": "Sisters, opening",
+  "visits": {
+   "f01": [
+    "t02000",
+    "t02500"
+   ],
+   "c070": [
+    "t02500"
+   ],
+   "c080": [
+    "t02000"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Scene looks like smooth clay",
+  "what": "Ground and mountains are blurred, rounded and bare, without trees, rock or texture, much poorer than on other visits. The peaks look like sand heaps.",
+  "where": "Whole scene while scrolling",
+  "visits": {
+   "c088": [
+    "s02-featured",
+    "s09-job-1",
+    "s08-job-0"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Weather words contradict the picture",
+  "what": "The panel says clear while thick cloud streaks cross the night sky, and 64 degrees F, clear stands over a fully snowed-in winter landscape. A visitor doubts which one is right.",
+  "where": "Info panel against the scene",
+  "visits": {
+   "f01": [
+    "s01-gap-1",
+    "s07-gap-4"
+   ],
+   "f03": [
+    "s00-top",
+    "s08-job-0"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 3
+ },
+ {
+  "title": "Lone dot at the screen edge on phones",
+  "what": "A single unexplained dot with no name sits in the narrow strip left of the card, next to the download button. No mountain can be made out there; it looks like a stray mark.",
+  "where": "Left edge of the hero",
+  "visits": {
+   "c084": [
+    "t10000",
+    "s00-top"
+   ],
+   "f04": [
+    "t10000",
+    "s00-top"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 5
+ },
+ {
+  "title": "Phone hero shows no mountains",
+  "what": "The text card fills the small screen, so only plain blue, tan or grey sky is left around it. The main idea of the site is invisible until one scrolls.",
+  "where": "Hero",
+  "visits": {
+   "c085": [
+    "t10000"
+   ],
+   "c084": [
+    "t10000"
+   ],
+   "c086": [
+    "t10000"
+   ],
+   "f04": [
+    "t10000"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Hard black patches on the ground",
+  "what": "Flat, near-black shapes with sharp jagged edges lie on the slopes under the summit. They look like holes or cut-outs rather than lakes or shadows.",
+  "where": "Right of the job entries",
+  "visits": {
+   "c088": [
+    "s09-job-1"
+   ],
+   "c090": [
+    "s09-job-1"
+   ],
+   "f02": [
+    "s09-job-1"
+   ],
+   "f03": [
+    "s08-job-0",
+    "s09-job-1"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Trees are identical dark spikes",
+  "what": "From close by the forest is hundreds of the same simple dark cones, evenly spread on the snow. It looks like an old video game.",
+  "where": "Right of the second job",
+  "visits": {
+   "f05": [
+    "s09-job-1"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Peak dots slip off their summits",
+  "what": "Dots float beside or above the peaks they should mark; one summit has none while two sit close together at the next.",
+  "where": "Skyline in the gap before Work History",
+  "visits": {
+   "c087": [
+    "s07-gap-4"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Still night picture is flat grey for over five seconds, then changes",
+  "what": "The page opens on a colourless grey-black picture and after five seconds jumps to a coloured dusk with labels and panel.",
+  "where": "Whole background, opening",
+  "visits": {
+   "c087": [
+    "t05000",
+    "t07000"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Dark name on mid-blue sky",
+  "what": "The black name has weak contrast on the darker blue top of the sky and looks dull compared with other visits.",
+  "where": "Name in the phone hero",
+  "visits": {
+   "c085": [
+    "t10000",
+    "s00-top"
+   ],
+   "c084": [
+    "t05000"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 3
+ },
+ {
+  "title": "Small print in the info panel is hard to read",
+  "what": "Tiny grey letters on a grey half-transparent plate; Bend now is the faintest of all.",
+  "where": "Info panel, lower right",
+  "visits": {
+   "f01": [
+    "s00-top"
+   ],
+   "c070": [
+    "s00-top"
+   ],
+   "c087": [
+    "s00-top"
+   ],
+   "c080": [
+    "s00-top"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Weather reading is out of date or incomplete",
+  "what": "Bend now shows a temperature from about an hour and a half before the time printed right below it, or a bare temperature with no word on the weather under a cloudy sky.",
+  "where": "Info panel, first line",
+  "visits": {
+   "c070": [
+    "s00-top"
+   ],
+   "c081": [
+    "t10000",
+    "t01500"
+   ],
+   "f02": [
+    "s00-top"
+   ]
+  },
+  "how_bad": 1,
+  "sure": 4
+ }
+]

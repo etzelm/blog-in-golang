@@ -1,0 +1,915 @@
+[
+ {
+  "title": "Opening shows the wrong weather and light, then swaps",
+  "what": "The page opens on a sunny blue-sky picture with crisp snowy peaks, which is then replaced by a smooth clear 3D view and then again by the real weather (fog, snow, cloud, rain, smoke, dusk). The visitor sees two or three contradictory scenes in the first seconds, on slow devices only after 5 to 9 seconds. In one visit it opens on black night and turns to dawn.",
+  "where": "whole background, first ten seconds",
+  "visits": {
+   "c003": [
+    "t03000",
+    "t07000",
+    "t09000"
+   ],
+   "c006": [
+    "t05000",
+    "t07000",
+    "t09000"
+   ],
+   "c008": [
+    "t00300",
+    "t01500",
+    "t10000"
+   ],
+   "c012": [
+    "t03000",
+    "t08000",
+    "t10000"
+   ],
+   "c026": [
+    "t05000",
+    "t07000",
+    "t10000"
+   ],
+   "c027": [
+    "t00500",
+    "t00900",
+    "t07000"
+   ],
+   "c107": [
+    "t00500",
+    "t01500",
+    "t03500"
+   ],
+   "c110": [
+    "t00500",
+    "t01500",
+    "t02500"
+   ],
+   "f14": [
+    "t00500",
+    "t01500",
+    "t02500"
+   ],
+   "c010": [
+    "t07000",
+    "t10000"
+   ]
+  },
+  "how_bad": 5,
+  "sure": 5
+ },
+ {
+  "title": "Name flips between black and white while loading",
+  "what": "The big name changes colour from black to white and back (or the other way) within about two seconds, and in the middle of the change it is grey on grey and nearly disappears.",
+  "where": "headline at the top",
+  "visits": {
+   "f14": [
+    "t00700",
+    "t01500",
+    "t02000"
+   ],
+   "c107": [
+    "t00800",
+    "t01500",
+    "t02750"
+   ],
+   "c110": [
+    "t01700",
+    "t02000",
+    "t02500"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Black name on a dark sky is hard to read",
+  "what": "The name stays in black over a dark grey, mauve or deep blue sky. Contrast is low, and next to a black card with light text it looks like a mistake.",
+  "where": "headline at the top",
+  "visits": {
+   "f14": [
+    "s00-top",
+    "t10000"
+   ],
+   "c107": [
+    "s00-top",
+    "t10000"
+   ],
+   "c108": [
+    "s00-top",
+    "t10000"
+   ],
+   "c110": [
+    "t01100"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Mountains vanish and their markers float in empty cloud",
+  "what": "Labels and dots for the peaks hang in plain grey cloud or rain with no mountain under them, so they point at nothing and the main view is empty.",
+  "where": "peak markers over the skyline",
+  "visits": {
+   "f14": [
+    "s00-top",
+    "s01-gap-1",
+    "s07-gap-4"
+   ],
+   "c107": [
+    "s00-top",
+    "s01-gap-1",
+    "s07-gap-4"
+   ],
+   "c012": [
+    "s01-gap-1",
+    "s05-gap-3"
+   ],
+   "c025": [
+    "s00-top",
+    "s03-gap-2"
+   ],
+   "c010": [
+    "s03-gap-2"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Climbing route swallowed by cloud",
+  "what": "Beside the work history only loose blue dots float over a blanket of cloud or murk. The route line and the mountain it climbs are not visible, so the dots make no sense.",
+  "where": "right of the work history",
+  "visits": {
+   "c014": [
+    "s08-job-0"
+   ],
+   "f14": [
+    "s08-job-0",
+    "s10-job-2",
+    "s12-job-4"
+   ],
+   "c107": [
+    "s17-gap-5"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Rain drawn as hanging curtains of streaks",
+  "what": "Rain or snow in the distance looks like combed fringes or brush strokes hanging in a straight-edged band, some with a hard bright top edge and drawn across the peaks. It looks painted, not like weather.",
+  "where": "horizon and mountains",
+  "visits": {
+   "c012": [
+    "s07-gap-4",
+    "s03-gap-2",
+    "s05-gap-3"
+   ],
+   "c014": [
+    "s17-gap-5",
+    "s19-gap-6",
+    "s09-job-1"
+   ],
+   "f14": [
+    "s01-gap-1",
+    "s14-job-5-0",
+    "s07-gap-4"
+   ],
+   "c025": [
+    "s03-gap-2"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Weather changes completely halfway down the page",
+  "what": "For more than ten seconds and through the first sections the view is a clear blue morning and the panel has no weather line. At the education section it suddenly turns into grey drizzle, though the clock still says 8:43 AM.",
+  "where": "whole background and corner panel",
+  "visits": {
+   "c014": [
+    "t10000",
+    "s03-gap-2",
+    "s04-education"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Corner panel covers peaks and their markers",
+  "what": "On the short laptop screen the panel sits on top of Middle and North Sister. Their dots are cut by or squeezed between the panel lines, Middle Sister loses its label and North Sister's label is separated from its peak by the panel.",
+  "where": "lower right of the first screen",
+  "visits": {
+   "c015": [
+    "s00-top",
+    "t03500",
+    "t02500"
+   ],
+   "c006": [
+    "s00-top",
+    "t07000",
+    "t10000"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Skills panel is blank",
+  "what": "The Skills heading stands over a large empty white panel, with none of the skills showing.",
+  "where": "Skills section",
+  "visits": {
+   "c014": [
+    "s18-skills"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 4
+ },
+ {
+  "title": "Night picture boxed in white fog",
+  "what": "In the light theme the dark night picture fades to pure white at its bottom and top edges, so black mountains end in thick white bands between white pages. It looks like a rendering error and very harsh.",
+  "where": "bottom of the first screen and every picture band",
+  "visits": {
+   "c023": [
+    "s00-top",
+    "s03-gap-2",
+    "s17-gap-5"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Weather panel contradicts the scene",
+  "what": "The words and the picture disagree: 'cloudy' while rain falls, 'haze' under a crisp deep blue sky, 'light Snow' with sun-lit ground and no snow falling, and heavy rain with no weather word at all.",
+  "where": "small panel in the lower right corner against the scene",
+  "visits": {
+   "c025": [
+    "s03-gap-2",
+    "s01-gap-1"
+   ],
+   "c108": [
+    "s00-top",
+    "t10000"
+   ],
+   "c003": [
+    "s08-job-0",
+    "s17-gap-5"
+   ],
+   "f14": [
+    "s00-top",
+    "s01-gap-1"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Glaring white cards and bar on a night scene",
+  "what": "At night with the light theme, big bright white cards and a white menu bar sit on an almost black landscape. The glare drowns the scene, which can hardly be seen.",
+  "where": "cards, header and background",
+  "visits": {
+   "c007": [
+    "s00-top",
+    "s08-job-0",
+    "s18-skills"
+   ],
+   "c023": [
+    "s00-top"
+   ],
+   "c025": [
+    "s00-top",
+    "s03-gap-2"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Night scene is almost pure black",
+  "what": "Mountains, sky and ground are so dark that a visitor sees little but labels on black.",
+  "where": "whole background",
+  "visits": {
+   "c007": [
+    "s00-top",
+    "t05000"
+   ],
+   "c025": [
+    "s00-top"
+   ],
+   "c029": [
+    "s03-gap-2",
+    "s05-gap-3"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "First screen shows no mountains and cuts off the introduction",
+  "what": "On the low screens the name and card fill everything. The buttons (résumé, contact) are below the edge, the last text line touches the edge, and the mountain view is hidden or a plain dark field.",
+  "where": "first screen",
+  "visits": {
+   "c029": [
+    "s00-top",
+    "t10000"
+   ],
+   "c012": [
+    "s00-top",
+    "t10000"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Job titles hidden under the route chart",
+  "what": "When a job is reached, the elevation chart that sticks to the top covers its title and company. Only the bottoms of the letters, or nothing, stick out, so the visitor reads dates and duties without knowing which job.",
+  "where": "top of the work history",
+  "visits": {
+   "c006": [
+    "s09-job-1"
+   ],
+   "c012": [
+    "s08-job-0"
+   ],
+   "c015": [
+    "s08-job-0",
+    "s10-job-2"
+   ],
+   "c107": [
+    "s14-job-5-0",
+    "s15-job-5-1"
+   ],
+   "c108": [
+    "s14-job-5-0",
+    "s15-job-5-1"
+   ],
+   "c110": [
+    "s14-job-5-0",
+    "s15-job-5-1"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Trees look like toy cones",
+  "what": "Trees are identical dark spikes or rounded blobs scattered on bare ground, all upright and evenly spaced, many without connection to the ground colour. Close up they look like game pieces, not forest.",
+  "where": "foreground ground",
+  "visits": {
+   "c014": [
+    "s19-gap-6",
+    "s17-gap-5",
+    "s10-job-2"
+   ],
+   "f14": [
+    "s19-gap-6",
+    "s17-gap-5"
+   ],
+   "c010": [
+    "s02-featured",
+    "s17-gap-5"
+   ],
+   "c012": [
+    "s19-gap-6"
+   ],
+   "c026": [
+    "s00-top"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Lakes are flat black cut-outs",
+  "what": "Lakes appear as flat, sharp-cornered black shapes with no shore or reflection. They look like holes in the ground.",
+  "where": "ground near the peaks",
+  "visits": {
+   "c010": [
+    "s17-gap-5"
+   ],
+   "c014": [
+    "s09-job-1"
+   ],
+   "c027": [
+    "s08-job-0"
+   ],
+   "c026": [
+    "s08-job-0"
+   ],
+   "c006": [
+    "s09-job-1"
+   ],
+   "c008": [
+    "s20-writing"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Lakes glow orange like lava",
+  "what": "Small lakes shine bright orange in an otherwise blue-grey dawn landscape and look like fire or lava.",
+  "where": "beside Broken Top and left of the middle",
+  "visits": {
+   "c027": [
+    "s02-featured",
+    "s17-gap-5"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Peaks glow orange in the dead of night",
+  "what": "The summits are lit warm orange as at sunset although the panel says the sun is 16 or 64 degrees below the horizon.",
+  "where": "tops of South, Middle and North Sister in the opening",
+  "visits": {
+   "c010": [
+    "t07000"
+   ],
+   "c007": [
+    "t01700"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Route line is broken and stops in mid-slope",
+  "what": "The blue route is chopped into pieces with gaps, ends bluntly below summits and does not join its own dots. It is hard to read as one path up a mountain.",
+  "where": "right of the work history",
+  "visits": {
+   "c003": [
+    "s08-job-0",
+    "s17-gap-5"
+   ],
+   "c006": [
+    "s09-job-1",
+    "s17-gap-5"
+   ],
+   "c008": [
+    "s08-job-0"
+   ],
+   "c015": [
+    "s08-job-0"
+   ],
+   "c027": [
+    "s08-job-0"
+   ],
+   "c007": [
+    "s09-job-1"
+   ],
+   "c014": [
+    "s09-job-1"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Clouds look smeared and blurry",
+  "what": "The cloud cover is a stretched, out-of-focus smear or a repeated ripple pattern without real cloud shapes, sometimes like brushed paint or a sea of waves.",
+  "where": "sky, and cloud seen from above",
+  "visits": {
+   "c026": [
+    "s00-top",
+    "t10000"
+   ],
+   "c027": [
+    "s20-writing",
+    "s21-end"
+   ],
+   "c014": [
+    "s08-job-0"
+   ],
+   "f14": [
+    "s07-gap-4"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Landscape stays smooth and blurred for seconds",
+  "what": "When the live view replaces the sharp opening picture, the mountains turn into smooth rounded mounds over a flat blurred plain without town, trees or snow detail. It looks worse than the picture it replaced.",
+  "where": "mountains and foreground in the opening",
+  "visits": {
+   "c003": [
+    "t07000"
+   ],
+   "c006": [
+    "t07000"
+   ],
+   "c008": [
+    "t01500"
+   ],
+   "c010": [
+    "t07000"
+   ],
+   "c014": [
+    "t10000"
+   ],
+   "c026": [
+    "t07000"
+   ],
+   "c027": [
+    "t01100"
+   ],
+   "c108": [
+    "t01100"
+   ],
+   "c110": [
+    "t01100"
+   ],
+   "c107": [
+    "t01500"
+   ],
+   "f14": [
+    "t01500"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Mountains jump when the live view takes over",
+  "what": "The peaks change place, size and shape between the opening picture and the live view, so the skyline hops up or sideways. During the blend both skylines show at once.",
+  "where": "skyline in the opening",
+  "visits": {
+   "c007": [
+    "t00300",
+    "t01700"
+   ],
+   "c008": [
+    "t00300",
+    "t01500"
+   ],
+   "c027": [
+    "t00500",
+    "t00700",
+    "t00900"
+   ],
+   "c108": [
+    "t00500",
+    "t01100"
+   ],
+   "c110": [
+    "t00500",
+    "t01100"
+   ],
+   "c003": [
+    "t05000",
+    "t07000"
+   ],
+   "c010": [
+    "t00300",
+    "t07000"
+   ],
+   "f14": [
+    "t00500",
+    "t00700"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Sky flashes pale and back to blue",
+  "what": "The sky goes from deep blue to pale grey-white and back to the same deep blue within under a second, seen as a flicker.",
+  "where": "sky in the opening",
+  "visits": {
+   "c108": [
+    "t01700",
+    "t02100",
+    "t02300"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Job label runs under the text card",
+  "what": "The label of the current job on the map is cut by the white card and its date shows faintly through the card, across the job text.",
+  "where": "left edge of the work history card, near the bottom",
+  "visits": {
+   "f14": [
+    "s14-job-5-0"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Peak labels flash up in a jumble on phones",
+  "what": "For a moment all labels appear at once: cut off behind the card and the buttons, overlapping, some showing only a height. Then all but one disappear.",
+  "where": "below the introduction card",
+  "visits": {
+   "c108": [
+    "t00700"
+   ],
+   "c110": [
+    "t00700"
+   ],
+   "c107": [
+    "t00800"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 5
+ },
+ {
+  "title": "Peak labels crowd and point the wrong way",
+  "what": "Seen from the south, labels pile up above and below the peaks with long crossing lines, and two peaks nearly share one dot. It is hard to tell which name belongs to which peak.",
+  "where": "peak labels in the gap before Skills and beside Skills",
+  "visits": {
+   "c027": [
+    "s18-skills",
+    "s17-gap-5"
+   ],
+   "c007": [
+    "s18-skills"
+   ],
+   "c026": [
+    "s17-gap-5"
+   ],
+   "c006": [
+    "s17-gap-5"
+   ],
+   "c008": [
+    "s17-gap-5"
+   ],
+   "c015": [
+    "s17-gap-5"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Route dots sit on top of label text",
+  "what": "Blue route dots cover letters of a peak label.",
+  "where": "peak labels in the gap before Skills",
+  "visits": {
+   "c012": [
+    "s17-gap-5"
+   ],
+   "c107": [
+    "s17-gap-5"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 5
+ },
+ {
+  "title": "Page text shows through the menu bar",
+  "what": "Text scrolling away stays visible as pale ghost lines behind the menu, mixing with the menu words and the search box.",
+  "where": "menu bar at the top",
+  "visits": {
+   "c012": [
+    "s01-gap-1",
+    "s07-gap-4"
+   ],
+   "c006": [
+    "s09-job-1"
+   ],
+   "c014": [
+    "s07-gap-4",
+    "s09-job-1"
+   ],
+   "c021": [
+    "s03-gap-2",
+    "s07-gap-4"
+   ],
+   "c018": [
+    "s07-gap-4"
+   ],
+   "c003": [
+    "s17-gap-5"
+   ],
+   "c026": [
+    "s16-job-6"
+   ],
+   "c010": [
+    "s03-gap-2"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 5
+ },
+ {
+  "title": "Bright cloud cut off in the smoke",
+  "what": "A small pure white, solid cloud hangs in the brown smoke haze, cut by the right screen edge. It is untouched by the smoke and looks pasted in.",
+  "where": "upper right",
+  "visits": {
+   "c008": [
+    "s08-job-0",
+    "s09-job-1",
+    "s20-writing"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 5
+ },
+ {
+  "title": "Odd bright specks in the smoky sky",
+  "what": "A tiny white dot at the right edge and a short bright dash beside South Sister hang in the smoky sky without looking like sun or cloud.",
+  "where": "sky near the peaks",
+  "visits": {
+   "c110": [
+    "s07-gap-4",
+    "t05000",
+    "s03-gap-2"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Snow slopes burnt out or patchy yellow",
+  "what": "Near peaks in low sun are blown out to cream white with muddy yellow-brown patches, against deep blue ground. The colours look exaggerated and the surface melted.",
+  "where": "near mountain at the right",
+  "visits": {
+   "c026": [
+    "s08-job-0",
+    "s20-writing"
+   ],
+   "c008": [
+    "s08-job-0"
+   ],
+   "c014": [
+    "s02-featured"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 3
+ },
+ {
+  "title": "Caption names a different place than the view",
+  "what": "The caption above a section names a mountain or place that the picture does not show, for example 'Tumalo Mountain' under a view labelled Broken Top and the Sisters, or 'Bend' over wild mountains.",
+  "where": "small caption above each section card",
+  "visits": {
+   "c021": [
+    "s01-gap-1"
+   ],
+   "c018": [
+    "s01-gap-1"
+   ],
+   "c029": [
+    "s01-gap-1"
+   ],
+   "c012": [
+    "s01-gap-1",
+    "s19-gap-6"
+   ],
+   "c107": [
+    "s01-gap-1"
+   ],
+   "c108": [
+    "s01-gap-1"
+   ],
+   "c110": [
+    "s01-gap-1"
+   ],
+   "f14": [
+    "s01-gap-1"
+   ],
+   "c014": [
+    "s19-gap-6"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 3
+ },
+ {
+  "title": "Large empty white areas beside the content on wide screens",
+  "what": "With the still pictures, text sits in a narrow column left of the middle and the rest of the wide screen is blank white with faint lines. It looks lopsided and unfinished.",
+  "where": "right of the cards",
+  "visits": {
+   "c018": [
+    "s08-job-0",
+    "s18-skills"
+   ],
+   "c021": [
+    "s08-job-0"
+   ],
+   "c023": [
+    "s08-job-0"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Weather words oddly capitalised",
+  "what": "The panel writes 'light Drizzle', 'light Snow' and 'freezing Fog', with a capital in the middle of the phrase, as if raw data were printed.",
+  "where": "weather line in the corner panel",
+  "visits": {
+   "c003": [
+    "s08-job-0"
+   ],
+   "c006": [
+    "s00-top"
+   ],
+   "c007": [
+    "s00-top"
+   ],
+   "c010": [
+    "s01-gap-1"
+   ],
+   "c014": [
+    "s04-education"
+   ],
+   "c107": [
+    "s00-top"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 5
+ },
+ {
+  "title": "Corner panel is tiny and hard to read",
+  "what": "The weather, time and position lines are very small pale grey letters, on wide screens hardly legible, and three stacked strips of different widths look cluttered.",
+  "where": "lower right corner",
+  "visits": {
+   "c007": [
+    "s00-top"
+   ],
+   "c027": [
+    "s02-featured"
+   ],
+   "c026": [
+    "s00-top"
+   ],
+   "c003": [
+    "s08-job-0"
+   ],
+   "c008": [
+    "s00-top"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 3
+ },
+ {
+  "title": "Weather strip taller than its neighbours",
+  "what": "The weather line sits in a clearly taller box than the time and position lines under it, so the stack looks uneven.",
+  "where": "corner panel on the tablet",
+  "visits": {
+   "c025": [
+    "t05000",
+    "s01-gap-1"
+   ],
+   "c010": [
+    "t10000",
+    "s01-gap-1"
+   ]
+  },
+  "how_bad": 1,
+  "sure": 5
+ },
+ {
+  "title": "Peak dots float above the summits",
+  "what": "The dots hang a visible distance above the mountain tops instead of touching them.",
+  "where": "peak markers",
+  "visits": {
+   "c007": [
+    "t01700"
+   ],
+   "c014": [
+    "s09-job-1",
+    "s02-featured"
+   ]
+  },
+  "how_bad": 1,
+  "sure": 4
+ },
+ {
+  "title": "Little profile line half hidden by the card",
+  "what": "A thin jagged line under the section caption is cut off by the top edge of the card and looks like a scribble or leftover.",
+  "where": "between caption and card",
+  "visits": {
+   "c012": [
+    "s07-gap-4",
+    "s05-gap-3"
+   ],
+   "c029": [
+    "s07-gap-4"
+   ],
+   "c110": [
+    "s07-gap-4"
+   ],
+   "c021": [
+    "s07-gap-4"
+   ],
+   "c014": [
+    "s04-education"
+   ]
+  },
+  "how_bad": 1,
+  "sure": 4
+ }
+]

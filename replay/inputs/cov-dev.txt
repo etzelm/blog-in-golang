@@ -1,0 +1,73 @@
+levels {'light': 8, 'sky': 7, 'ground': 4, 'smoke': 3, 'precip': 3, 'theme': 3, 'view': 7, 'browser': 3, 'quality': 4, 'data': 5, 'net': 2}
+1071 pairs in all, 1000 drawn, 71 not
+light=dawn with sky=clear
+light=day-high with sky=fog
+light=lowAM with sky=high-cloud
+light=lowPM with sky=high-cloud
+light=day-high with ground=snow in town
+light=day-high with ground=snow widely
+light=day-low with ground=snow widely
+light=dusk with ground=snow widely
+light=lowAM with ground=snow in town
+light=night-dark with ground=snow in town
+light=night-moon with ground=snow widely
+light=dawn with smoke=heavy
+light=dawn with smoke=medium
+light=day-high with smoke=heavy
+light=day-low with smoke=medium
+light=dusk with smoke=heavy
+light=dusk with smoke=medium
+light=lowAM with smoke=heavy
+light=lowAM with smoke=medium
+light=lowPM with smoke=medium
+light=night-dark with smoke=heavy
+light=night-dark with smoke=medium
+light=night-moon with smoke=heavy
+light=night-moon with smoke=medium
+light=dawn with precip=snow
+light=day-high with precip=snow
+light=dusk with precip=snow
+light=lowPM with precip=snow
+sky=ceil3-6.5k with ground=snow widely
+sky=ceil<3k with ground=snow in town
+sky=clear with ground=snow in town
+sky=few/sct with ground=snow widely
+sky=fog with ground=bare
+sky=fog with ground=snow in town
+sky=fog with ground=snow widely
+sky=ceil3-6.5k with smoke=heavy
+sky=ceil3-6.5k with smoke=medium
+sky=ceil<3k with smoke=medium
+sky=ceil>6.5k with smoke=heavy
+sky=ceil>6.5k with smoke=medium
+sky=few/sct with smoke=heavy
+sky=few/sct with smoke=medium
+sky=fog with smoke=heavy
+sky=fog with smoke=medium
+sky=high-cloud with smoke=heavy
+sky=high-cloud with smoke=medium
+sky=ceil3-6.5k with precip=snow
+sky=ceil>6.5k with precip=snow
+sky=clear with precip=rain
+sky=clear with precip=snow
+sky=few/sct with precip=snow
+sky=fog with precip=rain
+sky=fog with precip=snow
+sky=high-cloud with precip=rain
+sky=high-cloud with precip=snow
+ground=snow in town with smoke=heavy
+ground=snow in town with smoke=medium
+ground=snow on peaks with smoke=heavy
+ground=snow on peaks with smoke=medium
+ground=snow widely with smoke=heavy
+ground=snow widely with smoke=medium
+ground=bare with precip=snow
+ground=snow in town with precip=rain
+ground=snow in town with precip=snow
+ground=snow widely with precip=rain
+smoke=heavy with precip=rain
+smoke=heavy with precip=snow
+smoke=medium with precip=rain
+smoke=medium with precip=snow
+view=phoneland with browser=firefox
+view=tablet with browser=firefox

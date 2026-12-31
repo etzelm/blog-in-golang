@@ -1,0 +1,699 @@
+[
+ {
+  "title": "Clouds look like giant shells and leopard skin",
+  "what": "Three and a half seconds in, a huge sharp-edged shape with ribs and dark spots drops across the night sky. It reads as a seashell, a wing or an animal hide, not as cloud. It dominates the sky at every stop.",
+  "where": "Sky, whole width, behind the name and card",
+  "visits": {
+   "f07": [
+    "t03500.jpg",
+    "t10000.jpg",
+    "s05-gap-3.jpg"
+   ]
+  },
+  "how_bad": 5,
+  "sure": 5
+ },
+ {
+  "title": "Trees as black pills and a giant blue stripe beside the internship",
+  "what": "The view looks steeply down from close by on hundreds of identical smooth dark pills leaning outward, with a flat blue band as wide as a road running through them and behind the card. Nothing tells that this is a forest or a route; it looks like a broken game level.",
+  "where": "Whole background at the last job",
+  "visits": {
+   "c057": [
+    "s16-job-6.jpg"
+   ]
+  },
+  "how_bad": 5,
+  "sure": 5
+ },
+ {
+  "title": "Name turns invisible while the sky changes",
+  "what": "While the opening sky swaps, the large name fades from dark to white or back and passes through the same grey as the sky, so for a moment the most important words on the page cannot be read.",
+  "where": "Large name at the top",
+  "visits": {
+   "c061": [
+    "t02000.jpg"
+   ],
+   "c062": [
+    "t02000.jpg",
+    "t00700.jpg"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Job title and employer hidden behind the pinned route chart",
+  "what": "On short windows the pinned year chart covers the heading of the job in view. The visitor sees dates, department and bullets but not which job or company; slices of the letters stick out below the chart.",
+  "where": "Top of the work history card",
+  "visits": {
+   "c061": [
+    "s08-job-0.jpg",
+    "s09-job-1.jpg",
+    "s10-job-2.jpg"
+   ],
+   "c065": [
+    "s08-job-0.jpg",
+    "s09-job-1.jpg",
+    "s10-job-2.jpg"
+   ],
+   "c071": [
+    "s08-job-0.jpg",
+    "s09-job-1.jpg",
+    "s10-job-2.jpg"
+   ],
+   "c072": [
+    "s08-job-0.jpg",
+    "s09-job-1.jpg",
+    "s10-job-2.jpg"
+   ],
+   "c074": [
+    "s08-job-0.jpg",
+    "s09-job-1.jpg",
+    "s10-job-2.jpg"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Ground breaks into tiles and stair steps at the snow edge",
+  "what": "Snow ends in straight-edged squares and staircase borders instead of a natural snow line, so the map tiles under the picture show.",
+  "where": "c065: whole background before Writing; c067: bottom right beside the Les Schwab job",
+  "visits": {
+   "c065": [
+    "s19-gap-6.jpg"
+   ],
+   "c067": [
+    "s12-job-4.jpg"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Trees seen from above are black slugs",
+  "what": "The camera looks down on scattered smooth black blobs on grey ground. They look like insects or seeds, not trees.",
+  "where": "Whole background before Writing & projects",
+  "visits": {
+   "c065": [
+    "s19-gap-6.jpg"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "White fade over a night picture",
+  "what": "In the light theme the night picture dissolves into pure white at its edges, so the dark landscape seems to stand in glowing fog, and black strips alternate with white sections all the way down. It looks like a loading fault and is harsh to the eye.",
+  "where": "Lower third of the first screen and the picture strips between sections",
+  "visits": {
+   "c064": [
+    "t10000.jpg",
+    "s01-gap-1.jpg",
+    "s03-gap-2.jpg"
+   ],
+   "c073": [
+    "t10000.jpg",
+    "s01-gap-1.jpg",
+    "s03-gap-2.jpg"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Whole sky swaps to another time of day or weather after loading",
+  "what": "The page opens with a still picture of blue daylight or black night, then jumps to a different sky, and in some visits to a third one once the weather arrives (blue noon to sunset to grey). The scene visibly contradicts itself in the first seconds.",
+  "where": "Whole background, first seven seconds",
+  "visits": {
+   "c057": [
+    "t01000.jpg",
+    "t02000.jpg",
+    "t07000.jpg"
+   ],
+   "c061": [
+    "t00500.jpg",
+    "t01100.jpg",
+    "t02500.jpg"
+   ],
+   "c062": [
+    "t00500.jpg",
+    "t01100.jpg",
+    "t02500.jpg"
+   ],
+   "c063": [
+    "t06000.jpg",
+    "t07000.jpg"
+   ],
+   "c065": [
+    "t00500.jpg",
+    "t00900.jpg",
+    "t02500.jpg"
+   ],
+   "c071": [
+    "t00700.jpg",
+    "t00900.jpg"
+   ],
+   "c072": [
+    "t01300.jpg",
+    "t01500.jpg"
+   ],
+   "c074": [
+    "t02500.jpg",
+    "t03500.jpg"
+   ],
+   "f06": [
+    "t00700.jpg",
+    "t00900.jpg",
+    "t02500.jpg"
+   ],
+   "f07": [
+    "t01300.jpg",
+    "t01500.jpg",
+    "t03500.jpg"
+   ],
+   "f09": [
+    "t01300.jpg",
+    "t01500.jpg",
+    "t03500.jpg"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Route points float in empty fog beside the jobs",
+  "what": "The view beside the work history is a flat grey, blue or beige field with nothing in it. The mountain and the route line are gone or barely there and only loose blue dots remain, which mean nothing.",
+  "where": "Right side beside the jobs",
+  "visits": {
+   "c061": [
+    "s08-job-0.jpg",
+    "s09-job-1.jpg",
+    "s10-job-2.jpg"
+   ],
+   "c065": [
+    "s08-job-0.jpg",
+    "s10-job-2.jpg",
+    "s11-job-3.jpg"
+   ],
+   "c062": [
+    "s12-job-4.jpg"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Lakes are flat jagged cut-outs",
+  "what": "Lakes are dark shapes with a few long straight edges and sharp spikes and no shore, lying on the slope. They look like a paper plane, a jet or a hole in the ground.",
+  "where": "On the slopes",
+  "visits": {
+   "c057": [
+    "s19-gap-6.jpg"
+   ],
+   "c063": [
+    "s07-gap-4.jpg"
+   ],
+   "c067": [
+    "s08-job-0.jpg",
+    "s09-job-1.jpg"
+   ],
+   "f07": [
+    "s09-job-1.jpg"
+   ]
+  },
+  "how_bad": 4,
+  "sure": 5
+ },
+ {
+  "title": "Panel says clear while the sky is full of cloud",
+  "what": "The corner panel reads 'clear', yet heavy cloud fills the night sky or a thick cloud deck covers the ground.",
+  "where": "Corner panel against the sky or ground",
+  "visits": {
+   "f07": [
+    "t10000.jpg",
+    "s05-gap-3.jpg"
+   ],
+   "f08": [
+    "s20-writing.jpg",
+    "s08-job-0.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Route line is broken and ends in mid slope",
+  "what": "The thick flat ribbon that should climb to the summit stops with a cut end below the top, disappears and starts again elsewhere in short pieces. It looks like tape and does not read as one climb.",
+  "where": "Mountain beside the jobs",
+  "visits": {
+   "c067": [
+    "s09-job-1.jpg",
+    "s12-job-4.jpg"
+   ],
+   "c074": [
+    "s09-job-1.jpg",
+    "s08-job-0.jpg"
+   ],
+   "c062": [
+    "s10-job-2.jpg"
+   ],
+   "c057": [
+    "s10-job-2.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Two mountain ranges at once during the swap",
+  "what": "For a moment the still picture and the live view lie on top of each other at different heights, so a second ghost range stands below the first.",
+  "where": "Horizon and lower half of the first screen",
+  "visits": {
+   "c062": [
+    "t00700.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Corner panel covers a peak and a peak loses its name",
+  "what": "The weather line and coordinates sit on the North Sister and Middle Sister area. North Sister's point is touched or covered by the panel, and after about five seconds the Middle Sister point has no name while all others do.",
+  "where": "Lower right of the first screen",
+  "visits": {
+   "c061": [
+    "t10000.jpg",
+    "t02000.jpg"
+   ],
+   "c065": [
+    "t01100.jpg",
+    "t10000.jpg"
+   ],
+   "c074": [
+    "t01700.jpg",
+    "t10000.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Labels and points pile up, a point sits on the letters",
+  "what": "Before Skills many points and labels crowd together: a blue route point lies on the text of a peak label, lines from one label cross another peak, and several points carry no name. It is unclear which name belongs to which peak.",
+  "where": "Middle of the view before and beside Skills",
+  "visits": {
+   "c049": [
+    "s17-gap-5.jpg"
+   ],
+   "f08": [
+    "s17-gap-5.jpg"
+   ],
+   "f06": [
+    "s17-gap-5.jpg"
+   ],
+   "f09": [
+    "s17-gap-5.jpg"
+   ],
+   "c063": [
+    "s17-gap-5.jpg"
+   ],
+   "c071": [
+    "s17-gap-5.jpg"
+   ],
+   "c072": [
+    "s17-gap-5.jpg"
+   ],
+   "c067": [
+    "s18-skills.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Job dates sliced by the pinned chart on phones",
+  "what": "The line with the dates of each job is cut through by the lower edge of the chart, so only the bottoms of the letters show.",
+  "where": "Just below the chart, top of each job",
+  "visits": {
+   "c063": [
+    "s09-job-1.jpg",
+    "s10-job-2.jpg",
+    "s13-job-5.jpg"
+   ],
+   "f06": [
+    "s09-job-1.jpg",
+    "s10-job-2.jpg",
+    "s13-job-5.jpg"
+   ],
+   "f09": [
+    "s09-job-1.jpg",
+    "s10-job-2.jpg",
+    "s13-job-5.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Snow appears and disappears in the opening seconds",
+  "what": "The still picture shows white peaks, the first live view smooth snowy ones, then the snow is gone or much less and the mountains change shape and colour while one looks.",
+  "where": "Peaks on the first screen",
+  "visits": {
+   "f08": [
+    "t00500.jpg",
+    "t00900.jpg",
+    "t02500.jpg"
+   ],
+   "c049": [
+    "t00500.jpg",
+    "t00900.jpg",
+    "t02000.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Peaks glow orange deep in the night",
+  "what": "The summits carry a sunset-red light although the panel says the sun is far below the horizon, and the glow vanishes a few seconds later.",
+  "where": "Peaks on the first screen",
+  "visits": {
+   "c049": [
+    "t02000.jpg"
+   ],
+   "c060": [
+    "t02000.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 5
+ },
+ {
+  "title": "Haze ends in a hard shoreline like flooded land",
+  "what": "The low haze is a flat opaque sheet that meets the mountains in a crisp edge, so the peaks look like islands in muddy water.",
+  "where": "Ground around the mountains beside the jobs and before the work history",
+  "visits": {
+   "c062": [
+    "s10-job-2.jpg",
+    "s08-job-0.jpg",
+    "s07-gap-4.jpg"
+   ],
+   "c074": [
+    "s09-job-1.jpg",
+    "s07-gap-4.jpg",
+    "s08-job-0.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Large empty dark hillside fills the view",
+  "what": "The open view is a featureless blurred dark slope with a razor-sharp edge against the sky, with no trees or anything to look at.",
+  "where": "Whole background before Skills and before Writing",
+  "visits": {
+   "c074": [
+    "s17-gap-5.jpg",
+    "s19-gap-6.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Peak names point at empty sky",
+  "what": "Name labels and points hang in cloud or murk where no mountain can be seen, so the visitor reads South Sister or North Sister over nothing.",
+  "where": "Upper right of the open views",
+  "visits": {
+   "c057": [
+    "s01-gap-1.jpg"
+   ],
+   "c065": [
+    "s01-gap-1.jpg",
+    "s07-gap-4.jpg",
+    "t10000.jpg"
+   ]
+  },
+  "how_bad": 3,
+  "sure": 4
+ },
+ {
+  "title": "Caption says Mount Bachelor but the mountain is not shown",
+  "what": "The stop is titled Mount Bachelor, yet that mountain is not pointed out or not in the view; one sees other peaks, plain forest, or nearly nothing.",
+  "where": "Open view before Skills",
+  "visits": {
+   "c074": [
+    "s17-gap-5.jpg"
+   ],
+   "c057": [
+    "s17-gap-5.jpg"
+   ],
+   "c059": [
+    "s17-gap-5.jpg"
+   ],
+   "c060": [
+    "s17-gap-5.jpg"
+   ],
+   "c049": [
+    "s17-gap-5.jpg"
+   ],
+   "f08": [
+    "s17-gap-5.jpg"
+   ],
+   "c062": [
+    "s17-gap-5.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Night view almost black and empty",
+  "what": "Between sections the background is so dark that hardly anything can be made out except a small patch of lights and three points.",
+  "where": "Whole background at the night stops",
+  "visits": {
+   "c059": [
+    "s17-gap-5.jpg"
+   ],
+   "c060": [
+    "s17-gap-5.jpg",
+    "t10000.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 3
+ },
+ {
+  "title": "Streaky curtains hang behind the peaks",
+  "what": "Faint vertical brush strokes stand on the horizon with no cloud above them. They look like scratches or a drawing fault rather than distant rain.",
+  "where": "Horizon between and behind the peaks",
+  "visits": {
+   "c057": [
+    "t10000.jpg",
+    "s17-gap-5.jpg"
+   ],
+   "c061": [
+    "t02000.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Moon is egg shaped and shines through the cloud",
+  "what": "The moon is a small lopsided egg, not a clean disc or phase, and it stands bright in front of the cloud edge.",
+  "where": "Sky left of centre",
+  "visits": {
+   "f07": [
+    "s05-gap-3.jpg",
+    "t02000.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Checkered dot pattern in the clouds",
+  "what": "The thin parts of the cloud dissolve into a regular grid of dots like a printed screen.",
+  "where": "Cloud edge around the moon",
+  "visits": {
+   "f07": [
+    "s05-gap-3.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 5
+ },
+ {
+  "title": "Dark name on strong blue in the dark theme",
+  "what": "The black name on medium-dark blue has weak contrast and looks out of place next to the black header and card with light text. On a phone the first screen also shows only plain blue, no mountains.",
+  "where": "Name at the top of the phone screen",
+  "visits": {
+   "c068": [
+    "t10000.jpg",
+    "s00-top.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 3
+ },
+ {
+  "title": "A lone point beside the card on phones",
+  "what": "A single round point hangs at the left edge next to the Download button with no name. It looks like a stray bullet or a dirt spot.",
+  "where": "Left screen edge beside the buttons",
+  "visits": {
+   "c063": [
+    "t10000.jpg"
+   ],
+   "f06": [
+    "t10000.jpg"
+   ],
+   "f09": [
+    "t10000.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 5
+ },
+ {
+  "title": "'Bend now' gives an old time next to a different clock",
+  "what": "The panel says 'Bend now ... at 8:55 PM' right above 'Bend 10:23 PM', or 'now ... at 6:15 AM' at a visit made at 7:43 AM. 'Now' contradicts itself.",
+  "where": "Corner panel",
+  "visits": {
+   "c049": [
+    "t10000.jpg"
+   ],
+   "c074": [
+    "t10000.jpg",
+    "t01700.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 5
+ },
+ {
+  "title": "Clock and position vanish from the panel",
+  "what": "On short windows the time and coordinates show for a second or two and are then replaced by the weather line, so the panel no longer tells the time.",
+  "where": "Corner panel",
+  "visits": {
+   "c061": [
+    "t01100.jpg",
+    "t02000.jpg"
+   ],
+   "c065": [
+    "t01100.jpg",
+    "t10000.jpg"
+   ],
+   "c074": [
+    "t01700.jpg",
+    "t10000.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "Bottom of the still picture jumps to a fade",
+  "what": "The still picture first shows the town down to the edge, then a white or black veil snaps over its lower third.",
+  "where": "Lower third of the first screen",
+  "visits": {
+   "c058": [
+    "t00100.jpg",
+    "t00300.jpg"
+   ],
+   "c064": [
+    "t00100.jpg",
+    "t00300.jpg"
+   ],
+   "c066": [
+    "t00100.jpg",
+    "t00300.jpg"
+   ],
+   "c073": [
+    "t00100.jpg",
+    "t00300.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "City lights and route shine through the text card",
+  "what": "At night in the light theme, the glow of the town and the bright route line show through the white card and run behind the job text like smudges.",
+  "where": "Work history card",
+  "visits": {
+   "c059": [
+    "s12-job-4.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 5
+ },
+ {
+  "title": "Points mark places under cloud",
+  "what": "Two points sit on a solid sheet of cloud with no name and no visible peak beneath.",
+  "where": "Right side beside Writing & projects",
+  "visits": {
+   "f08": [
+    "s20-writing.jpg"
+   ],
+   "c061": [
+    "s20-writing.jpg"
+   ]
+  },
+  "how_bad": 2,
+  "sure": 4
+ },
+ {
+  "title": "View buttons half tucked under the header on phones",
+  "what": "Time machine, Pause and Explore the terrain touch the header while scrolling past, with their tops cut off.",
+  "where": "Under the header at the first open view",
+  "visits": {
+   "c063": [
+    "s01-gap-1.jpg"
+   ],
+   "f06": [
+    "s01-gap-1.jpg"
+   ],
+   "f09": [
+    "s01-gap-1.jpg"
+   ]
+  },
+  "how_bad": 1,
+  "sure": 3
+ },
+ {
+  "title": "Weather line has odd wording or lacks the weather",
+  "what": "One panel says 'thunderstorms in Vicinity and Haze' with stray capitals; others give temperature and snow line but no word for the weather.",
+  "where": "Corner panel",
+  "visits": {
+   "c057": [
+    "t10000.jpg"
+   ],
+   "c061": [
+    "t10000.jpg"
+   ],
+   "c060": [
+    "t10000.jpg"
+   ]
+  },
+  "how_bad": 1,
+  "sure": 5
+ },
+ {
+  "title": "Weather box is taller than the others",
+  "what": "The 'Bend now' box is clearly higher than the time and position boxes below it, so the stack looks uneven.",
+  "where": "Corner panel on the tablet",
+  "visits": {
+   "c059": [
+    "t10000.jpg"
+   ],
+   "c060": [
+    "t10000.jpg"
+   ]
+  },
+  "how_bad": 1,
+  "sure": 5
+ }
+]

@@ -1,0 +1,96 @@
+//go:build !chaos
+
+package upstream
+
+import (
+	"bytes"
+	"compress/gzip"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var bootAt = time.Now()
+
+// ReplayNow is the moment being replayed, running twenty times faster than
+// the clock so that a second build comes soon.
+func ReplayNow() time.Time {
+	t, err := time.Parse(time.RFC3339, os.Getenv("REPLAY_NOW"))
+	if err != nil {
+		panic(err)
+	}
+	return t.Add(20 * time.Since(bootAt))
+}
+
+type replay struct{ dir string }
+
+func enableChaos(http.RoundTripper) http.RoundTripper { return replay{os.Getenv("REPLAY_DIR")} }
+
+func (r replay) read(name string) []byte {
+	b, err := os.ReadFile(filepath.Join(r.dir, name))
+	if err != nil {
+		return nil
+	}
+	if strings.HasSuffix(name, ".kml.gz") {
+		z, err := gzip.NewReader(bytes.NewReader(b))
+		if err != nil {
+			return nil
+		}
+		b, _ = io.ReadAll(z)
+	}
+	return b
+}
+
+func (r replay) RoundTrip(q *http.Request) (*http.Response, error) {
+	u := q.URL
+	var body []byte
+	switch {
+	case strings.HasSuffix(u.Path, "/observations/latest"):
+		body = r.read("obs_" + strings.Split(u.Path, "/")[2] + ".json")
+	case strings.HasPrefix(u.Path, "/gridpoints"):
+		body = r.read("grid.json")
+	case strings.HasPrefix(u.Host, "noaa-mrms"):
+		n := "ral"
+		if strings.Contains(u.String(), "PrecipFlag") {
+			n = "pflag"
+		}
+		if u.Path == "/" || u.Path == "" {
+			if k := r.read("mrms_" + n + ".key"); k != nil {
+				body = []byte("<ListBucketResult><Contents><Key>" + strings.TrimSpace(string(k)) + "</Key></Contents></ListBucketResult>")
+			}
+		} else {
+			body = r.read("mrms_" + n + ".gz")
+		}
+	case strings.HasPrefix(u.Host, "gibs"):
+		body = r.read("gibs.png")
+	case strings.HasPrefix(u.Host, "satepsanone"):
+		body = r.read("hms.kml.gz")
+	case strings.HasPrefix(u.Host, "noaadata"):
+		body = r.read("snodas.tar")
+	case strings.HasPrefix(u.Host, "wcc."):
+		body = r.read("snotel.json")
+	}
+	h := http.Header{}
+	code := 200
+	if body == nil {
+		fmt.Fprintln(os.Stderr, "replay: no answer for", u.Host, u.Path)
+		code, body = 404, []byte("none")
+	}
+	if rg := q.Header.Get("Range"); rg != "" && code == 200 {
+		p := strings.Split(strings.TrimPrefix(rg, "bytes="), "-")
+		a, _ := strconv.Atoi(p[0])
+		b, err := strconv.Atoi(p[1])
+		if err != nil || b >= len(body) {
+			b = len(body) - 1
+		}
+		h.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", a, b, len(body)))
+		body, code = body[a:b+1], 206
+	}
+	h.Set("Content-Length", strconv.Itoa(len(body)))
+	return &http.Response{StatusCode: code, Status: http.StatusText(code), Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1, Header: h, Body: io.NopCloser(bytes.NewReader(body)), ContentLength: int64(len(body)), Request: q}, nil
+}

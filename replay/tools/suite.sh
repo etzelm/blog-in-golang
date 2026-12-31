@@ -1,0 +1,3 @@
+#!/bin/bash
+# suite.sh WORKTREE APPDIR PROJECT : one project's browser tests in the background, result in suite-PROJECT.log
+docker run -d --rm --name suite-$3 --init --network none --ipc=host -e CI=1 -e APP_DIR=/app -e ARTICLES_FIXTURE=/app/articles.json -e LISTINGS_FIXTURE_DIR=/app/realtor-test-data -e PLAYWRIGHT_HTML_OPEN=never -v $2:/app -v $1/web:/src:ro -v /home/user/g:/g mcr.microsoft.com/playwright:v1.66.1-noble bash -c "mkdir -p /e2e && cp -r /src/. /e2e/ && cd /e2e && node node_modules/@playwright/test/cli.js test --global-timeout=2400000 --workers=2 --project=$3 > /g/suite-$3.log 2>&1"

@@ -1,0 +1,3733 @@
+[
+{
+"case": "c001",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c001",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c001",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.25,
+"msg": "only 1.3% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c001",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.36,
+"msg": "\".\" (footer-credit) at contrast 2.2; 1 such texts"
+},
+{
+"case": "c002",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c002",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c003",
+"pic": "t09000",
+"rule": "nothing jumps",
+"sev": 10.27,
+"msg": "the open view changes by 10 lightness units from t08000 (scene live then live, weather loading then live)"
+},
+{
+"case": "c003",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c003",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c003",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 3.75,
+"msg": "only 0.8% of the open view has any detail; cover 0.781, cloud base 1.145 km"
+},
+{
+"case": "c003",
+"pic": "s02-featured",
+"rule": "text readable",
+"sev": 1.97,
+"msg": "\"10,354 ft\" (peak-elev) at contrast 1.5; 1 such texts"
+},
+{
+"case": "c003",
+"pic": "s03-gap-2",
+"rule": "text readable",
+"sev": 2.47,
+"msg": "\"South Sister\" (peak-name) at contrast 1.2; 1 such texts"
+},
+{
+"case": "c003",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.09,
+"msg": "\"\u2192\" (SPAN) at contrast 2.8; 1 such texts"
+},
+{
+"case": "c003",
+"pic": "s17-gap-5",
+"rule": "text readable",
+"sev": 3.0,
+"msg": "\"9,170 ft\" (peak-elev) at contrast 1.0; 10 such texts"
+},
+{
+"case": "c003",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.08,
+"msg": "\"\u2192\" (SPAN) at contrast 2.8; 1 such texts"
+},
+{
+"case": "c003",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c004",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 18.8,
+"msg": "sky is 19 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c004",
+"pic": "t06000",
+"rule": "nothing jumps",
+"sev": 12.07,
+"msg": "the open view changes by 12 lightness units from t05000 (scene None then live, weather None then loading)"
+},
+{
+"case": "c004",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c004",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c004",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.26,
+"msg": "\".\" (footer-credit) at contrast 2.4; 1 such texts"
+},
+{
+"case": "c006",
+"pic": "t09000",
+"rule": "nothing jumps",
+"sev": 70.3,
+"msg": "\"North Sister\" (peak-name) moves 70 px at once, 1 texts move"
+},
+{
+"case": "c006",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c006",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c006",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 3.1,
+"msg": "only 1.0% of the open view has any detail; cover 1, cloud base 1.145 km"
+},
+{
+"case": "c006",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 1.43,
+"msg": "only 2.1% of the open view has any detail; cover 1, cloud base 1.145 km"
+},
+{
+"case": "c006",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.23,
+"msg": "\".\" (footer-credit) at contrast 2.4; 1 such texts"
+},
+{
+"case": "c007",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c007",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c007",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.94,
+"msg": "only 1.0% of the open view has any detail; cover 0.652, cloud base 2.455 km"
+},
+{
+"case": "c007",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 2.15,
+"msg": "only 1.4% of the open view has any detail; cover 0.652, cloud base 2.455 km"
+},
+{
+"case": "c007",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 2.54,
+"msg": "only 1.2% of the open view has any detail; cover 0.652, cloud base 2.455 km"
+},
+{
+"case": "c007",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.42,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c008",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c008",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c008",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.06,
+"msg": "only 2.8% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c008",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.15,
+"msg": "only 2.6% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c008",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.18,
+"msg": "\".\" (footer-credit) at contrast 2.5; 1 such texts"
+},
+{
+"case": "c009",
+"pic": "t07000",
+"rule": "nothing jumps",
+"sev": 17.48,
+"msg": "the open view changes by 17 lightness units from t06000 (scene None then live, weather None then loading)"
+},
+{
+"case": "c009",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c009",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c009",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.08,
+"msg": "only 2.8% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c009",
+"pic": "s02-featured",
+"rule": "text readable",
+"sev": 1.85,
+"msg": "\"South Sister\" (peak-name) at contrast 1.6; 2 such texts"
+},
+{
+"case": "c009",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.07,
+"msg": "\"\u2192\" (SPAN) at contrast 2.8; 1 such texts"
+},
+{
+"case": "c009",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.06,
+"msg": "\"\u2192\" (SPAN) at contrast 2.8; 1 such texts"
+},
+{
+"case": "c009",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c010",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 30.3,
+"msg": "sky is 30 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c010",
+"pic": "t09000",
+"rule": "nothing jumps",
+"sev": 22.17,
+"msg": "the open view changes by 22 lightness units from t08000 (scene live then live, weather live then live)"
+},
+{
+"case": "c010",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 11.1,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c010",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 11.1,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c010",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.18,
+"msg": "\".\" (footer-credit) at contrast 2.5; 1 such texts"
+},
+{
+"case": "c011",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c011",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.18,
+"msg": "\".\" (footer-credit) at contrast 2.6; 1 such texts"
+},
+{
+"case": "c012",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 20.16,
+"msg": "sky is 20 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c012",
+"pic": "t07000",
+"rule": "nothing jumps",
+"sev": 15.35,
+"msg": "the open view changes by 15 lightness units from t06000 (scene None then live, weather loading then loading)"
+},
+{
+"case": "c012",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 11.4,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c012",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 11.4,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c013",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c013",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c013",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.77,
+"msg": "only 1.7% of the open view has any detail; cover 1, cloud base 1.725 km"
+},
+{
+"case": "c013",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.45,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c014",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c014",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c014",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.28,
+"msg": "\".\" (footer-credit) at contrast 2.4; 1 such texts"
+},
+{
+"case": "c015",
+"pic": "t01500",
+"rule": "nothing jumps",
+"sev": 86.8,
+"msg": "\"Mount Bachelor\" (peak-name) moves 86 px at once, 5 texts move"
+},
+{
+"case": "c015",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c015",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c015",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c016",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.03,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c016",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.32,
+"msg": "\".\" (footer-credit) at contrast 2.3; 1 such texts"
+},
+{
+"case": "c017",
+"pic": "t08000",
+"rule": "nothing jumps",
+"sev": 97.6,
+"msg": "\"Mount Bachelor\" (peak-name) moves 97 px at once, 5 texts move"
+},
+{
+"case": "c017",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c017",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c017",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.53,
+"msg": "only 1.2% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c017",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 1.21,
+"msg": "only 2.5% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c017",
+"pic": "s18-skills",
+"rule": "text readable",
+"sev": 2.93,
+"msg": "\"10,035 ft\" (peak-elev) at contrast 1.0; 2 such texts"
+},
+{
+"case": "c017",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.25,
+"msg": "\".\" (footer-credit) at contrast 2.4; 1 such texts"
+},
+{
+"case": "c018",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.28,
+"msg": "\".\" (footer-credit) at contrast 2.4; 1 such texts"
+},
+{
+"case": "c019",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 20.48,
+"msg": "sky is 20 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c019",
+"pic": "t09000",
+"rule": "nothing jumps",
+"sev": 12.12,
+"msg": "the open view changes by 12 lightness units from t08000 (scene live then live, weather live then live)"
+},
+{
+"case": "c019",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 5.1,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c019",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 5.1,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c019",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.3,
+"msg": "only 1.3% of the open view has any detail; cover 1, cloud base 3.345 km"
+},
+{
+"case": "c020",
+"pic": "t01400",
+"rule": "nothing jumps",
+"sev": 13.16,
+"msg": "the open view changes by 13 lightness units from t01300 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c020",
+"pic": "t07000",
+"rule": "nothing jumps",
+"sev": 10.48,
+"msg": "the open view changes by 10 lightness units from t06600 (scene live then live, weather live then live)"
+},
+{
+"case": "c020",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c020",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c020",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.63,
+"msg": "only 1.1% of the open view has any detail; cover 0.98, cloud base 2.885 km"
+},
+{
+"case": "c020",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 1.24,
+"msg": "only 2.4% of the open view has any detail; cover 0.98, cloud base 2.885 km"
+},
+{
+"case": "c020",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 1.86,
+"msg": "only 1.6% of the open view has any detail; cover 0.98, cloud base 2.885 km"
+},
+{
+"case": "c020",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 2.73,
+"msg": "only 1.1% of the open view has any detail; cover 0.98, cloud base 2.885 km"
+},
+{
+"case": "c020",
+"pic": "s07-gap-4",
+"rule": "ground or peak shows",
+"sev": 1.07,
+"msg": "only 2.8% of the open view has any detail; cover 0.98, cloud base 2.885 km"
+},
+{
+"case": "c020",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 2.13,
+"msg": "only 1.4% of the open view has any detail; cover 0.98, cloud base 2.885 km"
+},
+{
+"case": "c020",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 1.56,
+"msg": "only 1.9% of the open view has any detail; cover 0.98, cloud base 2.885 km"
+},
+{
+"case": "c020",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c021",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.03,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c021",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.32,
+"msg": "\".\" (footer-credit) at contrast 2.3; 1 such texts"
+},
+{
+"case": "c022",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c022",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c022",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.13,
+"msg": "only 2.6% of the open view has any detail; cover 0.21, cloud base 4.713 km"
+},
+{
+"case": "c022",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.6,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c023",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.11,
+"msg": "\"\u2192\" (SPAN) at contrast 2.7; 1 such texts"
+},
+{
+"case": "c023",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c023",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c023",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.45,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c024",
+"pic": "t01400",
+"rule": "nothing jumps",
+"sev": 10.69,
+"msg": "the open view changes by 11 lightness units from t01300 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c024",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c024",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c024",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 3.08,
+"msg": "only 1.0% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c025",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 19.05,
+"msg": "sky is 19 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c025",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c025",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c025",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 5.33,
+"msg": "only 0.6% of the open view has any detail; cover 0.937, cloud base 2.735 km"
+},
+{
+"case": "c025",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c026",
+"pic": "t10000",
+"rule": "nothing jumps",
+"sev": 9.11,
+"msg": "the open view changes by 9 lightness units from t09000 (scene live then live, weather live then live)"
+},
+{
+"case": "c026",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c026",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c026",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.26,
+"msg": "\".\" (footer-credit) at contrast 2.4; 1 such texts"
+},
+{
+"case": "c027",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 34.71,
+"msg": "sky is 35 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c027",
+"pic": "t00700",
+"rule": "nothing jumps",
+"sev": 16.7,
+"msg": "the open view changes by 17 lightness units from t00600 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c027",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c027",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c027",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.18,
+"msg": "\".\" (footer-credit) at contrast 2.5; 1 such texts"
+},
+{
+"case": "c028",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c028",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c028",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.24,
+"msg": "only 2.4% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c028",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 1.07,
+"msg": "only 2.8% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c028",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 1.52,
+"msg": "only 2.0% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c028",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.0,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c028",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.14,
+"msg": "only 2.6% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c028",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c029",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.36,
+"msg": "\".\" (footer-credit) at contrast 2.2; 1 such texts"
+},
+{
+"case": "c030",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 86.8,
+"msg": "\"Mount Bachelor\" (peak-name) moves 86 px at once, 6 texts move"
+},
+{
+"case": "c030",
+"pic": "t06000",
+"rule": "nothing jumps",
+"sev": 70.5,
+"msg": "\"North Sister\" (peak-name) moves 70 px at once, 1 texts move"
+},
+{
+"case": "c030",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c030",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c030",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.62,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c031",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c031",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c031",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.0,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c031",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c032",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c032",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.6,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c033",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c033",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c033",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.41,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c034",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 5.1,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c034",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 5.1,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c034",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 6.99,
+"msg": "only 0.4% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c034",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 1.98,
+"msg": "only 1.5% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c034",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 1.52,
+"msg": "only 2.0% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c034",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 1.58,
+"msg": "only 1.9% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c034",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.32,
+"msg": "only 2.3% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c034",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 1.42,
+"msg": "only 2.1% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c035",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 86.8,
+"msg": "\"Mount Bachelor\" (peak-name) moves 86 px at once, 5 texts move"
+},
+{
+"case": "c035",
+"pic": "t01900",
+"rule": "nothing jumps",
+"sev": 65.5,
+"msg": "\"North Sister\" (peak-name) moves 65 px at once, 1 texts move"
+},
+{
+"case": "c035",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c035",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c035",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.75,
+"msg": "only 1.1% of the open view has any detail; cover 0.737, cloud base 5.073 km"
+},
+{
+"case": "c035",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 2.35,
+"msg": "only 1.3% of the open view has any detail; cover 0.737, cloud base 5.073 km"
+},
+{
+"case": "c035",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 2.76,
+"msg": "only 1.1% of the open view has any detail; cover 0.737, cloud base 5.073 km"
+},
+{
+"case": "c035",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 2.85,
+"msg": "only 1.1% of the open view has any detail; cover 0.737, cloud base 5.073 km"
+},
+{
+"case": "c035",
+"pic": "s07-gap-4",
+"rule": "ground or peak shows",
+"sev": 1.98,
+"msg": "only 1.5% of the open view has any detail; cover 0.737, cloud base 5.073 km"
+},
+{
+"case": "c035",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.4,
+"msg": "only 2.1% of the open view has any detail; cover 0.737, cloud base 5.073 km"
+},
+{
+"case": "c035",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.62,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c036",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c036",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.18,
+"msg": "\".\" (footer-credit) at contrast 2.6; 1 such texts"
+},
+{
+"case": "c037",
+"pic": "t02300",
+"rule": "nothing jumps",
+"sev": 11.42,
+"msg": "the open view changes by 11 lightness units from t02200 (scene live then live, weather live then live)"
+},
+{
+"case": "c037",
+"pic": "t03250",
+"rule": "nothing jumps",
+"sev": 42.4,
+"msg": "\"South Sister\" (peak-name) moves 42 px at once, 2 texts move"
+},
+{
+"case": "c037",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c037",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c037",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 22.93,
+"msg": "only 0.1% of the open view has any detail; cover 1, cloud base 1.145 km"
+},
+{
+"case": "c037",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 1.01,
+"msg": "only 3.0% of the open view has any detail; cover 1, cloud base 1.145 km"
+},
+{
+"case": "c037",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 1.11,
+"msg": "only 2.7% of the open view has any detail; cover 1, cloud base 1.145 km"
+},
+{
+"case": "c037",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 12.59,
+"msg": "only 0.2% of the open view has any detail; cover 1, cloud base 1.145 km"
+},
+{
+"case": "c037",
+"pic": "s07-gap-4",
+"rule": "ground or peak shows",
+"sev": 1.41,
+"msg": "only 2.1% of the open view has any detail; cover 1, cloud base 1.145 km"
+},
+{
+"case": "c037",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 5.33,
+"msg": "only 0.6% of the open view has any detail; cover 1, cloud base 1.145 km"
+},
+{
+"case": "c037",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.42,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c038",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c038",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c038",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.7,
+"msg": "only 1.8% of the open view has any detail; cover 1, cloud base 1.145 km"
+},
+{
+"case": "c038",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.36,
+"msg": "\".\" (footer-credit) at contrast 2.2; 1 such texts"
+},
+{
+"case": "c039",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c040",
+"pic": "t01400",
+"rule": "nothing jumps",
+"sev": 14.9,
+"msg": "the open view changes by 15 lightness units from t01300 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c040",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c040",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c040",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.42,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c041",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c041",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c041",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.36,
+"msg": "only 1.3% of the open view has any detail; cover 0.1875, cloud base 2.155 km"
+},
+{
+"case": "c041",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 1.15,
+"msg": "only 2.6% of the open view has any detail; cover 0.1875, cloud base 2.155 km"
+},
+{
+"case": "c041",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.02,
+"msg": "\".\" (footer-credit) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c042",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c042",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c042",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 6.21,
+"msg": "only 0.5% of the open view has any detail; cover 1, cloud base 1.425 km"
+},
+{
+"case": "c042",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 4.34,
+"msg": "only 0.7% of the open view has any detail; cover 1, cloud base 1.425 km"
+},
+{
+"case": "c042",
+"pic": "s07-gap-4",
+"rule": "ground or peak shows",
+"sev": 3.01,
+"msg": "only 1.0% of the open view has any detail; cover 1, cloud base 1.425 km"
+},
+{
+"case": "c043",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c043",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c043",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.45,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c044",
+"pic": "t09000",
+"rule": "nothing jumps",
+"sev": 11.29,
+"msg": "the open view changes by 11 lightness units from t08000 (scene live then live, weather loading then live)"
+},
+{
+"case": "c044",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c044",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c044",
+"pic": "s02-featured",
+"rule": "text readable",
+"sev": 1.09,
+"msg": "\"10,354 ft\" (peak-elev) at contrast 2.7; 1 such texts"
+},
+{
+"case": "c044",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.08,
+"msg": "\"\u2192\" (SPAN) at contrast 2.8; 1 such texts"
+},
+{
+"case": "c044",
+"pic": "s17-gap-5",
+"rule": "text readable",
+"sev": 2.94,
+"msg": "\"Broken Top\" (peak-name) at contrast 1.0; 7 such texts"
+},
+{
+"case": "c044",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.09,
+"msg": "\"\u2192\" (SPAN) at contrast 2.8; 1 such texts"
+},
+{
+"case": "c044",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c045",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c045",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c045",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.18,
+"msg": "\".\" (footer-credit) at contrast 2.5; 1 such texts"
+},
+{
+"case": "c046",
+"pic": "t01400",
+"rule": "nothing jumps",
+"sev": 11.11,
+"msg": "the open view changes by 11 lightness units from t01300 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c046",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c046",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c046",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.6,
+"msg": "only 1.2% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c046",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 1.45,
+"msg": "only 2.1% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c046",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 1.69,
+"msg": "only 1.8% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c046",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c046",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.42,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c047",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 9.34,
+"msg": "the open view changes by 9 lightness units from t00700 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c047",
+"pic": "t00900",
+"rule": "nothing jumps",
+"sev": 86.8,
+"msg": "\"Mount Bachelor\" (peak-name) moves 86 px at once, 6 texts move"
+},
+{
+"case": "c047",
+"pic": "t02000",
+"rule": "nothing jumps",
+"sev": 65.5,
+"msg": "\"North Sister\" (peak-name) moves 65 px at once, 1 texts move"
+},
+{
+"case": "c047",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c047",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c047",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.85,
+"msg": "only 1.6% of the open view has any detail; cover 0.008, cloud base None km"
+},
+{
+"case": "c047",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 1.38,
+"msg": "only 2.2% of the open view has any detail; cover 0.008, cloud base None km"
+},
+{
+"case": "c047",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 1.32,
+"msg": "only 2.3% of the open view has any detail; cover 0.008, cloud base None km"
+},
+{
+"case": "c047",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 1.33,
+"msg": "only 2.2% of the open view has any detail; cover 0.008, cloud base None km"
+},
+{
+"case": "c047",
+"pic": "s07-gap-4",
+"rule": "ground or peak shows",
+"sev": 1.31,
+"msg": "only 2.3% of the open view has any detail; cover 0.008, cloud base None km"
+},
+{
+"case": "c047",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.63,
+"msg": "only 1.8% of the open view has any detail; cover 0.008, cloud base None km"
+},
+{
+"case": "c047",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 3.85,
+"msg": "only 0.8% of the open view has any detail; cover 0.008, cloud base None km"
+},
+{
+"case": "c047",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.62,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c048",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 26.51,
+"msg": "sky is 27 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c048",
+"pic": "t01400",
+"rule": "nothing jumps",
+"sev": 16.91,
+"msg": "the open view changes by 17 lightness units from t01300 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c048",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c048",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c048",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 3.54,
+"msg": "only 0.8% of the open view has any detail; cover 0.622, cloud base 2.515 km"
+},
+{
+"case": "c048",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.6,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c049",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c049",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c049",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.41,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c050",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c050",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c050",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c050",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.37,
+"msg": "\".\" (footer-credit) at contrast 2.2; 1 such texts"
+},
+{
+"case": "c051",
+"pic": "t00200",
+"rule": "nothing jumps",
+"sev": 12.86,
+"msg": "the open view changes by 13 lightness units from t00100 (scene None then static, weather None then None)"
+},
+{
+"case": "c051",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c051",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c051",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c051",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.37,
+"msg": "\".\" (footer-credit) at contrast 2.2; 1 such texts"
+},
+{
+"case": "c052",
+"pic": "t00200",
+"rule": "nothing jumps",
+"sev": 13.91,
+"msg": "the open view changes by 14 lightness units from t00100 (scene None then static, weather None then None)"
+},
+{
+"case": "c052",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c052",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c053",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c053",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c053",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c053",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.37,
+"msg": "\".\" (footer-credit) at contrast 2.2; 1 such texts"
+},
+{
+"case": "c054",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.05,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c054",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.6,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c055",
+"pic": "t02300",
+"rule": "nothing jumps",
+"sev": 11.45,
+"msg": "the open view changes by 11 lightness units from t02200 (scene live then live, weather live then live)"
+},
+{
+"case": "c055",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c055",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c055",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.6,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c056",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c057",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c057",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c057",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.92,
+"msg": "only 1.6% of the open view has any detail; cover 0.75, cloud base 1.605 km"
+},
+{
+"case": "c057",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c057",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.02,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c057",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.42,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c058",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.3,
+"msg": "\".\" (footer-credit) at contrast 2.3; 1 such texts"
+},
+{
+"case": "c059",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c059",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c059",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 2.24,
+"msg": "only 1.3% of the open view has any detail; cover 0.006, cloud base None km"
+},
+{
+"case": "c059",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c060",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c060",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c060",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.3,
+"msg": "only 2.3% of the open view has any detail; cover 0.576, cloud base 6.92 km"
+},
+{
+"case": "c060",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 2.1,
+"msg": "only 1.4% of the open view has any detail; cover 0.576, cloud base 6.92 km"
+},
+{
+"case": "c060",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 2.65,
+"msg": "only 1.1% of the open view has any detail; cover 0.576, cloud base 6.92 km"
+},
+{
+"case": "c060",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.29,
+"msg": "only 2.3% of the open view has any detail; cover 0.576, cloud base 6.92 km"
+},
+{
+"case": "c060",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.3,
+"msg": "\".\" (footer-credit) at contrast 2.3; 1 such texts"
+},
+{
+"case": "c061",
+"pic": "t00700",
+"rule": "nothing jumps",
+"sev": 12.57,
+"msg": "the open view changes by 13 lightness units from t00600 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c061",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 86.8,
+"msg": "\"Mount Bachelor\" (peak-name) moves 86 px at once, 6 texts move"
+},
+{
+"case": "c061",
+"pic": "t01900",
+"rule": "nothing jumps",
+"sev": 65.5,
+"msg": "\"North Sister\" (peak-name) moves 65 px at once, 1 texts move"
+},
+{
+"case": "c061",
+"pic": "t03250",
+"rule": "nothing jumps",
+"sev": 41.2,
+"msg": "\"North Sister\" (peak-name) moves 41 px at once, 1 texts move"
+},
+{
+"case": "c061",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c061",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c061",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 30.0,
+"msg": "only 0.1% of the open view has any detail; cover 0.866, cloud base 3.988 km"
+},
+{
+"case": "c061",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.62,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c062",
+"pic": "t00700",
+"rule": "nothing jumps",
+"sev": 16.48,
+"msg": "the open view changes by 16 lightness units from t00600 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c062",
+"pic": "t02750",
+"rule": "nothing jumps",
+"sev": 42.4,
+"msg": "\"South Sister\" (peak-name) moves 42 px at once, 2 texts move"
+},
+{
+"case": "c062",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c062",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c062",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.18,
+"msg": "\".\" (footer-credit) at contrast 2.5; 1 such texts"
+},
+{
+"case": "c063",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 32.37,
+"msg": "sky is 32 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c063",
+"pic": "t06000",
+"rule": "nothing jumps",
+"sev": 17.58,
+"msg": "the open view changes by 18 lightness units from t05800 (scene live then live, weather live then live)"
+},
+{
+"case": "c063",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c063",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c063",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.19,
+"msg": "only 2.5% of the open view has any detail; cover 0.369, cloud base 4.596 km"
+},
+{
+"case": "c063",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.02,
+"msg": "\".\" (footer-credit) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c064",
+"pic": "t00200",
+"rule": "nothing jumps",
+"sev": 13.91,
+"msg": "the open view changes by 14 lightness units from t00100 (scene None then static, weather None then None)"
+},
+{
+"case": "c064",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c064",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c065",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 86.8,
+"msg": "\"Mount Bachelor\" (peak-name) moves 86 px at once, 6 texts move"
+},
+{
+"case": "c065",
+"pic": "t01900",
+"rule": "nothing jumps",
+"sev": 65.4,
+"msg": "\"North Sister\" (peak-name) moves 65 px at once, 1 texts move"
+},
+{
+"case": "c065",
+"pic": "t02400",
+"rule": "nothing jumps",
+"sev": 36.8,
+"msg": "\"North Sister\" (peak-name) moves 36 px at once, 1 texts move"
+},
+{
+"case": "c065",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c065",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c065",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c066",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c067",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c067",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c067",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.18,
+"msg": "\".\" (footer-credit) at contrast 2.5; 1 such texts"
+},
+{
+"case": "c069",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c070",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c070",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c070",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.66,
+"msg": "only 1.1% of the open view has any detail; cover 0.992, cloud base 11.67 km"
+},
+{
+"case": "c070",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 2.88,
+"msg": "only 1.0% of the open view has any detail; cover 0.992, cloud base 11.67 km"
+},
+{
+"case": "c070",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 1.99,
+"msg": "only 1.5% of the open view has any detail; cover 0.992, cloud base 11.67 km"
+},
+{
+"case": "c070",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 1.75,
+"msg": "only 1.7% of the open view has any detail; cover 0.992, cloud base 11.67 km"
+},
+{
+"case": "c070",
+"pic": "s07-gap-4",
+"rule": "ground or peak shows",
+"sev": 1.81,
+"msg": "only 1.7% of the open view has any detail; cover 0.992, cloud base 11.67 km"
+},
+{
+"case": "c070",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.81,
+"msg": "only 1.7% of the open view has any detail; cover 0.992, cloud base 11.67 km"
+},
+{
+"case": "c070",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 1.21,
+"msg": "only 2.5% of the open view has any detail; cover 0.992, cloud base 11.67 km"
+},
+{
+"case": "c070",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.42,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c071",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 22.09,
+"msg": "sky is 22 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c071",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 14.56,
+"msg": "the open view changes by 15 lightness units from t00700 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c071",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c071",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c071",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 4.8,
+"msg": "only 0.6% of the open view has any detail; cover 0.058, cloud base None km"
+},
+{
+"case": "c071",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.6,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c072",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c072",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c072",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 5.03,
+"msg": "only 0.6% of the open view has any detail; cover 0.079, cloud base None km"
+},
+{
+"case": "c072",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.6,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c073",
+"pic": "t00200",
+"rule": "nothing jumps",
+"sev": 14.71,
+"msg": "the open view changes by 15 lightness units from t00100 (scene None then static, weather None then None)"
+},
+{
+"case": "c073",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c074",
+"pic": "t01500",
+"rule": "nothing jumps",
+"sev": 86.8,
+"msg": "\"Mount Bachelor\" (peak-name) moves 86 px at once, 6 texts move"
+},
+{
+"case": "c074",
+"pic": "t02750",
+"rule": "nothing jumps",
+"sev": 70.0,
+"msg": "\"North Sister\" (peak-name) moves 70 px at once, 1 texts move"
+},
+{
+"case": "c074",
+"pic": "t03500",
+"rule": "nothing jumps",
+"sev": 41.2,
+"msg": "\"North Sister\" (peak-name) moves 41 px at once, 1 texts move"
+},
+{
+"case": "c074",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c074",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c074",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.38,
+"msg": "only 2.2% of the open view has any detail; cover 0.75, cloud base 2.065 km"
+},
+{
+"case": "c074",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.89,
+"msg": "only 1.6% of the open view has any detail; cover 0.75, cloud base 2.065 km"
+},
+{
+"case": "c074",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 1.62,
+"msg": "only 1.8% of the open view has any detail; cover 0.75, cloud base 2.065 km"
+},
+{
+"case": "c074",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.62,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c075",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c076",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c076",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c076",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.04,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c076",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.04,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c076",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.04,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c076",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.42,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c077",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c077",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c077",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.33,
+"msg": "only 2.3% of the open view has any detail; cover 0.768, cloud base 1.235 km"
+},
+{
+"case": "c077",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 2.36,
+"msg": "only 1.3% of the open view has any detail; cover 0.768, cloud base 1.235 km"
+},
+{
+"case": "c077",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.41,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c078",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c078",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c078",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.38,
+"msg": "only 2.2% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c078",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.36,
+"msg": "\".\" (footer-credit) at contrast 2.2; 1 such texts"
+},
+{
+"case": "c079",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 21.86,
+"msg": "sky is 22 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c079",
+"pic": "t01400",
+"rule": "nothing jumps",
+"sev": 14.45,
+"msg": "the open view changes by 14 lightness units from t01300 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c079",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c079",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c079",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.79,
+"msg": "only 1.7% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c079",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.3,
+"msg": "\".\" (footer-credit) at contrast 2.3; 1 such texts"
+},
+{
+"case": "c080",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c080",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c080",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.09,
+"msg": "only 2.8% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c080",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.45,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c081",
+"pic": "t01500",
+"rule": "nothing jumps",
+"sev": 86.8,
+"msg": "\"Mount Bachelor\" (peak-name) moves 86 px at once, 6 texts move"
+},
+{
+"case": "c081",
+"pic": "t02750",
+"rule": "nothing jumps",
+"sev": 70.4,
+"msg": "\"North Sister\" (peak-name) moves 70 px at once, 1 texts move"
+},
+{
+"case": "c081",
+"pic": "t03250",
+"rule": "nothing jumps",
+"sev": 11.95,
+"msg": "the open view changes by 12 lightness units from t03000 (scene live then live, weather live then live)"
+},
+{
+"case": "c081",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c081",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c081",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 3.59,
+"msg": "only 0.8% of the open view has any detail; cover 0.781, cloud base 1.145 km"
+},
+{
+"case": "c081",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 1.44,
+"msg": "only 2.1% of the open view has any detail; cover 0.781, cloud base 1.145 km"
+},
+{
+"case": "c081",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 2.46,
+"msg": "only 1.2% of the open view has any detail; cover 0.781, cloud base 1.145 km"
+},
+{
+"case": "c081",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 1.37,
+"msg": "only 2.2% of the open view has any detail; cover 0.781, cloud base 1.145 km"
+},
+{
+"case": "c081",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.47,
+"msg": "\".\" (footer-credit) at contrast 2.0; 1 such texts"
+},
+{
+"case": "c082",
+"pic": "t00900",
+"rule": "nothing jumps",
+"sev": 86.8,
+"msg": "\"Mount Bachelor\" (peak-name) moves 86 px at once, 6 texts move"
+},
+{
+"case": "c082",
+"pic": "t06200",
+"rule": "nothing jumps",
+"sev": 70.5,
+"msg": "\"North Sister\" (peak-name) moves 70 px at once, 1 texts move"
+},
+{
+"case": "c082",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c082",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c082",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.32,
+"msg": "only 2.3% of the open view has any detail; cover 0.007, cloud base None km"
+},
+{
+"case": "c082",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.62,
+"msg": "\".\" (footer-credit) at contrast 1.9; 1 such texts"
+},
+{
+"case": "c083",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.11,
+"msg": "\"\u2192\" (SPAN) at contrast 2.7; 1 such texts"
+},
+{
+"case": "c083",
+"pic": "s19-gap-6",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c083",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c083",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.45,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c084",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 42.37,
+"msg": "sky is 42 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "c084",
+"pic": "t06000",
+"rule": "nothing jumps",
+"sev": 18.54,
+"msg": "the open view changes by 19 lightness units from t05000 (scene None then live, weather None then loading)"
+},
+{
+"case": "c084",
+"pic": "t08000",
+"rule": "nothing jumps",
+"sev": 20.35,
+"msg": "the open view changes by 20 lightness units from t07000 (scene live then live, weather loading then live)"
+},
+{
+"case": "c084",
+"pic": "t09000",
+"rule": "nothing jumps",
+"sev": 10.03,
+"msg": "the open view changes by 10 lightness units from t08000 (scene live then live, weather live then live)"
+},
+{
+"case": "c084",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 5.1,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c084",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 5.1,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c084",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 7.82,
+"msg": "only 0.4% of the open view has any detail; cover 0.622, cloud base 2.515 km"
+},
+{
+"case": "c084",
+"pic": "s07-gap-4",
+"rule": "ground or peak shows",
+"sev": 1.98,
+"msg": "only 1.5% of the open view has any detail; cover 0.622, cloud base 2.515 km"
+},
+{
+"case": "c084",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.01,
+"msg": "only 3.0% of the open view has any detail; cover 0.622, cloud base 2.515 km"
+},
+{
+"case": "c086",
+"pic": "t01400",
+"rule": "nothing jumps",
+"sev": 13.81,
+"msg": "the open view changes by 14 lightness units from t01300 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c086",
+"pic": "t02750",
+"rule": "nothing jumps",
+"sev": 14.93,
+"msg": "the open view changes by 15 lightness units from t02500 (scene live then live, weather live then live)"
+},
+{
+"case": "c086",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c086",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 12.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c086",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 7.18,
+"msg": "only 0.4% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c086",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.01,
+"msg": "only 3.0% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c086",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.36,
+"msg": "\".\" (footer-credit) at contrast 2.2; 1 such texts"
+},
+{
+"case": "c087",
+"pic": "t07000",
+"rule": "nothing jumps",
+"sev": 97.6,
+"msg": "\"Mount Bachelor\" (peak-name) moves 97 px at once, 5 texts move"
+},
+{
+"case": "c087",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c087",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 16.8,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c087",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.0,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "c087",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.33,
+"msg": "\".\" (footer-credit) at contrast 2.3; 1 such texts"
+},
+{
+"case": "c088",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c088",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c088",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.98,
+"msg": "only 1.0% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c088",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 1.4,
+"msg": "only 2.1% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c088",
+"pic": "s03-gap-2",
+"rule": "ground or peak shows",
+"sev": 1.56,
+"msg": "only 1.9% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c088",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 1.37,
+"msg": "only 2.2% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c088",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.62,
+"msg": "only 1.9% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c088",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 1.59,
+"msg": "only 1.9% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "c088",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.04,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c088",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.42,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c089",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.26,
+"msg": "\".\" (footer-credit) at contrast 2.4; 1 such texts"
+},
+{
+"case": "c090",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c090",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c090",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.41,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "c106",
+"pic": "t00900",
+"rule": "nothing jumps",
+"sev": 22.9,
+"msg": "\"South Sister\" (peak-name) moves 22 px at once, 1 texts move"
+},
+{
+"case": "c106",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c106",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c106",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.03,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c107",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 20.48,
+"msg": "the open view changes by 20 lightness units from t00700 (scene live then live, weather loading then loading)"
+},
+{
+"case": "c107",
+"pic": "t00900",
+"rule": "nothing jumps",
+"sev": 22.9,
+"msg": "\"South Sister\" (peak-name) moves 22 px at once, 1 texts move"
+},
+{
+"case": "c107",
+"pic": "t02400",
+"rule": "nothing jumps",
+"sev": 14.98,
+"msg": "the open view changes by 15 lightness units from t02300 (scene live then live, weather live then live)"
+},
+{
+"case": "c107",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c107",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c107",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.27,
+"msg": "only 1.3% of the open view has any detail; cover 0.549, cloud base 1.175 km"
+},
+{
+"case": "c107",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 3.93,
+"msg": "only 0.8% of the open view has any detail; cover 0.549, cloud base 1.175 km"
+},
+{
+"case": "c107",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 1.37,
+"msg": "only 2.2% of the open view has any detail; cover 0.549, cloud base 1.175 km"
+},
+{
+"case": "c107",
+"pic": "s07-gap-4",
+"rule": "ground or peak shows",
+"sev": 5.88,
+"msg": "only 0.5% of the open view has any detail; cover 0.549, cloud base 1.175 km"
+},
+{
+"case": "c107",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 3.41,
+"msg": "only 0.9% of the open view has any detail; cover 0.549, cloud base 1.175 km"
+},
+{
+"case": "c108",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 22.9,
+"msg": "\"South Sister\" (peak-name) moves 22 px at once, 1 texts move"
+},
+{
+"case": "c108",
+"pic": "t02300",
+"rule": "nothing jumps",
+"sev": 15.14,
+"msg": "the open view changes by 15 lightness units from t02200 (scene live then live, weather live then live)"
+},
+{
+"case": "c108",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c108",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c108",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.01,
+"msg": "only 3.0% of the open view has any detail; cover 1, cloud base 2.035 km"
+},
+{
+"case": "c108",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 1.76,
+"msg": "only 1.7% of the open view has any detail; cover 1, cloud base 2.035 km"
+},
+{
+"case": "c108",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.04,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c109",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 22.9,
+"msg": "\"South Sister\" (peak-name) moves 22 px at once, 1 texts move"
+},
+{
+"case": "c109",
+"pic": "t02300",
+"rule": "nothing jumps",
+"sev": 14.03,
+"msg": "the open view changes by 14 lightness units from t02200 (scene live then live, weather live then live)"
+},
+{
+"case": "c109",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c109",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c109",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 1.0,
+"msg": "only 3.0% of the open view has any detail; cover 0.668, cloud base 2.365 km"
+},
+{
+"case": "c109",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.03,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "c110",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 22.9,
+"msg": "\"South Sister\" (peak-name) moves 22 px at once, 1 texts move"
+},
+{
+"case": "c110",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c110",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "c110",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 2.41,
+"msg": "only 1.2% of the open view has any detail; cover 0.008, cloud base None km"
+},
+{
+"case": "c110",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.66,
+"msg": "only 1.8% of the open view has any detail; cover 0.008, cloud base None km"
+},
+{
+"case": "c110",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 6.78,
+"msg": "only 0.4% of the open view has any detail; cover 0.008, cloud base None km"
+},
+{
+"case": "f01",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f01",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f01",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.45,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "f02",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f02",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f02",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "f02",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.04,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "f02",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.42,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "f03",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f03",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f03",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.41,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "f04",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f04",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f04",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.67,
+"msg": "only 1.8% of the open view has any detail; cover 0.576, cloud base 6.92 km"
+},
+{
+"case": "f04",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.02,
+"msg": "\".\" (footer-credit) at contrast 2.9; 1 such texts"
+},
+{
+"case": "f05",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f05",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f05",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.41,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "f06",
+"pic": "t00800",
+"rule": "nothing jumps",
+"sev": 17.44,
+"msg": "the open view changes by 17 lightness units from t00700 (scene live then live, weather loading then loading)"
+},
+{
+"case": "f06",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f06",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f06",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 4.87,
+"msg": "only 0.6% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "f06",
+"pic": "s01-gap-1",
+"rule": "ground or peak shows",
+"sev": 1.56,
+"msg": "only 1.9% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "f06",
+"pic": "s17-gap-5",
+"rule": "ground or peak shows",
+"sev": 1.25,
+"msg": "only 2.4% of the open view has any detail; cover 0, cloud base None km"
+},
+{
+"case": "f06",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.02,
+"msg": "\".\" (footer-credit) at contrast 2.9; 1 such texts"
+},
+{
+"case": "f07",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f07",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f07",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.18,
+"msg": "\".\" (footer-credit) at contrast 2.5; 1 such texts"
+},
+{
+"case": "f08",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f08",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f08",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.45,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "f09",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f09",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f09",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 2.15,
+"msg": "only 1.4% of the open view has any detail; cover 0.48, cloud base 4.713 km"
+},
+{
+"case": "f09",
+"pic": "s05-gap-3",
+"rule": "ground or peak shows",
+"sev": 1.01,
+"msg": "only 3.0% of the open view has any detail; cover 0.48, cloud base 4.713 km"
+},
+{
+"case": "f10",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 23.75,
+"msg": "sky is 24 lightness units lighter than the scene at ten seconds"
+},
+{
+"case": "f10",
+"pic": "t00700",
+"rule": "nothing jumps",
+"sev": 14.04,
+"msg": "the open view changes by 14 lightness units from t00600 (scene live then live, weather loading then loading)"
+},
+{
+"case": "f10",
+"pic": "t02300",
+"rule": "nothing jumps",
+"sev": 14.7,
+"msg": "\"Tumalo Mountain\" (peak-name) moves 14 px at once, 4 texts move"
+},
+{
+"case": "f10",
+"pic": "t04300",
+"rule": "nothing jumps",
+"sev": 43.0,
+"msg": "\"Mount Bachelor\" (peak-name) moves 42 px at once, 2 texts move"
+},
+{
+"case": "f10",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f10",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f10",
+"pic": "s19-gap-6",
+"rule": "ground or peak shows",
+"sev": 1.08,
+"msg": "only 2.8% of the open view has any detail; cover 1, cloud base 2.885 km"
+},
+{
+"case": "f10",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.45,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "f11",
+"pic": "t02750",
+"rule": "nothing jumps",
+"sev": 9.34,
+"msg": "the open view changes by 9 lightness units from t02500 (scene live then live, weather live then live)"
+},
+{
+"case": "f11",
+"pic": "t03250",
+"rule": "nothing jumps",
+"sev": 25.05,
+"msg": "the open view changes by 25 lightness units from t03000 (scene live then live, weather live then live)"
+},
+{
+"case": "f11",
+"pic": "t03250",
+"rule": "nothing jumps",
+"sev": 22.7,
+"msg": "\"7,779 ft\" (peak-elev) moves 22 px at once, 10 texts move"
+},
+{
+"case": "f11",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f11",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f11",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.41,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "f12",
+"pic": "t02300",
+"rule": "nothing jumps",
+"sev": 10.6,
+"msg": "the open view changes by 11 lightness units from t02200 (scene live then live, weather live then live)"
+},
+{
+"case": "f12",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f12",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f12",
+"pic": "s07-gap-4",
+"rule": "text readable",
+"sev": 1.01,
+"msg": "\"\u2192\" (SPAN) at contrast 3.0; 1 such texts"
+},
+{
+"case": "f12",
+"pic": "s20-writing",
+"rule": "text readable",
+"sev": 1.02,
+"msg": "\"\u2192\" (SPAN) at contrast 2.9; 1 such texts"
+},
+{
+"case": "f12",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.42,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "f13",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 37.09,
+"msg": "sky is 37 lightness units darker than the scene at ten seconds"
+},
+{
+"case": "f13",
+"pic": "t02750",
+"rule": "nothing jumps",
+"sev": 20.76,
+"msg": "the open view changes by 21 lightness units from t02500 (scene live then live, weather live then live)"
+},
+{
+"case": "f13",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f13",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 6.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f13",
+"pic": "s00-top",
+"rule": "ground or peak shows",
+"sev": 1.19,
+"msg": "only 2.5% of the open view has any detail; cover 0.901, cloud base 2.885 km"
+},
+{
+"case": "f13",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.02,
+"msg": "\".\" (footer-credit) at contrast 2.9; 1 such texts"
+},
+{
+"case": "f14",
+"pic": "t00100",
+"rule": "first picture matches",
+"sev": 22.3,
+"msg": "sky is 22 lightness units lighter than the scene at ten seconds"
+},
+{
+"case": "f14",
+"pic": "t00700",
+"rule": "nothing jumps",
+"sev": 10.76,
+"msg": "the open view changes by 11 lightness units from t00600 (scene live then live, weather loading then loading)"
+},
+{
+"case": "f14",
+"pic": "t02300",
+"rule": "nothing jumps",
+"sev": 14.7,
+"msg": "\"Tumalo Mountain\" (peak-name) moves 14 px at once, 4 texts move"
+},
+{
+"case": "f14",
+"pic": "t04500",
+"rule": "nothing jumps",
+"sev": 46.4,
+"msg": "\"Mount Bachelor\" (peak-name) moves 46 px at once, 2 texts move"
+},
+{
+"case": "f14",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f14",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f14",
+"pic": "s07-gap-4",
+"rule": "ground or peak shows",
+"sev": 1.3,
+"msg": "only 2.3% of the open view has any detail; cover 0.98, cloud base 2.885 km"
+},
+{
+"case": "f14",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.45,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+},
+{
+"case": "f15",
+"pic": "t03250",
+"rule": "nothing jumps",
+"sev": 11.73,
+"msg": "the open view changes by 12 lightness units from t03000 (scene live then live, weather live then live)"
+},
+{
+"case": "f15",
+"pic": "t10000",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f15",
+"pic": "s00-top",
+"rule": "text in its box",
+"sev": 17.0,
+"msg": "outside its box: \"Mitchell Edward Etzel\" hero-title rise"
+},
+{
+"case": "f15",
+"pic": "s21-end",
+"rule": "text readable",
+"sev": 1.45,
+"msg": "\".\" (footer-credit) at contrast 2.1; 1 such texts"
+}
+]
