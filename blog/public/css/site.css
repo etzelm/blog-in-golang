@@ -918,6 +918,14 @@ html[data-world-resting]:not([data-world="live"]) .route-strip { display: block;
    page where they end, or one's ground stood on the next one's sky in a hard line */
 :is(html[data-world="static"], html:not([data-world-wait]):not([data-world])) .hero.has-world .still { -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
 :is(html[data-world="static"], html:not([data-world-wait]):not([data-world])) .vista .still { -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+/* beside the panels the scene would show through; without it that side was a bare
+   page for screens on end. On a wide page the hero's picture, already loaded, stays
+   behind the whole page as the scene does, and the gap pictures lie over it. Its
+   box (and sky colour) stay in the hero: only the picture is pinned to the window */
+@media screen and (min-width: 761px) {
+  :is(html[data-world="static"], html:not([data-world-wait]):not([data-world])) .hero.has-world .still { transform: none; margin-left: -50vw; -webkit-mask-image: none; mask-image: none; }
+  :is(html[data-world="static"], html:not([data-world-wait]):not([data-world])) .hero.has-world .still img { position: fixed; inset: 0; }
+}
 /* a night picture on a white page, or a bright one on a black page, does not fade
    into it: the fade is a thick band of grey smoke. It ends in a clean edge, with
    a strip of the page between it and the next one */

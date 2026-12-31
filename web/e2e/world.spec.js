@@ -261,8 +261,36 @@ test("the still pictures end softly, not in a line across the page @no-wk", asyn
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("static");
   const masks = await page.evaluate(() => [...document.querySelectorAll(".hero .still, .vista .still")].map((e) => getComputedStyle(e).maskImage));
   expect(masks).toHaveLength(7);
-  expect(masks[0]).toMatch(/^linear-gradient\(rgb\(0, 0, 0\) \d+%, (transparent|rgba\(0, 0, 0, 0\))\)$/);
+  // on a wide page the hero's picture is the backdrop of the whole page (below): it has no end to fade
+  if (page.viewportSize().width > 760) expect(masks[0]).toBe("none");
+  else expect(masks[0]).toMatch(/^linear-gradient\(rgb\(0, 0, 0\) \d+%, (transparent|rgba\(0, 0, 0, 0\))\)$/);
   for (const m of masks.slice(1)) expect(m).toMatch(/^linear-gradient\((transparent|rgba\(0, 0, 0, 0\)), .*(transparent|rgba\(0, 0, 0, 0\))\)$/);
+});
+
+// beside the panels the scene shows through; with motion off that side was a bare
+// page for screens on end. The hero's picture, already loaded, stays behind it all.
+test("with motion off the picture stays behind the whole page, beside the panels @no-wk", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("static");
+  const still = page.locator(".hero .still");
+  await expect.poll(() => still.locator("img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+  // the middle of the work history, far from the hero and from any gap
+  await page.locator("#experience").evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + scrollY + el.offsetHeight / 2 - innerHeight / 2));
+  const look = () => page.evaluate(() => {
+    const s = document.querySelector(".hero .still img"), r = s.getBoundingClientRect(), sec = document.querySelector("#experience").getBoundingClientRect();
+    return { pos: getComputedStyle(s).position, top: r.top, left: r.left, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, panelRight: sec.right, onScreen: sec.top < 0 && sec.bottom > innerHeight };
+  });
+  const d = await look();
+  expect(d.onScreen).toBe(true);
+  expect(d.pos).toBe("fixed");
+  expect([d.top, d.left, d.w, d.h]).toEqual([0, 0, d.vw, d.vh]);
+  // the panels are a column on the left: a good strip of the screen lies right of them
+  expect(d.vw - d.panelRight).toBeGreaterThan(400);
+  // on a phone the panels take the width, and the picture stays in the hero (not pinned)
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await look()).pos).toBe("static");
 });
 
 // ---------- the path of this project ----------
