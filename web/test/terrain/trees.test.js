@@ -417,6 +417,11 @@ describe("the shapes of the mixed conifer", () => {
     expect(share((s) => s.cone < 0.05 && s.pine > 0.95)).toBeGreaterThan(0.25);
     expect(share((s) => s.cone < 0.05 && s.pine > 0.95)).toBeLessThan(0.45);
   });
+  it("draw the lodgepole narrower, so a crown covers about as much ground as a spire of its size", () => {
+    const fs = treeSource().fs;
+    expect(fs).toContain("w *= 1.0 - 0.3 * smoothstep(0.62, 0.95, vTree.x) * (1.0 - cone);");
+    expect(fs.indexOf("w *= 1.0 - 0.3")).toBeGreaterThan(fs.indexOf("float w = (mix(mix(round_, egg, pine), spire, cone))"));
+  });
   it("leave the ponderosa and the juniper as they were", () => {
     for (const s of of(KINDS[0].spire)) expect([s.cone, s.pine]).toEqual([0, 1]);
     for (const s of of(KINDS[1].spire)) expect(s.cone + s.pine).toBe(0);

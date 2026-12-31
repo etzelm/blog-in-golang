@@ -552,6 +552,9 @@ void main() {
   float round_ = pow(max(0.0, 1.0 - pow(abs(u * 1.9 - 0.9), 2.6)), 0.5);
   float spire = pow(1.0 - u, 0.72) * smoothstep(0.0, 0.1, u) * (0.78 + 0.22 * (1.0 - tier));
   float w = (mix(mix(round_, egg, pine), spire, cone)) * (0.86 + 0.24 * bough) * step(base, v);
+  // a round-topped lodgepole fills more of its crown's width than a spire:
+  // narrower by as much, so the measured cover (and the snow between) holds
+  w *= 1.0 - 0.3 * smoothstep(0.62, 0.95, vTree.x) * (1.0 - cone);
   // near the eye the outline breaks up into twigs
   float close = 1.0 - smoothstep(0.02, 0.09, fine);
   if (close > 0.0) w *= 1.0 + close * (0.7 * (speck(vec2(v * 31.0, seed * 90.0 + side * 7.0)) - 0.5) + 0.5 * (speck(vec2(v * 83.0, seed * 50.0 + side * 9.0)) - 0.5));
