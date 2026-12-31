@@ -61,13 +61,14 @@ export function snowLineM(s, heightAt, lon0, lat0) {
   return best;
 }
 
-const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+// the airport's words come in capitals: "Freezing Fog"
+const lower = (s) => s.toLowerCase();
 
 // readings(snap, opts): [{ id, text, more, detail }]. text is always shown,
 // more only where there is room. opts: { now (ms), line (snow line in m, or
 // null), extra (a line about lights, fires, smoke or fog, with the time it was
-// read where that says how old it is, or null), denied
-// (a newer satellite picture denies the sky in the airport's words) }
+// read where that says how old it is, or null), denied (the sky in our own
+// words where the satellite denies the airport's, else "") }
 export function readings(snap, opts) {
   const out = [];
   const now = opts.now - (snap.skewMs || 0);
@@ -77,7 +78,7 @@ export function readings(snap, opts) {
   if (b && b.tempF != null) {
     const t = Date.parse(b.time);
     const old = b.stale || now - t > OLD_MS.obs;
-    out.push({ id: "temp", text: `${b.tempF}°F${b.name === "Bend" ? "" : ` in ${b.name}`}${old ? ` at ${when(t)}` : ""}`, more: b.text && !opts.denied ? lower(b.text) : "", detail: `Measured at ${b.name} airport (${b.station}) at ${when(t)}. From the National Weather Service.` });
+    out.push({ id: "temp", text: `${b.tempF}°F${b.name === "Bend" ? "" : ` in ${b.name}`}${old ? ` at ${when(t)}` : ""}`, more: lower(opts.denied || b.text || ""), detail: `Measured at ${b.name} airport (${b.station}) at ${when(t)}. From the National Weather Service.` });
   }
   const s = snap.snow;
   if (s && opts.line !== null && opts.line !== undefined) {
@@ -134,6 +135,19 @@ export function renderReadings(el, list, label) {
     b.dataset.detail = r.detail;
   }
   show(el);
+  fitReadings(el);
+}
+
+// one row: where the readings need two, on a phone, the remark about the valley, the
+// smoke or the lights goes first, then the airport's words. The box would grow
+// over the mountains
+export function fitReadings(el) {
+  const line = el.firstElementChild;
+  if (!line || el.hidden) return;
+  const high = () => line.offsetHeight > 1.5 * line.firstElementChild.offsetHeight;
+  line.classList.remove("is-short", "is-shortest");
+  if (high()) line.classList.add("is-short");
+  if (high()) line.classList.add("is-shortest");
 }
 
 // a press on a reading shows its detail under the line, a second one hides it.

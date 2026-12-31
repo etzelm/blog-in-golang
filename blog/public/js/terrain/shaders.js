@@ -495,6 +495,8 @@ void main() {
   gl_FragColor = vec4(col, a * solid * uNear);
 }`;
 
+// from here to there (km) the streaks of a shower melt into a veil
+export const STREAK_KM = [2, 12];
 // precipitation curtains: one camera-facing vertical quad per radar block
 // with echo, from the ground to the cloud base, leaning with the wind; rain
 // below the snow level, snow above it (or snow all the way where MRMS says
@@ -555,7 +557,10 @@ void main() {
   // kilometres away both seem to hang in the air
   float rain = vnoise(vec2(vUV.x * 22.0 + vSeed * 40.0, vH * 1.6 + uTime * 0.0128));
   float flake = vnoise(vec2(vUV.x * 9.0 + vSeed * 40.0 + sin(vH * 9.0 + uTime * 0.05) * 0.4, vH * 9.0 + uTime * 0.011));
-  float tex = mix(0.25 + 0.75 * smoothstep(0.3, 0.8, rain), 0.35 + 0.65 * flake, snow);
+  // the streaks belong to the shower one stands beside: from ten kilometres on it
+  // is a soft grey veil, not a comb
+  float near = 1.0 - 0.85 * smoothstep(${STREAK_KM.map((v) => v.toFixed(1)).join(", ")}, vDist);
+  float tex = mix(0.6 + (smoothstep(0.3, 0.8, rain) * 0.75 - 0.35) * near, 0.68 + (flake - 0.5) * 0.65 * near, snow);
   float edge = 1.0 - smoothstep(0.35, 1.0, abs(vUV.x));
   float ends = smoothstep(0.0, 0.08, vUV.y) * (1.0 - smoothstep(0.8, 1.0, vUV.y));
   // rain shafts read darker than the air around them, snow lighter
@@ -605,6 +610,7 @@ vec3 atmosphere(vec3 dir) {
   // the eye adapts to the bright rim of the sky by itself (sky.js rimGain)
   float gain = 1.0 + uLow * exp(-degrees(asin(clamp(dir.y, 0.0, 1.0))) / ${RIM_DEG.toFixed(1)});
   vec3 c = 1.0 - exp(-uAtmE * gain * max(L, 0.0));
+  c += 0.45 * pow(min(c.r, c.g), 3.0) * (max(max(c.r, c.g), c.b) - c);
   return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }`;
 
@@ -783,21 +789,32 @@ void main() {
 }`;
 
 // the route: a ribbon draped on the terrain, drawn after it
+// a line on a map, not a road: far away it stays wide enough to see, and close by
+// it does not grow into a blue motorway between the trees
 const routeVS = `
 attribute vec3 aPos;
 attribute float aK;
+attribute vec2 aOff;
 uniform mat4 uMVP;
 uniform float uExag;
+uniform vec2 uWide; // least and most reach to one side, km for each km of distance
 varying float vK;
-void main() { vK = aK; gl_Position = uMVP * vec4(aPos.x, aPos.y * uExag + 0.012, aPos.z, 1.0); }`;
+void main() {
+  vK = aK;
+  vec4 p = vec4(aPos.x, aPos.y * uExag + 0.012, aPos.z, 1.0);
+  float d = max((uMVP * p).w, 0.05), reach = max(length(aOff), 1e-5);
+  p.xz += aOff * clamp(reach, uWide.x * d, uWide.y * d) / reach;
+  gl_Position = uMVP * p;
+}`;
 
 const routeFS = `
 uniform vec3 uRouteCol;
 uniform float uProgress;
+uniform float uSeen;
 varying float vK;
 void main() {
   float done = step(vK, uProgress);
-  gl_FragColor = vec4(uRouteCol * mix(0.55, 1.0, done), 1.0);
+  gl_FragColor = vec4(uRouteCol * mix(0.55, 1.0, done), uSeen);
 }`;
 
 

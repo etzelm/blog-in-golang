@@ -321,6 +321,12 @@ describe("scene", () => {
     expect(radarOnly.lines).toHaveLength(1);
   });
 
+  it("names the sky it draws where that denies the airport's words", () => {
+    const word = (text, cover) => { const s = snap({ clouds: { cover, baseM: null, source: "forecast" } }); s.bend.text = text; const v = scene(s, on); expect(v.lines[0]).toContain(v.denied || text); return v.denied; };
+    expect([word("Clear", 0.1), word("Clear", 0.6), word("Clear", 0.95), word("Few Clouds", 0.9)]).toEqual(["", "Some high cloud", "High cloud", "High cloud"]);
+    expect([word("Cloudy", 0.9), word("Cloudy", 0.02), word("Cloudy", 0.3), word("Partly Cloudy", 0.97), word("Partly Cloudy", 0.02)]).toEqual(["", "Clear", "Mostly clear", "Cloudy", "Clear"]);
+  });
+
   it("the readout names the station observation and the radar age", () => {
     const { lines } = scene(snap(), on);
     expect(lines[0]).toBe("Bend: Light Rain, 41°F, wind SW 6 mph, gusts 15");
@@ -477,5 +483,17 @@ describe("passing the sheet of cloud", () => {
     expect(at(1)).toBe(dim(L, { active: true, cover: 1 }, true).ambOpen[1]);
     expect(at(0.5)).toBeLessThan(at(0));
     expect(at(0.5)).toBeGreaterThan(at(1));
+  });
+});
+
+// showers far off hung over the ridges like the teeth of a comb
+describe("rain as the shader draws it", () => {
+  const [, near] = programs.rain.fs.match(/float near = ([^;]*);/) || [], [, tex] = programs.rain.fs.match(/float tex = ([^;]*);/);
+  const clamp = (x) => Math.min(1, Math.max(0, x)), step = (a, b, x) => ((t) => t * t * (3 - 2 * t))(clamp((x - a) / (b - a))), mix = (a, b, t) => a + (b - a) * t;
+  const at = (vDist, v, snow) => new Function("smoothstep", "mix", "vDist", "rain", "flake", "snow", `const near = ${near || 1}; return ${tex};`)(step, mix, vDist, v, v, snow);
+  it.each([["rain", 0], ["snow", 1]])("shows the streaks of %s nearby and a soft veil in the distance", (_, snow) => {
+    expect(at(1, 1, snow) - at(1, 0, snow)).toBeGreaterThan(0.6);
+    expect(at(20, 1, snow) - at(20, 0, snow)).toBeLessThan(0.15);
+    expect(at(20, 0, snow)).toBeGreaterThan(0.4);
   });
 });

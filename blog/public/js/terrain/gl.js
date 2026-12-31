@@ -64,7 +64,7 @@ function link(gl, name, src = source(name, true)) {
   return { p, shaders };
 }
 
-function check(gl, l, attribs = ["aPos", "aK", "aCorner", "aInst"]) {
+function check(gl, l, attribs = ["aPos", "aK", "aCorner", "aInst", "aOff"]) {
   if (!gl.getProgramParameter(l.p, gl.LINK_STATUS)) {
     throw new Error("link: " + l.shaders.map((s) => gl.getShaderInfoLog(s)).join(" ") + " " + gl.getProgramInfoLog(l.p));
   }
@@ -83,6 +83,8 @@ function check(gl, l, attribs = ["aPos", "aK", "aCorner", "aInst"]) {
 const NO_MOON = { moonDir: [0, 1, 0], moonSun: [0, 1, 0], moonCol: [0, 0, 0], moonHalo: 0 };
 const NO_AURORA = [0, 0, 0];
 
+// how far the route reaches to one side of its middle, at least and at most (px)
+export const ROUTE_PX = [0.8, 3];
 export const PROGRAMS = ["surface", "sky", "route", "bake"];
 // compiled only once live weather arrives, so the scene without weather
 // costs exactly what it did before
@@ -92,7 +94,7 @@ export const WX_PROGRAMS = ["deck", "rain"];
 // compile() builds them in the background and compiled() takes them over while
 // the card is idle. A program asked for before that makes the page wait for the
 // driver and for all drawing in the queue, up to a second on a first visit
-const BASE = ["aPos", "aK", "aCorner", "aInst"];
+const BASE = ["aPos", "aK", "aCorner", "aInst", "aOff"];
 const LATE = {
   deck: [() => source("deck", true), BASE],
   rain: [() => source("rain", true), BASE],
@@ -726,7 +728,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
 
   function setRoute(data) {
     if (route) gl.deleteBuffer(route.vbo);
-    route = { vbo: buffer(gl, gl.ARRAY_BUFFER, data), count: data.length / 4 };
+    route = { vbo: buffer(gl, gl.ARRAY_BUFFER, data), count: data.length / 6 };
   }
 
   // detail texture over the core (detail.js plan; img is an ImageBitmap) or
@@ -1183,12 +1185,29 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
       gl.uniform1f(r.u.uProgress, f.routeProgress);
       gl.bindBuffer(gl.ARRAY_BUFFER, route.vbo);
       gl.enableVertexAttribArray(r.a.aPos);
-      gl.vertexAttribPointer(r.a.aPos, 3, gl.FLOAT, false, 16, 0);
+      gl.vertexAttribPointer(r.a.aPos, 3, gl.FLOAT, false, 24, 0);
       gl.enableVertexAttribArray(r.a.aK);
-      gl.vertexAttribPointer(r.a.aK, 1, gl.FLOAT, false, 16, 12);
+      gl.vertexAttribPointer(r.a.aK, 1, gl.FLOAT, false, 24, 12);
+      gl.enableVertexAttribArray(r.a.aOff);
+      gl.vertexAttribPointer(r.a.aOff, 2, gl.FLOAT, false, 24, 16);
+      const px = ((Math.tan((f.fovY || 1) / 2) * 2) / vh) * Math.min(2, Math.max(1, vh / 900));
+      gl.uniform2f(r.u.uWide, ROUTE_PX[0] * px, ROUTE_PX[1] * px);
+      // what a ridge or a wood hides shows faintly through it, or the way falls
+      // into loose pieces
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.depthFunc(gl.GREATER);
+      gl.uniform1f(r.u.uSeen, 0.35);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, route.count);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.uniform1f(r.u.uSeen, 1);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, route.count);
       gl.disableVertexAttribArray(r.a.aPos);
       gl.disableVertexAttribArray(r.a.aK);
+      gl.disableVertexAttribArray(r.a.aOff);
     }
     drawWeather(f, L);
     // before the clouds, which hang behind the fires and over them
