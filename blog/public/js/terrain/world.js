@@ -7,7 +7,7 @@ import { buildMesh } from "./mesh.js";
 import { perspective, lookAt, multiply, invert, project } from "./mat.js";
 import { decide, readEnv, pixelRatio, HARD_FRAME_MS } from "./caps.js";
 import { sectionShots, climbShot, cameraAt, mixShot, underClouds, toWorld, orbit, EXAG } from "./shots.js";
-import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "./route.js";
+import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile, span, timeline, thin } from "./route.js";
 import { resolve, resolveSky, themeBlend, firstLight, dirFrom, PRESETS } from "./light.js";
 import { skyState, BEND } from "./astro.js";
 import { createAtmosphere, prepareSky, tinted } from "./sky.js";
@@ -359,7 +359,26 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // the route and its waypoints
   const wpEls = [...doc.querySelectorAll("[data-waypoint]")];
   const p3 = drape(catmull(ROUTE_PTS, 0.08), hAt);
-  const wps = waypoints(p3, wpEls.length);
+  // each stop stands at its start date (resume.json "Month YYYY - Month
+  // YYYY"); a job with roles inside stands where its newest role does, so the
+  // climb goes up through them in order
+  const today = new Date((win.Date || Date).now());
+  const dateOf = (el) => {
+    const d = el.querySelector(".tl-dates, .tl-sub-dates");
+    return d && span(d.textContent, today.getFullYear() + today.getMonth() / 12);
+  };
+  const spans = wpEls.map((el) => {
+    const subs = [...el.querySelectorAll("[data-waypoint]")].map(dateOf).filter(Boolean);
+    return subs.length ? { from: Math.max(...subs.map((s) => s.from)), to: Math.max(...subs.map((s) => s.to)) } : dateOf(el);
+  });
+  const line = timeline(spans.reverse());
+  const wps = waypoints(p3, line.ks);
+  // the strip's years: each job's start year where it began, the last year at
+  // the summit
+  const years = line.at ? wpEls.filter((el) => el.classList.contains("tl-item")).map(dateOf).filter(Boolean).map((s) => ({ k: line.at(s.from), text: String(Math.floor(s.from)) })) : [];
+  if (years.length) years.push({ k: 1, text: String(Math.floor(line.end)) });
+  years.sort((a, b) => a.k - b.k);
+  const yearPts = waypoints(p3, years.map((y) => y.k));
   renderer.setRoute(ribbon(p3, ROUTE_W));
   const shots = sectionShots(peaks);
   const summits = peaks.filter((p) => p.kind !== "place").map((p) => [p.x / 1000, p.y / 1000, p.elevM / 1000]);
@@ -396,12 +415,21 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const w = (strip && strip.clientWidth) || 600;
     if (!strip || w === stripW) return;
     stripW = w;
-    const pr = profile(p3, wps, w, 64, 8);
+    const pr = profile(p3, wps.concat(yearPts), w, 64, 8);
     strip.setAttribute("viewBox", `0 0 ${w} 64`);
     strip.querySelector("path").setAttribute("d", pr.d);
     strip.querySelectorAll("[data-mark]").forEach((g) => {
       const pt = pr.points[Number(g.getAttribute("data-mark"))];
       g.setAttribute("transform", `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+    });
+    // years closer than a label (four 10 px digits, about 25 px) and a gap:
+    // fewer of them (a phone shows every other one or so)
+    const at = pr.points.slice(wps.length);
+    const shown = new Set(thin(at.map((pt) => pt.x), 32));
+    strip.querySelectorAll("[data-year]").forEach((tx, i) => {
+      tx.setAttribute("x", at[i].x.toFixed(1));
+      tx.setAttribute("y", (at[i].y - 8).toFixed(1));
+      tx.setAttribute("visibility", shown.has(i) ? "visible" : "hidden");
     });
   };
   if (strip) {
@@ -413,16 +441,15 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       const c = doc.createElementNS(ns, "circle");
       c.setAttribute("r", "3");
       g.appendChild(c);
-      const dates = el.querySelector(".tl-dates, .tl-sub-dates");
-      const yr = dates && (dates.textContent.match(/\d{4}/) || [])[0];
-      if (yr && el.classList.contains("tl-item")) {
-        const tx = doc.createElementNS(ns, "text");
-        tx.setAttribute("y", "-8");
-        tx.textContent = yr;
-        g.appendChild(tx);
-      }
       strip.appendChild(g);
       drawn.push(g);
+    });
+    years.forEach((y) => {
+      const tx = doc.createElementNS(ns, "text");
+      tx.setAttribute("data-year", y.text);
+      tx.textContent = y.text;
+      strip.appendChild(tx);
+      drawn.push(tx);
     });
     layStrip();
   }
@@ -797,7 +824,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // placed then would tumble out from under it in the next one
     if (!st.moved || root.dataset.world !== "live") return sec;
     st.domKey = key;
-    if (strip) strip.querySelectorAll("[data-mark]").forEach((g) => g.classList.toggle("is-active", climbing && Number(g.dataset.mark) === shot.waypoint));
+    if (strip) strip.querySelectorAll("[data-mark]").forEach((g) => g.classList.toggle("is-active", climbing && wps[Number(g.dataset.mark)].k === wps[shot.waypoint].k));
     // markers: waypoints and peaks, real DOM positioned from projections
     const size = { w: st.w, h: st.h };
     const vis = (p) => {
