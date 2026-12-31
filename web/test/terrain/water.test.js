@@ -48,7 +48,7 @@ describe("the water asset", () => {
   it("decodes the committed file: lakes from 0.05 km2, the seven rivers, heights from our grid", () => {
     const w = decodeWater(bin("water.bin"));
     expect(w.lakes).toHaveLength(117);
-    expect(w.rivers).toHaveLength(341);
+    expect(w.rivers).toHaveLength(344);
     expect(new Set(w.rivers.map((r) => r.name))).toEqual(new Set(["Deschutes River", "Little Deschutes River", "Tumalo Creek", "Whychus Creek", "Paulina Creek", "Metolius River", "McKenzie River"]));
     const byName = (n) => w.lakes.find((l) => l.name === n);
     // NHD's own surface heights, where it has one (feet): Waldo 5414, Big Lake 4644, Clear Lake 3012

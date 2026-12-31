@@ -127,6 +127,14 @@ export function instances(list, height) {
 
 // count: how many of a tile's trees or buildings (sorted by rank) lie under
 // `keep`
+// two byte arrays one after the other
+export const join = (a, b) => {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a);
+  out.set(b, a.length);
+  return out;
+};
+
 export function count(tile, keep) {
   if (keep >= 1) return tile.n;
   let a = 0, b = tile.n;
@@ -314,10 +322,20 @@ export function createForest(read, height, arrived = () => {}) {
       const want = depth(s.size);
       if (want * LEVELS > t.have + (t.have ? SPARE : 0) && ask(t, busy < F.ask)) asked++;
       if (t.stale && !all && making >= MAKE) pending++;
-      else if (t.stale) {
+      else if (t.stale && t.n) {
+        // the levels that came in rank after all the tile has: only they are
+        // made, and added behind the rest (gl.js sends only them)
+        const add = instances(loose(t.raw.slice(t.part)), height), rank = new Uint8Array(t.n + add.n);
+        rank.set(t.rank);
+        rank.set(add.rank, t.n);
+        if (t.data) t.data = join(t.data, add.data);
+        else t.add = t.add ? join(t.add, add.data) : add.data;
+        Object.assign(t, { n: t.n + add.n, rank, stale: false, made: t.have, part: t.raw.length });
+        making += add.n;
+      } else if (t.stale) {
+        // a new tile, or one let go of (its buffer is freed already)
         const made = instances(loose(t.raw), height);
-        if (t.gpu) gone.push({ gpu: t.gpu });
-        Object.assign(t, made, { gpu: null, stale: false, made: t.have });
+        Object.assign(t, made, { gpu: null, add: null, stale: false, made: t.have, part: t.raw.length });
         making += t.n;
       }
       const goal = Math.min(want, t.made / LEVELS);
@@ -382,15 +400,17 @@ export function createForest(read, height, arrived = () => {}) {
     again(t);
     t.n = t.made = 0;
   }
-  // the ground changed (a finer grid landed): every tree is stood on it again
+  // the ground changed (a finer grid landed): the trees stand on whatever
+  // ground is loaded in the shader (ground()), so nothing of theirs is made or
+  // sent again; the buildings are stood on it again
   function reground() {
     last = null;
-    for (const t of tiles.values()) again(t);
+    for (const t of tiles.values()) if (t.homes) t.homes.have = 0;
   }
-  // the buildings arrived (town.js createTown)
+  // the buildings arrived (town.js createTown): the trees stay as they are
   function setTown(t) {
     town = t;
-    reground();
+    last = null;
   }
   // forget every tile; they are handed back for their buffers to be freed
   function clear() {
@@ -424,6 +444,8 @@ ${HAZE}
 ${grid("W")}
 ${coreGrid}
 uniform float uHasCore;
+${grid("F")}
+uniform float uHasFine;
 uniform sampler2D uSW;
 uniform sampler2D uSC;
 ${SHADE}
@@ -436,10 +458,14 @@ varying vec3 vTo;
 varying vec2 vFar;
 varying vec3 vAir;
 varying vec3 vThru;
-float ground(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
+// the finest ground loaded, as the surface under the trees is drawn
+float ground(vec2 xn) { return uHasFine > 0.5 && inF(xn, 1.0) ? hF(xn) : uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
 void main() {
   vec2 xn = vec2(aAt.x, -aAt.z);
-  vec3 at = vec3(aAt.x, aAt.y * uExag - 0.0008, aAt.z);
+  // a tree stands on the ground of now, not the one it was made on (aAt.y):
+  // a finer grid landing moves it with the surface, nothing is made again
+  float h = ground(xn);
+  vec3 at = vec3(aAt.x, h * uExag - 0.0008, aAt.z);
   // the last trees kept at this distance are still growing, so nothing pops
   float tall = aTree.y * 0.051 * (uKeep.x >= 1.0 ? 1.0 : 1.0 - smoothstep(uKeep.x * 0.8, uKeep.x, aTree.x));
   float dist = distance(at, uEye);
@@ -465,7 +491,7 @@ void main() {
   vAir = airlight(-to.xz);
   vThru = clearAir(dist);
   vec3 shs = uHasCore > 0.5 && inC(xn, 1.0) ? texture2D(uSC, uvC(xn)).rgb : texture2D(uSW, uvW(xn)).rgb;
-  vTree = vec4(aTree.w, fract(aTree.x * 91.7), dot(shs, uShadowW) * sunLeft(xn, aAt.y), aCol.a);
+  vTree = vec4(aTree.w, fract(aTree.x * 91.7), dot(shs, uShadowW) * sunLeft(xn, h), aCol.a);
   vCol = aCol.rgb * 0.5;
   vec3 p = at + vRight * vUv.x * wide + vec3(0.0, aPos.y * tall, 0.0);
   vGroup = vec4(1.0, 0.0, 1.0, 0.0);
@@ -517,7 +543,9 @@ float speck(vec2 p) {
 }
 void main() {
   float v = vUv.y, x0 = vUv.x, seed = vTree.y;
-  float cone = smoothstep(0.62, 0.95, vTree.x), pine = smoothstep(0.12, 0.35, vTree.x) * (1.0 - cone);
+  // mixed conifer is fir and hemlock spires, but as much lodgepole, whose
+  // crown is narrow and round-topped: about a third of them each way
+  float cone = smoothstep(0.62, 0.95, vTree.x) * smoothstep(0.25, 0.65, fract(seed * 7.13)), pine = smoothstep(0.12, 0.35, vTree.x) * (1.0 - cone);
   float fine = max(fwidth(vUv.x), 1e-4), tone = 1.0, best = 0.0, bw = 0.0;
   if (vGroup.x > 1.5) {
     // the trees of the group, the near ones first, no two alike
@@ -550,6 +578,9 @@ void main() {
   float round_ = pow(max(0.0, 1.0 - pow(abs(u * 1.9 - 0.9), 2.6)), 0.5);
   float spire = pow(1.0 - u, 0.72) * smoothstep(0.0, 0.1, u) * (0.78 + 0.22 * (1.0 - tier));
   float w = (mix(mix(round_, egg, pine), spire, cone)) * (0.86 + 0.24 * bough) * step(base, v);
+  // a round-topped lodgepole fills more of its crown's width than a spire:
+  // narrower by as much, so the measured cover (and the snow between) holds
+  w *= 1.0 - 0.3 * smoothstep(0.62, 0.95, vTree.x) * (1.0 - cone);
   // near the eye the outline breaks up into twigs
   float close = 1.0 - smoothstep(0.02, 0.09, fine);
   if (close > 0.0) w *= 1.0 + close * (0.7 * (speck(vec2(v * 31.0, seed * 90.0 + side * 7.0)) - 0.5) + 0.5 * (speck(vec2(v * 83.0, seed * 50.0 + side * 9.0)) - 0.5));

@@ -23,7 +23,7 @@ import { season, landMatches } from "./shaders.js";
 import { occluded, worldPoint } from "./labels.js";
 import { solve, priorityOf, covered } from "./labelsolve.js";
 import { probe, prepare, createRenderer, rendererName } from "./gl.js";
-import { TIERS, FLOOR, budgetMs, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
+import { TIERS, FLOOR, budgetMs, initialTier, tierFromProbe, adapt, SAMPLE_EVERY, SLOW_MS, CHOICES, choiceTier, readSession, writeSession, readChoice, longTaskStep } from "./tiers.js";
 import { tierFor, uploadPlan, glParams, matches as detailMatches, rect as detailRect } from "./detail.js";
 import { satBox, satOver } from "./sat.js";
 import { createFeed } from "./cloudfeed.js";
@@ -442,7 +442,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const st = { w: 0, h: 0, dpr: 1, anchors: [], items: [], gaps: [], shots, climb, before: null, skyAt: -1e9, placed: JSON.stringify([shots, climb, []]), lowSky: null, y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0,
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, built: false, night: "", starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
@@ -985,18 +985,20 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
         }
       }
     }
-    // after the probe, time every SAMPLE_EVERY-th frame of a move with a GPU
-    // sync and let the rolling monitor move the tier (not when the visitor
-    // chose one). At rest a frame says little, the GPU has to wake up for it:
-    // there only a run of very slow ones counts
+    // after the probe, time every SAMPLE_EVERY-th frame with a GPU sync (it
+    // waits for the GPU to finish the frame) and let the rolling monitor move
+    // the tier (not when the visitor chose one). At rest a frame says little,
+    // the GPU has to wake up for it: there only a run of very slow ones counts,
+    // so every rest frame is timed only after one took over half of that
     else if (st.sweep) {
       // a machine that cannot keep up gets the present sky at once
       st.sweepSlow = gap > SWEEP_SLOW_MS ? st.sweepSlow + 1 : 0;
       if (st.sweepSlow > 2 && !freeze) settle(0, "slow");
-    } else if (!freeze && !forced && (!st.moving || ++st.frames % SAMPLE_EVERY === 0 || st.tierState.every === 1)) {
+    } else if (!freeze && !forced && ((st.moving ? ++st.frames : st.restLate ? 0 : ++st.rests) % SAMPLE_EVERY === 0 || st.tierState.every === 1)) {
       renderer.sync();
-      const tier = TIERS[st.tier];
-      const r = adapt({ ...st.tierState, tier: st.tier }, st.movedMs, perf.now() - a, 1000 / (env.coarse ? tier.fpsPhone : tier.fps), st.moving && st.frames % SAMPLE_EVERY === 0);
+      const tier = TIERS[st.tier], ms = perf.now() - a;
+      st.restLate = !st.moving && ms > SLOW_MS / 2;
+      const r = adapt({ ...st.tierState, tier: st.tier }, st.movedMs, ms, 1000 / (env.coarse ? tier.fpsPhone : tier.fps), st.moving && st.frames % SAMPLE_EVERY === 0);
       st.tierState = r.state;
       if (r.changed) {
         if (r.state.tier === 0) {
@@ -1618,7 +1620,10 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     if (renderer.oom()) return stop("gpu-oom");
     kick();
     loadDetail();
-  }).catch(() => {});
+  }).catch(() => {}).then(() => {
+    st.coreDone = true;
+    plantForest();
+  });
   // finer terrain last, by tier: tier 2 the 25 m detail maps, tier 3 the
   // 12.5 m maps and the 30 m core mesh. Nothing for tier 1, Save-Data or
   // phones' coarse pointers at tier 3; all of it stops with the world.
@@ -1667,7 +1672,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
           const ft = await steps(decoding(buf));
           const m = await build(ft);
           if (signal.aborted) return;
-          renderer.setFine(m);
+          renderer.setFine(m, ft);
           if (renderer.oom()) return stop("gpu-oom");
           // the route follows the finer surface it now lies on
           renderer.setRoute(ribbon(drape(catmull(ROUTE_PTS, 0.08), (x, n) => heightAt(ft, x, n) || hAt(x, n)), ROUTE_W));
@@ -1689,7 +1694,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.ground = h;
     st.grounds++;
     drapeLamps();
-    // the trees move onto the new ground one tile at a time
+    // the trees stand on it in their shader; the buildings move onto it
     if (st.forest) st.forest.reground();
     drapeRivers();
     drapeRoads();
@@ -1775,16 +1780,24 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const full = st.tier > 1;
     if (!st.land || st.landFull === full) return;
     st.landFull = full;
-    if (full && !st.forest) {
-      const trees = root.dataset.worldTrees !== "0" && root.dataset.worldForest;
-      st.forest = createForest(trees ? pieces(trees) : null, (x, n) => st.ground(x, n), kick);
-    }
     if (full) {
+      plantForest();
       loadTown();
       drapeRoads();
     }
     if (renderer.oom()) return stop("gpu-oom");
     set("worldLand", full ? "full" : "low");
+    kick();
+  }
+  // the trees and buildings stand on the core grid once it is here (or did not
+  // come): planted on the wide grid, every tile of them would be made, sent to
+  // the graphics card and moved onto the new ground again a second later. The
+  // buildings' file may come first (loadTown); they are handed over here
+  function plantForest() {
+    if (st.forest || !st.landFull || !st.coreDone || st.lost) return;
+    const trees = root.dataset.worldTrees !== "0" && root.dataset.worldForest;
+    st.forest = createForest(trees ? pieces(trees) : null, (x, n) => st.ground(x, n), kick);
+    if (st.buildings) st.forest.setTown(st.buildings);
     kick();
   }
   // the buildings (homes.bin, on the hero in data-world-homes) and the streets
@@ -1796,7 +1809,10 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.roadsReq = true;
     if (root.dataset.worldHomes) {
       const town = createTown(pieces(root.dataset.worldHomes), TILE_KM, kick);
-      town.open.then(() => st.forest.setTown(town)).catch(() => {});
+      town.open.then(() => {
+        st.buildings = town;
+        if (st.forest) st.forest.setTown(town);
+      }).catch(() => {});
     }
     if (!root.dataset.worldRoads) return;
     get(root.dataset.worldRoads).then(async (buf) => {

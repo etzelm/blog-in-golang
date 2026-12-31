@@ -41,7 +41,7 @@ describe("water in the world", () => {
     await warm(t);
     expect(waterReqs(t)).toHaveLength(1);
     expect(waterReqs(t)[0][1].priority).toBe("low");
-    expect([t.root.dataset.worldLakes, t.root.dataset.worldRivers]).toEqual(["117", "341"]);
+    expect([t.root.dataset.worldLakes, t.root.dataset.worldRivers]).toEqual(["117", "344"]);
     expect(t.doc.documentElement.dataset.worldLakes).toBe("117");
     // the asset address is left alone
     expect(t.root.dataset.worldWater).toBe("/t/water.bin");

@@ -33,14 +33,14 @@ export function rendererName(gl) {
 }
 
 // packHeights turns a decoded grid into RGBA8 texels (R high byte, G low byte
-// of the quantised height), rows north to south like the grid.
-export function packHeights(t) {
-  const out = new Uint8Array(t.w * t.h * 4);
+// of the quantised height), rows north to south like the grid; n = 2: RG8
+export function packHeights(t, n = 4) {
+  const out = new Uint8Array(t.w * t.h * n);
   for (let i = 0; i < t.w * t.h; i++) {
     const q = Math.round((t.heights[i] - t.minM) / t.stepM);
-    out[i * 4] = q >> 8;
-    out[i * 4 + 1] = q & 255;
-    out[i * 4 + 3] = 255;
+    out[i * n] = q >> 8;
+    out[i * n + 1] = q & 255;
+    if (n === 4) out[i * 4 + 3] = 255;
   }
   return out;
 }
@@ -126,11 +126,12 @@ export function prepare(gl) {
   };
 }
 
-function texture(gl, t) {
+function texture(gl, t, n = 4) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.w, t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, packHeights(t));
+  const f = n === 2 ? gl.RG : gl.RGBA;
+  gl.texImage2D(gl.TEXTURE_2D, 0, n === 2 ? gl.RG8 : gl.RGBA, t.w, t.h, 0, f, gl.UNSIGNED_BYTE, packHeights(t, n));
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -539,6 +540,18 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
         // the page keeps the measured trees, not what is made of them
         tile.gpu = buffer(gl, gl.ARRAY_BUFFER, tile.data);
         tile.data = null;
+      } else if (tile.add) {
+        // levels that came in since: a buffer for all of them, the trees it
+        // had copied over on the graphics card, only the new ones sent
+        const was = tile.gpu, kept = tile.n * TREE_STRIDE - tile.add.length;
+        tile.gpu = gl.createBuffer();
+        gl.bindBuffer(gl.COPY_READ_BUFFER, was);
+        gl.bindBuffer(gl.ARRAY_BUFFER, tile.gpu);
+        gl.bufferData(gl.ARRAY_BUFFER, tile.n * TREE_STRIDE, gl.STATIC_DRAW);
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, kept);
+        gl.bufferSubData(gl.ARRAY_BUFFER, kept, tile.add);
+        gl.deleteBuffer(was);
+        tile.add = null;
       } else gl.bindBuffer(gl.ARRAY_BUFFER, tile.gpu);
       gl.vertexAttribPointer(a.aAt, 3, gl.FLOAT, false, TREE_STRIDE, 0);
       gl.vertexAttribPointer(a.aTree, 4, gl.UNSIGNED_BYTE, true, TREE_STRIDE, 12);
@@ -788,14 +801,16 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     detail = { tex, rect: d.rect, fade: d.fade || [20, 70] };
   }
 
-  // the fine core mesh (tier 3): geometry only; shading keeps the 75 m core
-  // texture, which the detail residual was baked against
-  function setFine(built) {
+  // the fine core mesh (tier 3): geometry, and its heights t (two bytes a
+  // cell) for the trees to stand on; shading keeps the 75 m core texture,
+  // which the detail residual was baked against
+  function setFine(built, t = null) {
     if (fine) {
       gl.deleteBuffer(fine.vbo);
       gl.deleteBuffer(fine.ibo);
+      if (fine.tex) gl.deleteTexture(fine.tex);
     }
-    fine = built ? geometry(gl, built) : null;
+    fine = built ? { ...geometry(gl, built), tex: t && texture(gl, t, 2), g: t && gridUniforms(t) } : null;
   }
 
   // live weather: the precipitation texture (wx.precipTexture), where it sits
@@ -1038,6 +1053,11 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform4fv(u.uCTown, (core || wide).g.town);
     gl.uniform2fv(u.uCAtlas, (core || wide).g.atlas);
     gl.uniform1f(u.uHasCore, core ? 1 : 0);
+    // the fine heights, for a program that reads them (the trees)
+    if (u.uHasFine) {
+      if (fine && fine.tex) set("F", fine, 12);
+      gl.uniform1f(u.uHasFine, fine && fine.tex ? 1 : 0);
+    }
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, wide.shadow);
     gl.uniform1i(u.uSW, 2);

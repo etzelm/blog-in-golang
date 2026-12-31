@@ -33,8 +33,8 @@ func DefaultWaterOptions() WaterOptions {
 		FineGrid:  "public/terrain/terrain-core-fine.bin",
 		Box:       Box{West: -122.40, East: -120.95, South: 43.70, North: 44.45},
 		MinKm2:    0.05,
-		OffsetDeg: 0.0002,
-		SimplifyM: 30,
+		OffsetDeg: 0.00005,
+		SimplifyM: 20,
 		Log:       io.Discard,
 	}
 }

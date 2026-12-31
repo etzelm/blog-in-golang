@@ -1,7 +1,7 @@
 // The measured trees (trees.js): which of them a camera gets, how they come in,
 // how the renderer draws them, and when the page asks.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { count, createForest, CROWNS, crownOf, FOREST, instances, KEEP_TILES, KINDS, loose, MAKE, MAX_ABOVE_KM, REACH_KM, STRIDE, THIN_ABOVE_KM, tight, TILE_KM, treeSource } from "../../../blog/public/js/terrain/trees.js";
+import { count, createForest, join, CROWNS, crownOf, FOREST, instances, KEEP_TILES, KINDS, loose, MAKE, MAX_ABOVE_KM, REACH_KM, STRIDE, THIN_ABOVE_KM, tight, TILE_KM, treeSource } from "../../../blog/public/js/terrain/trees.js";
 import { FADE_PX, LAND_SIZE, TREE_KM } from "../../../blog/public/js/terrain/shaders.js";
 import { SOUTH, UNIT_KM, WEST } from "../../../blog/public/js/terrain/format.js";
 import { compose, start } from "../../../blog/public/js/terrain/world.js";
@@ -159,20 +159,57 @@ describe("the forest over time", () => {
     expect(arrived.mock.calls.length).toBeGreaterThan(3);
     expect(got.total).toBe((await full(createForest(read, flat), c)).total);
   });
-  it("are made ready a few thousand a frame on new ground, and keep what they show until then", async () => {
+  it("stand on new ground as they are: nothing is made, handed back or sent again", async () => {
     const f = createForest(read, flat), c = cam();
     const was = await full(f, c);
     was.list.forEach((x) => { x.tile.gpu = {}; });
     f.reground();
-    let frames = 0, got;
+    const got = pick(f, c, { all: false, now: 1016 });
+    expect([got.gone.length, got.pending, got.total]).toEqual([0, 0, was.total]);
+    expect(got.list.every((x) => x.tile.gpu)).toBe(true);
+  });
+  it("are made ready a few thousand a frame when their levels come in, and keep what they show until then", async () => {
+    const f = createForest(read, flat), c = cam();
+    await f.open;
+    let frames = 0, most = 0, got;
     do {
       got = pick(f, c, { all: false, now: 1000 + 16 * ++frames });
-      expect(got.gone.length).toBeGreaterThan(0);
-      expect(got.gone.length).toBeLessThan(was.list.length / 2);
-      expect(got.total).toBe(was.total);
-    } while (got.pending);
-    expect(frames).toBeGreaterThan(5);
-    expect(frames).toBeLessThan(was.total / MAKE + 10);
+      most = Math.max(most, got.pending);
+      while (!f.idle()) await wait();
+    } while ((got.pending || got.asked) && frames < 600);
+    expect(most).toBeGreaterThan(0);
+    expect(got.total).toBe((await full(createForest(read, flat), c)).total);
+    expect(MAKE).toBe(6000);
+  });
+  it.each([["drawn every frame", true], ["drawn once", false]])("add each level that comes in behind what a tile has, and end as a whole remake would (%s)", async (_, draws) => {
+    const f = createForest(read, flat), c = cam();
+    await f.open;
+    let got, frames = 0, added = 0, made = 0;
+    do {
+      got = pick(f, c, { all: false, now: 1000 + 16 * ++frames });
+      // what gl.js drawTrees does with a tile in the list
+      for (const { tile: t } of got.list) {
+        if (t.data) {
+          t.gpu = { bytes: t.data };
+          t.data = null;
+          made++;
+        } else if (t.add && draws) {
+          t.gpu = { bytes: join(t.gpu.bytes, t.add) };
+          t.add = null;
+          added++;
+        }
+      }
+      expect(got.gone).toEqual([]);
+      while (!f.idle()) await wait();
+    } while ((got.pending || got.asked) && frames < 600);
+    expect(made).toBeGreaterThan(0);
+    if (draws) expect(added).toBeGreaterThan(0);
+    for (const { tile: t } of got.list) {
+      const whole = instances(loose(t.raw), flat);
+      expect([t.n, t.part]).toEqual([whole.n, t.raw.length]);
+      expect(t.rank).toEqual(whole.rank);
+      expect(t.add ? join(t.gpu.bytes, t.add) : t.gpu.bytes).toEqual(whole.data);
+    }
   });
   it("answers a still view from the last frame, and works again when anything changes", async () => {
     const height = vi.fn(flat);
@@ -186,7 +223,7 @@ describe("the forest over time", () => {
     pick(f, cam({ eye: [19.01, 1, 1.5] }));
     expect(height.mock.calls.length).toBeGreaterThan(n);
   });
-  it("moves onto new ground and hands back what was drawn on the old", async () => {
+  it("leave their height on new ground to the shader, which reads the finest grid loaded", async () => {
     let base = 1000;
     const f = createForest(read, () => base);
     const was = await full(f, cam());
@@ -194,10 +231,14 @@ describe("the forest over time", () => {
     base = 1010;
     f.reground();
     const now = pick(f, cam());
-    expect(now.gone.length).toBe(was.list.length);
-    expect(now.list.every((x) => Math.abs(x.tile.lo - 1.01) < 1e-9)).toBe(true);
+    expect(now.gone).toEqual([]);
+    expect(now.list.every((x) => Math.abs(x.tile.lo - 1) < 1e-9)).toBe(true);
     // a little nearer to the eye, so a few more or fewer of them count
     expect(Math.abs(now.total / was.total - 1)).toBeLessThan(0.01);
+    const { vs } = treeSource();
+    expect(vs).toContain("float h = ground(xn);");
+    expect(vs).toContain("uHasFine > 0.5 && inF(xn, 1.0) ? hF(xn) : uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn)");
+    expect(vs).not.toMatch(/aAt\.y \*/);
   });
   it("lives with pieces that do not come, showing the levels it has", async () => {
     let n = 0;
@@ -242,6 +283,15 @@ describe("a town in the forest", () => {
     f.reground();
     const again = pick(f, cam());
     expect(again.gone).toContainEqual({ homes: first });
+  });
+  it("builds the buildings again once their tiles were let go of", async () => {
+    const f = createForest(read, flat);
+    await full(f, cam());
+    f.setTown({ houses: homes() });
+    const first = pick(f, cam()).list[0].tile.homes;
+    expect(first.have).toBe(3);
+    f.clear();
+    expect(first.have).toBe(0);
   });
   it("stays in sight from higher up, where the trees thin out and stop", async () => {
     const f = createForest(read, flat);
@@ -330,6 +380,51 @@ describe("drawing the trees", () => {
     expect(called(gl, "deleteBuffer").map((c) => c[1])).toHaveLength(2);
     expect(b.gpu).toBeNull();
   });
+  it("stand on the fine heights once they are in, and on the coarser grids without them", () => {
+    const { gl, r } = setup();
+    const fineOn = () => u(gl, "uHasFine");
+    r.draw(frame(), resolve(1));
+    expect(fineOn()).toEqual([0, 0]);
+    const t = grid();
+    // a fine mesh without heights: the trees keep to the grids they have
+    r.setFine(meshOf(t));
+    gl.calls.length = 0;
+    r.draw(frame(), resolve(1));
+    expect(fineOn()).toEqual([0, 0]);
+    r.setFine(meshOf(t), t);
+    const up = called(gl, "texImage2D").at(-1);
+    expect([up[3], up[4], up[5], up[7], up[9].length]).toEqual(["RG8", t.w, t.h, "RG", t.w * t.h * 2]);
+    gl.calls.length = 0;
+    r.draw(frame(), resolve(1));
+    expect(fineOn()).toEqual([1, 1]);
+    expect(called(gl, "uniform1i").filter((c) => c[1] && c[1].name === "uF").map((c) => c[2])).toEqual([12, 12]);
+    // new heights free the old ones; none takes them away
+    gl.calls.length = 0;
+    r.setFine(meshOf(t), t);
+    r.setFine(null);
+    expect(called(gl, "deleteTexture")).toHaveLength(2);
+    gl.calls.length = 0;
+    r.draw(frame(), resolve(1));
+    expect(fineOn()).toEqual([0, 0]);
+  });
+  it("grows a tile's buffer on the graphics card for levels that came in, and sends only them", () => {
+    const { gl, r } = setup();
+    const f = frame();
+    r.draw(f, resolve(1));
+    const t = f.trees.list[0].tile, was = t.gpu;
+    t.n = 12;
+    t.add = new Uint8Array(3 * STRIDE);
+    gl.calls.length = 0;
+    r.draw(f, resolve(1));
+    expect(called(gl, "bufferData").map((c) => c[2])).toEqual([12 * STRIDE]);
+    expect(called(gl, "copyBufferSubData").map((c) => c.slice(1))).toEqual([["COPY_READ_BUFFER", "ARRAY_BUFFER", 0, 0, 9 * STRIDE]]);
+    expect(called(gl, "bufferSubData").map((c) => [c[2], c[3].length])).toEqual([[9 * STRIDE, 3 * STRIDE]]);
+    expect(called(gl, "deleteBuffer").map((c) => c[1])).toEqual([was]);
+    expect([t.add, t.gpu === was]).toEqual([null, false]);
+    gl.calls.length = 0;
+    r.draw(f, resolve(1));
+    expect(called(gl, "bufferData").length + called(gl, "bufferSubData").length).toBe(0);
+  });
   it("casts no shadows without direct light", () => {
     const { gl, r } = setup();
     r.draw(frame(), { ...resolve(1), sunK: 0 });
@@ -400,5 +495,30 @@ describe("trees in the world", () => {
     t.doc.querySelector("canvas").dispatchEvent(new window.Event("webglcontextlost"));
     expect(t.root.dataset.world).toBe("static");
     expect(t.calls("deleteBuffer").length).toBeGreaterThan(before + 10);
+  });
+});
+
+describe("the shapes of the mixed conifer", () => {
+  // the shader's own line, run as JS: how much of a spire and of a pine a tree is
+  const line = /float (cone = [^\n]*pine = [^\n]*;)/.exec(treeSource().fs)[1];
+  const shape = new Function("smoothstep", "fract", "vTree", "seed", `const ${line} return { cone, pine };`);
+  const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const of = (spire) => Array.from({ length: 1000 }, (_, i) => shape(smoothstep, (v) => v - Math.floor(v), { x: spire }, (i + 0.5) / 1000));
+  it("are spires (fir, hemlock) and round-topped lodgepole, about a third each, the rest between", () => {
+    const got = of(KINDS[2].spire);
+    const share = (f) => got.filter(f).length / got.length;
+    expect(share((s) => s.cone > 0.95)).toBeGreaterThan(0.25);
+    expect(share((s) => s.cone > 0.95)).toBeLessThan(0.45);
+    expect(share((s) => s.cone < 0.05 && s.pine > 0.95)).toBeGreaterThan(0.25);
+    expect(share((s) => s.cone < 0.05 && s.pine > 0.95)).toBeLessThan(0.45);
+  });
+  it("draw the lodgepole narrower, so a crown covers about as much ground as a spire of its size", () => {
+    const fs = treeSource().fs;
+    expect(fs).toContain("w *= 1.0 - 0.3 * smoothstep(0.62, 0.95, vTree.x) * (1.0 - cone);");
+    expect(fs.indexOf("w *= 1.0 - 0.3")).toBeGreaterThan(fs.indexOf("float w = (mix(mix(round_, egg, pine), spire, cone))"));
+  });
+  it("leave the ponderosa and the juniper as they were", () => {
+    for (const s of of(KINDS[0].spire)) expect([s.cone, s.pine]).toEqual([0, 1]);
+    for (const s of of(KINDS[1].spire)) expect(s.cone + s.pine).toBe(0);
   });
 });
