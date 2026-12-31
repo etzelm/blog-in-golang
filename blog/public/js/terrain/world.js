@@ -469,7 +469,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const st = { w: 0, h: 0, dpr: 1, anchors: [], items: [], gaps: [], shots, climb, before: null, skyAt: -1e9, placed: JSON.stringify([shots, climb, []]), lowSky: null, y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: [], skyKey: [], tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: [], skyKey: [], boxes: null, tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, built: false, night: "", starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
@@ -492,6 +492,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
 
   function measure() {
     st.domKey = [];
+    st.boxes = null;
     layStrip();
     // phones and tablets: the controls and the readouts above them end at the
     // foot of the first screen, or start just below the hero card when there is
@@ -580,6 +581,13 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < st.h) out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
     });
     return out;
+  }
+
+  // the boxes the markers keep out of, and the foot of the hero card: read
+  // once a layout (a scroll, a size, a change to the page), not every frame
+  function boxes() {
+    if (!st.boxes) st.boxes = { avoid: keepOut(), card: heroCard ? heroCard.getBoundingClientRect().bottom : null };
+    return st.boxes;
   }
 
   function resize() {
@@ -729,8 +737,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.draws++;
     st.empty = false;
     // layout reads first, before this frame writes anything
-    const avoid = keepOut();
-    const fr = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
+    const { avoid, card } = boxes();
+    const fr = frameAt(now, card);
     const { shot, c, climbing, sec, ms } = fr;
     st.cam = c;
     let W = st.wx && st.wx.active ? st.wx : null;
@@ -1152,6 +1160,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       set("worldPast", "");
     }
     mo.disconnect();
+    lo.disconnect();
     ro.disconnect();
   }
 
@@ -1185,7 +1194,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (was === next) was = null;
     }, SOFT_MS + 100);
   }
-  const onScroll = () => { st.handAt = perf.now(); kick(); };
+  const onScroll = () => { st.handAt = perf.now(); st.boxes = null; kick(); };
   const onResize = () => { resize(); loop(); };
   // WebKit repeats the last pointer position after a layout or a scroll: only a
   // pointer that has moved is worth a frame
@@ -1225,6 +1234,19 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   if (heroCard) ro.observe(heroCard);
   // the readouts come and go and the buttons wrap: the row moves up to fit
   if (uiEl) ro.observe(uiEl);
+  // any other change to the page may move the boxes the markers keep out of;
+  // the scene's own writes to its canvas, markers and peaks do not. Inline
+  // styles are left out: the markers write theirs on every frame that moves
+  const mine = new Set([canvas, ...markerEls, ...peakEls.values()]);
+  const ours = (n) => {
+    for (; n; n = n.parentNode) if (mine.has(n)) return true;
+    return false;
+  };
+  const relayout = () => { st.boxes = null; };
+  const lo = new win.MutationObserver((list) => { if (!list.every((m) => ours(m.target))) relayout(); });
+  lo.observe(doc.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["class", "hidden", "open"] });
+  on(doc, "transitionend", relayout, true);
+  on(doc, "animationend", relayout, true);
   on(canvas, "webglcontextlost", (e) => { e.preventDefault(); stop("context-lost"); });
   // a page that goes away lets go of the graphics card. The browser may keep
   // it for the back button, up to six copies of the home page: each would hold
