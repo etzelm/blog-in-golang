@@ -387,10 +387,10 @@ export function createForest(read, height, arrived = () => {}) {
     last = null;
     for (const t of tiles.values()) again(t);
   }
-  // the buildings arrived (town.js createTown)
+  // the buildings arrived (town.js createTown): the trees stay as they are
   function setTown(t) {
     town = t;
-    reground();
+    last = null;
   }
   // forget every tile; they are handed back for their buffers to be freed
   function clear() {

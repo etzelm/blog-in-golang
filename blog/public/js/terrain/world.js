@@ -1618,7 +1618,10 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     if (renderer.oom()) return stop("gpu-oom");
     kick();
     loadDetail();
-  }).catch(() => {});
+  }).catch(() => {}).then(() => {
+    st.coreDone = true;
+    plantForest();
+  });
   // finer terrain last, by tier: tier 2 the 25 m detail maps, tier 3 the
   // 12.5 m maps and the 30 m core mesh. Nothing for tier 1, Save-Data or
   // phones' coarse pointers at tier 3; all of it stops with the world.
@@ -1775,16 +1778,24 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const full = st.tier > 1;
     if (!st.land || st.landFull === full) return;
     st.landFull = full;
-    if (full && !st.forest) {
-      const trees = root.dataset.worldTrees !== "0" && root.dataset.worldForest;
-      st.forest = createForest(trees ? pieces(trees) : null, (x, n) => st.ground(x, n), kick);
-    }
     if (full) {
+      plantForest();
       loadTown();
       drapeRoads();
     }
     if (renderer.oom()) return stop("gpu-oom");
     set("worldLand", full ? "full" : "low");
+    kick();
+  }
+  // the trees and buildings stand on the core grid once it is here (or did not
+  // come): planted on the wide grid, every tile of them would be made, sent to
+  // the graphics card and moved onto the new ground again a second later. The
+  // buildings' file may come first (loadTown); they are handed over here
+  function plantForest() {
+    if (st.forest || !st.landFull || !st.coreDone || st.lost) return;
+    const trees = root.dataset.worldTrees !== "0" && root.dataset.worldForest;
+    st.forest = createForest(trees ? pieces(trees) : null, (x, n) => st.ground(x, n), kick);
+    if (st.buildings) st.forest.setTown(st.buildings);
     kick();
   }
   // the buildings (homes.bin, on the hero in data-world-homes) and the streets
@@ -1796,7 +1807,10 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.roadsReq = true;
     if (root.dataset.worldHomes) {
       const town = createTown(pieces(root.dataset.worldHomes), TILE_KM, kick);
-      town.open.then(() => st.forest.setTown(town)).catch(() => {});
+      town.open.then(() => {
+        st.buildings = town;
+        if (st.forest) st.forest.setTown(town);
+      }).catch(() => {});
     }
     if (!root.dataset.worldRoads) return;
     get(root.dataset.worldRoads).then(async (buf) => {
