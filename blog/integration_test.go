@@ -140,8 +140,8 @@ func TestIntegrationAllFiveArticlesRenderInFull(t *testing.T) {
 		}
 		w := get(r, http.MethodGet, "/article/"+strconv.Itoa(it.PostID), "")
 		body := w.Body.String()
-		// stored HTML plus only lazy images of the right size and keyboard-reachable slide tracks
-		if !strings.Contains(body, string(view.FocusableSliders(view.BodyImages(template.HTML(it.HTMLHold))))) {
+		// stored HTML plus only lazy images of the right size and keyboard-reachable slide tracks and tables
+		if !strings.Contains(body, string(view.FocusableTables(view.FocusableSliders(view.BodyImages(template.HTML(it.HTMLHold)))))) {
 			t.Errorf("article %d body not rendered verbatim", it.PostID)
 		}
 		if !strings.Contains(body, string(view.HeroImage(template.HTML(it.ArticlePicture)))) {

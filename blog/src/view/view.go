@@ -26,6 +26,7 @@ func Funcs() template.FuncMap {
 		"trimColon": TrimColon,
 		"splitStat": SplitStat,
 		"sliders":   FocusableSliders,
+		"tables":    FocusableTables,
 		"commas":    Commas,
 		"coord":     Coord,
 		"dict":      Dict,
@@ -185,7 +186,18 @@ func SplitStat(s string) Stat {
 // <div class="slider__slides"> gets tabindex="0", role="region" and a label,
 // the same attributes site.js sets when it adds the slide buttons.
 func FocusableSliders(h template.HTML) template.HTML {
-	const tag = `<div class="slider__slides">`
+	return focusable(h, `<div class="slider__slides">`, `<div class="slider__slides" tabindex="0" role="region" aria-label="Slides %d">`)
+}
+
+// FocusableTables does the same for the sideways-scrolling table wrappers
+// (<div class="table-responsive">): on a phone a wide table scrolls inside
+// its box, and the keyboard has to reach the box to scroll it.
+func FocusableTables(h template.HTML) template.HTML {
+	return focusable(h, `<div class="table-responsive">`, `<div class="table-responsive" tabindex="0" role="region" aria-label="Table %d">`)
+}
+
+// focusable replaces each tag in h with the numbered (%d) replacement
+func focusable(h template.HTML, tag, with string) template.HTML {
 	s := string(h)
 	if !strings.Contains(s, tag) {
 		return h
@@ -200,7 +212,7 @@ func FocusableSliders(h template.HTML) template.HTML {
 		}
 		n++
 		b.WriteString(s[:i])
-		fmt.Fprintf(&b, `<div class="slider__slides" tabindex="0" role="region" aria-label="Slides %d">`, n)
+		fmt.Fprintf(&b, with, n)
 		s = s[i+len(tag):]
 	}
 	return template.HTML(b.String())

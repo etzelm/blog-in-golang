@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "./fixtures.js";
 
 // the home page's sky follows the hour in Bend: by day and by night
-const PAGES = [["/", "2026-12-30T17:25:57Z", " by day"], ["/", "2026-12-31T06:00:00Z", " by night"], ["/posts"], ["/article/4"]];
+const PAGES = [["/", "2026-12-30T17:25:57Z", " by day"], ["/", "2026-12-31T06:00:00Z", " by night"], ["/posts"], ["/article/0"], ["/article/4"]];
 
 // Known app bug, tracked for a fix in blog/templates/header.html: the search
 // button's aria-label ("Search pages and posts") does not start with its visible
