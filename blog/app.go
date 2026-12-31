@@ -217,8 +217,8 @@ func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 	server.GET("/auth", handlers.AuthPage)
 	server.POST("/auth", handlers.AuthResponse)
 	server.GET("/secure", handlers.SecurePage)
-	server.POST("/listings/add/:key", handlers.ListingPOSTAPI)
-	server.POST("/upload/image/:user", handlers.UploadImagePOSTAPI)
+	server.POST("/listings/add", handlers.ListingPOSTAPI)
+	server.POST("/upload/image", handlers.UploadImagePOSTAPI)
 
 	// Live weather for the terrain scene. Our own small cache, not
 	// cache.CachePage (see weather.Service); upstream calls only on demand.

@@ -16,9 +16,21 @@ const log = (message, data = {}) => {
 // Replace with your actual Google OAuth client ID
 const GOOGLE_CLIENT_ID = 'ThisIsSupposedToBeAnId';
 
+// A Google ID token lasts an hour. One that has expired, or cannot be read,
+// would only bring a "sign in again" on the next save.
+export const tokenExpired = (token) => {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return !(payload.exp * 1000 > Date.now());
+  } catch {
+    return true;
+  }
+};
+
 function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [user, setUser] = useState(null);
+  const [idToken, setIdToken] = useState(null);
   const [loaded, setLoaded] = useState(true); // No async loading needed with new library
   const [authLoading, setAuthLoading] = useState(false);
 
@@ -27,8 +39,17 @@ function App() {
     const storedUser = localStorage.getItem('user');
     const isSignedOut = localStorage.getItem('signedOut') === 'true';
     
+    const storedToken = localStorage.getItem('idToken');
+
+    if (storedToken && tokenExpired(storedToken)) {
+      localStorage.removeItem('user');
+      localStorage.removeItem('idToken');
+      log('Saved sign-in expired');
+      return;
+    }
     if (storedUser && !isSignedOut) {
       setUser(storedUser);
+      setIdToken(storedToken);
       setLoggedIn(true);
       log('Session restored', { email: storedUser });
     }
@@ -44,8 +65,10 @@ function App() {
       const email = payload.email;
       
       setUser(email);
+      setIdToken(credentialResponse.credential);
       setLoggedIn(true);
       localStorage.setItem('user', email);
+      localStorage.setItem('idToken', credentialResponse.credential);
       localStorage.removeItem('signedOut');
       
       log('User signed in', { email });
@@ -72,8 +95,10 @@ function App() {
     setAuthLoading(true);
     try {
       setUser(null);
+      setIdToken(null);
       setLoggedIn(false);
       localStorage.removeItem('user');
+      localStorage.removeItem('idToken');
       localStorage.setItem('signedOut', 'true');
       
       log('Sign-out successful');
@@ -111,6 +136,7 @@ function App() {
         <Main 
           loggedIn={loggedIn} 
           user={user}
+          idToken={idToken}
         />
         <ToastContainer />
       </div>

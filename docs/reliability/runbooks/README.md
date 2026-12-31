@@ -13,6 +13,7 @@ escalation.
 | BlogPanics | [panics.md](panics.md) |
 | BlogMemoryHigh | [resources.md](resources.md) |
 | BlogLogsDropped | [logs-dropped.md](logs-dropped.md) |
+| BlogDemoWritesRefused | [demo-writes.md](demo-writes.md) |
 
 Useful everywhere:
 

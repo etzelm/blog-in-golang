@@ -1,6 +1,7 @@
 import React from "react";
 import Card from 'react-bootstrap/Card';
 import Button from 'react-bootstrap/Button';
+import { toast } from 'react-toastify';
 
 export default class Tile extends React.Component {
   constructor(props) {
@@ -43,20 +44,29 @@ export default class Tile extends React.Component {
     console.log("submitted");
 
     var newCard = this.props.card;
+    const previousDeleted = newCard['deleted'];
     if (this.props.card['deleted'] === "true") {
       newCard['deleted'] = "false";
     } else {
       newCard['deleted'] = "true";
     }
 
-    const rawResponse = await fetch('/listings/add/HowMuchDoesSecurityCost', {
+    const rawResponse = await fetch('/listings/add', {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${this.props.idToken}`
       },
       body: JSON.stringify(newCard)
     });
+    if (!rawResponse.ok) {
+      newCard['deleted'] = previousDeleted;
+      toast.error(rawResponse.status === 401
+        ? 'Please sign in again'
+        : 'Could not update the listing. Please try again.');
+      return;
+    }
     const content = await rawResponse.json();
 
     console.log(content);

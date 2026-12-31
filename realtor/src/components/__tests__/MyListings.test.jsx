@@ -67,3 +67,22 @@ it('renders user listings when logged in with fetched data', async () => {
     expect(screen.getByTestId('tile-1234567890')).toBeInTheDocument();
   });
 });
+it('passes idToken from MyListings down to the tiles', async () => {
+  const userEmail = 'test@example.com';
+  const card = { MLS: '77', Street1: 'a', Street2: '*', City: 'c', State: 's', 'Zip Code': 'z', User: userEmail, deleted: 'false', 'Last Modified': String(Date.now()) };
+  fetchMock.mockImplementation(() =>
+    Promise.resolve({ json: () => Promise.resolve([card]), ok: true, status: 200 })
+  );
+  render(
+    <MemoryRouter>
+      <MyListings loggedIn={true} user={userEmail} idToken="tok-ml" />
+    </MemoryRouter>
+  );
+  const button = await screen.findByText('Remove Listing');
+  button.click();
+  await waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledWith('/listings/add', expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: 'Bearer tok-ml' }),
+    }));
+  });
+});

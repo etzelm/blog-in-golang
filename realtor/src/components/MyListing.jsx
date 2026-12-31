@@ -50,7 +50,43 @@ const log = (message, data = {}) => {
   }, null, 2));
 };
 
-const MyListing = ({ loggedIn, user }) => {
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const ACCEPTED_IMAGES = {
+  'image/jpeg': [],
+  'image/png': [],
+  'image/gif': [],
+  'image/webp': [],
+};
+
+const UPLOAD_ERRORS = {
+  401: 'Please sign in again',
+  413: 'Image too large (10 MB max)',
+  415: 'That file is not an image',
+  429: 'Too many uploads, please wait and try again',
+};
+
+const uploadImage = async (file, idToken) => {
+  const body = new FormData();
+  body.append('file', file);
+  try {
+    const response = await fetch('/upload/image', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}` },
+      body,
+    });
+    if (response.status === 200) {
+      const json = await response.json();
+      return json.url;
+    }
+    toast.error(UPLOAD_ERRORS[response.status] || 'Upload failed: Please try again');
+  } catch (error) {
+    log('Upload error', { error: error.message });
+    toast.error('Upload failed: Please try again');
+  }
+  return null;
+};
+
+const MyListing = ({ loggedIn, user, idToken }) => {
   const location = useLocation();
   const params = useParams();
   const instanceId = useMemo(() => Math.random().toString(36).substr(2, 9), []);
@@ -266,14 +302,27 @@ const MyListing = ({ loggedIn, user }) => {
 
     try {
       log('Submitting listing', { instanceId, mls: newUuid, user });
-      const rawResponse = await fetch('/listings/add/HowMuchDoesSecurityCost', {
+      const rawResponse = await fetch('/listings/add', {
         method: 'POST',
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify(json),
       });
+      if (rawResponse.status === 401) {
+        toast.warning('Please sign in again');
+        return;
+      }
+      if (rawResponse.status === 403) {
+        toast.warning('You can only edit your own listings');
+        return;
+      }
+      if (rawResponse.status === 429) {
+        toast.warning('Too many requests, please wait and try again');
+        return;
+      }
       const responseData = await rawResponse.json();
       log('Submission response', { instanceId, responseData, status: rawResponse.status, ok: rawResponse.ok });
       if (rawResponse.ok) {
@@ -288,56 +337,45 @@ const MyListing = ({ loggedIn, user }) => {
     }
   };
 
-  const onListDrop = useCallback((acceptedFiles) => {
+  const onListDrop = useCallback(async (acceptedFiles) => {
     log('onListDrop triggered', { instanceId, fileCount: acceptedFiles.length });
     if (!isMountedRef.current) {
       log('Blocked onListDrop after unmount', { instanceId });
       return;
     }
     if (acceptedFiles.length > 0) {
-      const file = acceptedFiles[0];
-      const path = `https://realtor-site-images.s3-us-west-1.amazonaws.com/media/${user}/${file.name}`;
+      const url = await uploadImage(acceptedFiles[0], idToken);
+      if (!url) return;
       safeSetState((prev) => {
         const newCard = prev.card ? { ...prev.card } : {};
-        newCard['List Photo'] = path;
+        newCard['List Photo'] = url;
         return { ...prev, card: newCard };
       });
-      fetch(`/upload/image/${user || ''}`, {
-        method: 'POST',
-        body: file,
-      }).then((response) => {
-        log('List photo upload response', { instanceId, status: response.status });
-      }).catch((error) => {
-        log('List photo upload error', { instanceId, error: error.message });
-      });
     }
-  }, [user, instanceId, safeSetState]);
+  }, [idToken, instanceId, safeSetState]);
 
-  const onArrayDrop = useCallback((acceptedFiles) => {
+  const onArrayDrop = useCallback(async (acceptedFiles) => {
     log('onArrayDrop triggered', { instanceId, fileCount: acceptedFiles.length });
     if (!isMountedRef.current) {
       log('Blocked onArrayDrop after unmount', { instanceId });
       return;
     }
-    acceptedFiles.forEach((file) => {
-      const path = `https://realtor-site-images.s3-us-west-1.amazonaws.com/media/${user}/${file.name}`;
+    for (const file of acceptedFiles) {
+      const url = await uploadImage(file, idToken);
+      if (!url) continue;
       safeSetState((prev) => {
         const newCard = prev.card ? { ...prev.card } : { 'Photo Array': [] };
         const photoArr = Array.isArray(newCard['Photo Array']) ? [...newCard['Photo Array']] : [];
-        photoArr.push(path);
+        photoArr.push(url);
         newCard['Photo Array'] = photoArr;
         return { ...prev, card: newCard };
       });
-      fetch(`/upload/image/${user || ''}`, {
-        method: 'POST',
-        body: file,
-      }).then((response) => {
-        log('Array photo upload response', { instanceId, status: response.status });
-      }).catch((error) => {
-        log('Array photo upload error', { instanceId, error: error.message });
-      });
-    });
-  }, [user, instanceId, safeSetState]);
+    }
+  }, [idToken, instanceId, safeSetState]);
+
+  const onDropRejected = useCallback(() => {
+    toast.error('Only images up to 10 MB are allowed (jpeg, png, gif, webp)');
+  }, []);
 
   const onRemove = useCallback((photo) => {
     log('onRemove triggered', { instanceId, photo });
@@ -359,13 +397,17 @@ const MyListing = ({ loggedIn, user }) => {
 
   const { getRootProps: getListRootProps, getInputProps: getListInputProps } = useDropzone({
     onDrop: onListDrop,
-    accept: { 'image/*': [] },
+    onDropRejected,
+    accept: ACCEPTED_IMAGES,
+    maxSize: MAX_IMAGE_BYTES,
     maxFiles: 1,
   });
 
   const { getRootProps: getArrayRootProps, getInputProps: getArrayInputProps } = useDropzone({
     onDrop: onArrayDrop,
-    accept: { 'image/*': [] },
+    onDropRejected,
+    accept: ACCEPTED_IMAGES,
+    maxSize: MAX_IMAGE_BYTES,
   });
 
   log('Rendering MyListing', {

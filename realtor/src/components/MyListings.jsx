@@ -39,7 +39,7 @@ const MyListings = (props) => {
 
       {props.loggedIn && cards.length > 0 && (
         <div style={{ backgroundColor: 'LightGray', margin: "0px", marginTop: "50px", padding: "0px", height: "240vh" }}>
-          <TileDeck cards={cards} user={props.user} />
+          <TileDeck cards={cards} user={props.user} idToken={props.idToken} />
         </div>
       )}
     </div>

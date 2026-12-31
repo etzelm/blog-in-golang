@@ -224,3 +224,10 @@ groups:
         annotations:
           summary: "Log lines dropped because Loki is slow or unreachable ({{ $labels.env }})"
           runbook: docs/reliability/runbooks/logs-dropped.md
+      - alert: BlogDemoWritesRefused
+        expr: sum by (env) (increase(blog_http_requests_total{job=~"blog|blog-gcp",method="POST",route=~"/listings/add|/upload/image",status=~"401|403|413|415|429"}[15m])) > 20
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Many refused listing writes or photo uploads on the home demo: someone may be probing it ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/demo-writes.md
