@@ -4,7 +4,7 @@ window.__SITE_NO_AUTO_INIT__ = true;
 const site = await import("../../blog/public/js/site.js");
 const {
   currentTheme, setTheme, toggleTheme, initTheme, initMenu, initReveal, progressValue, initProgress,
-  slugify, initToc, copyText, initCopy, initSliders, matches, inText, escapeHTML, parsePosts, initPalette,
+  slugify, initToc, copyText, initCopy, initSliders, initForm, matches, inText, escapeHTML, parsePosts, initPalette,
   PALETTE_ITEMS, init, revealRadius, centerOf,
 } = site;
 
@@ -592,15 +592,20 @@ describe("copy", () => {
     const writeText = vi.fn(() => Promise.resolve());
     const win = makeWin({ isSecureContext: true, navigator: { clipboard: { writeText } } });
     const [btn] = initCopy(doc, win);
+    const said = doc.querySelector(".code-block [role=status]");
+    expect(said.textContent).toBe("");
     btn.click();
     await tick();
     expect(writeText).toHaveBeenCalledWith("hello");
     expect(btn.textContent).toBe("Copied");
+    // told to a screen reader, which reads the button by its label
+    expect(said.textContent).toBe("Copied");
     expect(btn.classList.contains("is-done")).toBe(true);
     const [reset, delay] = win.setTimeout.mock.calls[0];
     expect(delay).toBe(1600);
     reset();
     expect(btn.textContent).toBe("Copy");
+    expect(said.textContent).toBe("");
     expect(btn.classList.contains("is-done")).toBe(false);
   });
 
@@ -1061,6 +1066,41 @@ describe("palette", () => {
   });
 });
 
+describe("contact form", () => {
+  const make = () => {
+    const doc = makeDoc('<form id="contactForm"><input id="n" required><input id="r" type="checkbox" required></form>');
+    initForm(doc);
+    const el = (id) => doc.getElementById(id);
+    const tell = (id, type) => el(id).dispatchEvent(new Event(type, { bubbles: true }));
+    return { doc, el, tell, said: () => ["n", "r"].map((id) => el(id).getAttribute("aria-invalid")) };
+  };
+
+  it("says nothing before a field was used, and says it once the field is left wrong", () => {
+    const { el, tell, said } = make();
+    tell("n", "input");
+    expect(said()).toEqual([null, null]);
+    tell("n", "change");
+    expect(said()).toEqual(["true", null]);
+    // still wrong while typing, then right
+    tell("n", "input");
+    expect(said()).toEqual(["true", null]);
+    el("n").value = "Jane";
+    tell("n", "input");
+    expect(said()).toEqual([null, null]);
+    tell("n", "change");
+    expect(said()).toEqual([null, null]);
+  });
+
+  it("a try to send marks every wrong field, the tick box too, until it is put right", () => {
+    const { doc, el, tell, said } = make();
+    expect(doc.getElementById("contactForm").checkValidity()).toBe(false);
+    expect(said()).toEqual(["true", "true"]);
+    el("r").checked = true;
+    tell("r", "change");
+    expect(said()).toEqual(["true", null]);
+  });
+});
+
 describe("init", () => {
   it("wires every feature on a full page", () => {
     const doc = makeDoc(
@@ -1070,7 +1110,7 @@ describe("init", () => {
     );
     Object.defineProperty(doc.getElementById("palette"), "showModal", { value: vi.fn(), configurable: true });
     const r = init(doc, makeWin());
-    expect(Object.keys(r)).toEqual(["theme", "menu", "reveal", "progress", "toc", "copy", "sliders", "palette"]);
+    expect(Object.keys(r)).toEqual(["theme", "menu", "reveal", "progress", "toc", "copy", "sliders", "form", "palette"]);
     expect(r.theme).not.toBeNull();
     expect(r.menu).not.toBeNull();
     expect(r.reveal).toHaveLength(1);
@@ -1081,7 +1121,7 @@ describe("init", () => {
 
   it("is safe on an empty page", () => {
     const r = init(makeDoc(), makeWin());
-    expect(r).toEqual({ theme: null, menu: null, reveal: [], progress: null, toc: [], copy: [], sliders: [], palette: null });
+    expect(r).toEqual({ theme: null, menu: null, reveal: [], progress: null, toc: [], copy: [], sliders: [], form: null, palette: null });
   });
 });
 
