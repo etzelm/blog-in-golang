@@ -216,13 +216,16 @@ test("a still picture unlike the page around it has clean edges and a gap to the
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
   await page.goto("/");
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.world)).toBe("static");
-  const d = await page.evaluate(() => {
+  const look = () => page.evaluate(() => {
     const s = [...document.querySelectorAll(".hero .still, .vista .still")], b = s.map((e) => e.getBoundingClientRect());
-    return { still: document.documentElement.dataset.still, masks: s.map((e) => getComputedStyle(e).maskImage), gap: b[1].top - b[0].bottom };
+    return { still: document.documentElement.dataset.still, tall: b.every((r) => r.height > 100), masks: s.map((e) => getComputedStyle(e).maskImage), gap: b[1].top - b[0].bottom };
   });
+  // the pictures are laid out a moment after the page says that it is still
+  await expect.poll(async () => (await look()).gap).toBeGreaterThanOrEqual(8);
+  const d = await look();
   expect(d.still).toBe("dark");
+  expect(d.tall).toBe(true);
   expect(d.masks).toEqual(Array(7).fill("none"));
-  expect(d.gap).toBeGreaterThanOrEqual(8);
 });
 
 // black on deep blue read badly, and turned to white and back as the scene came up
