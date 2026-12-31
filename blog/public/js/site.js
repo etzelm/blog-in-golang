@@ -230,16 +230,20 @@ export function initCopy(doc, win) {
     btn.className = "copy-btn";
     btn.textContent = "Copy";
     btn.setAttribute("aria-label", "Copy code to clipboard");
+    // the button's own label covers its text, so a screen reader is told here
+    const said = doc.createElement("span");
+    said.className = "visually-hidden";
+    said.setAttribute("role", "status");
     btn.addEventListener("click", () => {
       const text = (pre.textContent || "").replace(/^\n+|\n+$/g, "");
       return copyText(doc, win, text).then((ok) => {
         if (!ok) return;
-        btn.textContent = "Copied";
+        btn.textContent = said.textContent = "Copied";
         btn.classList.add("is-done");
-        win.setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("is-done"); }, 1600);
+        win.setTimeout(() => { btn.textContent = "Copy"; said.textContent = ""; btn.classList.remove("is-done"); }, 1600);
       });
     });
-    wrap.appendChild(btn);
+    wrap.append(btn, said);
     return btn;
   });
 }
@@ -282,6 +286,23 @@ export function initSliders(doc, win) {
     paint();
     return { prev, next, label, paint };
   }).filter(Boolean);
+}
+
+/* ---------- contact form: the red border, for screen readers ---------- */
+// The styles mark a wrong field with :user-invalid, which only the eye gets.
+// aria-invalid says the same, from the same moments on.
+export function initForm(doc) {
+  const form = $("#contactForm", doc);
+  if (!form) return null;
+  const mark = (e) => {
+    if (e.target.validity.valid) e.target.removeAttribute("aria-invalid");
+    else e.target.setAttribute("aria-invalid", "true");
+  };
+  form.addEventListener("change", mark);
+  form.addEventListener("input", (e) => { if (e.target.hasAttribute("aria-invalid")) mark(e); });
+  // a try to send names every wrong field; the event does not bubble
+  form.addEventListener("invalid", mark, true);
+  return form;
 }
 
 /* ---------- command palette (button, Cmd/Ctrl+K) ---------- */
@@ -457,6 +478,7 @@ export function init(doc, win) {
     toc: g("toc", () => initToc(doc, win)),
     copy: g("copy", () => initCopy(doc, win)),
     sliders: g("sliders", () => initSliders(doc, win)),
+    form: g("form", () => initForm(doc)),
     palette: g("palette", () => initPalette(doc, win)),
   };
 }

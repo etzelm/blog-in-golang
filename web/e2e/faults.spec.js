@@ -178,6 +178,31 @@ test.describe("@faults terrain assets", () => {
     });
   }
 
+  test("the connection drops while the page loads and comes back: the scene and the pictures come without a reload", async ({ page, allowFailure }) => {
+    await pin(page);
+    let down = true;
+    const lost = (r) => {
+      if (!down) return r.fallback();
+      allowFailure(new URL(r.request().url()).pathname);
+      return r.abort("internetdisconnected");
+    };
+    await page.route(/\/public\/terrain\/terrain-wide(-small)?\.bin/, lost);
+    await page.route(/files\.mitchelletzel\.com\/.*about/, lost);
+    await page.goto("/");
+    const gl = await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
+    test.skip(!gl, "no WebGL2 in this browser");
+    expect(await decided(page)).toEqual({ world: "static", reason: "error" });
+    await page.locator(".about-photo img").scrollIntoViewIfNeeded();
+    await expect.poll(() => page.locator(".about-photo img").evaluate((i) => i.complete && !i.naturalWidth)).toBe(true);
+    down = false;
+    const again = page.waitForRequest(/files\.mitchelletzel\.com\/.*about/);
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    await again;
+    await expect(page.locator("html")).toHaveAttribute("data-world", "live", { timeout: 30_000 });
+    await expect(page.locator("canvas.world-canvas")).toHaveCount(1);
+    await readable(page);
+  });
+
   test("peaks.json malformed: static (error)", async ({ page }) => {
     await pin(page);
     await page.route(/\/public\/terrain\/peaks\.json/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: '{"peaks": [' }));

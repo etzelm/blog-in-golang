@@ -40,7 +40,7 @@ describe("site init with a broken window", () => {
     win.setTimeout = vi.fn();
     win.navigator = { platform: "x", userAgent: "x" };
     const r = site.init(doc, win);
-    expect(Object.keys(r)).toEqual(["theme", "menu", "reveal", "progress", "toc", "copy", "sliders", "palette"]);
+    expect(Object.keys(r)).toEqual(["theme", "menu", "reveal", "progress", "toc", "copy", "sliders", "form", "palette"]);
     // the reveal failed before arming: the text is not hidden
     expect(doc.documentElement.classList.contains("reveal-armed")).toBe(false);
     expect(doc.documentElement.dataset.initError).toContain("reveal");

@@ -1001,8 +1001,10 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
    the first screen (over the hero's terrain, below the hero card; world.js
    sets --world-ui-top) and scroll away with it instead of covering panel
    text; fixed again in explore. Below 1200px (the container and its edges) the
-   column beside the panels is too narrow for the readouts */
-@media (max-width: 1199.98px), (max-height: 500px) {
+   column beside the panels is too narrow for the readouts. In em, here and in
+   the rules below: with a larger text size in the browser's settings the panels
+   grow, and the column is gone on a screen of 1440px too */
+@media (max-width: 74.99em), (max-height: 500px) {
   .world-ui { position: absolute; left: var(--edge); right: var(--edge); width: auto; top: var(--world-ui-top, calc(100svh - var(--space-4) - 2.75rem)); bottom: auto; }
   html[data-explore="1"] .world-ui { position: fixed; top: auto; bottom: var(--space-4); }
   /* the readout keeps its measured line only, so it does not cover the peaks */
@@ -1010,7 +1012,7 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   /* room for the line of readings before it is there, so the buttons stay put */
   .world-readouts { min-height: 1.75rem; justify-content: flex-end; }
 }
-@media (max-width: 1199.98px) and (pointer: coarse) { .world-readouts { min-height: 2.6rem; } }
+@media (max-width: 74.99em) and (pointer: coarse) { .world-readouts { min-height: 2.6rem; } }
 /* phones: the three buttons in one row leave the mountains above them in view */
 @media (max-width: 760px) {
   .world-buttons { gap: 0.375rem; }
@@ -1018,23 +1020,23 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 }
 /* laptops: the sources would push the readouts up into the hero card. They show
    in explore, where the card steps aside; so does the clock beside the readings */
-@media (min-width: 1200px) and (max-height: 860px) {
+@media (min-width: 75em) and (max-height: 860px) {
   html:not([data-explore="1"]) :is(.world-wx .wx-src, .world-readouts:has(.world-now:not([hidden])) .world-time) { display: none; }
 }
 /* beside the panels the four buttons fit one row */
-@media (min-width: 1200px) { .world-buttons .btn { padding-inline: 0.6rem; } }
+@media (min-width: 75em) { .world-buttons .btn { padding-inline: 0.6rem; } }
 /* low laptop windows: beside the hero card there is room for the readings and
    the buttons; the rest shows in explore */
-@media (min-width: 1200px) and (min-height: 500.02px) and (max-height: 767.98px) {
+@media (min-width: 75em) and (min-height: 500.02px) and (max-height: 767.98px) {
   html:not([data-explore="1"]) .world-readouts:has(.world-now:not([hidden])) ~ .world-hud { display: none; }
 }
 /* under 720px the hero card ends where the mountains stand: the lines of readings
    would lie on Middle and North Sister */
-@media (min-width: 1200px) and (min-height: 500.02px) and (max-height: 719.98px) {
+@media (min-width: 75em) and (min-height: 500.02px) and (max-height: 719.98px) {
   html:not([data-explore="1"]) :is(.world-now, .world-hud, .world-time) { display: none; }
 }
 /* the page's last lines end where the fixed controls begin */
-@media (min-width: 1200px) and (min-height: 500.02px) {
+@media (min-width: 75em) and (min-height: 500.02px) {
   [data-world="live"] .footer-bottom, [data-world-resting] .footer-bottom { padding-right: 26rem; }
 }
 @media (max-height: 500px) {
