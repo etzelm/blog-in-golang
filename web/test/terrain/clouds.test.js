@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, nearest, landIn, overLow, seen, skyFor, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
+import { between, carried, cloudLight, cloudSource, decodeClouds, HEIGHT_KM, nearest, landIn, overLow, seen, skyCover, skyFor, openUp, overLand, tauOf, sunNear, under, within } from "../../../blog/public/js/terrain/clouds.js";
 import { resolveSky, dirFrom, PRESETS } from "../../../blog/public/js/terrain/light.js";
 import { createAtmosphere } from "../../../blog/public/js/terrain/sky.js";
 import { skyState } from "../../../blog/public/js/terrain/astro.js";
@@ -114,6 +114,13 @@ describe("the cloud grid", () => {
     // land it does not know is no land
     expect(landIn(open, shot, () => null, [])).toBe(0);
     expect(skyFor(all).keep(shot, shot, () => null, [])).toBe(shot);
+  });
+  it("counts how much of the sky over Bend has cloud in it", () => {
+    const by = (low) => skyCover(decodeClouds(gridBody({ n: 64, low })));
+    expect([by(null), by([3, 4, 9])]).toEqual([0, 1]);
+    const west = by((x) => (x < 38 ? [3, 4, 9] : null));
+    expect(west).toBeGreaterThan(0.05);
+    expect(west).toBeLessThan(0.5);
   });
   it("sees through a thin cloud and not through a thick one", () => {
     const by = (tau) => seen(decodeClouds(gridBody({ low: [3, 4, tau] })), [6, 0, 6], [6, 0, 1]);

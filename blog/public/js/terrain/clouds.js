@@ -210,6 +210,19 @@ export function seen(d, a, b) {
   }
   return Math.exp(-0.7 * tau);
 }
+// how much of the sky over Bend has cloud in it (0..1), looked at all round and up
+export function skyCover(d) {
+  const eye = [24.3, -1.3, 1.1];
+  let sum = 0, all = 0;
+  for (const el of [12, 25, 40, 65]) {
+    const k = Math.cos(el * deg), r = 12 / Math.tan(el * deg);
+    for (let az = 0; az < 360; az += 30) {
+      all += k;
+      if (seen(d, eye, [eye[0] + r * Math.sin(az * deg), eye[1] + r * Math.cos(az * deg), eye[2] + 12]) < 0.7) sum += k;
+    }
+  }
+  return sum / all;
+}
 // how much of the land a shot shows (0..1, a summit in sight counts for more)
 export function landIn(d, { eye, look, fov, at }, ground, peaks) {
   const up = Math.tan((fov / 2) * deg), wide = up * 1.6;

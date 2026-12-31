@@ -1882,7 +1882,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const snap = past || st.snap || (st.wxFailed ? WX_UNAVAILABLE : null);
     // in a valley's fog the volumes are not drawn, so the readout has the sheet's words
     const foggy = () => inversionScene(snap, { enabled: root.dataset.worldInversion !== "0", mode: clockMode() }).sigma > 0;
-    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow(), solid: solidNow() && !foggy() ? st.feed.line(wallNow(), ago) : "" });
+    const solid = solidNow() && !foggy() && { solid: st.feed.line(wallNow(), ago), over: st.feed.cover() };
+    const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow(), ...solid });
     const was = st.wx;
     st.wx = wx;
     // snow on the ground (data-world-snow="0" keeps the fixed line)

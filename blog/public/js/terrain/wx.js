@@ -187,12 +187,13 @@ function skyWord(text, cover) {
   return cover > 0.8 ? "High cloud" : "Some high cloud";
 }
 
-// whether a share of cloud drawn (0 to 1, null: not known) contradicts the words
-function deniedBy(text, cover) {
+// whether a share of cloud drawn (0 to 1, null: not known) contradicts the words.
+// clear: how much a clear sky may have
+function deniedBy(text, cover, clear) {
   if (cover === null) return false;
   if (/\bpartly\b/i.test(text)) return cover < 0.08 || cover > 0.92;
   if (/\b(mostly (clear|sunny)|few clouds)\b/i.test(text)) return cover > 0.65;
-  if (/\b(clear|sunny|fair)\b/i.test(text)) return cover > 0.4;
+  if (/\b(clear|sunny|fair)\b/i.test(text)) return cover > clear;
   return /\b(overcast|cloudy)\b/i.test(text) && cover < 0.35;
 }
 
@@ -262,9 +263,10 @@ export function scene(raw, opts) {
   let denied = "";
   if (b) {
     // words that the drawn sky denies give way to its own: the airport's
-    // instrument sees no cloud above 12,000 ft and calls such a sky clear
-    const seen = placed ? (placed.mean + satOver(placed, [placed.west, placed.south, placed.east, placed.north])(BEND.lon, BEND.lat)) / 2 : c && c.source === "forecast" ? c.cover : null;
-    if (b.text && deniedBy(b.text, seen)) denied = skyWord(b.text, seen);
+    // instrument sees no cloud above 12,000 ft and calls such a sky clear. Clouds
+    // drawn as volumes are counted themselves, not the older picture of them
+    const seen = opts.solid ? opts.over : placed ? (placed.mean + satOver(placed, [placed.west, placed.south, placed.east, placed.north])(BEND.lon, BEND.lat)) / 2 : c && c.source === "forecast" ? c.cover : null;
+    if (b.text && deniedBy(b.text, seen, opts.solid ? 0.1 : 0.4)) denied = skyWord(b.text, seen);
     const parts = [denied || b.text || "Conditions not reported"];
     if (b.tempF != null) parts.push(`${b.tempF}°F`);
     if (b.windMph != null) parts.push(b.windMph === 0 ? "calm" : `wind ${b.windDir ? b.windDir + " " : ""}${b.windMph} mph${b.gustMph ? ", gusts " + b.gustMph : ""}`);

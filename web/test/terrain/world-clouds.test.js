@@ -69,6 +69,21 @@ describe("clouds as volumes in the world", () => {
     expect(drawn).toEqual([["world-canvas", "none"]]);
     t.w.stop("test");
   });
+  // Nov 30, 2026: "mostly clear", by an older picture of the cloud over Bend alone
+  it("has words for the sky that the clouds it draws make", async () => {
+    const body = snap();
+    body.bend.text = "Clear";
+    const said = async (grid) => {
+      const t = await boot({ grid, body });
+      await vi.waitFor(async () => { await t.go(1); expect(t.root.dataset.worldCloudVolumes).toBe("live"); });
+      await t.go(2);
+      t.w.stop("test");
+      return text(t);
+    };
+    expect(await said({ low: [3, 4.5, 30] })).toContain("Bend: High cloud");
+    expect(await said({ n: 64, low: (x) => (x < 38 ? [3, 9, 30] : null) })).toMatch(/Bend: (Some high cloud|Mostly clear)/);
+    expect(await said({})).toContain("Bend: Clear");
+  });
   it("rests between two sections where land shows, also in a new layout", async () => {
     // a cloud from the ground up on the way from the Deschutes to the high vista only
     const km = (i) => (224 * Math.sinh(((i + 0.5) / 64 - 1) * 2.6)) / Math.sinh(2.6);
@@ -184,5 +199,12 @@ describe("clouds as volumes in the world", () => {
     await shut.go(2);
     expect(near(shut)).toBe(0);
     for (const t of [open, shut]) t.w.stop("test");
+    // Mount Bachelor on Nov 30, 2026, a fifth of the sight left: only grey to see
+    for (const [tau, lost] of [[2.2, true], [0.8, false]]) {
+      const t = await boot({ grid: { low: [3, 4.5, tau] } });
+      await vi.waitFor(async () => { await t.go(1); expect(t.root.dataset.worldCloudVolumes).toBe("live"); });
+      expect(t.w.state.feed.hides([0, 0, 6], [0, 0, 2])).toBe(lost);
+      t.w.stop("test");
+    }
   });
 });
