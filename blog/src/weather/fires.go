@@ -45,6 +45,7 @@ var srcFIRMS = &upstream.Source{
 const (
 	fireWindow = 24 * time.Hour // older detections are not "active"
 	maxFires   = 4000           // newest first; bounds the snapshot
+	fireStep   = 10 * time.Minute
 )
 
 func inFireBox(lat, lon float64) bool {
@@ -109,18 +110,31 @@ func firesFrom(in Inputs, now time.Time) *FiresOut {
 	if in.Fires == nil {
 		return nil
 	}
-	asOf := now
-	if !in.FiresAsOf.IsZero() { // recorded fixture data keeps its own moment
-		asOf = in.FiresAsOf
+	recorded := !in.FiresAsOf.IsZero()
+	if recorded { // recorded fixture data keeps its own moment
+		now = in.FiresAsOf
 	}
 	keep := []fires.Detection{}
 	for _, d := range *in.Fires {
-		if age := asOf.Sub(d.Time); age <= fireWindow && age >= -maxFuture && inFireBox(d.Lat, d.Lon) {
+		if age := now.Sub(d.Time); age <= fireWindow && age >= -maxFuture && inFireBox(d.Lat, d.Lon) {
 			keep = append(keep, d)
 		}
 	}
 	slices.SortStableFunc(keep, func(a, b fires.Detection) int { return b.Time.Compare(a.Time) })
 	keep = keep[:min(len(keep), maxFires)]
+	// live ages are written at a moment that moves in steps of fireStep, or to
+	// a newer detection, not at every build: the same fires then give the same
+	// bytes and the snapshot keeps its ETag. The page adds the minutes since asOf.
+	asOf := now
+	if !recorded {
+		asOf = now.Truncate(fireStep)
+		if len(keep) > 0 && keep[0].Time.After(asOf) {
+			asOf = keep[0].Time
+			if asOf.After(now) {
+				asOf = now
+			}
+		}
+	}
 	out := &FiresOut{Source: "firms", AsOf: asOf.UTC(), D: make([][7]float64, len(keep)), Stale: in.Stale["firms"], Credit: creditFIRMS}
 	for i, d := range keep {
 		out.D[i] = [7]float64{d.Lat, d.Lon, d.Scan, d.Track, max(0, math.Round(asOf.Sub(d.Time).Minutes())), float64(d.Nominal), d.FRP}

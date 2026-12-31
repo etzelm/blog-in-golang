@@ -75,6 +75,10 @@ var pageGzipExclusions = []string{`^/$`, `^/posts$`, `^/article/`, `^/category/`
 // (public/js/terrain/format.js), which a gzipped body has no room for.
 var piecewiseFiles = []string{`^/public/terrain/(forest|homes)\.bin$`}
 
+// weatherPaths compress their bodies once per build themselves
+// (weather.encoded), so the global gzip middleware skips them.
+var weatherPaths = []string{`^/api/(weather|clouds)$`}
+
 // newPageCache builds the page cache with the server's settings. One hour
 // fresh, seven days stale-on-error, at most 128 pages or 16 MiB. Requests with
 // the realtor session cookies skip it. No query parameter is part of the key.
@@ -262,7 +266,7 @@ func LoadMiddlewares(server *gin.Engine) {
 	//   "expected a valid start token, got \"\\x1f\" (\"INVALID\")"
 	// The page routes are compressed by the page cache, after the cache.
 	server.Use(gzip.Gzip(gzip.BestCompression, gzip.WithExcludedPaths([]string{"/metrics"}),
-		gzip.WithExcludedPathsRegexs(append(slices.Clone(pageGzipExclusions), piecewiseFiles...))))
+		gzip.WithExcludedPathsRegexs(slices.Concat(pageGzipExclusions, piecewiseFiles, weatherPaths))))
 
 }
 
