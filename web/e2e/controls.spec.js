@@ -102,6 +102,27 @@ for (const theme of ["dark", "light"]) {
   });
 }
 
+// scrolling on, a row of controls that meets the menu bar fades, so no half
+// buttons show there, cut off at its edge. Browsers without scroll-driven
+// animations scroll the row under the bar as before
+test("phones: no half row of controls shows under the menu bar @mobile-only", async ({ page, baseURL }) => {
+  if (!(await live(page, baseURL, "dark", "low"))) return;
+  test.skip(!(await page.evaluate(() => CSS.supports("animation-timeline: view()"))), "no scroll-driven animations");
+  // the row's top this far below the bar's lower edge (less than 0: under it)
+  const at = async (gap) => {
+    await page.evaluate((gap) => {
+      const bar = document.querySelector(".site-header").getBoundingClientRect().bottom;
+      const top = document.querySelector(".world-buttons").getBoundingClientRect().top + scrollY;
+      scrollTo({ top: top - bar - gap, behavior: "instant" });
+    }, gap);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return page.locator(".world-buttons").evaluate((el) => getComputedStyle(el).visibility);
+  };
+  expect(await at(8), "just below the bar").toBe("visible");
+  expect(await at(-22), "half under the bar").toBe("hidden");
+  expect(await at(8), "back below the bar").toBe("visible");
+});
+
 // what a visitor opens stays clear as well: a reading's source, the time
 // machine on its fullest day, and that day's list of sources. The lowest
 // quality has the same layout and draws faster
