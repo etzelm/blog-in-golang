@@ -268,7 +268,7 @@ export function scene(raw, opts) {
     const parts = [denied || b.text || "Conditions not reported"];
     if (b.tempF != null) parts.push(`${b.tempF}°F`);
     if (b.windMph != null) parts.push(b.windMph === 0 ? "calm" : `wind ${b.windDir ? b.windDir + " " : ""}${b.windMph} mph${b.gustMph ? ", gusts " + b.gustMph : ""}`);
-    if (parts.length) lines.push(`${b.name}: ${parts.join(", ")}`);
+    lines.push(`${b.name}: ${parts.join(", ")}`);
   }
   const src = [];
   if (b) src.push(`${b.station} ${clock(Date.parse(b.time), zone)}${b.stale ? " (stale)" : ""}`);
