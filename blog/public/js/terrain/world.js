@@ -80,6 +80,9 @@ export const WX_REFRESH_MS = 5 * 60000;
 // a weather request that has not answered by then is abandoned (the last good
 // copy stays until it ages out); terrain assets get longer
 export const WX_TIMEOUT_MS = 10000;
+// the still stays on top this long at most while the first weather is on its way,
+// so that it gives way once, to the sky of the hour
+export const SKY_WAIT_MS = 2000;
 // how long what arrives late takes to show (site.css, world-was)
 export const SOFT_MS = 900;
 export // long work on the main thread gives the page room after this long
@@ -844,6 +847,13 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       stop("error");
     }
   }
+  // the scene takes the still's place
+  function reveal() {
+    if (st.lost || root.dataset.world === "live") return;
+    set("world", "live");
+    delete doc.documentElement.dataset.worldResting;
+    kick();
+  }
   function frame(now) {
     st.raf = 0;
     if (!freeze && perf.now() < TAKEOVER_MS) return loop(true);
@@ -867,8 +877,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       const ms = fakeFrameMs || perf.now() - a;
       st.probe.push(ms);
       if (n === 0 && root.dataset.world !== "live") {
-        set("world", "live");
-        delete doc.documentElement.dataset.worldResting;
+        if (freeze || st.trip || st.sweep || !wxOn || st.wxBroken) reveal();
+        else later(reveal, SKY_WAIT_MS);
       }
       // quality ladder: one more try at 1x pixels before the static path
       const slow = () => {
@@ -1897,6 +1907,12 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     return v;
   }
+  // the first weather is there: drawn once under the still, then shown
+  function showSky() {
+    if (root.dataset.world === "live" || st.lost || !st.probe.length) return;
+    draw(perf.now());
+    reveal();
+  }
   function wxFetch() {
     wxTimer = 0;
     if (!wxOn || st.wxBroken || st.lost || !st.visible) return;
@@ -1909,8 +1925,9 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     };
     win.fetch(root.dataset.worldWeatherSrc || "/api/weather", { priority: "low", signal: ac.signal, credentials: "omit" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
-      .then((snap) => {
+      .then(async (snap) => {
         done();
+        await st.skyBuilt;
         if (st.lost) return;
         const v = vet(snap, wallNow());
         // a snapshot the client cannot use counts as a failed request: the
@@ -1922,6 +1939,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
         st.snapAt = perf.now();
         st.wxFailed = false;
         applyWx();
+        showSky();
         wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
       })
       .catch(() => {
@@ -1933,6 +1951,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
         if (st.lost || off) return;
         st.wxFailed = true;
         applyWx();
+        showSky();
         wxTimer = win.setTimeout(wxFetch, WX_REFRESH_MS);
       });
   }
@@ -1997,7 +2016,11 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   st.afterProbe = () => {
     // during the opening only the weather is asked for: building ground and
     // houses would make it stutter
-    if (!st.wxStarted) whenBuilt(["deck", "rain"], startWx);
+    if (!st.wxStarted) {
+      // asked for while its programs are built, drawn when both are there
+      st.skyBuilt = new Promise((ok) => whenBuilt(["deck", "rain"], ok));
+      startWx();
+    }
     const rest = () => {
       const night = st.sky && st.sky.sun.alt < 0;
       whenBuilt(["lake", "river", ...(st.tier > 1 ? ["inversion", "trees", "roads", "homes"] : []), ...(night ? nightPrograms() : [])], () => {

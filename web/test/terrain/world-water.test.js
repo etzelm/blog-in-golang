@@ -136,7 +136,7 @@ describe("water in the renderer", () => {
 
   it("draws the lakes after the terrain with a depth offset, then the rivers blended without depth writes, then the route", () => {
     const { gl, r } = setup();
-    r.setRoute(new Float32Array(16));
+    r.setRoute(new Float32Array(24));
     r.draw(frame, L);
     expect(called(gl, "polygonOffset")).toHaveLength(0);
     r.setWater("lakes", lakes);

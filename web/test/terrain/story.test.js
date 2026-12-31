@@ -194,12 +194,13 @@ describe("route", () => {
 
   it("builds a triangle strip with the progress along the route", () => {
     const r = ribbon(p3, 0.05);
-    expect(r.length).toBe(p3.length * 8);
+    expect(r.length).toBe(p3.length * 12);
     expect(r[3]).toBe(0);
-    expect(r[7]).toBe(0);
-    expect(r[r.length - 1]).toBeCloseTo(1);
-    // the two edges sit w apart
-    expect(Math.hypot(r[0] - r[4], r[2] - r[6])).toBeCloseTo(0.1);
+    expect(r[9]).toBe(0);
+    expect(r[r.length - 3]).toBeCloseTo(1);
+    // both edges start at the route itself and reach w to either side
+    expect(Array.from(r.slice(0, 3))).toEqual(Array.from(r.slice(6, 9)));
+    expect(Math.hypot(r[4] - r[10], r[5] - r[11])).toBeCloseTo(0.1);
     expect(ribbon(p3).length).toBe(r.length);
   });
 
