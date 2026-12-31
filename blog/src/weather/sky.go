@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -253,8 +254,18 @@ func (p liveProvider) skyInput(ctx context.Context, now time.Time) (*clouds.Inpu
 		mu.Unlock()
 	})
 	wg.Wait()
-	if len(lists) < len(keys) || air == nil {
-		return nil, errors.New("clouds: a source is missing")
+	var missing []string
+	for _, k := range keys {
+		if lists[k] == nil {
+			missing = append(missing, "the list of "+k)
+		}
+	}
+	if air == nil {
+		missing = append(missing, "the forecast")
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return nil, errors.New("clouds: no answer for " + strings.Join(missing, ", "))
 	}
 	start, ok := newestScan(lists)
 	if !ok {
@@ -268,7 +279,7 @@ func (p liveProvider) skyInput(ctx context.Context, now time.Time) (*clouds.Inpu
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				failed = err
+				failed = fmt.Errorf("clouds: scan of %s: %w", k, err)
 				return
 			}
 			scan.Set(k, w)

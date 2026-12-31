@@ -222,8 +222,9 @@ func TestSkyOnlyWhenLive(t *testing.T) {
 	if s == nil {
 		t.Fatal("live has clouds")
 	}
-	if _, err := s.make(context.Background(), time.Now()); err == nil {
-		t.Error("no source answered, still a grid")
+	// at night, without the two products that need daylight; the log says which
+	if _, err := s.make(context.Background(), time.Date(2026, 12, 31, 4, 5, 0, 0, time.UTC)); err == nil || err.Error() != "clouds: no answer for the forecast, the list of ir, the list of phase, the list of prob, the list of top" {
+		t.Error("no source answered:", err)
 	}
 	t.Setenv("WEATHER_CLOUDS", "off")
 	if newService(lp, "live").Sky() != nil {

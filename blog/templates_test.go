@@ -65,6 +65,10 @@ func assertShell(t *testing.T, name, body string) {
 			t.Errorf("%s: missing %q", name, s)
 		}
 	}
+	// a test site behind a sign-in gives the manifest only to who is signed in
+	if !strings.Contains(body, `<link rel="manifest" href="/public/site.webmanifest" crossorigin="use-credentials">`) {
+		t.Errorf("%s: the manifest is asked for without cookies", name)
+	}
 	for _, s := range []string{"jquery", "modernizr", "plugins.js", "main-min.css"} {
 		if strings.Contains(body, s) {
 			t.Errorf("%s: still references %s", name, s)

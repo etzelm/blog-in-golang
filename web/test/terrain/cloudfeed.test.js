@@ -36,6 +36,8 @@ describe("the cloud feed", () => {
     expect(load).toHaveBeenCalledTimes(1);
     expect(t.said).toEqual(["before", "live", "live"]);
     expect(t.win.fetch.mock.calls[0][0]).toBe("/api/clouds");
+    // with the visitor's own cookies: a test site behind a sign-in lets no other in
+    expect(t.win.fetch.mock.calls[0][1].credentials ?? "same-origin").toBe("same-origin");
   });
   it("fades a new scan in and then lets the old one go", async () => {
     const t = rig();

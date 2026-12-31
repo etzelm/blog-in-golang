@@ -1983,7 +1983,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       win.clearTimeout(to);
       if (wxAbort === ac) wxAbort = null;
     };
-    win.fetch(root.dataset.worldWeatherSrc || "/api/weather", { priority: "low", signal: ac.signal, credentials: "omit" })
+    win.fetch(root.dataset.worldWeatherSrc || "/api/weather", { priority: "low", signal: ac.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
       .then(async (snap) => {
         done();
