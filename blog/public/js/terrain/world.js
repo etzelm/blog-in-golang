@@ -84,6 +84,8 @@ export const WX_TIMEOUT_MS = 10000;
 // the still stays on top this long at most while the first weather is on its way,
 // so that it gives way once, to the sky of the hour
 export const SKY_WAIT_MS = 2000;
+// how long the still takes to fade (site.css)
+const STILL_FADE_MS = 500;
 // how long what arrives late takes to show (site.css, world-was)
 export const SOFT_MS = 900;
 export // long work on the main thread gives the page room after this long
@@ -99,6 +101,18 @@ export const FREEZE_TIMES = { dark: "2026-12-22T06:00:00Z", light: "2026-12-21T2
 // space the hero framing keeps above the summits besides the label height:
 // leader, the solver gap and its hysteresis margin, and a little air
 const LABEL_ROOM = 14 + 8 + 6 + 12;
+// Mount Bachelor and North Sister in the hero's stills, wide and narrow (share of
+// the picture's width and height)
+const STILL_PEAKS = [[[0.155, 0.707], [0.8, 0.703]], [[0.09, 0.862], [0.86, 0.861]]];
+// glide: what lays the still over the scene, those two summits on their places in
+// it. box: the still on the screen, which it covers; size: of the picture itself;
+// a, b: where the scene draws the summits. "" where that would be no small move
+export function glide(box, size, a, b) {
+  const k = Math.max(box.width / size.w, box.height / size.h);
+  const [p, q] = STILL_PEAKS[size.w < size.h ? 1 : 0].map(([x, y]) => [box.width / 2 + (x - 0.5) * size.w * k, box.height / 2 + (y - 0.5) * size.h * k]);
+  const s = (b.x - a.x) / (q[0] - p[0]), x = a.x - box.left - s * p[0], y = (a.y + b.y) / 2 - box.top - (s * (p[1] + q[1])) / 2;
+  return s > 0.7 && s < 1.5 && Math.abs(y) < box.height / 3 ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(4)})` : "";
+}
 // what a phone keeps open for the summits above its controls (px)
 const PEAK_PX = 40;
 // a peak's ring this close to a card (px) would be cut in half by it
@@ -677,6 +691,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const avoid = keepOut();
     const fr = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
     const { shot, c, climbing, sec, ms } = fr;
+    st.cam = c;
     let W = st.wx && st.wx.active ? st.wx : null;
     let wxFrame = W ? st.wxFrame : null;
     // a valley inversion: clear above its top, and its own layer below (tiers
@@ -762,7 +777,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     // DOM work only when the view moved: same camera, scroll and size means
     // the markers, labels and HUD are already right
-    const key = [st.w, st.h, win.scrollY, st.mode, st.sight, ...c.mvp].join();
+    const key = [st.w, st.h, win.scrollY, st.mode, st.sight, vol ? vol.scan : 0, ...c.mvp].join();
     st.moved = key !== st.domKey;
     // the first picture is drawn before the panel with the controls shows: names
     // placed then would tumble out from under it in the next one
@@ -773,7 +788,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const size = { w: st.w, h: st.h };
     const vis = (p) => {
       const s = project(c.mvp, p, st.w, st.h);
-      return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !(Math.hypot(p[0] - c.eye[0], p[2] - c.eye[2]) > st.sight) && !occluded(c.eye, p, hAt, 0, c.exag, 48) ? s : null;
+      return s && s.x > 8 && s.x < st.w - 8 && s.y > 60 && s.y < st.h - 8 && !(Math.hypot(p[0] - c.eye[0], p[2] - c.eye[2]) > st.sight) && !occluded(c.eye, p, hAt, 0, c.exag, 48) && !(vol && st.feed.hides(c.eyeR, [p[0], -p[2], p[1] / c.exag])) ? s : null;
     };
     const dots = [];
     markerEls.forEach((el, p) => {
@@ -870,6 +885,15 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // the scene takes the still's place
   function reveal() {
     if (st.lost || root.dataset.world === "live") return;
+    // while the still fades its mountains move onto the scene's: two ranges, one
+    // under the other, would show for a moment
+    const img = root.querySelector(".still img"), at = (name) => { const p = peaks.find((x) => x.name === name); return p && st.cam && project(st.cam.mvp, worldPoint(p, 0, st.cam.exag), st.w, st.h); };
+    const a = at("Mount Bachelor"), b = at("North Sister");
+    if (img && img.naturalWidth && a && b && win.scrollY < st.h / 4) {
+      img.style.transformOrigin = "0 0";
+      img.style.transition = `transform ${STILL_FADE_MS}ms ease-out`;
+      img.style.transform = glide(img.getBoundingClientRect(), { w: img.naturalWidth, h: img.naturalHeight }, a, b);
+    }
     set("world", "live");
     delete doc.documentElement.dataset.worldResting;
     kick();

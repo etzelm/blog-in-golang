@@ -224,3 +224,17 @@ describe("the shaders", () => {
     expect(cloudSource("march").fs).toContain("#define STEPS 110");
   });
 });
+
+describe("what the clouds hide", () => {
+  const d = decodeClouds(gridBody({ low: [2.5, 3.4, 20] }));
+  it("loses a summit in the layer, not one under it or before a thin veil", () => {
+    expect(seen(d, [9, 0, 1.6], [-20, 0, 3.1])).toBeLessThan(0.1);
+    expect(seen(d, [9, 0, 1.6], [-20, 0, 2.3])).toBe(1);
+    expect(seen(decodeClouds(gridBody({ low: [2.5, 3.4, 0.1] })), [9, 0, 1.6], [-20, 0, 3.1])).toBeGreaterThan(0.3);
+  });
+  it("is brown in smoke, not snow white", () => {
+    const L = lightAt(Date.parse("2026-08-01T00:15:00Z")), a = cloudLight(L, 1), b = cloudLight({ ...L, smoke: 0.9 }, 1);
+    expect(b.sun[2] / a.sun[2]).toBeLessThan(0.4);
+    expect(b.sun[0] / b.sun[2]).toBeGreaterThan((1.8 * a.sun[0]) / a.sun[2]);
+  });
+});
