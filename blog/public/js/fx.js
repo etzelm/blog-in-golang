@@ -260,7 +260,10 @@ export function frameLoad(doc, src) {
     frame.title = "Terrain scene";
     // a script that does not load or parse is answered below, as a failed
     // import() would be; from then on the scene's errors are errors again
-    frame.srcdoc = "<script>onerror = () => true</script>" + script.outerHTML;
+    // the frame is a document of its own and needs the page's import map, which
+    // gives each module its hashed URL; it must come before the module script
+    const map = doc.querySelector('script[type="importmap"]');
+    frame.srcdoc = "<script>onerror = () => true</script>" + (map ? map.outerHTML : "") + script.outerHTML;
     const drop = () => frame.remove();
     frame.addEventListener("load", () => {
       const { contentWindow: w } = frame, start = w.startScene;

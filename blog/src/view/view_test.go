@@ -1,9 +1,11 @@
 package view
 
 import (
+	"encoding/json"
 	"math"
 	"regexp"
 	"strconv"
+	"sync"
 
 	"html/template"
 	"os"
@@ -378,5 +380,93 @@ func TestCommasAndCoord(t *testing.T) {
 		if f[name] == nil {
 			t.Errorf("missing func %q", name)
 		}
+	}
+}
+
+func resetImportMap() {
+	importMapOnce = sync.Once{}
+	importMapHTML, terrainGraph = "", ""
+	assetCache.Range(func(k, _ any) bool { assetCache.Delete(k); return true })
+}
+
+func TestTerrainImportMap(t *testing.T) {
+	dir := t.TempDir()
+	PublicRoot = dir
+	resetImportMap()
+	t.Cleanup(func() {
+		PublicRoot = "./public"
+		resetImportMap()
+	})
+	mods := filepath.Join(dir, "js", "terrain")
+	if err := os.MkdirAll(mods, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"world.js": "export const a = 1;", "trees.js": "export const b = 2;", "notes.txt": "x"} {
+		if err := os.WriteFile(filepath.Join(mods, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	parse := func() map[string]string {
+		t.Helper()
+		h := string(TerrainImportMap())
+		const open, shut = `<script type="importmap">`, `</script>`
+		if !strings.HasPrefix(h, open) || !strings.HasSuffix(h, shut) {
+			t.Fatalf("not an import map script: %q", h)
+		}
+		var doc struct {
+			Imports map[string]string `json:"imports"`
+		}
+		if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(h, open), shut)), &doc); err != nil {
+			t.Fatalf("invalid JSON: %v", err)
+		}
+		return doc.Imports
+	}
+	first := parse()
+	if len(first) != 2 {
+		t.Fatalf("want the two modules, got %v", first)
+	}
+	for _, name := range []string{"world.js", "trees.js"} {
+		key := "/public/js/terrain/" + name
+		want := "/public/v/" + TerrainGraph() + "/js/terrain/" + name
+		if first[key] != want || !regexp.MustCompile(`^/public/v/[0-9a-f]{10}/js/terrain/[a-z]+\.js$`).MatchString(first[key]) {
+			t.Errorf("%s: unexpected target %q", key, first[key])
+		}
+		// the server reads the target back to the file, with a current hash
+		if file, current, ok := HashedModule(first[key]); file != key || !current || !ok {
+			t.Errorf("HashedModule(%q) = %q, %v, %v", first[key], file, current, ok)
+		}
+	}
+	// an old hash names the file but is not current; other paths are not ours
+	if file, current, ok := HashedModule("/public/v/0123456789/js/terrain/trees.js"); file != "/public/js/terrain/trees.js" || current || !ok {
+		t.Errorf("old hash: %q, %v, %v", file, current, ok)
+	}
+	for _, p := range []string{"/public/js/terrain/trees.js", "/public/v/0123456789/js/terrain/trees.css", "/public/v/0123456789/js/site.js", "/public/v/0123456789/js/terrain/a/b.js", "/public/v/01234/js/terrain/trees.js"} {
+		if file, current, ok := HashedModule(p); file != p || current || ok {
+			t.Errorf("HashedModule(%q) = %q, %v, %v; want it left alone", p, file, current, ok)
+		}
+	}
+	// a changed file gives a new hash (fresh process state)
+	resetImportMap()
+	if err := os.WriteFile(filepath.Join(mods, "trees.js"), []byte("export const b = 3;"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	second := parse()
+	if second["/public/js/terrain/trees.js"] == first["/public/js/terrain/trees.js"] {
+		t.Error("hash did not change with content")
+	}
+	if second["/public/js/terrain/world.js"] == first["/public/js/terrain/world.js"] {
+		t.Error("the graph moves as a whole: every module gets the new prefix")
+	}
+}
+
+func TestTerrainImportMapWithoutModules(t *testing.T) {
+	PublicRoot = t.TempDir()
+	resetImportMap()
+	t.Cleanup(func() {
+		PublicRoot = "./public"
+		resetImportMap()
+	})
+	if got := TerrainImportMap(); got != "" {
+		t.Errorf("want nothing without modules, got %q", got)
 	}
 }
