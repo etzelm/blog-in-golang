@@ -90,6 +90,8 @@
                     {{- end }}
                     {{- with .Resume.Summary }}
                     <p class="hero-summary rise" style="--i:2">{{ . }}</p>
+                    <input type="checkbox" id="hero-more" class="hero-more">
+                    <label class="hero-more-label rise" style="--i:2" for="hero-more"><span>Read more</span><span>Show less</span></label>
                     {{- end }}
                     <div class="cta-row rise" style="--i:3">
                         <a class="btn btn-primary" href="https://files.mitchelletzel.com/Mitchell-Etzel's-Resume.pdf" target="_blank" rel="noopener noreferrer">

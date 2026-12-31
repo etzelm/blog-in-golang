@@ -1006,6 +1006,25 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   .world-quality, .world-wx .wx-src { display: none; }
 }
 
+/* phones: a compact card, so the first screen still shows the mountains and the
+   controls under it. The summary keeps three lines; "Read more" (a checkbox, no
+   script) opens the rest. Without :has() the card stays as it was */
+.hero-more, .hero-more-label { display: none; }
+@media screen and (max-width: 760px) {
+  .hero.has-world { padding-top: var(--space-5); }
+  .hero.has-world .hero-inner { gap: var(--space-4); }
+  .hero.has-world .hero-role { font-size: var(--text-lg); }
+  .hero.has-world .hero-summary { margin-top: var(--space-2); font-size: var(--text-md); line-height: 1.5; }
+  .hero.has-world .cta-row { margin-top: var(--space-3); }
+  @supports selector(:has(*)) {
+    .hero.has-world .hero-more { display: block; position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+    .hero.has-world .hero-more-label { display: inline-flex; align-items: center; min-height: 2rem; font-size: var(--text-sm); color: var(--heading); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+    .hero-more:checked + .hero-more-label > :first-child, .hero-more:not(:checked) + .hero-more-label > :last-child { display: none; }
+    .hero-more:focus-visible + .hero-more-label { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+    .hero.has-world .hero-text:has(.hero-more:not(:checked)) .hero-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  }
+}
+
 /* phones, tablets and short landscape screens: the world controls belong to
    the first screen (over the hero's terrain, below the hero card; world.js
    sets --world-ui-top) and scroll away with it instead of covering panel
