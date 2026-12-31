@@ -198,6 +198,35 @@ describe("label solver", () => {
       expectClean(res, input);
     });
 
+    it("gives a tucked label a place of its own on screen, off the card, for a tap", () => {
+      // upright phone: the dot at the left edge between the card and the readings
+      const items = [item("edge", 20, 692, { w: 113, cw: 99, ch: 23 })];
+      const input = { items, view: { w: 390, h: 844 }, keepOut: [{ x: 0, y: 0, w: 390, h: 666 }, { x: 0, y: 733, w: 390, h: 111 }] };
+      const l = solve(items, input).labels[0];
+      expect(l).toMatchObject({ shown: false, compact: true, dir: "down", side: "r" });
+      expect(l.box.x).toBeGreaterThanOrEqual(8);
+      for (const k of input.keepOut) expect(hit(l.box, k)).toBe(false);
+    });
+
+    it("keeps both lines of a tucked label when they fit on their own", () => {
+      const items = [item("a", 58, 300, { prio: 0, cw: 100 }), item("b", 170, 300, { prio: 1, cw: 100 })];
+      const input = { items, view: { w: 230, h: 360 }, keepOut: [{ x: 0, y: 0, w: 230, h: 200 }, { x: 0, y: 320, w: 230, h: 40 }], tiers: 1 };
+      const prev = { compact: false, labels: [{ id: "a", shown: true, tier: 0, side: "c", dir: "up" }, { id: "b", shown: false }] };
+      const b = solve(items, { ...input, prev }).labels[1];
+      expect(b).toMatchObject({ shown: false, compact: false, dir: "up" });
+      expect(b.box.h).toBe(38);
+      expect(b.box.x + b.box.w).toBeLessThanOrEqual(230);
+    });
+
+    it("keeps a tucked label with no room at all inside the screen, where it covers the least", () => {
+      // nothing to avoid: centred above the dot, pushed in from the edge
+      const items = [item("a", 290, 200)];
+      expect(solve(items, { items, view: { w: 300, h: 400 }, dots: [{ x: 290, y: 150 }, { x: 290, y: 250 }] }).labels[0]).toMatchObject({ shown: false, compact: false, side: "c", dir: "up", box: { x: 192, w: 100 } });
+      // a card above and a low bar under the dot: one line, below, over the bar
+      const input = { items, view: { w: 300, h: 400 }, keepOut: [{ x: 0, y: 0, w: 300, h: 195 }, { x: 0, y: 230, w: 300, h: 170 }] };
+      expect(solve(items, input).labels[0]).toMatchObject({ shown: false, compact: true, dir: "down", box: { x: 202, y: 214, w: 90 } });
+    });
+
     it("returns nothing to show for no items", () => {
       expect(solve([], { view: { w: 100, h: 100 } })).toEqual({ compact: false, labels: [] });
     });
