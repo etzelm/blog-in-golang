@@ -406,14 +406,107 @@ describe("page furniture", () => {
     expect(lis[0].querySelector(".wp-dot")).toBeTruthy();
   });
 
-  it("marks the profile with year labels on timeline items only", async () => {
+  it("marks the profile with a dot per stop and, apart from them, the years", async () => {
     const t = await boot();
     const svg = t.doc.querySelector("[data-route-profile]");
     expect(svg.querySelector("path").getAttribute("d")).toMatch(/^M[\d. ]+L/);
     const gs = [...svg.querySelectorAll("g[data-mark]")];
     expect(gs.map((g) => g.dataset.mark)).toEqual(["4", "3", "2", "1", "0"]);
     expect(gs.every((g) => /^translate\(\d/.test(g.getAttribute("transform")) && g.querySelector("circle").getAttribute("r") === "3")).toBe(true);
-    expect(gs.map((g) => (g.querySelector("text") ? g.querySelector("text").textContent : null))).toEqual(["2022", null, null, "2015", null]);
+    expect(gs.some((g) => g.querySelector("text"))).toBe(false);
+    // timeline items only (not Tech Lead's 2023), oldest first
+    const ys = [...svg.querySelectorAll("text[data-year]")].map((y) => y.textContent);
+    expect(ys.slice(0, 2)).toEqual(["2015", "2022"]);
+    expect(ys).not.toContain("2023");
+  });
+
+  describe("the climb as a timeline", () => {
+    // the real résumé's shape: a job with two roles inside, the newest first
+    const JOBS = [
+      ["LINQ", "December 2024 - February 2026"],
+      ["McKinsey", "May 2022 - April 2024"],
+      ["BryterCX", "May 2021 - May 2022"],
+      ["Effectual", "June 2020 - May 2021"],
+      ["Les Schwab", "November 2019 - May 2020"],
+      ["ShieldX", "June 2018 - July 2019", [["Researcher", "January 2019 - July 2019"], ["Engineer", "June 2018 - January 2019"]]],
+      ["Intern", "January 2017 - June 2017"],
+    ];
+    const RESUME = MARKUP.replace(/<ul class="timeline">[^]*<\/li>\n<\/ul>/, `<ol class="timeline">${JOBS.map(([t, d, subs], i) => `<li id="job-${i}" class="tl-item" data-waypoint><h3 class="tl-title">${t}</h3><p class="tl-dates">${d}</p>${subs ? `<ol class="tl-sub">${subs.map(([st, sd], j) => `<li id="job-${i}-${j}" data-waypoint><h4>${st}</h4><span class="tl-sub-dates">${sd}</span></li>`).join("")}</ol>` : ""}</li>`).join("")}</ol>`);
+    const at = (el) => Number(/translate\(([\d.]+)/.exec(el.getAttribute("transform"))[1]);
+    // the strip is 600 wide without layout: x = 8 + k * 584, k from 0.06 to 1
+    const xOf = (y) => 8 + 584 * (0.06 + (0.94 * (y - 2017)) / (2026 + 1 / 12 - 2017));
+    const strip = async (width) => {
+      const t = build({ html: RESUME });
+      if (width) Object.defineProperty(t.doc.querySelector("[data-route-profile]"), "clientWidth", { value: width });
+      const w = await start(t.root, t.win, fakePast().load);
+      const svg = t.doc.querySelector("[data-route-profile]");
+      const mark = (id) => svg.querySelector(`g[data-mark="${[...t.doc.querySelectorAll("[data-waypoint]")].reverse().findIndex((e) => e.id === id)}"]`);
+      return { ...t, w, st: w.state, svg, mark, years: [...svg.querySelectorAll("text[data-year]")] };
+    };
+
+    it("puts each stop at its start date, the summit at the last end date", async () => {
+      const t = await strip();
+      expect(t.w).toBeTruthy();
+      expect(at(t.mark("job-6"))).toBeCloseTo(xOf(2017), 0);
+      expect(at(t.mark("job-4"))).toBeCloseTo(xOf(2019 + 10 / 12), 0);
+      expect(at(t.mark("job-0"))).toBeCloseTo(xOf(2024 + 11 / 12), 0);
+      // a year is as wide early on as late: the line goes on to February 2026
+      expect(at(t.mark("job-1")) - at(t.mark("job-2"))).toBeCloseTo(xOf(2022 + 4 / 12) - xOf(2021 + 4 / 12), 0);
+      const top = t.years[t.years.length - 1];
+      expect(top.textContent).toBe("2026");
+      expect(Number(top.getAttribute("x"))).toBe(592);
+    });
+
+    it("climbs through a job's roles in date order, with no dot out of order", async () => {
+      const t = await strip();
+      const xs = [...t.svg.querySelectorAll("g[data-mark]")].sort((a, b) => a.dataset.mark - b.dataset.mark).map(at);
+      expect(xs).toEqual([...xs].sort((a, b) => a - b));
+      // ShieldX stands with its newest role; its first role is where it began
+      expect(at(t.mark("job-5"))).toBe(at(t.mark("job-5-0")));
+      expect(at(t.mark("job-5-1"))).toBeCloseTo(xOf(2018 + 5 / 12), 0);
+      expect(t.years.find((y) => y.textContent === "2018").getAttribute("x")).toBe(at(t.mark("job-5-1")).toFixed(1));
+    });
+
+    it("labels every start year once, in order, apart from each other", async () => {
+      const t = await strip();
+      expect(t.years.map((y) => y.textContent)).toEqual(["2017", "2018", "2019", "2020", "2021", "2022", "2024", "2026"]);
+      expect(t.years.every((y) => y.getAttribute("visibility") === "visible")).toBe(true);
+      const xs = t.years.map((y) => Number(y.getAttribute("x")));
+      xs.slice(1).forEach((x, i) => expect(x - xs[i]).toBeGreaterThanOrEqual(32));
+    });
+
+    it("shows fewer years on a narrow strip, never on top of each other, the summit's always", async () => {
+      const t = await strip(300);
+      const on = t.years.filter((y) => y.getAttribute("visibility") === "visible");
+      expect(on.length).toBeLessThan(t.years.length);
+      expect(on[0].textContent).toBe("2017");
+      expect(on[on.length - 1].textContent).toBe("2026");
+      const xs = on.map((y) => Number(y.getAttribute("x")));
+      xs.slice(1).forEach((x, i) => expect(x - xs[i]).toBeGreaterThanOrEqual(32));
+    });
+
+    it("spaces the stops evenly, without years, when the jobs carry no dates", async () => {
+      const t = build({ html: RESUME.replace(/<p class="tl-dates">[^<]*<\/p>|<span class="tl-sub-dates">[^<]*<\/span>/g, "") });
+      await start(t.root, t.win, fakePast().load);
+      const svg = t.doc.querySelector("[data-route-profile]");
+      expect(svg.querySelectorAll("text[data-year]")).toHaveLength(0);
+      const xs = [...svg.querySelectorAll("g[data-mark]")].sort((a, b) => a.dataset.mark - b.dataset.mark).map(at);
+      expect(xs[0]).toBeCloseTo(8 + 584 * 0.06, 0);
+      expect(xs[xs.length - 1]).toBe(592);
+      expect(xs[2] - xs[1]).toBeCloseTo(xs[1] - xs[0], 0);
+    });
+
+    it("lights one dot for a job and its newest role, where both stand", async () => {
+      const t = await strip();
+      warm(t);
+      const shieldx = [...t.doc.querySelectorAll("[data-waypoint]")].reverse().findIndex((e) => e.id === "job-5");
+      t.scrollTo(t.climbY(shieldx));
+      t.run(1);
+      expect(t.root.dataset.worldShot).toBe("climb-" + shieldx);
+      const lit = [...t.svg.querySelectorAll("[data-mark].is-active")];
+      expect(lit.map((g) => g.dataset.mark)).toEqual([String(shieldx), String(shieldx - 1)]);
+      expect(new Set(lit.map(at)).size).toBe(1);
+    });
   });
 
   it("works on a page without markers, profile, hud or buttons", async () => {
@@ -436,8 +529,10 @@ describe("frames", () => {
       t.scrollTo(t.climbY(i));
       t.run(1);
       expect(t.root.dataset.worldShot).toBe("climb-" + i);
-      const active = [...t.doc.querySelectorAll("[data-mark].is-active")].map((g) => g.dataset.mark);
-      expect(active).toEqual([String(i)]);
+      // a stop and any other at the same date light up as one dot
+      const lit = [...t.doc.querySelectorAll("[data-mark].is-active")];
+      expect(lit.map((g) => g.dataset.mark)).toContain(String(i));
+      expect(new Set(lit.map((g) => g.getAttribute("transform"))).size).toBe(1);
       expect(marks(t, "is-active").every((m) => m === String(i))).toBe(true);
       seen.push(...marks(t, "is-active"));
     }

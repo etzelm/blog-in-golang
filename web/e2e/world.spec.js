@@ -534,6 +534,16 @@ test.describe("live world", () => {
         // every year stays inside the chart's own box
         const over = await page.locator(".route-strip").evaluate((f) => { const b = f.getBoundingClientRect(); return Math.max(...[...f.querySelectorAll("text")].map((t) => b.top - t.getBoundingClientRect().top)); });
         expect(over).toBeLessThanOrEqual(0);
+        // a timeline: dots go up the route in order, each job's start year
+        // once, the last end year at the summit, and no two years shown overlap
+        const xs = await page.locator("svg[data-route-profile] g[data-mark]").evaluateAll((gs) => gs.map((g) => [Number(g.dataset.mark), g.getBoundingClientRect().x]).sort((a, b) => a[0] - b[0]).map((m) => m[1]));
+        xs.slice(1).forEach((x, i) => expect(x, `dot ${i + 1}`).toBeGreaterThanOrEqual(xs[i] - 0.5));
+        const years = await page.locator(".route-strip text[data-year]").evaluateAll((ts) => ts.map((t) => ({ text: t.textContent, on: t.getAttribute("visibility") !== "hidden", left: t.getBoundingClientRect().left, right: t.getBoundingClientRect().right })));
+        const ends = resume.work.map((w) => w.dates.match(/\d{4}/g));
+        expect(years.map((y) => y.text)).toEqual([...ends.map((d) => d[0]).sort(), String(Math.max(...ends.map((d) => Number(d[d.length - 1]))))]);
+        const shown = years.filter((y) => y.on);
+        expect(shown[shown.length - 1]).toBe(years[years.length - 1]);
+        shown.slice(1).forEach((y, i) => expect(y.left, `${shown[i].text} then ${y.text}`).toBeGreaterThan(shown[i].right));
       });
 
       await test.step("the six peaks match peaks.json and show in the hero shot", async () => {
