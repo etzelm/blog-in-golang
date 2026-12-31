@@ -21,7 +21,8 @@ const serviceName = "blog-in-golang"
 // setupTracing exports OTLP/HTTP server spans when OTEL_EXPORTER_OTLP_ENDPOINT
 // or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is set. The exporter reads the rest of
 // the standard OTEL_* env itself. With neither set, nothing is installed: the
-// middleware runs on OTel's no-op defaults and ignores traceparent. The
+// middleware runs on OTel's no-op defaults and ignores traceparent. An
+// unreachable collector only drops spans; requests are never blocked. The
 // returned shutdown flushes pending spans; it is never nil.
 func setupTracing(ctx context.Context, getenv func(string) string) (func(context.Context) error, error) {
 	noop := func(context.Context) error { return nil }
@@ -40,10 +41,53 @@ func setupTracing(ctx context.Context, getenv func(string) string) (func(context
 	if err != nil {
 		return noop, err
 	}
-	tp := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exp), sdktrace.WithResource(res))
+	tp := newTracerProvider(exp, sdktrace.WithResource(res))
 	otel.SetTracerProvider(tp)
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
 	return tp.Shutdown, nil
+}
+
+// newTracerProvider batches spans to exp with sensitive attributes removed.
+// Sampling is parent-based: a request that arrives through Traefik is kept
+// or dropped as Traefik decided, so the blog span is in the trace exactly
+// when the edge span is. OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG
+// still override this (read by the SDK when no sampler option is given).
+func newTracerProvider(exp sdktrace.SpanExporter, opts ...sdktrace.TracerProviderOption) *sdktrace.TracerProvider {
+	opts = append([]sdktrace.TracerProviderOption{sdktrace.WithBatcher(redactingExporter{exp})}, opts...)
+	return sdktrace.NewTracerProvider(opts...)
+}
+
+// redactingExporter drops attributes that can carry personal data before
+// export. otelgin records url.query (search terms, tokens, email addresses in
+// links) and url.path; a path with "@" in it (an unmatched URL holding an
+// address) is replaced. Bodies, cookies and other headers are never recorded
+// by otelgin, so http.route, method, status and sizes are what remain.
+type redactingExporter struct{ sdktrace.SpanExporter }
+
+func (e redactingExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
+	out := make([]sdktrace.ReadOnlySpan, len(spans))
+	for i, s := range spans {
+		out[i] = redactedSpan{s}
+	}
+	return e.SpanExporter.ExportSpans(ctx, out)
+}
+
+type redactedSpan struct{ sdktrace.ReadOnlySpan }
+
+func (s redactedSpan) Attributes() []attribute.KeyValue {
+	in := s.ReadOnlySpan.Attributes()
+	out := make([]attribute.KeyValue, 0, len(in))
+	for _, a := range in {
+		switch {
+		case a.Key == "url.query", a.Key == "url.full", a.Key == "http.request.header.cookie":
+			continue
+		case a.Key == "url.path" && strings.Contains(a.Value.Emit(), "@"):
+			out = append(out, attribute.String("url.path", "REDACTED"))
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // untracedPaths and untracedPrefixes get no span: the healthcheck (every 30 s),

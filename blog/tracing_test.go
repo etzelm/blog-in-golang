@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,6 +69,100 @@ func TestTraceparentJoinsServerSpanWithRoute(t *testing.T) {
 	}
 	if route != "/contact" {
 		t.Errorf("http.route = %q, want /contact", route)
+	}
+}
+
+// recordSpans installs newTracerProvider over an in-memory exporter, so the
+// spans seen here went through the same redaction as production. flush
+// returns what was exported so far.
+func recordSpans(t *testing.T) (flush func() tracetest.SpanStubs) {
+	t.Helper()
+	exp := tracetest.NewInMemoryExporter()
+	tp := newTracerProvider(exp)
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	keepOTelGlobals(t)
+	otel.SetTracerProvider(tp)
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	return func() tracetest.SpanStubs {
+		if err := tp.ForceFlush(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		return exp.GetSpans()
+	}
+}
+
+func TestSpanNamesUseRouteTemplateAndDropPersonalData(t *testing.T) {
+	silenceLogrus(t)
+	gin.SetMode(gin.TestMode)
+	flush := recordSpans(t)
+
+	// A route with a parameter, on a bare engine so no handler touches AWS.
+	r := gin.New()
+	r.Use(tracingMiddleware())
+	r.GET("/listing/:listing", func(c *gin.Context) { c.Status(http.StatusOK) })
+	req := httptest.NewRequest(http.MethodGet, "/listing/abc-123?email=jane%40example.com&q=house", nil)
+	req.Header.Set("Cookie", "session=s3cr3t-cookie")
+	r.ServeHTTP(httptest.NewRecorder(), req)
+
+	// The real engine: an unmatched path holding an address, with a body.
+	engine, _, err := newEngine("templates/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/u/jane@example.com", strings.NewReader("email=jane%40example.com&msg=hello-body"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Cookie", "session=s3cr3t-cookie")
+	engine.ServeHTTP(httptest.NewRecorder(), req)
+
+	spans := flush()
+	if len(spans) != 2 {
+		t.Fatalf("want 2 spans, got %d", len(spans))
+	}
+	want := []struct{ name, route, path string }{
+		{"GET /listing/:listing", "/listing/:listing", "/listing/abc-123"},
+		{"POST", "", "REDACTED"},
+	}
+	for i, s := range spans {
+		if s.Name != want[i].name {
+			t.Errorf("span %d name = %q, want %q", i, s.Name, want[i].name)
+		}
+		attrs := map[string]string{}
+		for _, a := range s.Attributes {
+			attrs[string(a.Key)] = a.Value.Emit()
+			for _, bad := range []string{"example.com", "s3cr3t", "hello-body", "house"} {
+				if strings.Contains(a.Value.Emit(), bad) {
+					t.Errorf("span %d attribute %s = %q leaks %q", i, a.Key, a.Value.Emit(), bad)
+				}
+			}
+		}
+		if attrs["http.route"] != want[i].route {
+			t.Errorf("span %d http.route = %q, want %q", i, attrs["http.route"], want[i].route)
+		}
+		if attrs["url.path"] != want[i].path {
+			t.Errorf("span %d url.path = %q, want %q", i, attrs["url.path"], want[i].path)
+		}
+		if _, ok := attrs["url.query"]; ok {
+			t.Errorf("span %d still has url.query", i)
+		}
+	}
+}
+
+func TestUnsampledParentGetsNoSpan(t *testing.T) {
+	silenceLogrus(t)
+	gin.SetMode(gin.TestMode)
+	flush := recordSpans(t)
+	engine, _, err := newEngine("templates/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, flags := range []string{"00", "01"} {
+		req := httptest.NewRequest(http.MethodGet, "/contact", nil)
+		req.Header.Set("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-"+flags)
+		engine.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	spans := flush()
+	if len(spans) != 1 || !spans[0].SpanContext.IsSampled() {
+		t.Fatalf("want 1 sampled span (Traefik's sampled=01 request only), got %d", len(spans))
 	}
 }
 
