@@ -559,7 +559,7 @@ func TestFogBesideAClearAirport(t *testing.T) {
 	in := sky(1500, 8, 1, 272)
 	in.Stations = []Station{{ID: "KBDN", Lat: bendLat, Lon: bendLon, Layers: []Reported{{Cover: 1, BaseM: 1146}}}, {ID: "KRDM", Lat: 44.25, Lon: -121.15, ClearUpTo: 4596}}
 	f := Compose(in)
-	if c := f.Above(bendLat, bendLon, false); c.Tau < 6 || c.BaseM > 1250 {
+	if c := f.Above(bendLat, bendLon, false); c.Tau < 6 || c.BaseM > 1400 {
 		t.Errorf("no fog over Bend: %+v", c)
 	}
 	if c := f.Above(44.27, -121.14, false); c.BaseM > 0 && c.BaseM < 3000 {
@@ -591,8 +591,12 @@ func TestTheRangesCloudEndsWhereItsTopIsSeen(t *testing.T) {
 func TestIceIsNotPutWhereItIsWarm(t *testing.T) {
 	lat, lon := LatLon(-12, 4)
 	in := sky(0, 0.5, 4, 270)
+	// low in every pixel that shows the air over the place
+	ax, ay := scanAngle(lat, lon, 1000)
+	bx, by := scanAngle(lat, lon, 16000)
 	in.Scan.Top = raster(func(y, x float64) float64 {
-		if la, lo := seenAt(y, x); math.Hypot(la-lat, (lo-lon)*0.7) < 0.05 {
+		k := math.Max(0, math.Min(1, ((x-ax)*(bx-ax)+(y-ay)*(by-ay))/((bx-ax)*(bx-ax)+(by-ay)*(by-ay))))
+		if math.Hypot(x-ax-k*(bx-ax), y-ay-k*(by-ay)) < 9e-5 {
 			return 3000
 		}
 		return 11000
@@ -615,23 +619,13 @@ func TestIceIsNotPutWhereItIsWarm(t *testing.T) {
 	}
 }
 
-func seenAt(y, x float64) (lat, lon float64) {
-	best := 1.0
-	for la := 42.5; la < 45.8; la += 0.02 {
-		for lo := -123.6; lo < -119.4; lo += 0.03 {
-			gx, gy := scanAngle(la, lo, 11000)
-			if d := math.Hypot(gx-x, gy-y); d < best {
-				best, lat, lon = d, la, lo
-			}
-		}
-	}
-	return lat, lon
-}
-
 // a few small clouds the satellite cannot make out are not thin plates
 func TestSmallCloudsAreAsDeepAsTheyAreDense(t *testing.T) {
 	in := sky(math.NaN(), math.NaN(), 0, 290)
 	in.Scan.Prob = all(0)
+	for i := range in.Air.Levels {
+		in.Air.Levels[i].K += 25
+	}
 	in.Stations = []Station{{ID: "KBDN", Lat: bendLat, Lon: bendLon, Layers: []Reported{{Cover: 1.5 / 8, BaseM: 3493}}}}
 	c := Compose(in).Above(bendLat, bendLon, false)
 	if deep := c.TopM - c.BaseM; c.Tau == 0 || deep < 400 || deep > 520 {

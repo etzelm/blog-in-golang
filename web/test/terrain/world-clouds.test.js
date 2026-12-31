@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { start } from "../../../blog/public/js/terrain/world.js";
+import { SKY_WAIT_MS, start } from "../../../blog/public/js/terrain/world.js";
 import { build, MARKUP } from "./harness.js";
 import { gridBody } from "./cloudgrid.js";
 
@@ -11,11 +11,11 @@ const snap = (o = {}) => ({ v: 1, status: "live", now: iso(NOW), bend: { name: "
 const page = (extra = "") => MARKUP.replace('data-world-animate="0"', 'data-world-animate="1" data-world-weather="1"' + extra)
   .replace("<p data-world-hud></p>", '<p data-world-hud></p><p data-world-wx-text hidden></p>');
 
-async function boot({ vistas = 0, tier = 3, extra = "", body = snap(), grid = { low: [3, 4.5, 30] }, hold, prep = () => {} } = {}) {
+async function boot({ vistas = 0, tier = 3, extra = "", body = snap(), grid = { low: [3, 4.5, 30] }, hold, freeze = true, prep = () => {} } = {}) {
   const asked = [];
   let answer;
   const t = build({
-    html: page(extra) + '<div class="vista" data-near></div>'.repeat(vistas), store: { "terrain-freeze": JSON.stringify({ y: 1, animate: true }), "terrain-quality": tier > 1 ? "high" : "low" },
+    html: page(extra) + '<div class="vista" data-near></div>'.repeat(vistas), store: { ...(freeze ? { "terrain-freeze": JSON.stringify({ y: 1, animate: true }) } : {}), "terrain-quality": tier > 1 ? "high" : "low" },
     fetchOver: {
       "/api/weather": () => Promise.resolve({ ok: true, json: async () => body }),
       "/api/clouds": () => { asked.push(1); const r = grid ? { ok: true, status: 200, arrayBuffer: async () => gridBody({ time: iso(NOW - 360000), ...grid }) } : { ok: true, status: 204 }; return hold ? new Promise((ok) => { answer = () => ok(r); }) : Promise.resolve(r); },
@@ -75,6 +75,28 @@ describe("clouds as volumes in the world", () => {
     const under = t.w.state.anchors.filter((a) => a.shot.under);
     expect(under.length).toBeGreaterThan(3);
     for (const { shot } of under) expect(shot.eye[2]).toBeLessThan(2.4);
+    t.w.stop("test");
+  });
+  it("stands over a fog that reaches the ground, in clear air", async () => {
+    const t = await boot({ body: snap({ bend: { ...snap().bend, text: "Fog", visMi: 0.25 } }), grid: { low: [0.4, 2.4, 15] } });
+    await vi.waitFor(async () => { await t.go(1); expect(t.root.dataset.worldUnder).toContain("hero"); });
+    await t.go(60);
+    expect(t.w.state.anchors[0].shot.eye[2]).toBeGreaterThan(2.6);
+    const fogK = t.calls("uniform2fv").filter((c) => c[1] && c[1].name === "uFogK").at(-1);
+    expect(fogK[2][1]).toBeLessThan(0.02);
+    t.w.stop("test");
+  });
+  // one change of picture for a reader, not one for the weather and one for the clouds
+  it("the still waits for the first grid, and gives way to all of it at once", async () => {
+    const t = await boot({ hold: true, freeze: false, prep: ({ win }) => {
+      const set = win.setTimeout;
+      win.setTimeout = (f, ms) => (ms === SKY_WAIT_MS ? 0 : set(f, ms));
+    } });
+    expect([t.root.dataset.world, t.root.dataset.worldWx, t.asked.length]).toEqual([undefined, "live", 1]);
+    t.answer();
+    await vi.waitFor(async () => { await t.go(1); expect(t.root.dataset.world).toBe("live"); });
+    expect(t.root.dataset.worldCloudVolumes).toBe("live");
+    expect(t.w.state.before).toBeFalsy();
     t.w.stop("test");
   });
   it("keeps the live scene, with the sheet, when a cloud program does not link", async () => {

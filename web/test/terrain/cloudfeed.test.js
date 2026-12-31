@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFeed, AGAIN_MS, CLEAR_KM, FADE_MS, FEED_TIMEOUT_MS } from "../../../blog/public/js/terrain/cloudfeed.js";
+import { createFeed, AGAIN_MS, FADE_MS, FEED_TIMEOUT_MS } from "../../../blog/public/js/terrain/cloudfeed.js";
 import * as lib from "../../../blog/public/js/terrain/clouds.js";
 import { gridBody } from "./cloudgrid.js";
 
@@ -71,7 +71,12 @@ describe("the cloud feed", () => {
   it("keeps the air clear around an eye inside a cloud", async () => {
     const t = rig();
     await t.ask(ok(deck));
-    expect(t.feed.frame(L, T, [6, 0, 3.8], 3, false).clouds.clear).toBe(CLEAR_KM);
+    expect(t.feed.frame(L, T, [6, 0, 3.8], 3, false).clouds.clear).toBe(lib.NEAR_KM);
+  });
+  it("knows an eye over the low cloud", async () => {
+    const t = rig();
+    await t.ask(ok(deck));
+    expect([1.2, 6].map((z) => t.feed.frame(L, T, [6, 0, z], 3, false).high)).toEqual([0, 1]);
   });
   it("gives an old scan up, and one from the future", async () => {
     for (const ms of [T + lib.MAX_CLOUD_MS + 1, T - lib.MAX_CLOUD_MS - 1]) {
