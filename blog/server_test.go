@@ -372,11 +372,11 @@ func TestBodyLimits(t *testing.T) {
 		t.Errorf("small form refused")
 	}
 	req := httptest.NewRequest(http.MethodPost, "/upload/image", strings.NewReader("x"))
-	req.ContentLength = 11 << 20
+	req.ContentLength = 12 << 20
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusRequestEntityTooLarge {
-		t.Errorf("declared 11 MiB upload: %d", w.Code)
+		t.Errorf("declared 12 MiB upload: %d", w.Code)
 	}
 }
 

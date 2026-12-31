@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/etzelm/blog-in-golang/src/ddbfake"
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -36,7 +37,6 @@ type googleFixture struct {
 	router *gin.Engine
 	puts   []putCall
 	putErr error
-	found  []models.Listing
 }
 
 type putCall struct {
@@ -67,16 +67,15 @@ func newGoogleFixture(t *testing.T) *googleFixture {
 	t.Cleanup(certs.Close)
 
 	oldURL, oldKeys, oldNow := googleCertsURL, googleKeys, nowFunc
-	oldList, oldUp, oldFind, oldPut := listingLimiter, uploadLimiter, existingListings, putImage
+	oldList, oldUp, oldPut := listingLimiter, uploadLimiter, putImage
 	t.Cleanup(func() {
 		googleCertsURL, googleKeys, nowFunc = oldURL, oldKeys, oldNow
-		listingLimiter, uploadLimiter, existingListings, putImage = oldList, oldUp, oldFind, oldPut
+		listingLimiter, uploadLimiter, putImage = oldList, oldUp, oldPut
 	})
 	googleCertsURL = certs.URL
 	googleKeys = &googleKeyCache{}
 	listingLimiter = newFixedWindowLimiter(1000, time.Hour)
 	uploadLimiter = newFixedWindowLimiter(1000, time.Hour)
-	existingListings = func(string) []models.Listing { return f.found }
 	putImage = func(ctx context.Context, key, ct string, body io.Reader) error {
 		b, _ := io.ReadAll(body)
 		f.puts = append(f.puts, putCall{key, ct, b})
@@ -350,18 +349,29 @@ func TestListingWriteChecks(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, w.Code)
 	})
 	t.Run("someone else's MLS", func(t *testing.T) {
-		f.found = []models.Listing{{MLS: "A1", User: "owner@example.com"}}
-		defer func() { f.found = nil }()
+		puts := useConditionalDynamo(t, true)
 		w := f.postListing(tok, listingBody(t, "A1", "agent@example.com"))
 		assert.Equal(t, http.StatusForbidden, w.Code)
+		assert.Len(t, *puts, 1)
 	})
-	t.Run("own listing is saved", func(t *testing.T) {
-		useFakeDynamo(t, nil)
-		f.found = []models.Listing{{MLS: "A1", User: "Agent@Example.com"}}
-		defer func() { f.found = nil }()
+	t.Run("own or new listing is saved only on the owner condition", func(t *testing.T) {
+		puts := useConditionalDynamo(t, false)
 		w := f.postListing(tok, listingBody(t, "A1", "AGENT@example.com"))
 		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		assert.Equal(t, "no-cache", w.Header().Get("Cache-Control"))
+		require.Len(t, *puts, 1)
+		in := (*puts)[0]
+		assert.Equal(t, "attribute_not_exists(MLS) OR #u = :u", in["ConditionExpression"])
+		assert.Equal(t, map[string]any{"#u": "User"}, in["ExpressionAttributeNames"])
+		assert.Equal(t, map[string]any{":u": map[string]any{"S": "agent@example.com"}}, in["ExpressionAttributeValues"])
+		item := in["Item"].(map[string]any)
+		assert.Equal(t, map[string]any{"S": "agent@example.com"}, item["User"])
+	})
+	t.Run("a DynamoDB failure refuses the write", func(t *testing.T) {
+		fake := useFakeDynamo(t, nil)
+		fake.SetMode(ddbfake.Denied, 0)
+		w := f.postListing(tok, listingBody(t, "A1", "agent@example.com"))
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
 	})
 }
 
@@ -505,4 +515,34 @@ func TestUploadRateLimit(t *testing.T) {
 	w := f.postUpload(tok, body, ct)
 	assert.Equal(t, http.StatusTooManyRequests, w.Code)
 	assert.NotEmpty(t, w.Header().Get("Retry-After"))
+}
+
+// useConditionalDynamo answers DynamoDB calls for one test and records each
+// PutItem request. With refuse set, every PutItem fails its condition.
+func useConditionalDynamo(t *testing.T, refuse bool) *[]map[string]any {
+	t.Helper()
+	puts := &[]map[string]any{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-amz-json-1.0")
+		if !strings.HasSuffix(r.Header.Get("X-Amz-Target"), ".PutItem") {
+			_, _ = w.Write([]byte("{}"))
+			return
+		}
+		var in map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		*puts = append(*puts, in)
+		if refuse {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException","message":"The conditional request failed"}`))
+			return
+		}
+		_, _ = w.Write([]byte("{}"))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("AWS_ENDPOINT_URL_DYNAMODB", srv.URL)
+	t.Setenv("AWS_ACCESS_KEY_ID", "fake-key-id")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "fake-secret")
+	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
+	t.Setenv(models.ArticlesFixtureEnv, "")
+	return puts
 }

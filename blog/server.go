@@ -40,7 +40,7 @@ const (
 
 	defaultBodyLimit = 64 << 10 // forms and JSON
 	listingBodyLimit = 1 << 20  // one listing as JSON
-	uploadBodyLimit  = 10 << 20 // one image upload
+	uploadBodyLimit  = 11 << 20 // one image upload: 10 MiB image plus form framing
 )
 
 var (

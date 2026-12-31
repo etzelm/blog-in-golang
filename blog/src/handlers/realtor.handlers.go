@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/gin-gonic/gin"
@@ -75,9 +76,6 @@ const (
 
 var mlsPattern = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 
-// existingListings looks up listings by MLS; a seam for tests.
-var existingListings = models.GetRealtorListing
-
 // putImage stores one image in S3; a seam for tests.
 var putImage = func(ctx context.Context, key, contentType string, body io.Reader) error {
 	svc, err := createS3Client(ctx)
@@ -136,12 +134,6 @@ func ListingPOSTAPI(c *gin.Context) {
 		return
 	}
 	listing.User = email
-	for _, old := range existingListings(listing.MLS) {
-		if !strings.EqualFold(old.User, email) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "listing belongs to another user"})
-			return
-		}
-	}
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), models.DataTimeout)
 	defer cancel()
@@ -173,13 +165,26 @@ func ListingPOSTAPI(c *gin.Context) {
 		return
 	}
 
+	// The write only lands on a new MLS or on one this user already owns.
+	// DynamoDB checks that atomically, and any error refuses the write.
 	input := &dynamodb.PutItemInput{
-		Item:      av,
-		TableName: aws.String("Listings"),
+		Item:                     av,
+		TableName:                aws.String("Listings"),
+		ConditionExpression:      aws.String("attribute_not_exists(MLS) OR #u = :u"),
+		ExpressionAttributeNames: map[string]string{"#u": "User"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":u": &types.AttributeValueMemberS{Value: email},
+		},
 	}
 
 	_, err = dbSvc.PutItem(ctx, input)
 
+	var notOwner *types.ConditionalCheckFailedException
+	if errors.As(err, &notOwner) {
+		log.Info("listing write refused: MLS owned by another user")
+		c.JSON(http.StatusForbidden, gin.H{"error": "listing belongs to another user"})
+		return
+	}
 	if err != nil {
 		log.Error("Got error calling PutItem:")
 		log.Error(err.Error())

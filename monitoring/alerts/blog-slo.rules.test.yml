@@ -175,3 +175,24 @@ tests:
             exp_annotations:
               summary: "Blog process above 400 MB resident; the GCP container limit is 512 MB (gcp)"
               runbook: docs/reliability/runbooks/resources.md
+
+  # The home demo: 3 refused uploads a minute for 15 minutes fire; a visitor's
+  # few refused listing writes do not.
+  - interval: 1m
+    input_series:
+      - series: 'blog_http_requests_total{job="blog",env="prod",route="/upload/image",method="POST",status="401"}'
+        values: '0+3x20'
+      - series: 'blog_http_requests_total{job="blog-gcp",env="gcp",route="/listings/add",method="POST",status="403"}'
+        values: '0x5 4x15'
+      - series: 'blog_http_requests_total{job="blog-gcp",env="gcp",route="/listings/add",method="POST",status="200"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: BlogDemoWritesRefused
+        exp_alerts:
+          - exp_labels:
+              env: prod
+              severity: ticket
+            exp_annotations:
+              summary: "Many refused listing writes or photo uploads on the home demo: someone may be probing it (prod)"
+              runbook: docs/reliability/runbooks/demo-writes.md
