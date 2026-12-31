@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXAG, sectionShots, climbShot, mixShot, cameraAt, underClouds, UNDER_KM, OVER_KM, toWorld, orbit, smooth } from "../../../blog/public/js/terrain/shots.js";
-import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile } from "../../../blog/public/js/terrain/route.js";
+import { ROUTE_PTS, catmull, drape, ribbon, waypoints, profile, span, timeline, thin } from "../../../blog/public/js/terrain/route.js";
 import { LIMITS, createOrbit, limit, drag, pan, zoomBy, step, reset, key, lonLat, heading, hud } from "../../../blog/public/js/terrain/interact.js";
 import { peaksDoc } from "./data.js";
 
@@ -219,6 +219,46 @@ describe("route", () => {
     expect(w[0]).toHaveProperty("dir");
     expect(waypoints(p3, 1)).toEqual([expect.objectContaining({ k: 1 })]);
     expect(waypoints(p3, 2, 0.5)[0].k).toBe(0.5);
+  });
+
+  it("places waypoints at the k it is given", () => {
+    const w = waypoints(p3, [0.06, 0.5, 1]);
+    expect(w.map((q) => q.k)).toEqual([0.06, 0.5, 1]);
+    expect(w[2].x).toBeCloseTo(ROUTE_PTS[ROUTE_PTS.length - 1][0], 1);
+    expect(waypoints(p3, [])).toEqual([]);
+  });
+
+  it("reads a job's dates as the page shows them", () => {
+    expect(span("December 2024 - February 2026", 0)).toEqual({ from: 2024 + 11 / 12, to: 2026 + 1 / 12 });
+    expect(span("January 2017 - June 2017", 0)).toEqual({ from: 2017, to: 2017 + 5 / 12 });
+    expect(span("Sept. 2020", 0)).toEqual({ from: 2020 + 8 / 12, to: 2020 + 8 / 12 });
+    expect(span("2015 to 2019", 0)).toEqual({ from: 2015, to: 2019 });
+    expect(span("2022 - Present", 2026.5)).toEqual({ from: 2022, to: 2026.5 });
+    expect(span("Current", 2026.5)).toEqual({ from: 2026.5, to: 2026.5 });
+    // a word before the year that is no month leaves the year whole
+    expect(span("the 2019 season", 0)).toEqual({ from: 2019, to: 2019 });
+    expect(span("", 0)).toBeNull();
+    expect(span("Intern", 0)).toBeNull();
+  });
+
+  it("spaces stops by date, from the earliest start to the latest end", () => {
+    const line = timeline([{ from: 2017, to: 2018 }, null, { from: 2019, to: 2020 }, { from: 2020, to: 2021 }]);
+    expect(line.ks).toEqual([0.06, 0.06, 0.06 + 0.94 * 0.5, 0.06 + 0.94 * 0.75]);
+    expect(line.at(2021)).toBe(1);
+    expect(line.end).toBe(2021);
+    expect(timeline([null, { from: 2017, to: 2021 }], 0).ks).toEqual([0, 0]);
+    // too few dates to tell apart: evenly, as before
+    expect(timeline([null, null, null]).ks).toEqual([0.06, 0.53, 1]);
+    expect(timeline([{ from: 2020, to: 2020 }])).toEqual({ ks: [1], at: null, end: 2020 });
+    expect(timeline([]).ks).toEqual([]);
+  });
+
+  it("thins labels to a gap, keeping the first and the summit", () => {
+    expect(thin([0, 10, 40, 50, 90, 95], 30)).toEqual([0, 2, 5]);
+    expect(thin([0, 40, 80], 30)).toEqual([0, 1, 2]);
+    expect(thin([0, 5], 30)).toEqual([1]);
+    expect(thin([7], 30)).toEqual([0]);
+    expect(thin([], 30)).toEqual([]);
   });
 
   it("interpolates over duplicate distances", () => {
