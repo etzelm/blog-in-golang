@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -95,10 +96,7 @@ func TestSecurePage_ValidCookie_Simple(t *testing.T) {
 	router.GET("/secure", SecurePage)
 
 	testUser := "test@example.com"
-	hashedUserToken, err := HashPassword(testUser)
-	if err != nil {
-		t.Fatalf("Failed to hash password for test: %v", err)
-	}
+	hashedUserToken := signSession(testUser, time.Now().Add(time.Hour))
 
 	req, err := http.NewRequest(http.MethodGet, "/secure", nil)
 	if err != nil {
@@ -450,10 +448,7 @@ func TestSecurePage_ValidTokenFlow(t *testing.T) {
 	router.GET("/secure", SecurePage)
 
 	testUser := "test@example.com"
-	hashedUser, err := HashPassword(testUser)
-	if err != nil {
-		t.Fatalf("Failed to hash user for test: %v", err)
-	}
+	hashedUser := signSession(testUser, time.Now().Add(time.Hour))
 
 	req, err := http.NewRequest(http.MethodGet, "/secure", nil)
 	if err != nil {
