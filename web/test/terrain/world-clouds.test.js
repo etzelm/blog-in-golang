@@ -69,6 +69,26 @@ describe("clouds as volumes in the world", () => {
     expect(drawn).toEqual([["world-canvas", "none"]]);
     t.w.stop("test");
   });
+  it("rests between two sections where land shows, also in a new layout", async () => {
+    // a cloud from the ground up on the way from the Deschutes to the high vista only
+    const km = (i) => (224 * Math.sinh(((i + 0.5) / 64 - 1) * 2.6)) / Math.sinh(2.6);
+    const low = (x, y) => (Math.abs(6 + km(x) - 8) < 5 && Math.abs(-km(y) + 12.5) < 5 ? [1, 5, 60] : null);
+    const t = await boot({ vistas: 1, freeze: false, grid: { n: 128, low }, prep: (h) => {
+      h.doc.querySelector(".vista").getBoundingClientRect = () => ({ top: 1810 - h.win.scrollY, left: 0, width: 100, height: 200, right: 100, bottom: 2010 - h.win.scrollY });
+    } });
+    const gap = () => t.w.state.anchors.filter((a) => a.gap);
+    await vi.waitFor(async () => { await t.go(1); expect(gap()).toHaveLength(1); });
+    const [{ y, was, shot }] = gap();
+    expect(y).toBe(1910);
+    expect(t.w.state.anchors.map((a) => a.y)).toEqual(t.w.state.anchors.map((a) => a.y).sort((a, b) => a - b));
+    expect(was.under || 0).toBe(0);
+    expect(shot.under).toBe(1);
+    expect(shot.eye).not.toEqual(was.eye);
+    t.fire("resize");
+    await t.go(2);
+    expect(gap().map((a) => a.shot)).toEqual([shot]);
+    t.w.stop("test");
+  });
   it("takes the camera under a low deck, by the deck's own base", async () => {
     const t = await boot({ grid: { low: [2.5, 3.2, 12] } });
     await vi.waitFor(async () => { await t.go(1); expect(t.root.dataset.worldUnder).toBeTruthy(); });
