@@ -15,6 +15,12 @@ from it, so the website and the distributed PDF can never drift:
    path, recompiles the PDF and publishes it to `files.mitchelletzel.com`
    (S3 + CloudFront invalidation). No Google Docs, no manual upload.
 
+## files.mitchelletzel.com/robots.txt
+
+[`files-robots.txt`](files-robots.txt) is the robots.txt of the files host. It
+lets search engines and link previews read the files, the résumé PDF included.
+The same job uploads it on the prod (`master`) path when it changes.
+
 ## The merged pull request count
 
 "over 170 merged pull requests since September 2026" is written by hand in the
