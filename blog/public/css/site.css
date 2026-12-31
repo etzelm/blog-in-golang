@@ -1013,6 +1013,14 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   .world-readouts { min-height: 1.75rem; justify-content: flex-end; }
 }
 @media (max-width: 74.99em) and (pointer: coarse) { .world-readouts { min-height: 2.6rem; } }
+/* scrolling on, each row of them fades as it meets the menu bar, so no half
+   buttons show there, cut off at its edge. The inset is the bar and its border */
+@supports (animation-timeline: view()) {
+  @media (max-width: 74.99em), (max-height: 500px) {
+    html:not([data-explore="1"]) :is(.world-readouts > *, .world-hud, .world-buttons) { animation: ui-out linear both; animation-timeline: view(block calc(var(--nav-h) + 1px) 0px); animation-range: exit 0% exit 30%; }
+  }
+}
+@keyframes ui-out { to { opacity: 0; visibility: hidden; } }
 /* phones: the three buttons in one row leave the mountains above them in view */
 @media (max-width: 760px) {
   .world-buttons { gap: 0.375rem; }
