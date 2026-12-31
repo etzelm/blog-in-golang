@@ -491,6 +491,21 @@ describe("passing the sheet of cloud", () => {
   });
 });
 
+// rain close by was a comb of 22 wide stripes
+describe("rain close by", () => {
+  const fs = programs.rain.fs, [, cols] = fs.match(/vUV\.x \* clamp\(([^;]*?)\) \+ vSeed/) || [];
+  const at = (vDist) => new Function("clamp", "vDist", `return clamp(${cols});`)((x, a, b) => Math.min(b, Math.max(a, x)), vDist);
+  it("gets finer columns the closer it is and keeps 22 from afar", () => {
+    expect([at(0.1), at(1), at(3), at(20)]).toEqual([120, 120, 100, 22]);
+    expect(at(5)).toBeGreaterThan(at(8));
+  });
+  it("breaks the columns into short dashes with no fixed comb", () => {
+    expect(fs).not.toContain("vUV.x * 22.0");
+    expect(fs).toContain("vH * 30.0");
+    expect(fs).not.toContain("float rain = vnoise");
+  });
+});
+
 // showers far off hung over the ridges like the teeth of a comb
 describe("rain as the shader draws it", () => {
   const [, near] = programs.rain.fs.match(/float near = ([^;]*);/) || [], [, tex] = programs.rain.fs.match(/float tex = ([^;]*);/);
