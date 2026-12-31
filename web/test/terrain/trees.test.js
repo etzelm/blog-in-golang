@@ -1,7 +1,7 @@
 // The measured trees (trees.js): which of them a camera gets, how they come in,
 // how the renderer draws them, and when the page asks.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { count, createForest, CROWNS, crownOf, FOREST, instances, KEEP_TILES, KINDS, loose, MAKE, MAX_ABOVE_KM, REACH_KM, STRIDE, THIN_ABOVE_KM, tight, TILE_KM, treeSource } from "../../../blog/public/js/terrain/trees.js";
+import { count, createForest, join, CROWNS, crownOf, FOREST, instances, KEEP_TILES, KINDS, loose, MAKE, MAX_ABOVE_KM, REACH_KM, STRIDE, THIN_ABOVE_KM, tight, TILE_KM, treeSource } from "../../../blog/public/js/terrain/trees.js";
 import { FADE_PX, LAND_SIZE, TREE_KM } from "../../../blog/public/js/terrain/shaders.js";
 import { SOUTH, UNIT_KM, WEST } from "../../../blog/public/js/terrain/format.js";
 import { compose, start } from "../../../blog/public/js/terrain/world.js";
@@ -181,6 +181,36 @@ describe("the forest over time", () => {
     expect(got.total).toBe((await full(createForest(read, flat), c)).total);
     expect(MAKE).toBe(6000);
   });
+  it.each([["drawn every frame", true], ["drawn once", false]])("add each level that comes in behind what a tile has, and end as a whole remake would (%s)", async (_, draws) => {
+    const f = createForest(read, flat), c = cam();
+    await f.open;
+    let got, frames = 0, added = 0, made = 0;
+    do {
+      got = pick(f, c, { all: false, now: 1000 + 16 * ++frames });
+      // what gl.js drawTrees does with a tile in the list
+      for (const { tile: t } of got.list) {
+        if (t.data) {
+          t.gpu = { bytes: t.data };
+          t.data = null;
+          made++;
+        } else if (t.add && draws) {
+          t.gpu = { bytes: join(t.gpu.bytes, t.add) };
+          t.add = null;
+          added++;
+        }
+      }
+      expect(got.gone).toEqual([]);
+      while (!f.idle()) await wait();
+    } while ((got.pending || got.asked) && frames < 600);
+    expect(made).toBeGreaterThan(0);
+    if (draws) expect(added).toBeGreaterThan(0);
+    for (const { tile: t } of got.list) {
+      const whole = instances(loose(t.raw), flat);
+      expect([t.n, t.part]).toEqual([whole.n, t.raw.length]);
+      expect(t.rank).toEqual(whole.rank);
+      expect(t.add ? join(t.gpu.bytes, t.add) : t.gpu.bytes).toEqual(whole.data);
+    }
+  });
   it("answers a still view from the last frame, and works again when anything changes", async () => {
     const height = vi.fn(flat);
     const f = createForest(read, height);
@@ -253,6 +283,15 @@ describe("a town in the forest", () => {
     f.reground();
     const again = pick(f, cam());
     expect(again.gone).toContainEqual({ homes: first });
+  });
+  it("builds the buildings again once their tiles were let go of", async () => {
+    const f = createForest(read, flat);
+    await full(f, cam());
+    f.setTown({ houses: homes() });
+    const first = pick(f, cam()).list[0].tile.homes;
+    expect(first.have).toBe(3);
+    f.clear();
+    expect(first.have).toBe(0);
   });
   it("stays in sight from higher up, where the trees thin out and stop", async () => {
     const f = createForest(read, flat);
@@ -367,6 +406,24 @@ describe("drawing the trees", () => {
     gl.calls.length = 0;
     r.draw(frame(), resolve(1));
     expect(fineOn()).toEqual([0, 0]);
+  });
+  it("grows a tile's buffer on the graphics card for levels that came in, and sends only them", () => {
+    const { gl, r } = setup();
+    const f = frame();
+    r.draw(f, resolve(1));
+    const t = f.trees.list[0].tile, was = t.gpu;
+    t.n = 12;
+    t.add = new Uint8Array(3 * STRIDE);
+    gl.calls.length = 0;
+    r.draw(f, resolve(1));
+    expect(called(gl, "bufferData").map((c) => c[2])).toEqual([12 * STRIDE]);
+    expect(called(gl, "copyBufferSubData").map((c) => c.slice(1))).toEqual([["COPY_READ_BUFFER", "ARRAY_BUFFER", 0, 0, 9 * STRIDE]]);
+    expect(called(gl, "bufferSubData").map((c) => [c[2], c[3].length])).toEqual([[9 * STRIDE, 3 * STRIDE]]);
+    expect(called(gl, "deleteBuffer").map((c) => c[1])).toEqual([was]);
+    expect([t.add, t.gpu === was]).toEqual([null, false]);
+    gl.calls.length = 0;
+    r.draw(f, resolve(1));
+    expect(called(gl, "bufferData").length + called(gl, "bufferSubData").length).toBe(0);
   });
   it("casts no shadows without direct light", () => {
     const { gl, r } = setup();

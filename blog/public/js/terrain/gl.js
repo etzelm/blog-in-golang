@@ -540,6 +540,18 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
         // the page keeps the measured trees, not what is made of them
         tile.gpu = buffer(gl, gl.ARRAY_BUFFER, tile.data);
         tile.data = null;
+      } else if (tile.add) {
+        // levels that came in since: a buffer for all of them, the trees it
+        // had copied over on the graphics card, only the new ones sent
+        const was = tile.gpu, kept = tile.n * TREE_STRIDE - tile.add.length;
+        tile.gpu = gl.createBuffer();
+        gl.bindBuffer(gl.COPY_READ_BUFFER, was);
+        gl.bindBuffer(gl.ARRAY_BUFFER, tile.gpu);
+        gl.bufferData(gl.ARRAY_BUFFER, tile.n * TREE_STRIDE, gl.STATIC_DRAW);
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, kept);
+        gl.bufferSubData(gl.ARRAY_BUFFER, kept, tile.add);
+        gl.deleteBuffer(was);
+        tile.add = null;
       } else gl.bindBuffer(gl.ARRAY_BUFFER, tile.gpu);
       gl.vertexAttribPointer(a.aAt, 3, gl.FLOAT, false, TREE_STRIDE, 0);
       gl.vertexAttribPointer(a.aTree, 4, gl.UNSIGNED_BYTE, true, TREE_STRIDE, 12);

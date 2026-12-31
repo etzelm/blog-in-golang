@@ -127,6 +127,14 @@ export function instances(list, height) {
 
 // count: how many of a tile's trees or buildings (sorted by rank) lie under
 // `keep`
+// two byte arrays one after the other
+export const join = (a, b) => {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a);
+  out.set(b, a.length);
+  return out;
+};
+
 export function count(tile, keep) {
   if (keep >= 1) return tile.n;
   let a = 0, b = tile.n;
@@ -314,10 +322,20 @@ export function createForest(read, height, arrived = () => {}) {
       const want = depth(s.size);
       if (want * LEVELS > t.have + (t.have ? SPARE : 0) && ask(t, busy < F.ask)) asked++;
       if (t.stale && !all && making >= MAKE) pending++;
-      else if (t.stale) {
+      else if (t.stale && t.n) {
+        // the levels that came in rank after all the tile has: only they are
+        // made, and added behind the rest (gl.js sends only them)
+        const add = instances(loose(t.raw.slice(t.part)), height), rank = new Uint8Array(t.n + add.n);
+        rank.set(t.rank);
+        rank.set(add.rank, t.n);
+        if (t.data) t.data = join(t.data, add.data);
+        else t.add = t.add ? join(t.add, add.data) : add.data;
+        Object.assign(t, { n: t.n + add.n, rank, stale: false, made: t.have, part: t.raw.length });
+        making += add.n;
+      } else if (t.stale) {
+        // a new tile, or one let go of (its buffer is freed already)
         const made = instances(loose(t.raw), height);
-        if (t.gpu) gone.push({ gpu: t.gpu });
-        Object.assign(t, made, { gpu: null, stale: false, made: t.have });
+        Object.assign(t, made, { gpu: null, add: null, stale: false, made: t.have, part: t.raw.length });
         making += t.n;
       }
       const goal = Math.min(want, t.made / LEVELS);
