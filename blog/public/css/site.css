@@ -1065,7 +1065,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
 }
 
 /* ---------- motion: few, short, one easing ---------- */
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+/* no fade: until it was in, the card stood empty on the first picture */
+@keyframes rise { from { transform: translateY(12px); } }
 @keyframes draw-y { from { clip-path: inset(0 0 100% 0); } }
 @keyframes beam { 0% { opacity: 0; transform: translateY(-9rem); } 8% { opacity: 0.5; } 70% { opacity: 0.5; } 100% { opacity: 0; transform: translateY(100vh); } }
 @media (prefers-reduced-motion: no-preference) {
