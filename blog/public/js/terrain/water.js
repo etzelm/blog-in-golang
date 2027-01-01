@@ -269,7 +269,9 @@ void main() {
   float fres = max(0.02 + 0.98 * pow(1.0 - c, 5.0), 0.5 * uRiver);
   vec3 r = reflect(-v, n);
   vec3 sky = mix(uHorizon, uZenith, pow(smoothstep(-0.02, 0.6, clamp(r.y, -0.2, 1.0)), 0.6));
-  vec3 body = vec3(0.035, 0.075, 0.09) * (uAmb * 1.3 + uSun * 0.3);
+  // with no sun up (uSunK is the moon's 0.35 at most) open water is a dark slate
+  // of the light the snow beside it shows, not the black hole the day body gives
+  vec3 body = mix(vec3(0.035, 0.075, 0.09), vec3(0.4, 0.45, 0.5), 1.0 - smoothstep(0.35, 0.7, uSunK)) * (uAmb * 1.3 + uSun * 0.3);
   vec3 col = mix(body, sky * 0.92, fres);
   float s = max(dot(r, normalize(uLight)), 0.0);
   col += uSunCol * (pow(s, 500.0) * 2.5 + pow(s, 60.0) * 0.12) * uSunK;
