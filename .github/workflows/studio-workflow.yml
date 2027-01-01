@@ -66,6 +66,76 @@ jobs:
           BRANCH=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}
           echo "BRANCH: $BRANCH"
 
+          # What runs side by side. The runner and every container it starts
+          # share one Docker VM with other services, and on Dec 31, 2026 the
+          # runner lost contact once during the browser tests. Measured on a
+          # 16-CPU VM: the browser tests peak at 4.7 GiB even with 8 workers (6 are
+          # used: 3 CPUs each, as a busy machine slows a frame), the
+          # Lighthouse part of the limits gate at 0.8 GiB, and its live part at
+          # 5.9 GiB (that part still runs alone, last), so the tests and
+          # Lighthouse side by side need no more than the job did before. With
+          # less memory free, fewer things run at once. Which checks run never
+          # changes.
+          cpus=$(nproc)
+          mib() { awk -v k="$1:" '$1 == k { print int($2 / 1024) }' /proc/meminfo; }
+          avail=$(mib MemAvailable)
+          echo "Machine: ${cpus} CPUs, $(mib MemTotal) MiB memory, ${avail} MiB available, $(mib SwapFree) MiB swap free"
+          roomy=false; [ "$avail" -ge 8192 ] && roomy=true
+          side=false; [ "$cpus" -ge 12 ] && [ "$avail" -ge 6144 ] && side=true
+          workers=4; $side && [ "$cpus" -ge 16 ] && workers=6
+          # Lighthouse gets the last six CPUs to itself, so beside the browser
+          # tests it measures what it measures alone.
+          suite_cpus="0-$((cpus - 1))"; pages_cpus=""
+          if $side; then suite_cpus="0-$((cpus - 7))"; pages_cpus="$((cpus - 6))-$((cpus - 1))"; fi
+          echo "Plan: images built beside the unit tests: ${roomy}; Lighthouse beside the browser tests: ${side} (CPUs ${pages_cpus:-none}); browser tests on CPUs ${suite_cpus} with ${workers} workers"
+
+          # Memory left on the machine every 15 s, printed at the end, pass or fail.
+          # The runner's own processes may be protected from the out-of-memory
+          # killer (github-runner compose); the test processes are not.
+          { echo 0 > "/proc/$$/oom_score_adj"; } 2>/dev/null || true
+          vmlog="$RUNNER_TEMP/machine.log"
+          (while :; do echo "$(date +%T) $(mib MemAvailable) $(mib SwapFree) $(cut -d' ' -f1 /proc/loadavg)"; sleep 15; done) > "$vmlog" 2>&1 &
+          bg=("$!")
+          shown() { echo "::group::$1"; cat "$2"; echo "::endgroup::"; }
+          finish() {
+            local st=$?
+            kill "${bg[@]}" 2>/dev/null || true
+            wait 2>/dev/null || true
+            shown "Machine: time, MiB available, MiB swap free, load" "$vmlog"
+            awk 'NR == 1 || $2 < m { m = $2 } END { print "Least memory available during the run: " m " MiB" }' "$vmlog"
+            exit "$st"
+          }
+          trap finish EXIT
+
+          # The amd64 image is built for production only, so a Dockerfile or
+          # base image change that breaks it used to show up after the sync to
+          # master: from Dec 2 to Dec 24, 2026 every production deploy failed
+          # there. This builds it the same way and throws it away.
+          amd64() {
+            for i in 1 2; do
+              echo "amd64 build attempt $i..."
+              if docker buildx build --platform linux/amd64 \
+                  --build-arg GAPI=pull-request-check \
+                  --secret id=aws_access_key_id,env=AWS_ACCESS_KEY_ID \
+                  --secret id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY \
+                  --output type=cacheonly \
+                  -f blog/Dockerfile .; then
+                return 0
+              fi
+              [ "$i" -eq 2 ] || sleep 15
+            done
+            return 1
+          }
+          # The e2e image (web/e2e/Dockerfile) and the amd64 one build while the
+          # unit tests run.
+          if $roomy; then
+            E2E_BUILD=only bash web/e2e/run.sh > "$RUNNER_TEMP/e2e-image.log" 2>&1 &
+            e2e_image=$!
+            amd64 > "$RUNNER_TEMP/amd64.log" 2>&1 &
+            amd64_build=$!
+            bg+=("$e2e_image" "$amd64_build")
+          fi
+
           # The step that merges: quick, offline, with a stand-in for gh
           bash .github/scripts/test/merge-pr.test.sh
           # What a production deploy keeps for a rollback, with a stand-in for docker
@@ -120,39 +190,55 @@ jobs:
           # host docker socket and run with --network none, against the blog
           # binary serving fixture data and the built realtor app. No AWS,
           # no secrets. See web/e2e/README.md.
-          echo "E2E Starting"
-          bash web/e2e/run.sh
-          echo "E2E Finished"
+          if $roomy; then
+            st=0; wait "$e2e_image" || st=$?
+            shown "E2E image build" "$RUNNER_TEMP/e2e-image.log"
+            [ "$st" -eq 0 ] || exit "$st"
+            st=0; wait "$amd64_build" || st=$?
+            shown "Production image build (amd64, not pushed)" "$RUNNER_TEMP/amd64.log"
+          else
+            E2E_BUILD=only bash web/e2e/run.sh
+            st=0; amd64 || st=$?
+          fi
+          if [ "$st" -ne 0 ]; then
+            echo "::error::The production (amd64) image does not build."
+            exit 1
+          fi
 
           # The limits a page may not exceed (web/e2e/limits.json): Lighthouse
           # scores, speed, weight, memory, processor use at rest. Same image,
           # offline. Not retried: the middle of three runs already counts.
-          echo "Limits Starting"
-          LIMITS=1 bash web/e2e/run.sh
-          echo "Limits Finished"
+          # Its Lighthouse part runs beside the browser tests on CPUs of its
+          # own; the rest of it after them, alone, as the whole gate did.
+          parts=pages,seen,live
+          if $side; then
+            parts=seen,live
+            LIMITS=1 LIMITS_PARTS=pages E2E_BUILD=skip E2E_DOCKER_ARGS="--cpuset-cpus $pages_cpus" \
+              bash web/e2e/run.sh > "$RUNNER_TEMP/limits-pages.log" 2>&1 &
+            pages=$!
+            bg+=("$pages")
+          fi
+          echo "E2E Starting"
+          st=0
+          E2E_BUILD=skip E2E_DOCKER_ARGS="--cpuset-cpus $suite_cpus" E2E_ARGS="--workers=$workers" \
+            bash web/e2e/run.sh || st=$?
+          echo "E2E Finished"
+          # a failed suite stops the Lighthouse part too (finish, above)
+          [ "$st" -eq 0 ] || exit "$st"
 
-      # The amd64 image is built for production only, so a Dockerfile or base
-      # image change that breaks it used to show up after the sync to master:
-      # from Dec 2 to Dec 24, 2026 every production deploy failed there. This
-      # builds it the same way and throws it away.
-      - name: Production image builds (amd64, not pushed)
-        shell: bash
-        run: |
-          set -euo pipefail
-          for i in 1 2; do
-            echo "amd64 build attempt $i..."
-            if docker buildx build --platform linux/amd64 \
-                --build-arg GAPI=pull-request-check \
-                --secret id=aws_access_key_id,env=AWS_ACCESS_KEY_ID \
-                --secret id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY \
-                --output type=cacheonly \
-                -f blog/Dockerfile .; then
-              exit 0
+          echo "Limits Starting"
+          if $side; then
+            st=0; wait "$pages" || st=$?
+            if [ "$st" -eq 0 ]; then
+              shown "Limits gate, Lighthouse part (ran beside the browser tests)" "$RUNNER_TEMP/limits-pages.log"
+            else
+              echo "Limits gate, Lighthouse part (ran beside the browser tests):"
+              cat "$RUNNER_TEMP/limits-pages.log"
+              exit "$st"
             fi
-            [ "$i" -eq 2 ] || sleep 15
-          done
-          echo "::error::The production (amd64) image does not build."
-          exit 1
+          fi
+          LIMITS=1 LIMITS_PARTS="$parts" E2E_BUILD=skip bash web/e2e/run.sh
+          echo "Limits Finished"
 
   dependabot:
     name: 'Dependabot'
