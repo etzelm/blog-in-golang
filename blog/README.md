@@ -59,7 +59,7 @@ This folder contains the Go backend for the `blog-in-golang` project.
     * `realtor.models.go`: Defines the `Listing` struct for real estate properties and includes functions to get all listings or a specific listing from DynamoDB.
     * `auth.models.go`: Defines the `AuthForm` struct for authentication.
 * **`/templates/`**: (Assumed based on `httpServer.LoadHTMLGlob("templates/*")` in `app.go`) Contains Go HTML templates used for rendering the blog's frontend (e.g., `index.html`, `article.html`, `contact.html`, `about.html`, `error.html`, `auth.html`, `secure.html`).
-* **`/public/`**: (Assumed based on `LoadStaticFileRoutes` in `app.go`) Contains static assets like `robots.txt`, `sitemap.xml`, images (`favicon.ico`), and potentially CSS/JS for the blog's non-React parts.
+* **`/public/`**: (Assumed based on `LoadStaticFileRoutes` in `app.go`) Contains static assets like `robots.txt` (`/sitemap.xml` is generated from the articles, see `src/seo`), images (`favicon.ico`), and potentially CSS/JS for the blog's non-React parts.
 * **`app_test.go`**: Contains unit tests for the `app.go` functionalities, including testing random number generation, middleware (static cache, unauthorized access), route loading, and main execution paths (with and without CertMagic). It utilizes standard Go testing, `httptest` for HTTP requests, and mocks/stubs where necessary.
 
 ## Functionality

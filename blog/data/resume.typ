@@ -18,7 +18,14 @@
 #let EDU_GAP = 6pt     // between education rows
 #let b = data.basics
 
-#set document(title: b.name + " — Résumé", author: b.name)
+// Metadata that search engines show for the PDF: the same subjects as the
+// Person on the home page (basics.keywords), and the summary as description.
+#set document(
+  title: b.name + " — Résumé",
+  author: b.name,
+  description: data.summary,
+  keywords: b.at("keywords", default: ()),
+)
 #set page(paper: "us-letter", margin: (x: 0.5in, top: 0.5in, bottom: 0.45in))
 #set text(
   font: "Liberation Sans",

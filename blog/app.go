@@ -193,7 +193,6 @@ func main() {
 func LoadStaticFileRoutes(server *gin.Engine) {
 
 	server.StaticFile("/robots.txt", "./public/robots.txt")
-	server.StaticFile("/sitemap.xml", "./public/sitemap.xml")
 	server.StaticFile("/favicon.ico", "./public/images/favicon.ico")
 	server.Use(static.Serve("/public", static.LocalFile("./public", true)))
 	server.Use(static.Serve("/realtor", static.LocalFile("./realtor/build", true)))
@@ -215,6 +214,8 @@ func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 		server.GET(p, pages.Handler(), pageHandlers[i])
 		server.HEAD(p, pages.Handler(), pageHandlers[i])
 	}
+	server.GET("/sitemap.xml", handlers.Sitemap)
+	server.HEAD("/sitemap.xml", handlers.Sitemap)
 	server.GET("/contact", handlers.ContactPage(&RandomOne, &RandomTwo))
 	server.POST("/contact", handlers.ContactResponse(&RandomOne, &RandomTwo))
 	server.GET("/listing/:listing", handlers.ListingGETAPI)
@@ -349,7 +350,7 @@ func metricsAuth() gin.HandlerFunc {
 // staticCacheMiddleware adds optimized caching headers for static files with proper cache strategies
 func staticCacheMiddleware() gin.HandlerFunc {
 	staticPrefixes := []string{
-		"/public/", "/favicon.ico", "/robots.txt", "/sitemap.xml",
+		"/public/", "/favicon.ico", "/robots.txt",
 		"/realtor/js/", "/realtor/css/", "/realtor/images/", "/realtor/static/",
 	}
 	return func(c *gin.Context) {

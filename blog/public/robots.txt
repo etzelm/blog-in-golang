@@ -1,4 +1,12 @@
 User-agent: *
 Allow: /
+Disallow: /auth
+Disallow: /secure
+Disallow: /api/
+Disallow: /metrics
+Disallow: /healthz
+Disallow: /search.json
+Disallow: /realtor/new
+Disallow: /realtor/my-listing
 
 Sitemap: https://mitchelletzel.com/sitemap.xml

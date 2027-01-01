@@ -18,6 +18,7 @@ import (
 	"github.com/etzelm/blog-in-golang/src/models"
 	"github.com/etzelm/blog-in-golang/src/pagecache"
 	"github.com/etzelm/blog-in-golang/src/pulls"
+	"github.com/etzelm/blog-in-golang/src/seo"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
@@ -80,6 +81,7 @@ func PostPage(c *gin.Context) {
 			"payload":     panels,
 			"nav":         "posts",
 			"categories":  uniqueCategories(panels),
+			"head":        seo.PostsHead(),
 			"description": "Writing by Mitchell Etzel on distributed systems, cloud infrastructure and the projects behind this site.",
 		},
 	)
@@ -116,6 +118,7 @@ func CategoryPage(c *gin.Context) {
 				"IsCategory":  true,
 				"nav":         "posts",
 				"categories":  uniqueCategories(allPanelsOrDegrade(c)),
+				"head":        seo.CategoryHead(category),
 				"description": "Posts by Mitchell Etzel in the " + category + " category.",
 			},
 		)
@@ -189,6 +192,7 @@ func ArticlePage(c *gin.Context) {
 						"newer":          newer,
 						"older":          older,
 						"liveDemo":       liveDemoFor(article.PostID),
+						"head":           seo.ArticleHead(article),
 					},
 				)
 			} else {
@@ -241,6 +245,7 @@ func AboutPage(c *gin.Context) {
 			"Terrain":     terrain,
 			"nav":         "resume",
 			"posts":       posts,
+			"head":        seo.HomeHead(resume),
 			"description": resume.Summary,
 		},
 	)
@@ -262,6 +267,7 @@ func ContactPage(numOne *int, numTwo *int) gin.HandlerFunc {
 				"RandomOne":   *numOne,
 				"RandomTwo":   *numTwo,
 				"nav":         "contact",
+				"head":        seo.ContactHead(),
 				"description": "Send Mitchell Etzel a message, or reach him by email or on LinkedIn.",
 			},
 		)
