@@ -15,7 +15,7 @@ export const HEIGHT_KM = 0.125 * 255, DEPTH_K = 5;
 export const MAX_CLOUD_MS = 40 * 60000;
 const SKEW_MS = 5 * 60000;
 // how far a scan is carried on by the wind before it is only a guess
-export const CARRY_S = 1200;
+const CARRY_S = 1200;
 
 const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
 const pair = (v, m) => Array.isArray(v) && v.length === 2 && fin(v[0], -m, m) && fin(v[1], -m, m);
@@ -352,7 +352,7 @@ const toLin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2
 // light on the screen back to the sky model's units, for one exposure
 const undo = (v, e) => -Math.log(1 - Math.min(0.98, toLin(Math.max(0, v)))) / e;
 
-export const SUN_ROWS = 8, SUN_KM = 2;
+const SUN_ROWS = 8, SUN_KM = 2;
 let kept = null;
 // cloudLight: sunlight at eight heights (it is still day up there after sunset
 // below), the mean light of the clear sky and of the ground, in the units of
@@ -454,7 +454,7 @@ const fromLin = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4
 // tileable noise, drawn slice by slice into a 3D texture on the card: R billows
 // (Perlin noise pushed out by Worley cells), G finer cells, B fibres, A slow swell
 export const NOISE_N = 64;
-export const NOISE_FS = `
+const NOISE_FS = `
 uniform float uZ;
 varying vec2 vNdc;
 vec3 h3(vec3 p, float n) {
@@ -504,7 +504,7 @@ void main() {
 
 // the layers as density, shared by every pass. P = (x east km, n north km,
 // height km above sea level); ds = how much of it one sample stands for (km)
-export const FIELD = `
+const FIELD = `
 precision highp sampler3D;
 uniform sampler2D uU;
 uniform sampler2D uL;
@@ -775,7 +775,7 @@ void main() {
 
 // shadows on the ground: what is left of the sunlight at the height uShade.z
 // (R) and 1.6 km over it (G), along the sun's rays, over the terrain box
-export const SHADE_KM = 1.6;
+const SHADE_KM = 1.6;
 const SHADE_FS = `
 varying vec2 vNdc;
 uniform vec4 uShade;
@@ -911,13 +911,18 @@ void main() {
   float jit = fract(ign(gl_FragCoord.xy) + uPass);
   float last = 0.0;
   float came = 0.0, slow = -1.0;
-  for (int i = 0; i < STEPS; i++) {
+  // STEPS bounds the steps that look inside a cloud, the costly ones. Strides
+  // through clear air have as many again of their own: a ray that runs a long way
+  // under a thin deck whose base rises with it used them all up before it got
+  // there and left a round hole in the deck
+  float looks = 0.0;
+  for (int i = 0; i < STEPS + STEPS; i++) {
     if (!saved && t >= hit) {
       saved = true;
       ground = vec4(L, T);
       if (!open) break;
     }
-    if (t >= end || T < 0.025) break;
+    if (t >= end || T < 0.025 || looks >= float(STEPS)) break;
     vec3 w = uEye + dir * t;
     float d = length(w.xz - uEye.xz);
     vec3 P = vec3(w.x, -w.z, w.y / uExag + bend(d));
@@ -959,6 +964,7 @@ void main() {
     // the steps shows in it
     ds = min(ds, 0.07 * min(cu.z > 0.02 && P.z > cu.x - 0.3 ? cu.y - cu.x : 9.0, cl.z > 0.02 && P.z < cl.y ? cl.y - cl.x : 9.0) / (abs(up) + 0.07) + 0.045);
     float s = t + ds * jit;
+    looks += 1.0;
     w = uEye + dir * s;
     P = vec3(w.x, -w.z, w.y / uExag + bend(length(w.xz - uEye.xz)));
     float hu, hl;
