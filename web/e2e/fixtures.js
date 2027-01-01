@@ -202,7 +202,9 @@ export async function noHorizontalOverflow(page) {
 export async function openPast(page) {
   await page.getByRole("button", { name: "Time machine" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-world-past", /open|alone/, { timeout: 30_000 });
-  await expect(page.locator(".past-day")).toHaveCount(4);
+  // the days draw after the panel opens: as slow as a frame (failed at 8 s on
+  // a busy runner, Dec 31, 2026)
+  await expect(page.locator(".past-day")).toHaveCount(4, { timeout: 30_000 });
 }
 export async function otherHour(page) {
   await openPast(page);

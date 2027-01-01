@@ -5,6 +5,12 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    # Shares the Docker VM with the e2e browsers it starts and other services.
+    # When that VM runs out of memory, the kernel stops something else before
+    # the runner (on Dec 31, 2026 the runner lost contact with GitHub during
+    # the browser tests). The Build step sets its own processes back to 0, and
+    # web/e2e/run.sh starts the browsers at 500, so they go first.
+    oom_score_adj: -500
     environment:
       REPO: "etzelm/blog-in-golang"
       TOKEN: "${GITHUB_TOKEN}"

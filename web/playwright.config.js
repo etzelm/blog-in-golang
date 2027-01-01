@@ -64,7 +64,11 @@ export default defineConfig({
   // machine has cores to spare: with 1,000 tests three came to 12 minutes on a
   // busy day, all the time the run has.
   workers: availableParallelism() >= 8 ? 4 : 3,
-  retries: 0,
+  // One more try in CI, where a busy machine can hold a frame past a wait. A
+  // test passes only when its retry passes from the start; it is then shown as
+  // flaky, and failures-reporter.js puts a warning on the pull request. A real
+  // failure fails both tries.
+  retries: ci ? 1 : 0,
   // A stalled run fails with its output instead of holding the runner: the
   // whole run gets 12 minutes (about 8 on a quiet machine) and stops after 10
   // failures. Each failure prints when it happens (failures-reporter.js).

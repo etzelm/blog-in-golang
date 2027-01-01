@@ -42,10 +42,19 @@ bash web/e2e/run.sh                 # full matrix, exit code = result
 bash web/e2e/run.sh /tmp/e2e-out    # also copy test-results and the HTML report out
 SHOTS=1 bash web/e2e/run.sh /tmp/x  # opt-in Firefox and iPhone screenshots
 E2E_ARGS="--project=chromium-desktop" bash web/e2e/run.sh
+E2E_BUILD=only bash web/e2e/run.sh  # build the image, then stop
+E2E_BUILD=skip bash web/e2e/run.sh  # run on that image; runs may overlap
 ```
 
+In CI the suite runs with 6 workers when the machine has the memory (6 GiB free), and the
+`pages` part of the limits gate runs beside it on six CPUs of its own
+(`--cpuset-cpus`); `seen` and `live` run after it, alone. The Build step of
+`.github/workflows/studio-workflow.yml` prints its plan and the memory left
+every 15 seconds.
+
 ## Rules
-One worker, no retries, no fixed sleeps. Emulated mobile WebKit is not a real
+No fixed sleeps. In CI a failed test gets one retry: passing on it shows the
+test as flaky with a warning on the pull request; failing twice fails the run. Emulated mobile WebKit is not a real
 iPhone: touch, Safari UI chrome and real-device performance are not covered.
 
 ## The limits gate
