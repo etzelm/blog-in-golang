@@ -17,8 +17,11 @@ function mulberry32(seed) {
 }
 const pick = (rng, list) => list[Math.floor(rng() * list.length)];
 
-// every reader may throw FormatError and nothing else; one call is bounded
-const MAX_CASE_MS = 1000;
+// every reader may throw FormatError and nothing else; one call is bounded.
+// The bound catches a reader that hangs or goes quadratic on bad input. It is
+// wall-clock time on a shared CI runner, so it leaves room for a busy machine:
+// at 1000 ms it failed runs that only had a loaded host (1,307 ms seen).
+const MAX_CASE_MS = 5000;
 function run(fn) {
   const t0 = performance.now();
   let out;
