@@ -1,6 +1,7 @@
 package weather
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -226,12 +227,19 @@ type Service struct {
 	states map[string]*Service
 
 	mu       sync.Mutex
-	body     []byte
-	etag     string
+	cur      encoded // the snapshot's bytes; cur.plain nil until the first
 	status   string
 	built    time.Time
 	building chan struct{}
 	budget   time.Duration // answerBudget; tests shorten it
+
+	// cold start (no snapshot yet): one request at a time builds the answer
+	// from cached data, once per build; the warming answer is reused for a
+	// second
+	coldMu  sync.Mutex
+	coldFor chan struct{}
+	warm    []byte
+	warmAt  time.Time
 }
 
 func newService(p provider, mode string) *Service {
@@ -399,9 +407,10 @@ func (s *Service) startBuild(now time.Time) chan struct{} {
 		if err != nil { // cannot happen with these types
 			body = []byte(`{"v":1,"status":"unavailable"}`)
 		}
-		sum := sha256.Sum256(body)
+		// compressed once here, outside the lock, not per request
+		enc := encode(body, weatherTag(body, now))
 		s.mu.Lock()
-		s.body, s.etag, s.status, s.built = body, `"w`+hex.EncodeToString(sum[:8])+`"`, snap.Status, now
+		s.cur, s.status, s.built = enc, snap.Status, now
 		s.building = nil
 		close(done)
 		s.mu.Unlock()
@@ -409,19 +418,63 @@ func (s *Service) startBuild(now time.Time) chan struct{} {
 	return done
 }
 
+// etagStep bounds how long a snapshot's ETag may outlive its "now".
+const etagStep = 5 * time.Minute
+
+// weatherTag is a weak ETag of a snapshot body. It leaves out "now", which
+// changes at every rebuild, and takes the etagStep the body was made in
+// instead. A rebuild with the same data then keeps the tag, and the CDN and
+// browsers revalidate with a 304 instead of fetching the body again, for at
+// most etagStep. The page ages its data from "now", which a 304 leaves as it
+// was, so the step bounds how stale that clock may get; it is less than the
+// CDN's own s-maxage plus stale-while-revalidate.
+func weatherTag(body []byte, made time.Time) string {
+	h := sha256.New()
+	if i, j, ok := nowSpan(body); ok {
+		h.Write(body[:i])
+		h.Write(body[j:])
+	} else {
+		h.Write(body)
+	}
+	fmt.Fprint(h, "@", made.Unix()/int64(etagStep/time.Second))
+	return `W/"w` + hex.EncodeToString(h.Sum(nil)[:8]) + `"`
+}
+
+// nowSpan finds the value of the first "now" key of a snapshot body (v and
+// status come before it).
+func nowSpan(b []byte) (int, int, bool) {
+	key := []byte(`"now":"`)
+	i := bytes.Index(b, key)
+	if i < 0 {
+		return 0, 0, false
+	}
+	i += len(key)
+	j := bytes.IndexByte(b[i:], '"')
+	if j < 0 {
+		return 0, 0, false
+	}
+	return i, i + j, true
+}
+
 // snapshot returns the current snapshot. With one in memory it returns at
 // once (stale-while-revalidate). Without one it waits at most answerBudget
 // and then returns the "warming" answer; the build carries on.
 func (s *Service) snapshot(ctx context.Context) ([]byte, string, string) {
+	e, st := s.current(ctx)
+	return e.plain, e.etag, st
+}
+
+// current is snapshot with both encodings of the body.
+func (s *Service) current(ctx context.Context) (encoded, string) {
 	s.mu.Lock()
 	now := s.now()
-	if s.body != nil {
+	if s.cur.plain != nil {
 		if s.building == nil && now.Sub(s.built) >= snapshotTTL {
 			s.startBuild(now)
 		}
-		b, e, st := s.body, s.etag, s.status
+		e, st := s.cur, s.status
 		s.mu.Unlock()
-		return b, e, st
+		return e, st
 	}
 	done := s.building
 	if done == nil {
@@ -435,17 +488,40 @@ func (s *Service) snapshot(ctx context.Context) ([]byte, string, string) {
 	select {
 	case <-done:
 		s.mu.Lock()
-		b, e, st := s.body, s.etag, s.status
+		e, st := s.cur, s.status
 		s.mu.Unlock()
-		return b, e, st
+		return e, st
 	case <-timer.C:
-		if b, e, st, ok := s.fromCache(now); ok {
-			return b, e, st
-		}
-		return s.warmingBody(now), "", statusWarming
+		return s.cold(now, done)
 	case <-ctx.Done():
-		return nil, "", ""
+		return encoded{}, ""
 	}
+}
+
+// cold answers a request that waited answerBudget for the first build. One
+// such request at a time does the work: the first tries the cached data (once
+// per build), the rest find its snapshot stored or reuse its warming answer.
+// Without this every waiting visitor ran its own Build and marshal of about
+// 1 MB.
+func (s *Service) cold(now time.Time, build chan struct{}) (encoded, string) {
+	s.coldMu.Lock()
+	defer s.coldMu.Unlock()
+	s.mu.Lock()
+	e, st := s.cur, s.status
+	s.mu.Unlock()
+	if e.plain != nil {
+		return e, st
+	}
+	if s.coldFor != build {
+		s.coldFor = build
+		if e, st, ok := s.fromCache(now); ok {
+			return e, st
+		}
+	}
+	if s.warm == nil || now.Sub(s.warmAt) >= time.Second || now.Before(s.warmAt) {
+		s.warm, s.warmAt = s.warmingBody(now), now
+	}
+	return encoded{plain: s.warm}, statusWarming
 }
 
 // fromCache builds a snapshot from cached data alone, for a cold start whose
@@ -453,26 +529,26 @@ func (s *Service) snapshot(ctx context.Context) ([]byte, string, string) {
 // disk cache while upstream hangs): visitors get the stored data, marked
 // stale, instead of "warming". It is kept in memory only if no build has
 // finished meanwhile; the running build replaces it when it ends.
-func (s *Service) fromCache(now time.Time) ([]byte, string, string, bool) {
+func (s *Service) fromCache(now time.Time) (encoded, string, bool) {
 	cp, ok := s.prov.(cachedProvider)
 	if !ok {
-		return nil, "", "", false
+		return encoded{}, "", false
 	}
 	snap := Build(cp.cached(now), now)
 	if snap.Status == "unavailable" {
-		return nil, "", "", false
+		return encoded{}, "", false
 	}
 	body, err := json.Marshal(snap)
 	if err != nil { // cannot happen with these types
-		return nil, "", "", false
+		return encoded{}, "", false
 	}
-	sum := sha256.Sum256(body)
+	enc := encode(body, weatherTag(body, now))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.body == nil {
-		s.body, s.etag, s.status, s.built = body, `"w`+hex.EncodeToString(sum[:8])+`"`, snap.Status, now
+	if s.cur.plain == nil {
+		s.cur, s.status, s.built = enc, snap.Status, now
 	}
-	return s.body, s.etag, s.status, true
+	return s.cur, s.status, true
 }
 
 // statusWarming marks the cold-start answer (never stored as a snapshot).
@@ -488,16 +564,16 @@ func (s *Service) Handler(c *gin.Context) {
 		}
 		s = st
 	}
-	body, etag, status := s.snapshot(c.Request.Context())
-	if body == nil {
+	enc, status := s.current(c.Request.Context())
+	if enc.plain == nil {
 		c.AbortWithStatus(http.StatusServiceUnavailable)
 		return
 	}
 	h := c.Writer.Header()
 	if status == statusWarming {
-		// Not data: neither browsers nor the CDN may keep it.
+		// Not data: neither browsers nor the CDN may keep it. Small, sent plain.
 		h.Set("Cache-Control", "no-store")
-		c.Data(http.StatusOK, "application/json; charset=utf-8", body)
+		c.Data(http.StatusOK, "application/json; charset=utf-8", enc.plain)
 		return
 	}
 	if status == "unavailable" {
@@ -507,13 +583,7 @@ func (s *Service) Handler(c *gin.Context) {
 		// slightly old copy while revalidating, or on our errors.
 		h.Set("Cache-Control", "public, max-age=60, s-maxage=240, stale-while-revalidate=300, stale-if-error=3600")
 	}
-	h.Set("ETag", etag)
-	h.Set("Vary", "Accept-Encoding")
-	if match := c.GetHeader("If-None-Match"); match != "" && strings.Contains(match, etag) {
-		c.Status(http.StatusNotModified)
-		return
-	}
-	c.Data(http.StatusOK, "application/json; charset=utf-8", body)
+	enc.write(c, "application/json; charset=utf-8")
 }
 
 var errFixture = errors.New("weather: unknown fixture")

@@ -3,9 +3,7 @@ package weather
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -343,9 +341,8 @@ type Sky struct {
 	now  func() time.Time
 
 	mu       sync.Mutex
-	body     []byte
-	etag     string
-	scan     time.Time // when the satellite looked, of body
+	cur      encoded   // the grid; cur.plain nil when there is none
+	scan     time.Time // when the satellite looked, of cur
 	tried    time.Time
 	building chan struct{}
 }
@@ -409,11 +406,15 @@ func (s *Sky) build(now time.Time) chan struct{} {
 		if err != nil {
 			log.WithField("error", err.Error()).Warn("clouds")
 		}
+		// compressed once here, outside the lock, not per request
+		var enc encoded
+		if err == nil {
+			enc = encode(body, strongTag("c", body))
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if err == nil {
-			sum := sha256.Sum256(body)
-			s.body, s.etag, s.scan = body, `"c`+hex.EncodeToString(sum[:8])+`"`, scanTime(body, now)
+			s.cur, s.scan = enc, scanTime(body, now)
 		}
 		s.building = nil
 		close(done)
@@ -421,7 +422,7 @@ func (s *Sky) build(now time.Time) chan struct{} {
 	return done
 }
 
-func (s *Sky) grid(ctx context.Context) ([]byte, string) {
+func (s *Sky) grid(ctx context.Context) encoded {
 	s.mu.Lock()
 	now := s.now()
 	if s.building == nil && now.Sub(s.tried) >= skyTTL {
@@ -429,12 +430,12 @@ func (s *Sky) grid(ctx context.Context) ([]byte, string) {
 	}
 	// nobody asked for a while: an old grid is no answer, the page could not use it
 	if now.Sub(s.scan) > maxSkyAge {
-		s.body = nil
+		s.cur = encoded{}
 	}
-	body, etag, wait := s.body, s.etag, s.building
+	cur, wait := s.cur, s.building
 	s.mu.Unlock()
-	if body != nil || wait == nil {
-		return body, etag
+	if cur.plain != nil || wait == nil {
+		return cur
 	}
 	t := time.NewTimer(answerBudget)
 	defer t.Stop()
@@ -445,29 +446,22 @@ func (s *Sky) grid(ctx context.Context) ([]byte, string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.body, s.etag
+	return s.cur
 }
 
 // Handler answers with the grid, or 204 when there is none: the page then keeps
 // its flat sheet of cloud.
 func (s *Sky) Handler(c *gin.Context) {
 	h := c.Writer.Header()
-	var body []byte
-	etag := ""
+	var cur encoded
 	if s != nil {
-		body, etag = s.grid(c.Request.Context())
+		cur = s.grid(c.Request.Context())
 	}
-	if body == nil {
+	if cur.plain == nil {
 		h.Set("Cache-Control", "no-store")
 		c.Status(http.StatusNoContent)
 		return
 	}
 	h.Set("Cache-Control", "public, max-age=60, s-maxage=240, stale-while-revalidate=300, stale-if-error=1200")
-	h.Set("ETag", etag)
-	h.Set("Vary", "Accept-Encoding")
-	if match := c.GetHeader("If-None-Match"); match != "" && strings.Contains(match, etag) {
-		c.Status(http.StatusNotModified)
-		return
-	}
-	c.Data(http.StatusOK, "application/octet-stream", body)
+	cur.write(c, "application/octet-stream")
 }
