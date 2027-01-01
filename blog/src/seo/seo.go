@@ -138,6 +138,8 @@ func author() map[string]any {
 }
 
 // HomeHead is the home page: the résumé, as a ProfilePage about a Person.
+// The summary stays in the page's description only: it carries the live pull
+// request count, which the page shows a fixed number of times.
 func HomeHead(r *models.Resume) Head {
 	person := author()
 	if r.Basics.Name != "" {
@@ -148,9 +150,6 @@ func HomeHead(r *models.Resume) Head {
 	}
 	if r.Basics.Label != "" {
 		person["jobTitle"] = r.Basics.Label
-	}
-	if r.Summary != "" {
-		person["description"] = r.Summary
 	}
 	if len(r.Basics.Keywords) > 0 {
 		person["knowsAbout"] = r.Basics.Keywords

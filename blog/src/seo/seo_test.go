@@ -118,7 +118,7 @@ func TestHomeHead(t *testing.T) {
 	p := n["Person"]
 	want := map[string]any{
 		"@id": "https://mitchelletzel.com/#person", "name": "Mitchell Edward Etzel", "alternateName": "Mitchell Etzel",
-		"jobTitle": "Engineer", "description": "Builds things.", "url": "https://mitchelletzel.com/", "image": Photo,
+		"jobTitle": "Engineer", "url": "https://mitchelletzel.com/", "image": Photo,
 		"sameAs":     []any{"https://github.com/etzelm", "https://linkedin.com/in/etzelm"},
 		"knowsAbout": []any{"Go", "AWS"},
 	}
@@ -126,6 +126,9 @@ func TestHomeHead(t *testing.T) {
 		if !reflect.DeepEqual(p[k], v) {
 			t.Errorf("Person %s = %v, want %v", k, p[k], v)
 		}
+	}
+	if _, ok := p["description"]; ok {
+		t.Error("Person repeats the summary and its pull request count")
 	}
 	page := n["ProfilePage"]
 	if page["url"] != "https://mitchelletzel.com/" || page["mainEntity"].(map[string]any)["@id"] != p["@id"] {
@@ -141,7 +144,7 @@ func TestHomeHeadWithoutResume(t *testing.T) {
 	if p["name"] != "Mitchell Etzel" {
 		t.Errorf("name = %v", p["name"])
 	}
-	for _, k := range []string{"alternateName", "jobTitle", "description", "knowsAbout", "sameAs"} {
+	for _, k := range []string{"alternateName", "jobTitle", "knowsAbout", "sameAs"} {
 		if _, ok := p[k]; ok {
 			t.Errorf("empty résumé still gives %s", k)
 		}
@@ -232,7 +235,7 @@ func TestArticleHead(t *testing.T) {
 var schemaTerms = map[string][]string{
 	"WebSite":        {"@id", "url", "name"},
 	"ProfilePage":    {"@id", "url", "name", "mainEntity"},
-	"Person":         {"@id", "url", "name", "alternateName", "jobTitle", "description", "image", "sameAs", "knowsAbout"},
+	"Person":         {"@id", "url", "name", "alternateName", "jobTitle", "image", "sameAs", "knowsAbout"},
 	"Article":        {"headline", "url", "mainEntityOfPage", "image", "author", "description", "datePublished", "dateModified", "articleSection"},
 	"BreadcrumbList": {"itemListElement"},
 	"ListItem":       {"position", "name", "item"},
