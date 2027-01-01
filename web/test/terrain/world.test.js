@@ -1561,8 +1561,9 @@ describe("page life and layout helpers", () => {
   it("tells the style sheet the sky's colour behind the name, and picks the ink that reads on it", async () => {
     let sky = [88, 92, 102];
     const t = build({ html: MARKUP.replace('<h1 class="hero-title">', '<h1 class="hero-title" id="hero-name">') });
-    const read = vi.fn((x, y, w, h, f, type, out) => out.forEach((_, i) => { out[i] = [...sky, 255][i % 4]; }));
+    const read = vi.fn();
     t.gl.readPixels = read;
+    t.gl.getBufferSubData = (to, at, out) => out.forEach((_, i) => { out[i] = [...sky, 255][i % 4]; });
     const name = t.doc.getElementById("hero-name"), place = (r) => { name.getBoundingClientRect = () => r; };
     const rows = () => read.mock.calls.filter((c) => c[2] > 1).length;
     place({ left: 40, width: 600, top: -200, bottom: -120 });
@@ -1580,6 +1581,44 @@ describe("page life and layout helpers", () => {
     t.fire("scroll");
     t.frame(5100);
     expect(rows()).toBe(had);
+  });
+
+  it("waits for the graphics card's copy of the sky behind the name without holding a frame", async () => {
+    let sky = [88, 92, 102], done = false;
+    const t = build({ html: MARKUP.replace('<h1 class="hero-title">', '<h1 class="hero-title" id="hero-name">'), hold: 20 });
+    t.gl.getSyncParameter = () => (done ? "SIGNALED" : "UNSIGNALED");
+    t.gl.getBufferSubData = (to, at, out) => out.forEach((_, i) => { out[i] = [...sky, 255][i % 4]; });
+    t.doc.getElementById("hero-name").getBoundingClientRect = () => ({ left: 40, width: 600, top: 80, bottom: 160 });
+    const st = (await start(t.root, t.win)).state;
+    warm(t);
+    const html = t.doc.documentElement, nameSky = () => t.root.style.getPropertyValue("--name-sky");
+    // asked for, not there yet: the page goes on, and looks again later
+    const asked = t.timers.length;
+    expect(asked).toBeGreaterThan(0);
+    expect(nameSky()).toBe("");
+    t.timers.splice(0).forEach((w) => w.fn());
+    expect([nameSky(), t.timers.length]).toEqual(["", asked]);
+    done = true;
+    t.timers.splice(0).forEach((w) => w.fn());
+    expect([nameSky(), html.dataset.worldInk, t.timers.length]).toEqual(["rgb(88,92,102)", "light", 0]);
+    // a copy of a sky that has changed since is dropped
+    [sky, done] = [[150, 170, 190], false];
+    st.skyKey = [];
+    t.fire("scroll");
+    t.frame(t.at.now + 100);
+    st.skyKey = ["newer"];
+    done = true;
+    t.timers.splice(0).forEach((w) => w.fn());
+    expect([nameSky(), html.dataset.worldInk]).toEqual(["rgb(88,92,102)", "light"]);
+    // the one for the sky now there lands, and the ink changes without a frame
+    st.skyKey = [];
+    t.fire("scroll");
+    done = false;
+    t.frame(t.at.now + 100);
+    const frames = t.raf.id;
+    done = true;
+    t.timers.splice(0).forEach((w) => w.fn());
+    expect([nameSky(), html.dataset.worldInk, t.raf.id]).toEqual(["rgb(150,170,190)", "dark", frames]);
   });
 
   it("lets go of the scene in the back/forward cache and starts a new one when shown again", async () => {

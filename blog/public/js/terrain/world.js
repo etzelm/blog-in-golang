@@ -73,6 +73,8 @@ export const SKY_EASE_MS = 2500;
 // drawn sharp this long after the last frame of a move
 const HAND_MS = 250;
 const REST_MS = 120;
+// how often the sky's colour behind the name is looked for once asked for
+const READ_MS = 20;
 // how slowly the view follows the pointer
 const LEAN_MS = 200;
 // live weather: fetched from our own origin (the server caches upstream);
@@ -734,9 +736,18 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const r = nameEl.getBoundingClientRect(), k = (canvas.width * scale) / st.w;
     if (!(r.width > 0) || r.top < 0 || r.bottom > st.h) return;
     st.skyKey = key;
-    const sky = renderer.rowColor(Math.round(r.left * k), Math.round((st.h - (r.top + r.bottom) / 2) * k), Math.max(1, Math.floor(Math.min(r.width, st.w - r.left) * k)));
-    root.style.setProperty("--name-sky", `rgb(${sky})`);
-    st.ink = [ink, readableInk(sky)];
+    // the pixels of this frame, picked up a few timer ticks later when the
+    // graphics card has them (a read that waits held the frame 40 to 70 ms)
+    const read = renderer.rowColor(Math.round(r.left * k), Math.round((st.h - (r.top + r.bottom) / 2) * k), Math.max(1, Math.floor(Math.min(r.width, st.w - r.left) * k)));
+    const land = () => {
+      if (st.skyKey !== key) return;
+      const sky = read();
+      if (!sky) return later(land, READ_MS);
+      root.style.setProperty("--name-sky", `rgb(${sky})`);
+      st.ink = [ink, readableInk(sky)];
+      if (root.dataset.worldInk !== st.ink[1]) set("worldInk", st.ink[1]);
+    };
+    later(land, 0);
   }
 
   function draw(now) {

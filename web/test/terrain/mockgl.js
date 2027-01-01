@@ -37,6 +37,8 @@ export function mockGL(o = {}) {
       }
     },
     readPixels: (...a) => { log("readPixels", a); o.onSync && o.onSync(); },
+    // a fence is passed as soon as it is asked about
+    getSyncParameter: () => "SIGNALED",
   };
   return new Proxy(own, {
     get(t, k) {

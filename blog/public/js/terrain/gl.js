@@ -1301,15 +1301,41 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   }
 
-  // the mean colour (0 to 255) of a row of drawn pixels, y from the bottom
+  // the mean colour (0 to 255) of a row of drawn pixels, y from the bottom.
+  // Copied into a buffer behind a fence, so no frame waits for the graphics
+  // card: the check it returns gives the colour once the copy is done, null
+  // before. One read at a time; a new one drops the last
+  let reading = null;
+  const unread = () => {
+    if (reading) {
+      gl.deleteBuffer(reading.buf);
+      gl.deleteSync(reading.fence);
+    }
+    reading = null;
+  };
   function rowColor(x, y, w) {
-    const row = new Uint8Array(4 * w), sum = [0, 0, 0];
-    gl.readPixels(x, y, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
-    row.forEach((v, i) => { if (i % 4 < 3) sum[i % 4] += v / w; });
-    return sum.map(Math.round);
+    unread();
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, 4 * w, gl.STREAM_READ);
+    gl.readPixels(x, y, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const mine = (reading = { buf, fence: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) });
+    gl.flush();
+    return () => {
+      if (reading !== mine || gl.getSyncParameter(mine.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return null;
+      const row = new Uint8Array(4 * w), sum = [0, 0, 0];
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, row);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      unread();
+      row.forEach((v, i) => { if (i % 4 < 3) sum[i % 4] += v / w; });
+      return sum.map(Math.round);
+    };
   }
 
   function dispose() {
+    unread();
     if (wide) dead.push(wide);
     if (core) dead.push(core);
     wide = core = null;
