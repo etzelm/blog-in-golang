@@ -232,6 +232,7 @@ type Service struct {
 	built    time.Time
 	building chan struct{}
 	budget   time.Duration // answerBudget; tests shorten it
+	idle     time.Duration // idleBudget; tests shorten it
 
 	// cold start (no snapshot yet): one request at a time builds the answer
 	// from cached data, once per build; the warming answer is reused for a
@@ -243,7 +244,7 @@ type Service struct {
 }
 
 func newService(p provider, mode string) *Service {
-	return &Service{prov: p, now: time.Now, Mode: mode, budget: answerBudget}
+	return &Service{prov: p, now: time.Now, Mode: mode, budget: answerBudget, idle: idleBudget}
 }
 
 // FromEnv builds the service from the environment:
@@ -354,6 +355,18 @@ const buildTimeout = 25 * time.Second
 // snapshot is older than snapshotTTL, starts one detached rebuild.
 const answerBudget = 1500 * time.Millisecond
 
+// idleAge and idleBudget: nothing rebuilds the snapshot without visitors, so
+// after a quiet spell the one in memory can be an hour old, and the page
+// keeps what it gets for five minutes (world.js WX_REFRESH_MS) and hides
+// what is older than fifteen. A request that finds a snapshot older than
+// idleAge therefore waits up to idleBudget for the rebuild it starts (after
+// a quiet spell most sources are due, a few seconds) and gets the old
+// snapshot only if that rebuild is still running.
+const (
+	idleAge    = 10 * time.Minute
+	idleBudget = 5 * time.Second
+)
+
 // recordedProvider is implemented by providers that replay data recorded at
 // a fixed moment (fixtures, and test wrappers around them). Their snapshots
 // are built at that moment and never reported as live.
@@ -457,8 +470,9 @@ func nowSpan(b []byte) (int, int, bool) {
 }
 
 // snapshot returns the current snapshot. With one in memory it returns at
-// once (stale-while-revalidate). Without one it waits at most answerBudget
-// and then returns the "warming" answer; the build carries on.
+// once (stale-while-revalidate), unless that one is older than idleAge: then
+// it waits at most idleBudget for the rebuild. Without one it waits at most
+// answerBudget and then returns the "warming" answer; the build carries on.
 func (s *Service) snapshot(ctx context.Context) ([]byte, string, string) {
 	e, st := s.current(ctx)
 	return e.plain, e.etag, st
@@ -469,12 +483,17 @@ func (s *Service) current(ctx context.Context) (encoded, string) {
 	s.mu.Lock()
 	now := s.now()
 	if s.cur.plain != nil {
-		if s.building == nil && now.Sub(s.built) >= snapshotTTL {
+		age := now.Sub(s.built)
+		if s.building == nil && age >= snapshotTTL {
 			s.startBuild(now)
 		}
 		e, st := s.cur, s.status
+		done, idle := s.building, s.idle
 		s.mu.Unlock()
-		return e, st
+		if age < idleAge || done == nil {
+			return e, st
+		}
+		return s.await(ctx, done, idle, func() (encoded, string) { return e, st })
 	}
 	done := s.building
 	if done == nil {
@@ -482,7 +501,12 @@ func (s *Service) current(ctx context.Context) (encoded, string) {
 	}
 	budget := s.budget
 	s.mu.Unlock()
+	return s.await(ctx, done, budget, func() (encoded, string) { return s.cold(now, done) })
+}
 
+// await waits up to budget for the build behind done and returns its
+// snapshot, or late() when the budget runs out first.
+func (s *Service) await(ctx context.Context, done chan struct{}, budget time.Duration, late func() (encoded, string)) (encoded, string) {
 	timer := time.NewTimer(budget)
 	defer timer.Stop()
 	select {
@@ -492,7 +516,7 @@ func (s *Service) current(ctx context.Context) (encoded, string) {
 		s.mu.Unlock()
 		return e, st
 	case <-timer.C:
-		return s.cold(now, done)
+		return late()
 	case <-ctx.Done():
 		return encoded{}, ""
 	}
