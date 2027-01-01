@@ -327,6 +327,15 @@ describe("scene", () => {
     expect([word("Cloudy", 0.9), word("Cloudy", 0.02), word("Cloudy", 0.3), word("Partly Cloudy", 0.97), word("Partly Cloudy", 0.02)]).toEqual(["", "Clear", "Mostly clear", "Cloudy", "Clear"]);
   });
 
+  it("keeps the station's broken or overcast sky where the drawn sky has a gap over Bend", () => {
+    const word = (text, clouds, over) => { const s = snap({ clouds }); s.bend.text = text; return scene(s, { ...on, solid: "clouds: measured", over }).denied; };
+    const bkn = { cover: 0.75, baseM: 2575, source: "KBDN" };
+    // Dec 22 10:55 PM: KBDN broken at 2,575 m, nothing drawn over Bend
+    expect([word("Mostly Cloudy", bkn, 0.02), word("Cloudy", { ...bkn, cover: 1 }, 0.02)]).toEqual(["", ""]);
+    // a forecast cover or a scattered layer does not hold the word; a clear report still gives way to cloud
+    expect([word("Cloudy", { ...bkn, source: "forecast" }, 0.02), word("Partly Cloudy", { ...bkn, cover: 0.4375 }, 0.02), word("Clear", { cover: 0, baseM: null, source: "KBDN" }, 0.9)]).toEqual(["Clear", "Clear", "High cloud"]);
+  });
+
   it("goes by the clouds drawn as volumes, not by the older picture of them", () => {
     const word = (text, over) => { const s = snap({ clouds: { cover: 0, baseM: null, source: "forecast" } }); s.bend.text = text; return scene(s, { ...on, solid: "clouds: measured", over }).denied; };
     expect([word("Clear", 0.05), word("Clear", 0.15), word("Clear", 0.9), word("Mostly Cloudy", 0.86)]).toEqual(["", "Mostly clear", "High cloud", ""]);

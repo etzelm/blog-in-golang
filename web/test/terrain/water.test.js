@@ -152,6 +152,11 @@ describe("water meshes", () => {
     expect(lake.fs).toBe(river.fs);
     expect(lake.fs).toContain("uniform float uRiver;");
   });
+
+  it("keeps open water a dark slate, not black, when no sun is up", () => {
+    const { fs } = waterSource("lake");
+    expect(fs).toContain("vec3 body = mix(vec3(0.035, 0.075, 0.09), vec3(0.4, 0.45, 0.5), 1.0 - smoothstep(0.35, 0.7, uSunK)) * (uAmb * 1.3 + uSun * 0.3);");
+  });
 });
 
 describe("river widths", () => {

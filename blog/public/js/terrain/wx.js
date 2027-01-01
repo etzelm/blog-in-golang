@@ -266,7 +266,8 @@ export function scene(raw, opts) {
     // instrument sees no cloud above 12,000 ft and calls such a sky clear. Clouds
     // drawn as volumes are counted themselves, not the older picture of them
     const seen = opts.solid ? opts.over : placed ? (placed.mean + satOver(placed, [placed.west, placed.south, placed.east, placed.north])(BEND.lon, BEND.lat)) / 2 : c && c.source === "forecast" ? c.cover : null;
-    if (b.text && deniedBy(b.text, seen, opts.solid ? 0.1 : 0.4)) denied = skyWord(b.text, seen);
+    // a station that reports a broken or overcast layer (its own, not the forecast's) is not overruled by a picture with a gap over Bend
+    if (b.text && !(c && c.source !== "forecast" && c.cover >= 0.75) && deniedBy(b.text, seen, opts.solid ? 0.1 : 0.4)) denied = skyWord(b.text, seen);
     const parts = [denied || b.text || "Conditions not reported"];
     if (b.tempF != null) parts.push(`${b.tempF}°F`);
     if (b.windMph != null) parts.push(b.windMph === 0 ? "calm" : `wind ${b.windDir ? b.windDir + " " : ""}${b.windMph} mph${b.gustMph ? ", gusts " + b.gustMph : ""}`);
