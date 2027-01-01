@@ -11,7 +11,8 @@ export default class Listing extends React.Component {
         super(props);
         this.state = {
             MLS: "",
-            card: null // Initialize card to null for clarity
+            card: null, // Initialize card to null for clarity
+            unlisted: false // The home was taken down or no longer exists
         };
     }
 
@@ -36,10 +37,10 @@ export default class Listing extends React.Component {
             const data = await response.json();
             console.log("API response:", data);
 
-            if (data && data.length > 0) {
+            if (data && data.length > 0 && data[0]['deleted'] !== "true") {
                 this.setState({ card: data[0] });
             } else {
-                console.error("No data returned from API");
+                this.setState({ unlisted: true });
             }
         } catch (error) {
             console.error("Error fetching listing:", error);
@@ -81,6 +82,22 @@ export default class Listing extends React.Component {
             overflow: 'hidden',
             alignItems: 'center'
         };
+
+        if (this.state.unlisted) {
+            return (
+                <div style={{ ...listingStyle, height: "100vh" }}>
+                    <br/><br/><br/>
+                    <Card style={cardStyle}>
+                        <Card.Body>
+                            <Card.Title role="heading" aria-level={1}>This home isn't listed any more.</Card.Title>
+                            <Card.Text>
+                                <a href="/realtor/search">Back to the listings</a>
+                            </Card.Text>
+                        </Card.Body>
+                    </Card>
+                </div>
+            );
+        }
 
         const card = this.state.card
         const photos = !(card == null) ? card['Photo Array'] : null;
