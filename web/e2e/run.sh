@@ -8,7 +8,11 @@
 # the suite), E2E_ARGS (extra args for `playwright test`),
 # E2E_DEADLINE (hard limit for the run inside the container, default 15m, 25m
 # for the limits gate, which measures again after a miss),
-# E2E_DOCKER_ARGS (extra docker run flags), E2E_NAME (container name).
+# E2E_DOCKER_ARGS (extra docker run flags), E2E_NAME (container name),
+# LIMITS_PARTS (passed to limits.mjs), E2E_BUILD=only (build the image and
+# remove containers left by an earlier run, then stop) or E2E_BUILD=skip (run
+# on an image built before, leaving other runs of this checkout alone: that is
+# how CI runs the suite and a part of the limits gate side by side).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -24,10 +28,13 @@ tag="${E2E_TAG:-local}"
 image="blog-e2e:${tag}"
 out="${1:-${E2E_OUT:-}}"
 
-echo "run.sh: building ${image} (playwright ${pw_version})"
+build="${E2E_BUILD:-}"
+case "$build" in "" | only | skip) ;; *) echo "run.sh: E2E_BUILD is only or skip, not ${build}" >&2; exit 2 ;; esac
+
 # The build pulls images and packages, so retry it on transient network
 # errors. The test run itself is never retried: a failing test fails CI.
-for attempt in 1 2 3; do
+[ "$build" = skip ] || echo "run.sh: building ${image} (playwright ${pw_version})"
+[ "$build" = skip ] || for attempt in 1 2 3; do
   if docker build --build-arg "PW_VERSION=${pw_version}" -t "$image" -f web/e2e/Dockerfile .; then
     break
   fi
@@ -49,12 +56,14 @@ done
 deadline="${E2E_DEADLINE:-15m}"
 if [ "${LIMITS:-}" = "1" ]; then deadline="${E2E_DEADLINE:-25m}"; fi
 label="blog-e2e.checkout=$(printf '%s' "$root" | cksum | cut -d' ' -f1)"
-stale="$(docker ps -aq --filter "label=${label}")"
+stale=""
+[ "$build" = skip ] || stale="$(docker ps -aq --filter "label=${label}")"
 if [ -n "$stale" ]; then
   echo "run.sh: removing e2e containers left by an earlier run of this checkout: ${stale//$'\n'/ }" >&2
   # shellcheck disable=SC2086
   docker rm -f $stale >/dev/null
 fi
+if [ "$build" = only ]; then exit 0; fi
 
 name="${E2E_NAME:-blog-e2e-run-$$}"
 # shellcheck disable=SC2329 # called by the EXIT trap
@@ -63,7 +72,11 @@ trap cleanup EXIT
 trap 'echo "run.sh: interrupted, removing ${name}" >&2; exit 130' INT
 trap 'echo "run.sh: terminated, removing ${name}" >&2; exit 143' TERM
 
-args=(--name "$name" --label "$label" --init --network none --ipc=host -e "SHOTS=${SHOTS:-}")
+# --oom-score-adj: when the machine runs out of memory, the kernel stops a
+# browser in here (the run fails and says so) before the CI runner or another
+# service on the machine.
+args=(--name "$name" --label "$label" --init --network none --ipc=host --oom-score-adj 500
+  -e "SHOTS=${SHOTS:-}" -e "LIMITS_PARTS=${LIMITS_PARTS:-}")
 # E2E_DOCKER_ARGS: extra `docker run` flags, e.g. "--cpus 2 --memory 6g" to
 # reproduce a contended runner.
 # shellcheck disable=SC2206
