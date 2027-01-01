@@ -35,6 +35,11 @@ services:
       AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID}"
       AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY}"
       ENV_NAME: "dev"
+      # OTel server spans (blog/tracing.go). Alloy OTLP/HTTP on the Studio host,
+      # by LAN IP like the other Studio endpoints here. Unset = no tracing.
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://192.168.1.151:4318"
+      OTEL_SERVICE_NAME: "blog-in-golang-dev"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=dev"
       ARTICLES: "Test-Articles"
       # Bearer token required on GET /metrics. Set in repo secrets +
       # mirrored to the Prometheus scrape_config on the Studio. If empty,
