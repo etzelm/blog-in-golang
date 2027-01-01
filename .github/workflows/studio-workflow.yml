@@ -906,6 +906,12 @@ jobs:
         with:
           files: |
             blog/data/files-robots.txt
+      - name: Get Changed link preview pictures
+        id: changed-og
+        uses: tj-actions/changed-files@v47
+        with:
+          files: |
+            blog/data/og/**
       - name: Compile Résumé PDF
         id: compile
         if: steps.changed-resume.outputs.any_changed == 'true' || github.event.inputs.force_deploy == 'true'
@@ -997,4 +1003,29 @@ jobs:
               --paths "/robots.txt"
           else
             echo "::warning::DISTRIBUTION_ID2 unset — uploaded robots.txt but skipped CloudFront invalidation"
+          fi
+      # The pictures a shared link shows (og:image) for pages without one of
+      # their own, such as the day still of the home hero. The pages name them
+      # at files.mitchelletzel.com/og/ (see blog/src/seo).
+      - name: Publish link preview pictures to files.mitchelletzel.com (prod only)
+        if: (steps.changed-og.outputs.any_changed == 'true' || github.event.inputs.force_deploy == 'true') && github.ref == 'refs/heads/master'
+        shell: bash
+        env:
+          DISTRIBUTION_ID_FILES: ${{ secrets.DISTRIBUTION_ID2 }}
+        run: |
+          set -e
+          set -o pipefail
+          # --acl public-read: og/ is not covered by the public/* bucket
+          # policy (see the PDF step above).
+          aws s3 cp blog/data/og/ s3://blog-in-golang/og/ --recursive \
+            --exclude "*" --include "*.jpg" \
+            --content-type image/jpeg \
+            --cache-control "public, max-age=86400" \
+            --acl public-read
+          if [ -n "$DISTRIBUTION_ID_FILES" ]; then
+            aws cloudfront create-invalidation \
+              --distribution-id "$DISTRIBUTION_ID_FILES" \
+              --paths "/og/*"
+          else
+            echo "::warning::DISTRIBUTION_ID2 unset, uploaded the pictures but skipped CloudFront invalidation"
           fi

@@ -30,6 +30,9 @@ type ResumeBasics struct {
 	Blog     string `json:"blog"`
 	LinkedIn string `json:"linkedin"`
 	GitHub   string `json:"github"`
+	// Keywords are the subjects of the résumé: the PDF's keywords and the
+	// knowsAbout of the Person on the home page (see src/seo).
+	Keywords []string `json:"keywords"`
 }
 
 // ResumeEducation is one school entry. AttendedShort ("June '15 to March '18")

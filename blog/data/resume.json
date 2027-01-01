@@ -5,7 +5,8 @@
     "email": "etzelm@live.com",
     "blog": "mitchelletzel.com",
     "linkedin": "linkedin.com/in/etzelm",
-    "github": "github.com/etzelm"
+    "github": "github.com/etzelm",
+    "keywords": ["AI agents", "OpenClaw", "Site reliability engineering", "Cloud infrastructure", "Distributed systems", "Go", "Kubernetes", "AWS", "Azure", "GCP", "Terraform"]
   },
   "education": [
     {

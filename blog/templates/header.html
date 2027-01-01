@@ -16,10 +16,29 @@
     <meta property="og:type" content="{{with .ogType}}{{.}}{{else}}website{{end}}">
     <meta property="og:title" content="{{.title}}">
     <meta property="og:description" content="{{with .description}}{{.}}{{else}}Sour Beer & Distributed Systems{{end}}">
-    <meta property="og:image" content="https://files.mitchelletzel.com/about/about-1000.png">
-    <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="{{.title}}">
     <meta name="twitter:description" content="{{with .description}}{{.}}{{else}}Sour Beer & Distributed Systems{{end}}">
+    {{- with .head}}
+    <link rel="canonical" href="{{.Canonical}}">
+    <meta property="og:url" content="{{.Canonical}}">
+    <meta property="og:image" content="{{.Image.URL}}">
+    {{- with .Image.Width}}
+    <meta property="og:image:width" content="{{.}}">{{end}}
+    {{- with .Image.Height}}
+    <meta property="og:image:height" content="{{.}}">{{end}}
+    {{- with .Image.Alt}}
+    <meta property="og:image:alt" content="{{.}}">{{end}}
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="{{.Image.URL}}">
+    {{- with .Image.Alt}}
+    <meta name="twitter:image:alt" content="{{.}}">{{end}}
+    {{- with .JSONLD}}
+    <script type="application/ld+json">{{.}}</script>{{end}}
+    {{- else}}
+    <meta name="robots" content="noindex">
+    <meta property="og:image" content="https://files.mitchelletzel.com/about/about-1000.png">
+    <meta name="twitter:card" content="summary">
+    {{- end}}
 
     <!-- theme before first paint: external so the CSP needs no unsafe-inline -->
     <script src="{{asset "/public/js/theme-init.js"}}"></script>
