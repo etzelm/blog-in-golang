@@ -42,10 +42,22 @@ function between4(p, m, x, y) {
   return Math.round((9 * p[b * m + a] + 3 * p[b * m + c] + 3 * p[d * m + a] + p[d * m + c]) / 16);
 }
 
+// a generator run to its end at once
+const drain = (it) => {
+  let s = it.next();
+  while (!s.done) s = it.next();
+  return s.value;
+};
+// the steps below pause every ROWS rows, so the page can run one in slices
+// between its frames: a grid of 512 done at once was a long task
+const ROWS = 8;
+
 // decodeClouds checks the body and turns it into two RGBA textures: top, base,
 // depth code; or null for anything it cannot use. ground: the land's height (m)
 // at local km, null where it is not known
-export function decodeClouds(buf, ground = () => null) {
+export const decodeClouds = (buf, ground) => drain(decodingClouds(buf, ground));
+// the same in steps (cloudfeed.js)
+export function* decodingClouds(buf, ground = () => null) {
   let head;
   const n0 = buf ? buf.byteLength : 0;
   if (!(n0 > 8)) return null;
@@ -85,7 +97,11 @@ export function decodeClouds(buf, ground = () => null) {
       const land = depth[i] ? ground(mid[0] + km(x), mid[1] - km(y)) : null;
       const floor = land === null ? -9 : Math.floor(land / 1000 / HEIGHT_KM * 255), low = between4(bases, n / 2, x, y);
       const b = Math.min(low <= floor + 1 ? floor : low, Math.max(0, top - 1));
-      px.set([top, b, depth[i], 255], i * 4);
+      px[i * 4] = top;
+      px[i * 4 + 1] = b;
+      px[i * 4 + 2] = depth[i];
+      px[i * 4 + 3] = 255;
+      if (x === n - 1 && y % ROWS === ROWS - 1) yield;
       if (!depth[i]) continue;
       s[0] = Math.min(s[0], (b / 255) * HEIGHT_KM);
       s[1] = Math.max(s[1], (top / 255) * HEIGHT_KM);
@@ -100,16 +116,20 @@ export function decodeClouds(buf, ground = () => null) {
 // further, or it would step over a thin cloud. A cloud's edge may lie a few km
 // from where its cell is (smoothed, and frayed in cloud-detail)
 const EDGE_KM = 3;
-export function nearest(d) {
+export const nearest = (d) => drain(nearing(d));
+// the same in steps (cloudfeed.js)
+export function* nearing(d) {
   const { n } = d, at = Float32Array.from({ length: n }, (_, i) => d.half * Math.sinh((((i + 0.5) / n) * 2 - 1) * d.warp) / Math.sinh(d.warp));
   const wide = at.map((_, i) => at[Math.min(n - 1, i + 1)] - at[Math.max(0, i - 1)]);
   const out = new Uint8Array(n * n * 4).fill(255);
-  [d.upper, d.lower].forEach((l, k) => {
+  for (let k = 0; k < 2; k++) {
+    const l = k ? d.lower : d.upper;
     // the cell of the nearest cloud, and how far it is (squared)
     const sx = new Int16Array(n * n), sy = new Int16Array(n * n), far = new Float32Array(n * n).fill(1e9);
     for (let i = 0; i < far.length; i++) if (l.px[i * 4 + 2]) far[i] = 0, sx[i] = i % n, sy[i] = Math.floor(i / n);
     // two sweeps, each cell asking the neighbours already seen for theirs
     for (const s of [-1, 1]) for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+      if (!b && a % ROWS === ROWS - 1) yield;
       const y = s < 0 ? a : n - 1 - a, x = s < 0 ? b : n - 1 - b, i = y * n + x;
       for (let q = 0; q < 4; q++) {
         const u = q === 0 ? x + s : x + q - 2, v = q === 0 ? y : y + s;
@@ -119,7 +139,7 @@ export function nearest(d) {
       }
     }
     for (let i = 0; i < far.length; i++) if (far[i] < 1e9) out[i * 4 + k] = Math.round(Math.min(255, Math.max(0, Math.sqrt(far[i]) - Math.max(wide[sx[i]], wide[sy[i]]) - EDGE_KM) * 4));
-  });
+  }
   return out;
 }
 

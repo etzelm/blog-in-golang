@@ -259,9 +259,13 @@ export function skyRadiance(elev, az, sunAlt, steps) {
 // the table the shader samples: w azimuths (0 to 180 degrees from the sun) by
 // h elevations (row j at 90 * (j / (h - 1))^2 degrees, finer at the horizon),
 // RGB floats; the Rayleigh rows first, then the Mie rows
-export function bake(sunAlt, w, h, steps) {
+// (all rows in one step: it never pauses)
+export const bake = (sunAlt, w, h, steps) => baking(sunAlt, w, h, steps).next().value;
+// the same, pausing every `rows` rows (createAtmosphere bakes a few a frame)
+export function* baking(sunAlt, w, h, steps, rows = h) {
   const data = new Float32Array(w * h * 2 * 3);
   for (let j = 0; j < h; j++) {
+    if (j && j % rows === 0) yield;
     const elev = 90 * (j / (h - 1)) ** 2;
     for (let i = 0; i < w; i++) {
       const az = (180 * i) / (w - 1);
@@ -306,6 +310,12 @@ export function exposureFor(L, y) {
 // small table, and the full one follows once it has been still for SETTLE_MS
 export const SKY_TABLE = { low: { w: 16, h: 24, steps: 20, stepDeg: 0.25 }, full: { w: 32, h: 48, steps: 32, stepDeg: 0.25 } };
 export const SETTLE_MS = 250;
+// the full table that follows the sun's slow motion is baked this many rows a
+// task between frames, the one before it shown meanwhile
+export const BAKE_ROWS = 8;
+// slow motion is a sun that moved less than this since the last frame; a jump
+// (a time or section change) is baked at once, as before
+export const DRIFT_DEG = 0.1;
 // the eye takes a moment to adapt: the exposure closes in on its goal with this
 // time constant (scene frames count for at most 100 ms each)
 export const ADAPT_MS = 500;
@@ -349,8 +359,32 @@ export const rimGain = (elev, alt) => 1 + rimLow(alt) * Math.exp(-Math.max(0, el
 // needed to finish. Below NIGHT_ALT the light is returned unchanged and nothing
 // is computed.
 const altAz = (d) => ({ alt: Math.asin(Math.max(-1, Math.min(1, d[1]))) / RAD, az: Math.atan2(d[0], -d[2]) / RAD });
-export function createAtmosphere() {
-  let table = null, bakedAt = 0, shown = 0, last = 0, busy = false;
+// a few directions, integrated once per bake, set the exposure and haze
+const probe = (t, steps) => {
+  const at = (elev, a) => skyRadiance(elev, a, t.sunAlt, steps);
+  t.probe = { zenith: at(90, 90), around: [45, 90, 135].map((a) => at(1.5, a)), rim: [45, 90, 180].map((a) => at(0, a)), band: [BAND_AZ, 90, 180].map((a) => at(12, a)) };
+  return t;
+};
+function* rebake(alt, size) {
+  const t = yield* baking(alt, size.w, size.h, size.steps, BAKE_ROWS);
+  yield;
+  return probe(t, size.steps);
+}
+// later(f, 0): the page's timer. With it, the full table that follows the
+// sun's slow drift is baked a few rows a task between frames, and the next
+// frame takes it; without it (stills, tests) every table is baked at once
+export function createAtmosphere({ later } = {}) {
+  let table = null, bakedAt = 0, shown = 0, last = 0, busy = false, next = null, was = null;
+  const bakeLater = (alt) => {
+    const it = rebake(alt, SKY_TABLE.full), job = (next = { alt, table: null });
+    const run = () => {
+      if (next !== job) return;
+      const s = it.next();
+      if (s.done) job.table = s.value;
+      else later(run, 0);
+    };
+    later(run, 0);
+  };
   const apply = (L, sun, dusk, duskDir, low, now) => {
     let { alt, az } = sun;
     if (dusk > 0) {
@@ -367,20 +401,29 @@ export function createAtmosphere() {
       return L;
     }
     const live = now !== undefined;
+    const drift = Math.abs(alt - was) < DRIFT_DEG;
+    was = alt;
+    // the sun's own slow motion over a full table: the last table is shown
+    // until the next is done (a step is a minute or more of the sun's path)
+    const slow = later && live && table && drift && !low && table.w === SKY_TABLE.full.w && now - bakedAt >= SETTLE_MS;
+    if (slow && next && next.table) {
+      table = next.table;
+      bakedAt = now;
+      next = null;
+    }
     const moved = !table || Math.abs(table.sunAlt - alt) >= SKY_TABLE.full.stepDeg;
     const moving = live && table && now - bakedAt < SETTLE_MS;
     const size = low || (moving && (moved || table.w === SKY_TABLE.low.w)) ? SKY_TABLE.low : SKY_TABLE.full;
-    if (moved || table.w !== size.w) {
+    if (slow && moved) {
+      if (!next || Math.abs(next.alt - alt) >= SKY_TABLE.full.stepDeg) bakeLater(alt);
+    } else if (moved || table.w !== size.w) {
       table = bake(alt, size.w, size.h, size.steps);
       bakedAt = now;
+      next = null;
     }
     // the small table is only for the move: come back for the full one
     if (!low && table.w === SKY_TABLE.low.w) busy = true;
-    // a few directions, integrated once per bake, set the exposure and haze
-    if (!table.probe) {
-      const at = (elev, a) => skyRadiance(elev, a, table.sunAlt, size.steps);
-      table.probe = { zenith: at(90, 90), around: [45, 90, 135].map((a) => at(1.5, a)), rim: [45, 90, 180].map((a) => at(0, a)), band: [BAND_AZ, 90, 180].map((a) => at(12, a)) };
-    }
+    if (!table.probe) probe(table, size.steps);
     const { zenith, around, rim, band } = table.probe;
     // halfway (geometric) between matching the palette's zenith and its
     // horizon (in twilight at least TWILIGHT): neither a dim dome nor a washed-out rim

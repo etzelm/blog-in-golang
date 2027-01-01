@@ -325,11 +325,46 @@ describe("createRenderer", () => {
     expect(called(gl, "readPixels")[0].slice(1, 6)).toEqual([0, 0, 1, 1, "RGBA"]);
   });
 
-  it("reads the mean colour of a row of pixels", () => {
+  // the graphics card's copy lands in a buffer; nothing waits for it
+  const fenced = (gl) => {
+    let done = false;
+    gl.getSyncParameter = vi.fn((s, p) => (p === "SYNC_STATUS" && done ? "SIGNALED" : "UNSIGNALED"));
+    gl.getBufferSubData = vi.fn((t, at, out) => out.set([10, 20, 30, 255, 20, 40, 61, 255]));
+    return () => { done = true; };
+  };
+
+  it("reads the mean colour of a row of pixels once the graphics card has copied it", () => {
     const { gl, r } = setup();
-    gl.readPixels = vi.fn((x, y, w, h, f, t, out) => out.set([10, 20, 30, 255, 20, 40, 61, 255]));
-    expect(r.rowColor(3, 4, 2)).toEqual([15, 30, 46]);
-    expect(gl.readPixels.mock.calls[0].slice(0, 4)).toEqual([3, 4, 2, 1]);
+    const signal = fenced(gl);
+    gl.calls.length = 0;
+    const read = r.rowColor(3, 4, 2);
+    const pack = called(gl, "readPixels")[0];
+    expect([pack.slice(1, 5), pack[7]]).toEqual([[3, 4, 2, 1], 0]);
+    expect(called(gl, "bufferData")[0].slice(1, 4)).toEqual(["PIXEL_PACK_BUFFER", 8, "STREAM_READ"]);
+    expect(called(gl, "fenceSync")).toHaveLength(1);
+    expect(called(gl, "flush")).toHaveLength(1);
+    expect([read(), read()]).toEqual([null, null]);
+    expect(gl.getBufferSubData).not.toHaveBeenCalled();
+    signal();
+    expect(read()).toEqual([15, 30, 46]);
+    expect([called(gl, "deleteBuffer").length, called(gl, "deleteSync").length]).toEqual([1, 1]);
+    // read once: the buffer is gone
+    expect(read()).toBeNull();
+  });
+
+  it("drops a read still on its way for a newer one, and on dispose", () => {
+    const { gl, r } = setup();
+    const signal = fenced(gl);
+    const old = r.rowColor(0, 0, 2);
+    gl.calls.length = 0;
+    const read = r.rowColor(1, 1, 2);
+    expect([called(gl, "deleteBuffer").length, called(gl, "deleteSync").length]).toEqual([1, 1]);
+    signal();
+    expect([old(), read()]).toEqual([null, [15, 30, 46]]);
+    r.rowColor(2, 2, 2);
+    gl.calls.length = 0;
+    r.dispose();
+    expect(called(gl, "deleteSync")).toHaveLength(1);
   });
 
   it("releases everything on dispose", () => {

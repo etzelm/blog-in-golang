@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { animPlan, paceMs, due, moveScale, sweepFrom, sweepSkip, easeStart, STILL_MS, WX_FPS, IDLE_MS, SLOW_MS, MOVE_DPR, SWEEP_BY_MS } from "../../../blog/public/js/terrain/anim.js";
+import { animPlan, paceMs, tickIn, same, due, moveScale, sweepFrom, sweepSkip, easeStart, STILL_MS, WX_FPS, IDLE_MS, TICK_MS, TICK_LATE_MS, MOVE_DPR, SWEEP_BY_MS } from "../../../blog/public/js/terrain/anim.js";
 import { skyState } from "../../../blog/public/js/terrain/astro.js";
 
 describe("paceMs", () => {
@@ -22,10 +22,32 @@ describe("animPlan", () => {
     for (const k of ["paused", "hidden", "reducedMotion", "saveData", "weak"]) expect(animPlan({ ...base, [k]: true })).toEqual({ mode: "stop", every: 0 });
     expect(animPlan({ ...base, enabled: false })).toEqual({ mode: "stop", every: 0 });
   });
-  it("takes the pace while in use and a quarter of it when nobody looks", () => {
-    expect(animPlan({ ...base, idleMs: IDLE_MS })).toEqual({ mode: "run", every: 500 });
-    expect(animPlan({ ...base, idleMs: IDLE_MS + 1 })).toEqual({ mode: "slow", every: 2000 });
-    expect(animPlan({ ...base, focused: false, pace: STILL_MS })).toEqual({ mode: "slow", every: SLOW_MS });
+  it("takes the pace while in use and only the clock's next minute when nobody looks", () => {
+    expect(animPlan({ ...base, idleMs: IDLE_MS, tick: 7000 })).toEqual({ mode: "run", every: 500 });
+    expect(animPlan({ ...base, idleMs: IDLE_MS + 1, tick: 7000 })).toEqual({ mode: "slow", every: 7000 });
+    expect(animPlan({ ...base, focused: false, pace: STILL_MS, tick: 59000 })).toEqual({ mode: "slow", every: 59000 });
+  });
+});
+
+describe("tickIn", () => {
+  it("waits for the clock's next minute, a little past it", () => {
+    const min = Date.UTC(2026, 11, 31, 21, 4);
+    expect(tickIn(min)).toBe(TICK_MS + TICK_LATE_MS);
+    expect(tickIn(min + 30000)).toBe(30000 + TICK_LATE_MS);
+    expect(tickIn(min + 59999)).toBe(1 + TICK_LATE_MS);
+    expect([TICK_MS, TICK_LATE_MS]).toEqual([60000, 200]);
+  });
+});
+
+describe("same", () => {
+  it("compares inputs value by value, objects by identity", () => {
+    const o = {};
+    expect(same([], [])).toBe(true);
+    expect(same([1, "a", o, null], [1, "a", o, null])).toBe(true);
+    expect(same([1, "a", o], [1, "a", {}])).toBe(false);
+    expect(same([1, 2], [1, 2, 3])).toBe(false);
+    expect(same([1, 2, 3], [1, 2])).toBe(false);
+    expect(same([0.1 + 0.2], [0.3])).toBe(false);
   });
 });
 

@@ -12,7 +12,7 @@ import { resolve, resolveSky, themeBlend, firstLight, dirFrom, PRESETS } from ".
 import { skyState, BEND } from "./astro.js";
 import { createAtmosphere, prepareSky, tinted } from "./sky.js";
 import { moonLight } from "./moon.js";
-import { animPlan, paceMs, due, moveScale, readout, effects, angle, WIND, SWEEP_MS, SWEEP_SLOW_MS, sweepFrom, sweepSkip, easeStart } from "./anim.js";
+import { animPlan, paceMs, tickIn, same, due, moveScale, readout, effects, angle, WIND, SWEEP_MS, SWEEP_SLOW_MS, sweepFrom, sweepSkip, easeStart } from "./anim.js";
 import { readings, renderReadings, fitReadings, pressReading, snowLineM } from "./readings.js";
 import { decodeStars, starFrame, skyLimits, visibleCount } from "./stars.js";
 import { planetsAt, planetData, planetsUp } from "./planets.js";
@@ -73,6 +73,8 @@ export const SKY_EASE_MS = 2500;
 // drawn sharp this long after the last frame of a move
 const HAND_MS = 250;
 const REST_MS = 120;
+// how often the sky's colour behind the name is looked for once asked for
+const READ_MS = 20;
 // how slowly the view follows the pointer
 const LEAN_MS = 200;
 // live weather: fetched from our own origin (the server caches upstream);
@@ -469,13 +471,13 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const st = { w: 0, h: 0, dpr: 1, anchors: [], items: [], gaps: [], shots, climb, before: null, skyAt: -1e9, placed: JSON.stringify([shots, climb, []]), lowSky: null, y: 0, px: 0, py: 0, tx: 0, ty: 0, t0: 0, dirty: true, raf: 0, probe: [], lost: false, visible: true,
     day: themeK(doc), dayFrom: themeK(doc), dayTo: themeK(doc), themeAt: -1e9, orbit: createOrbit(), mode: "story", base: null, last: "", homeUntil: 0, prevNow: 0, hud: "", labelSize: new Map(), labels: null,
     // animation: real sun and moon, effects and the loop budget (data-world-animate="0" turns all of it off)
-    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: "", tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
+    anim: root.dataset.worldAnimate !== "0", paused: pausedPref(win), focused: !doc.hasFocus || doc.hasFocus(), lastInput: 0, trip: null, view: null, viewFrom: null, viewAt: 0, shown: null, touched: false, timeFrom: 0, timeAt: -1e9, timeEase: TIME_EASE_MS, sweep: "", sweepSlow: 0, afterSweep: null, sky: null, skyMs: NaN, baked: null, bakedAt: -1e9, plan: "", timer: 0, rest: 0, fast: false, scale: 1, moved: false, moving: true, drawnAt: -1e9, handAt: -1e9, air: null, airAt: 0, drift: [0, 0], movedMs: 0, bakeDue: false, clock: "", minute: NaN, draws: 0, domKey: [], skyKey: [], boxes: null, timerAt: 0, skyIn: [], skyL: null, lightIn: [], lightL: null, tier: t0.tier, tierState: { tier: t0.tier, samples: [], upAt: 0, raised: false }, measured: !!sess || !!forced, frames: 0, rests: 0, restLate: false,
     // the star catalogue (night and twilight only), the limits for the sky and the visible count
     cat: null, built: false, night: "", starsReq: false, mwReq: false, mw: false, lim: null, starN: 0, starsDirty: true, planetsUp: "",
     // town lights: the grid once loaded, its glow sources, the surface the points lie on and the glow seen from where the eye was last
     lampsReq: false, lampGrid: null, sources: null, ground: hAt, grounds: 0, lampTurn: 0, town: null };
   root.__world = st;
-  const atmosphere = createAtmosphere();
+  const atmosphere = createAtmosphere({ later });
   // terrain-freeze {"opening": true} lets a pinned page play it (e2e)
   const sweepWhy = () => {
     const nav = win.navigator || {};
@@ -491,7 +493,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   const DUSK_DIR = dirFrom(PRESETS.dusk.az, PRESETS.dusk.alt);
 
   function measure() {
-    st.domKey = "";
+    st.domKey = [];
+    st.boxes = null;
     layStrip();
     // phones and tablets: the controls and the readouts above them end at the
     // foot of the first screen, or start just below the hero card when there is
@@ -559,7 +562,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // label boxes measured once per layout: full (name over elevation) and
   // compact (name only)
   function measureLabels() {
-    st.domKey = "";
+    st.domKey = [];
     st.wpHalf = markerEls.map((el) => el.querySelector(".wp-label").offsetWidth / 2);
     peakEls.forEach((el, id) => {
       const lab = el.querySelector(".peak-label");
@@ -580,6 +583,13 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < st.h) out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
     });
     return out;
+  }
+
+  // the boxes the markers keep out of, and the foot of the hero card: read
+  // once a layout (a scroll, a size, a change to the page), not every frame
+  function boxes() {
+    if (!st.boxes) st.boxes = { avoid: keepOut(), card: heroCard ? heroCard.getBoundingClientRect().bottom : null };
+    return st.boxes;
   }
 
   function resize() {
@@ -697,7 +707,13 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     const glow = freeze ? 0 : firstLight(sec, st.sky.sun.alt) * (1 - st.sky.dayK);
     // the sky's colours from the atmosphere model; the lowest tier bakes a small table
-    const L = { ...atmosphere(resolveSky(st.sky, shot.dusk, glow), st.sky.sun, shot.dusk * st.sky.dayK, DUSK_DIR, st.tier < 2, freeze && !freeze.animate ? undefined : now), ...effects(st.sky) };
+    // the same sky, section and glow give the same light once the exposure has settled
+    const skyIn = [st.sky, shot.dusk, glow, st.tier < 2];
+    if (!same(st.skyIn, skyIn) || atmosphere.busy()) {
+      st.skyIn = skyIn;
+      st.skyL = { ...atmosphere(resolveSky(st.sky, shot.dusk, glow), st.sky.sun, shot.dusk * st.sky.dayK, DUSK_DIR, st.tier < 2, freeze && !freeze.animate ? undefined : now), ...effects(st.sky) };
+    }
+    const L = st.skyL;
     st.bakeDue = !st.baked || L.bake.some((d, i) => angle(d, st.baked[i]) > Math.max(BAKE_DEG, TIERS[st.tier].rebakeDeg));
     if (st.bakeDue && now - st.bakedAt > BAKE_MS) {
       st.bakeDue = false;
@@ -716,21 +732,30 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // tells it, so that a contrast check compares the name with what is really
   // behind it (site.css). Read from the drawn pixels, when the sky has changed
   function nameSky(scale, ink, key) {
-    if (!nameEl || key === st.skyKey) return;
+    if (!nameEl || same(st.skyKey, key)) return;
     const r = nameEl.getBoundingClientRect(), k = (canvas.width * scale) / st.w;
     if (!(r.width > 0) || r.top < 0 || r.bottom > st.h) return;
     st.skyKey = key;
-    const sky = renderer.rowColor(Math.round(r.left * k), Math.round((st.h - (r.top + r.bottom) / 2) * k), Math.max(1, Math.floor(Math.min(r.width, st.w - r.left) * k)));
-    root.style.setProperty("--name-sky", `rgb(${sky})`);
-    st.ink = [ink, readableInk(sky)];
+    // the pixels of this frame, picked up a few timer ticks later when the
+    // graphics card has them (a read that waits held the frame 40 to 70 ms)
+    const read = renderer.rowColor(Math.round(r.left * k), Math.round((st.h - (r.top + r.bottom) / 2) * k), Math.max(1, Math.floor(Math.min(r.width, st.w - r.left) * k)));
+    const land = () => {
+      if (st.skyKey !== key) return;
+      const sky = read();
+      if (!sky) return later(land, READ_MS);
+      root.style.setProperty("--name-sky", `rgb(${sky})`);
+      st.ink = [ink, readableInk(sky)];
+      if (root.dataset.worldInk !== st.ink[1]) set("worldInk", st.ink[1]);
+    };
+    later(land, 0);
   }
 
   function draw(now) {
     st.draws++;
     st.empty = false;
     // layout reads first, before this frame writes anything
-    const avoid = keepOut();
-    const fr = frameAt(now, heroCard ? heroCard.getBoundingClientRect().bottom : null);
+    const { avoid, card } = boxes();
+    const fr = frameAt(now, card);
     const { shot, c, climbing, sec, ms } = fr;
     st.cam = c;
     let W = st.wx && st.wx.active ? st.wx : null;
@@ -759,26 +784,36 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     st.sight = st.view && st.view.sight && W ? sightKm(W.visKm) : Infinity;
     if (st.sight < Infinity) fogK = sightFog(st.sight);
     else if (st.view && st.view.sight && st.smokeK > 0) fogK = sightFog(SMOKY_KM);
-    L = tinted(L, (x) => smokeLight(vol ? { ...x, valley: W.fog } : W ? { ...wxDim(x, W, W.baseKm != null ? overDeck(c.eye[1] / c.exag - W.baseKm) : 0), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
+    const cover = vol ? 1 - vol.beam : W ? W.cover : 0;
+    const deck = W && W.baseKm != null ? overDeck(c.eye[1] / c.exag - W.baseKm) : 0;
+    // the light changes only with what it is made of: the clear sky's, the
+    // weather and the eye's height under its deck, smoke, moon and aurora
+    const lightIn = [L, W && st.wx, inv, layer, deck, st.smokeK, cover, st.sky, st.aurora, st.tier];
+    if (!same(st.lightIn, lightIn)) {
+      st.lightIn = lightIn;
+      L = tinted(L, (x) => smokeLight(vol ? { ...x, valley: W.fog } : W ? { ...wxDim(x, W, deck), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
+      // the moon at its true size and phase, dimmed by cloud and smoke like the sun
+      if (st.anim) L = { ...L, ...moonLight(st.sky, cover, st.smokeK) };
+      // northern lights: its own additive term in the sky pass (aurora.js)
+      if (st.anim && st.aurora) {
+        L = { ...L, aurora: auroraLight(st.aurora, st.sky, cover, st.smokeK, st.tier), auroraKm: st.aurora.reach };
+        // bright enough to colour the ground a little
+        if (st.aurora.reach) L.amb = L.amb.map((v, i) => v + [0.035, 0.018, 0.03][i] * L.aurora[0]);
+        const a = auroraState(st.aurora, L.aurora, st.tier);
+        if (root.dataset.worldAurora !== a) set("worldAurora", a);
+      }
+      st.lightL = L;
+    }
+    L = st.lightL;
     const atm = L.atm ? `${L.atm.table.w}x${L.atm.table.h}` : "off";
     if (root.dataset.worldAtm !== atm) set("worldAtm", atm);
-    // the moon at its true size and phase, dimmed by cloud and smoke like the sun
-    const cover = vol ? 1 - vol.beam : W ? W.cover : 0;
-    if (st.anim) L = { ...L, ...moonLight(st.sky, cover, st.smokeK) };
-    // northern lights: its own additive term in the sky pass (aurora.js)
-    if (st.anim && st.aurora) {
-      L = { ...L, aurora: auroraLight(st.aurora, st.sky, cover, st.smokeK, st.tier), auroraKm: st.aurora.reach };
-      // bright enough to colour the ground a little
-      if (st.aurora.reach) L.amb = L.amb.map((v, i) => v + [0.035, 0.018, 0.03][i] * L.aurora[0]);
-      const a = auroraState(st.aurora, L.aurora, st.tier);
-      if (root.dataset.worldAurora !== a) set("worldAurora", a);
-    }
     // the Milky Way (milkyway.js): strength from the dark, the moon, cloud and smoke
     const mwK = st.mw && st.dprCap !== 1 ? mwStrength(st.sky, cover, st.smokeK) : 0;
     const galRot = mwK > 0 ? galacticFrame(starFrame(ms)) : null;
-    // what the wind carries in this picture sets how often it is drawn again
+    // what the wind carries in this picture sets how often it is drawn again;
+    // without weather the night's faint cloud shadows are not worth a frame
     const wind = W && W.wind ? W.wind : WIND;
-    st.air = (W ? W.cover > 0 || W.fog > 0 || /radar|station/.test(W.precipSource) : L.cloud > 0) || inv ? wind : null;
+    st.air = (W ? W.cover > 0 || W.fog > 0 || /radar|station/.test(W.precipSource) : L.cloud > 0 && st.sky.dayK > 0) || inv ? wind : null;
     // how far it has carried it (km), so a new wind goes on from here
     const air = c.time - st.airAt;
     st.airAt = c.time;
@@ -792,7 +827,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     renderer.draw({ scale, galRot, mwK, mvp: c.mvp, inv: c.inv, fovY: c.fovY, eye: c.eye, exag: c.exag, shadows: true, fogK, snowKm: SNOW_KM, low: st.tier < 2, moment: st.trip ? (ms / 1000) % 86400 : 0, contour: 100, route: shot.route ? 1 : 0, routeProgress: climbing ? wps[shot.waypoint].k : 0, ...townFrame(c, vol ? 1 - 0.85 * vol.high : 1), time: c.time, drift: st.drift, clouds: vol && vol.clouds, starRot: c.starRot, starLim: st.view && cover >= 0.99 ? -9 : c.starLim - (L.auroraKm ? 1.5 * L.aurora[0] : 0), starDim: c.starDim, wx: wxFrame, snow: st.snowFrame, inversion: layer, trees: treesFor(c, now), roads: st.tier > 1, roofSnow: st.roofSnow, fire: st.fireTex ? { night: (1 - st.sky.dayK) * (st.front ? 0.1 : 1), lit: 1 - st.sky.dayK, wind: smokeWind(W && W.wind), baseKm: W && W.baseKm != null && cover > 0.5 ? W.baseKm : 99 } : null }, L);
     if (root.dataset.worldShot !== shot.name) root.dataset.worldShot = shot.name;
     const ink = inkFor(L.zenith);
-    nameSky(scale, ink, [ink, Math.floor(ms / 300000), atmosphere.busy(), vol ? vol.scan : W && W.cover, st.smokeK, st.w, st.h].join());
+    nameSky(scale, ink, [ink, Math.floor((ms || 0) / 300000), atmosphere.busy(), vol ? vol.scan : W && W.cover, st.smokeK, st.w, st.h]);
     const shown = st.ink && st.ink[0] === ink ? st.ink[1] : ink;
     if (root.dataset.worldInk !== shown) set("worldInk", shown);
     if (st.anim) {
@@ -818,8 +853,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     }
     // DOM work only when the view moved: same camera, scroll and size means
     // the markers, labels and HUD are already right
-    const key = [st.w, st.h, win.scrollY, st.mode, st.sight, vol ? vol.scan : 0, ...c.mvp].join();
-    st.moved = key !== st.domKey;
+    const key = [st.w, st.h, win.scrollY, st.mode, st.sight, vol ? vol.scan : 0, ...c.mvp];
+    st.moved = !same(key, st.domKey);
     // the first picture is drawn before the panel with the controls shows: names
     // placed then would tumble out from under it in the next one
     if (!st.moved || root.dataset.world !== "live") return sec;
@@ -1093,13 +1128,20 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // the animation loop: a frame every plan.every ms while it runs
   function schedule(spent, armed) {
     // terrain-freeze {"animate": true} keeps the camera pinned but lets the loop run (e2e)
-    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, pace: st.trip && (st.front || (st.aurora && st.aurora.reach)) ? RECORD_MS : paceMs(st.air) });
+    const plan = animPlan({ enabled: st.anim && (!freeze || freeze.animate === true), paused: st.paused, hidden: !st.visible, reducedMotion: env.reducedMotion, saveData: env.saveData, weak: false, focused: st.focused, idleMs: perf.now() - st.lastInput, pace: st.trip && (st.front || (st.aurora && st.aurora.reach)) ? RECORD_MS : paceMs(st.air), tick: tickIn(wallNow()) });
     if (plan.mode !== st.plan) set("worldAnim", (st.plan = plan.mode));
-    if (!armed || st.raf || st.timer || plan.mode === "stop") return;
+    if (!armed || st.raf || plan.mode === "stop") return;
+    // a timer for a later frame (an idle page's next minute) gives way to a sooner one
+    const wait = Math.max(0, plan.every - spent), at = perf.now() + wait;
+    if (st.timer) {
+      if (st.timerAt <= at) return;
+      win.clearTimeout(st.timer);
+    }
+    st.timerAt = at;
     st.timer = win.setTimeout(() => {
       st.timer = 0;
       kick();
-    }, Math.max(0, plan.every - spent));
+    }, wait);
   }
 
   function loop(again = true) {
@@ -1152,6 +1194,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       set("worldPast", "");
     }
     mo.disconnect();
+    lo.disconnect();
     ro.disconnect();
   }
 
@@ -1185,7 +1228,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       if (was === next) was = null;
     }, SOFT_MS + 100);
   }
-  const onScroll = () => { st.handAt = perf.now(); kick(); };
+  const onScroll = () => { st.handAt = perf.now(); st.boxes = null; kick(); };
   const onResize = () => { resize(); loop(); };
   // WebKit repeats the last pointer position after a layout or a scroll: only a
   // pointer that has moved is worth a frame
@@ -1211,7 +1254,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     kick();
   };
   // any input restarts the full frame rate; focus and blur pick the budget
-  const onInput = () => { st.touched = true; st.lastInput = perf.now(); settle(SETTLE_MS); };
+  const onInput = () => { st.touched = true; st.lastInput = perf.now(); settle(SETTLE_MS); if (st.plan === "slow") kick(); };
   const onFocus = (e) => { st.focused = e.type === "focus"; kick(); };
   const mo = new win.MutationObserver(() => {
     const k = themeK(doc);
@@ -1225,6 +1268,19 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   if (heroCard) ro.observe(heroCard);
   // the readouts come and go and the buttons wrap: the row moves up to fit
   if (uiEl) ro.observe(uiEl);
+  // any other change to the page may move the boxes the markers keep out of;
+  // the scene's own writes to its canvas, markers and peaks do not. Inline
+  // styles are left out: the markers write theirs on every frame that moves
+  const mine = new Set([canvas, ...markerEls, ...peakEls.values()]);
+  const ours = (n) => {
+    for (; n; n = n.parentNode) if (mine.has(n)) return true;
+    return false;
+  };
+  const relayout = () => { st.boxes = null; };
+  const lo = new win.MutationObserver((list) => { if (!list.every((m) => ours(m.target))) relayout(); });
+  lo.observe(doc.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["class", "hidden", "open"] });
+  on(doc, "transitionend", relayout, true);
+  on(doc, "animationend", relayout, true);
   on(canvas, "webglcontextlost", (e) => { e.preventDefault(); stop("context-lost"); });
   // a page that goes away lets go of the graphics card. The browser may keep
   // it for the back button, up to six copies of the home page: each would hold
