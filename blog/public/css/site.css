@@ -1188,6 +1188,8 @@ body:has(.world) .site-footer { background: var(--bg); padding-bottom: 4.5rem; }
   .reveal, .rise { opacity: 1 !important; transform: none !important; animation: none !important; }
   a { color: inherit; }
   .prose a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.85em; color: #555; }
+  /* paper cannot scroll: long code lines wrap instead of being cut at the edge */
+  .prose pre, .prose pre code { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
 }
 
 /* ---------- touch: 44px targets on coarse pointers ---------- */
