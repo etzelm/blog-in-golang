@@ -7,16 +7,11 @@
 // y up, z south (astro.js toward(): azimuth 0 is north, clockwise). Proper
 // motion is not applied (at most about 1 arcminute by 2026 for the stars kept).
 
-import { BEND, gmst, julian } from "./astro.js";
+import { BEND, gmst, julian, smooth } from "./astro.js";
 import { extraMag } from "./extinction.js";
 import { FormatError, viewOf } from "./format.js";
 
 const RAD = Math.PI / 180;
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
 // the STR1 file: 8 byte header, then 6 bytes a star (u16 ra, u16 dec, u8 mag,
 // u8 B-V). data holds 5 floats a star: unit vector x, y, z in J2000
 // equatorial axes (x to RA 0, z to the pole), magnitude, B-V; brightest first.

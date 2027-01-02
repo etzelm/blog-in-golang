@@ -1,7 +1,7 @@
 // Continuous animation for the world: when to draw, what time the scene
 // shows, the time readout and the turn of the stars. Pure.
 
-import { BEND, sunTimes } from "./astro.js";
+import { BEND, sunTimes, smooth } from "./astro.js";
 
 // A picture in which only the sun, the moon and the stars move: they cross less
 // than a pixel in STILL_MS. Weather moves at its real speed, a few pixels a
@@ -114,11 +114,6 @@ export function readout(ms, sky, zone = "America/Los_Angeles", dated = false) {
 // drift for clouds and fog without a measured wind, km/s (east, north): a light
 // west wind, 20 mph aloft
 export const WIND = [0.0085, 0.003];
-
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 // strength of the procedural effects for a sky: cloud shadows by day (very
 // faint at night); valley fog at night, dawn and dusk, gone once the sun is

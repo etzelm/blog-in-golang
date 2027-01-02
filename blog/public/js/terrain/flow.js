@@ -5,6 +5,8 @@
 
 import { toKm, R_KM } from "./wx.js";
 import { rainShadow, CREST_LON } from "./snow.js";
+import { isObj, fin, when } from "./sat.js";
+import { smooth } from "./astro.js";
 
 // Width follows the at-a-station hydraulic geometry of rivers, width
 // proportional to discharge^0.26 (Leopold and Maddock, USGS Professional
@@ -50,14 +52,7 @@ const MAX_FLOW_MS = 12 * 3600000;
 const MAX_TEMPS_MS = 5 * 86400000;
 const SKEW_MS = 5 * 60000;
 
-const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
 const text = (x) => typeof x === "string" && x.length > 0 && x.length <= 80;
-
-function when(x) {
-  const ms = typeof x === "string" && x.length < 40 ? Date.parse(x) : NaN;
-  return ms > Date.UTC(2000, 0, 1) && ms < Date.UTC(2100, 0, 1) ? ms : NaN;
-}
 
 // validFlow: the snapshot's gauges checked, bad ones dropped, or null
 export function validFlow(raw, serverMs, fixture) {
@@ -108,10 +103,6 @@ export function iceCm(temps, elevM, depthM) {
   return h;
 }
 
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 const iceAmount = (cm) => smooth(SHOW_CM, FULL_CM, cm);
 
 // snow depth (mm) at a point from a validated snow field (snow.validSnow)

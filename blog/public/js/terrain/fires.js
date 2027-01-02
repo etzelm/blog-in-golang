@@ -8,6 +8,7 @@
 // drawn and the readout says nothing. Pure.
 
 import { toKm, ago } from "./wx.js";
+import { isObj, fin, when } from "./sat.js";
 
 // the terrain box the server cuts detections to
 export const BOX = { north: 44.45, south: 43.7, west: -122.4, east: -120.95 };
@@ -27,14 +28,6 @@ export const MAX_FIRES = 4000;
 // a detection older than this is not "active"
 export const WINDOW_MIN = 24 * 60;
 const SKEW_MS = 5 * 60000;
-
-const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
-
-function when(x) {
-  const ms = typeof x === "string" && x.length < 40 ? Date.parse(x) : NaN;
-  return ms > Date.UTC(2000, 0, 1) && ms < Date.UTC(2100, 0, 1) ? ms : NaN;
-}
 
 // validFires: the snapshot's fires field checked, or null. Each detection is
 // [lat, lon, scan km, track km, age minutes at asOf, nominal pixel m, fire

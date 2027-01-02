@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -347,6 +348,40 @@ func metricsAuth() gin.HandlerFunc {
 	}
 }
 
+// pageOnlyHeaders rule what a page may load, frame or use. On a script,
+// picture, font or data file they do nothing (no workers here), and the home
+// page would fetch them 60 times over, about 0.5 KiB each.
+var pageOnlyHeaders = []string{"Content-Security-Policy", "X-Frame-Options", "Permissions-Policy"}
+
+// notAPage tells files that a browser never shows as a page of their own: SVG,
+// HTML and anything else keep every header.
+func notAPage(path string) bool {
+	switch filepath.Ext(path) {
+	case ".js", ".css", ".bin", ".json", ".avif", ".webp", ".jpg", ".png", ".woff2":
+		return true
+	}
+	return false
+}
+
+// noLastModified drops the file date the file server sets, just before the
+// headers go out.
+type noLastModified struct{ gin.ResponseWriter }
+
+func (w noLastModified) WriteHeader(code int) {
+	w.Header().Del("Last-Modified")
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w noLastModified) Write(b []byte) (int, error) {
+	w.Header().Del("Last-Modified")
+	return w.ResponseWriter.Write(b)
+}
+
+func (w noLastModified) WriteString(s string) (int, error) {
+	w.Header().Del("Last-Modified")
+	return w.ResponseWriter.WriteString(s)
+}
+
 // staticCacheMiddleware adds optimized caching headers for static files with proper cache strategies
 func staticCacheMiddleware() gin.HandlerFunc {
 	staticPrefixes := []string{
@@ -361,21 +396,32 @@ func staticCacheMiddleware() gin.HandlerFunc {
 				// (view.TerrainImportMap) sends them under a prefix with the hash
 				// of all of them, served from the files themselves and kept only
 				// while the hash is current. Unversioned requests must revalidate.
+				immutable := true
 				if file, current, ok := view.HashedModule(c.Request.URL.Path); ok {
 					c.Request.URL.Path = file
-					if current {
-						c.Header("Cache-Control", "public, max-age=31536000, immutable")
-					} else {
-						c.Header("Cache-Control", "no-cache")
-					}
+					immutable = current
 				} else if strings.HasPrefix(c.Request.URL.Path, "/public/js/terrain/") && c.Query("v") == "" {
-					c.Header("Cache-Control", "no-cache")
-				} else {
-					c.Header("Cache-Control", "public, max-age=31536000, immutable")
+					immutable = false
 				}
-				c.Header("Vary", "Accept-Encoding")
+				if immutable {
+					c.Header("Cache-Control", "public, max-age=31536000, immutable")
+					// never asked again, so nothing to compare a date with
+					c.Writer = noLastModified{c.Writer}
+				} else {
+					c.Header("Cache-Control", "no-cache")
+				}
+				// the gzip middleware names Accept-Encoding itself when it compresses
+				if !strings.Contains(c.GetHeader("Accept-Encoding"), "gzip") {
+					c.Header("Vary", "Accept-Encoding")
+				}
 				// Add security headers for static assets
 				c.Header("X-Content-Type-Options", "nosniff")
+				if notAPage(c.Request.URL.Path) {
+					h := c.Writer.Header()
+					for _, k := range pageOnlyHeaders {
+						h.Del(k)
+					}
+				}
 				break
 			}
 		}

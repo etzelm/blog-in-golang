@@ -89,6 +89,27 @@ func squeeze(code string) string {
 	return strings.Join(lines, "\n")
 }
 
+// a float with a zero before or after its point, in a shader line
+var (
+	leadZero  = regexp.MustCompile(`([^\w.])0\.(\d)`)
+	trailZero = regexp.MustCompile(`(\d)\.0+([^\w.]|$)`)
+)
+
+// floats drops the zero in front of or behind a shader number's point (0.5 is
+// .5, 1.0 is 1.), which means the same in GLSL. It skips the same lines squeeze
+// does, and leaves exponents (1.0e3) and swizzles alone.
+func floats(code string) string {
+	lines := strings.Split(code, "\n")
+	for i := 1; i < len(lines); i++ {
+		l := lines[i]
+		if strings.HasPrefix(l, "#") || strings.Contains(l, "${") || strings.Contains(l, "`") || strings.Contains(l, "//") {
+			continue
+		}
+		lines[i] = leadZero.ReplaceAllString(trailZero.ReplaceAllString(l, "$1.$2"), "$1.$2")
+	}
+	return strings.Join(lines, "\n")
+}
+
 // strip returns src without comments and spare white space, its own names cut
 // short. Imports, exports and the text of strings stay, and of templates (the
 // shaders) all but comment lines, indents and the spaces around operators.
@@ -104,7 +125,7 @@ func strip(src string) (string, error) {
 	for {
 		next := shaderNote.ReplaceAllString(code, "\n")
 		if next == code {
-			return squeeze(shaderIndent.ReplaceAllString(code, "\n")), nil
+			return floats(squeeze(shaderIndent.ReplaceAllString(code, "\n"))), nil
 		}
 		code = next // notes on neighbouring lines share a line break
 	}
