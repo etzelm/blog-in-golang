@@ -103,6 +103,9 @@ export default defineConfig({
         // recorded weather states served by ?state= (CI has no network)
         WEATHER: "fixtures",
         PR_COUNT: String(PULL_COUNT),
+        // article picture copies taken as uploaded: the server cannot ask the
+        // files host, and the pages stub it (article-pictures.spec.js)
+        PICTURES_LIVE: "1",
       },
     },
     // Data outage (outage.spec.js): a fake DynamoDB endpoint with switchable
