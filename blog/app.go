@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -347,6 +348,21 @@ func metricsAuth() gin.HandlerFunc {
 	}
 }
 
+// pageOnlyHeaders rule what a page may load, frame or use. On a script,
+// picture, font or data file they do nothing (no workers here), and the home
+// page would fetch them 60 times over, about 0.5 KiB each.
+var pageOnlyHeaders = []string{"Content-Security-Policy", "X-Frame-Options", "Permissions-Policy"}
+
+// notAPage tells files that a browser never shows as a page of their own: SVG,
+// HTML and anything else keep every header.
+func notAPage(path string) bool {
+	switch filepath.Ext(path) {
+	case ".js", ".css", ".bin", ".json", ".avif", ".webp", ".jpg", ".png", ".woff2":
+		return true
+	}
+	return false
+}
+
 // staticCacheMiddleware adds optimized caching headers for static files with proper cache strategies
 func staticCacheMiddleware() gin.HandlerFunc {
 	staticPrefixes := []string{
@@ -376,6 +392,12 @@ func staticCacheMiddleware() gin.HandlerFunc {
 				c.Header("Vary", "Accept-Encoding")
 				// Add security headers for static assets
 				c.Header("X-Content-Type-Options", "nosniff")
+				if notAPage(c.Request.URL.Path) {
+					h := c.Writer.Header()
+					for _, k := range pageOnlyHeaders {
+						h.Del(k)
+					}
+				}
 				break
 			}
 		}
