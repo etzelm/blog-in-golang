@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import * as lib from "../../../blog/public/js/terrain/cloudsheet.js";
+import * as lib from "../../../blog/public/js/terrain/lowclouds.js";
+import { decodeClouds, HEIGHT_KM } from "../../../blog/public/js/terrain/cloudsheet.js";
 import { createFeed } from "../../../blog/public/js/terrain/cloudfeed.js";
 import { createRenderer, SHEET_CELLS } from "../../../blog/public/js/terrain/gl.js";
 import { source } from "../../../blog/public/js/terrain/shaders.js";
@@ -10,7 +11,7 @@ import { mockGL, called } from "./mockgl.js";
 import { trn } from "./data.js";
 import { gridBody, code } from "./cloudgrid.js";
 
-const { decodeClouds, sheetOf, sheeting, sheetSky, SHEET_KM, SHEET_N, HEIGHT_KM, MAX_CLOUD_MS } = lib;
+const { sheetOf, sheeting, sheetSky, SHEET_KM, SHEET_N, MAX_CLOUD_MS } = lib;
 const T = Date.parse("2026-12-28T22:46:00Z");
 const grid = (o) => decodeClouds(gridBody({ n: 32, ...o }));
 // a texel of the sheet over a point (km east, north)

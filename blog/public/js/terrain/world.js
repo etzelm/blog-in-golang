@@ -1959,7 +1959,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // the cloud grid: only where volumes are drawn, only for now
   if (wxOn && root.dataset.worldVolumes !== "0") st.feed = createFeed({ win, renderer, later, ground: hAt, url: root.dataset.worldCloudsSrc || "/api/clouds", now: wallNow, again: askClouds, before: () => soften(), onChange: () => { set("worldCloudVolumes", st.feed.state()); applyWx(); kick(); } });
   // the lowest tier: the same grid places its one sheet (no volumes, no ray march)
-  if (st.feed) st.flat = createFeed({ win, renderer, later, ground: hAt, url: root.dataset.worldCloudsSrc || "/api/clouds", now: wallNow, again: askClouds, flat: true, load: () => import("./cloudsheet.js").then((m) => [null, m]), onChange: () => { set("worldCloudSheet", st.flat.state()); applyWx(); kick(); } });
+  if (st.feed) st.flat = createFeed({ win, renderer, later, ground: hAt, url: root.dataset.worldCloudsSrc || "/api/clouds", now: wallNow, again: askClouds, flat: true, load: () => import("./lowclouds.js").then((m) => [null, m]), onChange: () => { set("worldCloudSheet", st.flat.state()); applyWx(); kick(); } });
   function applyWx() {
     try {
       showWx();

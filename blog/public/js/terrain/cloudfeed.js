@@ -3,7 +3,7 @@
 // are built in the background, a new scan fades in over the one before it, and
 // anything missing or old leaves the flat sheet of cloud (sat.js) as it was.
 // flat: for the lowest tier, which draws no volumes: only the grid's sheet
-// (cloudsheet.js), with no code for the volumes and no fade between scans.
+// (lowclouds.js), with no code for the volumes and no fade between scans.
 
 import { same } from "./anim.js";
 

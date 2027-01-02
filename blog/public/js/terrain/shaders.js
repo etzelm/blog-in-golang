@@ -710,7 +710,7 @@ void main() {
 // cloud deck: one sheet at the reported cloud base (real km above sea level,
 // exaggerated like the terrain), over the radar box. Its share of the sky
 // follows the measured cover; its texture is procedural. On the lowest tier
-// the cloud grid (cloudsheet.js) gives each place its own base and top (G, B
+// the cloud grid (lowclouds.js) gives each place its own base and top (G, B
 // in steps of 0.125 km): the sheet lies at the base seen from below and goes
 // over to the top as the eye rises past it. Where it would stand up steeply (a
 // lower layer ending under an upper one) it is not drawn: a flat sheet cannot
