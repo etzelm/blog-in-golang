@@ -11,7 +11,7 @@ const MIN = 60000;
 // airport reports come every 20 to 60 minutes, the gauges send hourly, the
 // snow model runs once a day
 export const OLD_MS = { obs: 75 * MIN, flow: 3 * 60 * MIN, snow: 50 * 60 * MIN };
-export const FT = 1 / 0.3048;
+const FT = 1 / 0.3048;
 const STEP_M = 50;
 // a snow line under this lies in Bend itself (1,100 m)
 const BEND_M = 1150;
