@@ -36,7 +36,7 @@ test.describe("article pictures", () => {
     // the Amazon EMR slides fill their frame at 2 to 1
     await page.goto("/article/4");
     const slide = await page.locator("#article-body .slider__slide picture > img").first().boundingBox();
-    const frame = await page.locator("#article-body .slider__slides").boundingBox();
+    const frame = await page.locator("#article-body .slider__slides").first().boundingBox();
     expect(Math.abs(slide.width - (frame.width - 2))).toBeLessThanOrEqual(1);
     expect(Math.abs(slide.height - slide.width / 2)).toBeLessThanOrEqual(1);
     // the React post's screenshots fill the column, with their border
