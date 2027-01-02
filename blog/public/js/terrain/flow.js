@@ -10,10 +10,10 @@ import { rainShadow, CREST_LON } from "./snow.js";
 // proportional to discharge^0.26 (Leopold and Maddock, USGS Professional
 // Paper 252, 1953), taken against the month's median flow and bounded so a
 // line stays a line.
-export const WIDTH_EXP = 0.26;
-export const WIDTH_RANGE = [0.6, 1.6];
+const WIDTH_EXP = 0.26;
+const WIDTH_RANGE = [0.6, 1.6];
 // brightness at percentile 0 and 100 (a look, not a measured quantity)
-export const BRIGHT = 0.25;
+const BRIGHT = 0.25;
 
 // Ice. Growth is Stefan's equation, h = A * sqrt(freezing degree days), with
 // A in the range USACE EM 1110-2-1612 (Ice Engineering) tables for an
@@ -26,17 +26,17 @@ export const MELT_CM = 0.5;
 // assumption): ONSET[0] + ONSET[1] * log10(hectares)
 export const ONSET = [30, 30];
 export const MAX_ICE_CM = 100;
-export const LAPSE_PER_KM = 6.5;
+const LAPSE_PER_KM = 6.5;
 // ice starts to show at SHOW_CM and covers fully at FULL_CM; "frozen" is at
 // least FROZEN_CM
-export const SHOW_CM = 0.5;
-export const FULL_CM = 8;
-export const FROZEN_CM = 2;
+const SHOW_CM = 0.5;
+const FULL_CM = 8;
+const FROZEN_CM = 2;
 // snow lies on the ice from this model depth (as snow.THRESHOLD_MM)
-export const SNOW_MM = 25;
+const SNOW_MM = 25;
 // with more days than this share missing there is no estimate
-export const MAX_GAPS = 0.15;
-export const MAX_GAUGES = 64;
+const MAX_GAPS = 0.15;
+const MAX_GAUGES = 64;
 
 const MAX_FLOW_MS = 12 * 3600000;
 const MAX_TEMPS_MS = 5 * 86400000;

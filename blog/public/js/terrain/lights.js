@@ -55,7 +55,7 @@ export function hash(a, b) {
 // single farms, which would speckle the open country
 export const LAMP_MIN = 1.5;
 // one point for this much radiance in a cell
-export const RAD_PER_LAMP = 0.8;
+const RAD_PER_LAMP = 0.8;
 
 // lampPoints: the ground lights as points [x, height km, z, brightness, warmth],
 // z = -north. height(x, n) gives metres, or null outside the terrain (no
@@ -170,7 +170,7 @@ export function glowProfile(sources, x, n, out = new Float32Array(AZIMUTHS)) {
 
 // the glow against height (s = sine of the altitude), 1 at 45 degrees: it
 // gathers toward the horizon
-export const SHAPE = { floor: 0.2, power: 1.5 };
+const SHAPE = { floor: 0.2, power: 1.5 };
 export const elevationShape = (s) => Math.pow((Math.SQRT1_2 + SHAPE.floor) / (Math.max(0, s) + SHAPE.floor), SHAPE.power);
 
 // naked-eye limiting magnitude for a sky of sqm mag/arcsec2 (B. E. Schaefer,
