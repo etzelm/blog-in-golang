@@ -2,6 +2,8 @@
 // and keeps the one shown: the code and the shaders come with the first grid and
 // are built in the background, a new scan fades in over the one before it, and
 // anything missing or old leaves the flat sheet of cloud (sat.js) as it was.
+// flat: for the lowest tier, which draws no volumes: only the grid's sheet
+// (lowclouds.js), with no code for the volumes and no fade between scans.
 
 import { same } from "./anim.js";
 
@@ -14,12 +16,12 @@ export const AGAIN_MS = 20000;
 // between: at once it was a long task of 15 to 40 ms, and more on a slow device
 export const SLICE_MS = 6;
 
-export function createFeed({ win, renderer, later, now, before, onChange, again, url, ground, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
+export function createFeed({ win, renderer, later, now, before, onChange, again, url, ground, flat = false, load = () => Promise.all([import("./cloudgl.js"), import("./clouds.js")]) }) {
   const s = { state: "off", cur: null, next: null, since: 0, busy: null, lib: null, retried: false, litIn: [], lit: null };
   // now is the page's clock; again asks once more, if the page still wants clouds
   const old = (d, ms) => Math.abs(ms - d.time) > s.lib.MAX_CLOUD_MS;
   const drop = () => {
-    if (s.cur) renderer.setVolumes(null);
+    if (s.cur && !flat) renderer.setVolumes(null);
     s.cur = s.next = null;
   };
   const say = (state) => {
@@ -60,9 +62,11 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     const [gl, lib] = await load();
     // stopped meanwhile: nothing is built for a scene that is gone
     if (signal.aborted) return;
-    renderer.addVolumes(gl);
-    await built();
-    renderer.checkVolumes(gl.CLOUD_PROGRAMS);
+    if (!flat) {
+      renderer.addVolumes(gl);
+      await built();
+      renderer.checkVolumes(gl.CLOUD_PROGRAMS);
+    }
     s.lib = lib;
   }
 
@@ -85,8 +89,8 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
       try {
         if (!s.lib) await code(ac.signal);
         const d = ac.signal.aborted ? null : await slices(s.lib.decodingClouds(body, ground), ac.signal);
-        // how far each cell is from cloud, once per grid (cloudgl.js)
-        if (fresh(d)) d.near = await slices(s.lib.nearing(d), ac.signal);
+        // how far each cell is from cloud, once per grid (cloudgl.js), or the sheet
+        if (fresh(d)) d[flat ? "sheet" : "near"] = await slices(flat ? s.lib.sheeting(d) : s.lib.nearing(d), ac.signal);
         if (!ac.signal.aborted) show(d);
       } catch (e) {
         // this device cannot draw them: not tried again on this page
@@ -110,6 +114,10 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     // until it is old itself
     if (!fresh(d)) return;
     s.retried = false;
+    if (flat) {
+      s.cur = d;
+      return say("live");
+    }
     if (s.next) s.cur = s.next;
     const first = !s.cur;
     // the first grid takes the flat sheet's place
@@ -171,7 +179,16 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
   }
 
   // where the camera would have to go to see the ground (underClouds in shots.js)
-  const sky = () => s.lib.skyFor(s.next || s.cur);
+  const sky = () => (flat ? s.lib.sheetSky(s.cur.sheet) : s.lib.skyFor(s.next || s.cur));
+
+  // the sheet to draw (flat), until it is old
+  function sheet(ms) {
+    if (s.cur && old(s.cur, ms)) {
+      drop();
+      s.state = "old";
+    }
+    return s.cur && s.cur.sheet;
+  }
 
   function stop() {
     // a reason of its own: the browser's keeps the call stack, and with it the
@@ -181,5 +198,5 @@ export function createFeed({ win, renderer, later, now, before, onChange, again,
     drop();
     s.state = "off";
   }
-  return { ask, cover, frame, hides, line, sky, stop, state: () => s.state };
+  return { ask, cover, frame, hides, line, sheet, sky, stop, state: () => s.state };
 }

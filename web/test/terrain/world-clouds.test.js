@@ -154,15 +154,16 @@ describe("clouds as volumes in the world", () => {
     t.w.stop("test");
   });
   it("asks for the grid at once when the quality comes up", async () => {
+    // the lowest tier asks once, for its sheet (world-low-sheet.test.js)
     const t = await boot({ tier: 1 });
-    expect(t.asked).toHaveLength(0);
+    expect(t.asked).toHaveLength(1);
     t.w.state.setTier(3, "test");
     await vi.waitFor(async () => { await t.go(1); expect(t.root.dataset.worldCloudVolumes).toBe("live"); });
-    expect(t.asked).toHaveLength(1);
+    expect(t.asked).toHaveLength(2);
     // and not again for a change that keeps the clouds
     t.w.state.setTier(2, "test");
     await t.go(1);
-    expect(t.asked).toHaveLength(1);
+    expect(t.asked).toHaveLength(2);
     t.w.stop("test");
   });
   it("in a valley's fog the readout has the sheet's words, as the volumes are not drawn", async () => {
@@ -175,9 +176,11 @@ describe("clouds as volumes in the world", () => {
     t.w.stop("test");
   });
   it("keeps the sheet where volumes are too much, switched off or not to be had", async () => {
+    // the lowest tier asks for the grid only for its sheet (world-low-sheet.test.js)
     for (const o of [{ tier: 1 }, { extra: ' data-world-volumes="0"' }]) {
       const t = await boot(o);
-      expect(t.asked).toHaveLength(0);
+      expect(t.asked).toHaveLength(o.tier ? 1 : 0);
+      expect(t.root.dataset.worldCloudVolumes).toBeUndefined();
       expect(shaded(t)).toBe(0);
     }
     // a page that is heavy already: three stills loaded on the way
