@@ -14,6 +14,7 @@ escalation.
 | BlogMemoryHigh | [resources.md](resources.md) |
 | BlogLogsDropped | [logs-dropped.md](logs-dropped.md) |
 | BlogDemoWritesRefused | [demo-writes.md](demo-writes.md) |
+| BlogWeatherStale, BlogWeatherSourcesFailing | [weather.md](weather.md) |
 
 Useful everywhere:
 

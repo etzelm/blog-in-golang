@@ -225,3 +225,80 @@ tests:
             exp_annotations:
               summary: "Many refused listing writes or photo uploads on the home demo: someone may be probing it (prod)"
               runbook: docs/reliability/runbooks/demo-writes.md
+
+  # Weather freshness. prod: both stations over an hour old while builds keep
+  # looking them up (past MaxStale the lookups count as "unavailable"): fires
+  # after 30 minutes. gcp: one dead station, the other fresh: silent (min).
+  # dev: an old value left on the gauge by the last visitor of the evening,
+  # no lookup since: silent.
+  - interval: 1m
+    input_series:
+      - series: 'blog_upstream_data_age_seconds{job="blog",env="prod",source="nws-obs",key="KBDN"}'
+        values: '7100x60'
+      - series: 'blog_upstream_data_age_seconds{job="blog",env="prod",source="nws-obs",key="KRDM"}'
+        values: '7150x60'
+      - series: 'blog_upstream_cache_total{job="blog",env="prod",source="nws-obs",outcome="unavailable"}'
+        values: '0+1x60'
+      - series: 'blog_upstream_data_age_seconds{job="blog-gcp",env="gcp",source="nws-obs",key="KBDN"}'
+        values: '90000x60'
+      - series: 'blog_upstream_data_age_seconds{job="blog-gcp",env="gcp",source="nws-obs",key="KRDM"}'
+        values: '120x60'
+      - series: 'blog_upstream_cache_total{job="blog-gcp",env="gcp",source="nws-obs",outcome="fresh"}'
+        values: '0+2x60'
+      - series: 'blog_upstream_data_age_seconds{job="blog",env="dev",source="nws-obs",key="KBDN"}'
+        values: '5000x60'
+      - series: 'blog_upstream_cache_total{job="blog",env="dev",source="nws-obs",outcome="stale"}'
+        values: '12x60'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: BlogWeatherStale
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: BlogWeatherStale
+        exp_alerts:
+          - exp_labels:
+              env: prod
+              severity: ticket
+            exp_annotations:
+              summary: "Weather on the page is over an hour old and does not refresh (prod)"
+              runbook: docs/reliability/runbooks/weather.md
+
+  # Weather sources. prod: three sources fail (one refused by its open
+  # breaker), none answers: fires after 15 minutes. gcp: three fail but the
+  # grid still answers: silent. dev: two weather sources and the PR count
+  # fail: the PR count is not weather, so only two: silent.
+  - interval: 1m
+    input_series:
+      - series: 'blog_upstream_calls_total{job="blog",env="prod",source="nws-obs",result="error"}'
+        values: '0+1x40'
+      - series: 'blog_upstream_calls_total{job="blog",env="prod",source="mrms-list",result="error"}'
+        values: '0+1x40'
+      - series: 'blog_upstream_calls_total{job="blog",env="prod",source="goes-l2-list",result="breaker"}'
+        values: '0+2x40'
+      - series: 'blog_upstream_calls_total{job="blog-gcp",env="gcp",source="nws-obs",result="error"}'
+        values: '0+1x40'
+      - series: 'blog_upstream_calls_total{job="blog-gcp",env="gcp",source="mrms-list",result="error"}'
+        values: '0+1x40'
+      - series: 'blog_upstream_calls_total{job="blog-gcp",env="gcp",source="snotel",result="invalid"}'
+        values: '0+1x40'
+      - series: 'blog_upstream_calls_total{job="blog-gcp",env="gcp",source="nws-grid",result="not_modified"}'
+        values: '0+1x40'
+      - series: 'blog_upstream_calls_total{job="blog",env="dev",source="nws-obs",result="error"}'
+        values: '0+1x40'
+      - series: 'blog_upstream_calls_total{job="blog",env="dev",source="mrms-list",result="backoff"}'
+        values: '0+1x40'
+      - series: 'blog_upstream_calls_total{job="blog",env="dev",source="github-pulls",result="error"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: BlogWeatherSourcesFailing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: BlogWeatherSourcesFailing
+        exp_alerts:
+          - exp_labels:
+              env: prod
+              severity: ticket
+            exp_annotations:
+              summary: "Every weather source fails: the page shows old weather or none (prod)"
+              runbook: docs/reliability/runbooks/weather.md
