@@ -2,12 +2,19 @@
 // the width they are drawn (GET /realtor/photo). Other addresses, like the
 // test data's, are used as they are.
 const STORED = 'https://files.mitchelletzel.com/media/';
+// A visitor gets this stand-in for a stored photo whose address names its
+// owner; the server sends the photo behind it.
+const STAND_IN = '/realtor/photo?id=';
 export const PHOTO_WIDTHS = [480, 800, 1200];
 
-export const isStored = (src) => typeof src === 'string' && src.startsWith(STORED);
+const isStandIn = (src) => typeof src === 'string' && src.startsWith(STAND_IN);
 
-export const photoAt = (src, width) =>
-  isStored(src) ? `/realtor/photo?w=${width}&src=${encodeURIComponent(src)}` : src;
+export const isStored = (src) => isStandIn(src) || (typeof src === 'string' && src.startsWith(STORED));
+
+export const photoAt = (src, width) => {
+  if (isStandIn(src)) return `${src}&w=${width}`;
+  return isStored(src) ? `/realtor/photo?w=${width}&src=${encodeURIComponent(src)}` : src;
+};
 
 // srcSet for an <img>, or undefined when the photo is not a stored one.
 export const photoSrcSet = (src) =>

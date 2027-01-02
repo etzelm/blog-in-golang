@@ -4,26 +4,38 @@ import { ListingsLoading, LoadFailed } from "./States";
 
 const MyListings = (props) => {
   const [cards, setCards] = React.useState([]);
-  // loading, ready or failed
+  // loading, ready, signin (the server did not take the sign-in) or failed
   const [status, setStatus] = React.useState('loading');
 
+  // The server picks the signed-in user's listings from the Google token;
+  // public reads carry no owner.
   const fetchMyListings = useCallback(async () => {
     if (props.loggedIn && props.user) {
+      // a session saved before sign-in kept its token has none to send
+      if (!props.idToken) {
+        setStatus('signin');
+        return;
+      }
       setStatus('loading');
       try {
-        const response = await fetch('/listings');
+        const response = await fetch('/listings/mine', {
+          headers: { Authorization: `Bearer ${props.idToken}` },
+        });
+        if (response.status === 401) {
+          setCards([]);
+          setStatus('signin');
+          return;
+        }
         if (response.ok === false) throw new Error(`Failed to fetch listings: ${response.status}`);
         const data = await response.json();
-
-        const myListings = data.filter(card => card.User === props.user);
-        setCards(myListings);
+        setCards(Array.isArray(data) ? data : []);
         setStatus('ready');
       } catch (error) {
         console.error('Error fetching listings:', error);
         setStatus('failed');
       }
     }
-  }, [props.loggedIn, props.user]);
+  }, [props.loggedIn, props.user, props.idToken]);
 
   useEffect(() => {
     fetchMyListings();
@@ -34,6 +46,15 @@ const MyListings = (props) => {
       <div className="page page-center">
         <h1 className="h3">Please sign in above to see your listed properties.</h1>
         <p>Use the Sign in button at the top (in the menu on a phone) to edit or take down the homes you listed.</p>
+      </div>
+    );
+  }
+
+  if (status === 'signin') {
+    return (
+      <div className="page page-center">
+        <h1 className="h3">Please sign in again to see your listed properties.</h1>
+        <p>Your sign-in has run out. Sign out and sign in again at the top (in the menu on a phone).</p>
       </div>
     );
   }

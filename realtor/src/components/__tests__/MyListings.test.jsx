@@ -44,7 +44,7 @@ it('renders user listings when logged in with fetched data', async () => {
       City: 'Bend',
       State: 'OR',
       ZipCode: '97701',
-      User: userEmail,
+      mine: true,
       deleted: 'false',
     },
   ];
@@ -57,12 +57,13 @@ it('renders user listings when logged in with fetched data', async () => {
 
   render(
     <MemoryRouter>
-      <MyListings loggedIn={true} user={userEmail} />
+      <MyListings loggedIn={true} user={userEmail} idToken="tok-read" />
     </MemoryRouter>
   );
 
   await waitFor(() => {
-    expect(fetchMock).toHaveBeenCalledWith('/listings');
+    // the server picks the caller's listings from the token
+    expect(fetchMock).toHaveBeenCalledWith('/listings/mine', { headers: { Authorization: 'Bearer tok-read' } });
     expect(screen.getByTestId('tile-deck')).toBeInTheDocument();
     expect(screen.getByTestId('tile-1234567890')).toBeInTheDocument();
   });

@@ -138,7 +138,12 @@ const MyListing = ({ loggedIn, user, idToken }) => {
     const fetchListing = async () => {
       log('fetchListing started', { instanceId, listingId });
       try {
-        const response = await fetch(`/listing/${listingId}`, { signal: abortController.signal });
+        // With the token the server says whether the listing is this user's
+        // ("mine") and sends its real photo addresses, which a save keeps.
+        const response = await fetch(`/listing/${listingId}`, {
+          signal: abortController.signal,
+          ...(idToken ? { headers: { Authorization: `Bearer ${idToken}` } } : {}),
+        });
         log('fetchListing response', { instanceId, listingId, status: response.status, ok: response.ok });
         if (!response.ok) throw new Error(`Failed to fetch listing: ${response.status}`);
         const data = await response.json();
@@ -203,7 +208,7 @@ const MyListing = ({ loggedIn, user, idToken }) => {
       log('Fetch effect cleanup', { instanceId });
       abortController.abort();
     };
-  }, [location, instanceId, safeSetState]);
+  }, [location, instanceId, safeSetState, idToken]);
 
   // Log mount/unmount and prop changes
   useEffect(() => {
@@ -451,6 +456,15 @@ const MyListing = ({ loggedIn, user, idToken }) => {
       <div className="page page-center">
         <h1 className="h3">Please sign in above to list your property.</h1>
         <p>Use the Sign in button at the top (in the menu on a phone). Only you can change the listings you add.</p>
+      </div>
+    );
+  }
+
+  if (state.card?.mine === false) {
+    return (
+      <div className="page page-center">
+        <h1 className="h3">You can only edit your own listings.</h1>
+        <p>If this one is yours, your sign-in may have run out: sign out and sign in again. <a href="/realtor/my-listings">See your listings</a></p>
       </div>
     );
   }

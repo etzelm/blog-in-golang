@@ -235,10 +235,11 @@ describe('MyListings', () => {
     render(<MemoryRouter><MyListings loggedIn user="me@example.com" idToken="t" /></MemoryRouter>);
     expect(screen.getByText('Loading the listings…')).toBeInTheDocument();
     expect(screen.queryByText(/no properties listed/)).not.toBeInTheDocument();
-    answer({ ok: true, json: () => Promise.resolve([home(), home({ MLS: 'x', User: 'other@example.com' })]) });
+    // the server answers the caller's listings only; the page shows what it gets
+    expect(fetchMock).toHaveBeenCalledWith('/listings/mine', { headers: { Authorization: 'Bearer t' } });
+    answer({ ok: true, json: () => Promise.resolve([home({ mine: true })]) });
     expect(await screen.findByTestId('tile-1234567890')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Your listings' })).toBeInTheDocument();
-    expect(screen.queryByTestId('tile-x')).not.toBeInTheDocument();
   });
 
   it('says when the owner\u2019s homes fail to load and tries again', async () => {
