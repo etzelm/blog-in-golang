@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { open, at, caption, factList, midnight, EASE_MS, VIEWS } from "../../../blog/public/js/terrain/moments.js";
 import { precipTexture, validSnapshot } from "../../../blog/public/js/terrain/wx.js";
+import { validSmoke } from "../../../blog/public/js/terrain/smoke.js";
 
 const utc = (s) => Date.parse(s + "Z");
 const MIN = 60000, HOUR = 60 * MIN;
@@ -365,6 +366,22 @@ describe("the snapshot of a moment", () => {
     expect(precipTexture({ radar: radar(day({ localPrecip: rain })), localPrecip: rain }).px.some((v, i) => i % 4 === 0 && v > 0)).toBe(true);
     expect([radar(day({})), radar(day(deck(1600, 0)))]).toEqual([undefined, undefined]);
     expect(radar(day(deck(1600), { fires: { rows: [] } }))).toBeTruthy();
+  });
+
+  it("keeps the last smoke map through the hours no satellite image maps it", () => {
+    const hms = (density, time) => ({ source: "hms", density, bend: density, coverage: 1, time });
+    const day = { ...FIRES, frames: [
+      { v: 1, now: "2024-09-10T00:00:00Z", smoke: hms("medium", "2024-09-10T00:00:00Z") },
+      { v: 1, now: "2024-09-10T02:00:00Z" },
+      { v: 1, now: "2024-09-10T13:00:00Z", smoke: hms("heavy", "2024-09-10T13:00:00Z") },
+      { v: 1, now: "2024-09-10T16:00:00Z" },
+    ] };
+    const s = (t) => at(day, utc(t)).raw.smoke;
+    expect(s("2024-09-10T12:59:00")).toEqual(hms("medium", "2024-09-10T00:00:00Z"));
+    expect(s("2024-09-10T18:00:00").density).toBe("heavy");
+    expect(validSmoke(s("2024-09-10T12:59:00"), utc("2024-09-10T12:59:00"), true).density).toBe("medium");
+    // nothing is made up before the first map
+    expect(at({ ...day, frames: day.frames.slice(1) }, utc("2024-09-10T03:00:00")).raw.smoke).toBeUndefined();
   });
 
   it("carries the day's snow, and does not change the day it was read from", () => {

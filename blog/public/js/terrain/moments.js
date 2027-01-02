@@ -50,12 +50,17 @@ const NO_RADAR = { rows: 75, cols: 145, step: 0.01, north: 44.45, west: -122.4, 
 
 // the snapshot of a recorded day at a moment: the last frame up to then, the
 // fires a satellite had marked in the 24 hours before, the day's snow. key says
-// when it differs from another moment's
+// when it differs from another moment's. Smoke is mapped from daylight images
+// only, and the air stays as thick between two maps: the last one holds
 export function at(day, ms) {
   let f = null;
+  let smoke = null;
   let i = -1;
-  while (i + 1 < day.frames.length && Date.parse(day.frames[i + 1].now) <= ms) f = day.frames[++i];
-  const raw = { v: 1, ...f, now: new Date(ms).toISOString() };
+  while (i + 1 < day.frames.length && Date.parse(day.frames[i + 1].now) <= ms) {
+    f = day.frames[++i];
+    if (f.smoke) smoke = f.smoke;
+  }
+  const raw = { v: 1, ...(smoke && { smoke }), ...f, now: new Date(ms).toISOString() };
   if (day.snow) raw.snow = day.snow;
   if (raw.localPrecip || (raw.clouds && raw.clouds.cover > 0)) raw.radar = { ...NO_RADAR, time: raw.now };
   let n = 0;
