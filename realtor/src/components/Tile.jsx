@@ -113,7 +113,7 @@ export default class Tile extends React.Component {
       <a style={linkStyle} href={"/realtor/listing?MLS=" + this.props.card['MLS']} data-testid={`tile-${this.props.card['MLS']}`}>
         <Card>
           {this.state.imageError ? (
-            <div style={{...imgStyle, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8f9fa', color: '#6c757d'}}>
+            <div style={{...imgStyle, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8f9fa', color: '#565e64'}}>
               Image failed to load
             </div>
           ) : (

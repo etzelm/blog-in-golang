@@ -486,7 +486,7 @@ const MyListing = ({ loggedIn, user, idToken }) => {
         <br />
         <br />
         <br />
-        <h3 style={h3Style}>Please sign in above to list your property.</h3>
+        <h1 className="h3" style={h3Style}>Please sign in above to list your property.</h1>
         <br />
         <br />
         <h3 style={h3Style}>Thank you.</h3>
@@ -521,7 +521,7 @@ const MyListing = ({ loggedIn, user, idToken }) => {
         <br />
         <br />
         <Card style={cardStyle}>
-          <h3 style={h3Style}>{!state.card ? 'List your property with us.' : 'Edit your listing'}</h3>
+          <h1 className="h3" style={h3Style}>{!state.card ? 'List your property with us.' : 'Edit your listing'}</h1>
           <br />
           <br />
           <p style={{ whiteSpace: 'pre-wrap' }}>{carouselContent}</p>
