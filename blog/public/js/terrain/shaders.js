@@ -276,6 +276,66 @@ float satAt(vec2 xn) {
   return texture2D(uSat, vec2(uv.x, 1.0 - uv.y)).r;
 }`;
 
+// Relief finer than the 10 m maps, made up (tier 3 only): the eye comes close
+// enough to slopes that the 25 m picture and the 10 m slopes go soft. Steep
+// ground gets ribs and gullies down the fall line (90 and 30 m apart, and
+// wandering a little as gullies do; rock is lighter on the ribs and sheds its
+// snow there), dark bare ground (lava, cinders) gets hummocks 30 m across, and
+// forest too far for its trees to be drawn gets crowns with gaps between them. The noise is fixed to the ground, so it is the same on every visit
+// and never repeats. Each scale goes before it is finer than a few pixels (px,
+// km), so it adds nothing that shimmers and costs nothing far away.
+// micro returns the slope to add (east, north) and the factor for the colour;
+// gRib is what the ribs take off the snow's ragged edge (ragged), so rock on
+// a rib sheds its snow. Needs NOISE.
+const MICRO = `
+uniform float uMicro;
+float gRib = 0.0;
+vec3 vnoiseD(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  float a = vhash(i), b = vhash(i + vec2(1.0, 0.0)), c = vhash(i + vec2(0.0, 1.0)), k = a - b - c + vhash(i + 1.0);
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, 6.0 * f * (1.0 - f) * vec2(b - a + k * u.y, c - a + k * u.x));
+}
+vec3 rib(vec2 xn, float j, float f, float m) {
+  float t = mod(j, 4.0) * 0.7854;
+  vec2 ax = vec2(cos(t), sin(t)), pr = vec2(-ax.y, ax.x);
+  vec3 v = vnoiseD(vec2(dot(xn, pr) * f + m, dot(xn, ax) * 0.4 * f));
+  float c = 2.0 * v.x - 1.0;
+  return vec3(1.0 - c * c, -4.0 * c * f * (pr * v.y + ax * 0.4 * v.z));
+}
+vec3 ribs(vec2 xn, vec3 n, float f) {
+  float s = mod(atan(n.z, -n.x), 3.1416) / 0.7854;
+  float w = smoothstep(0.35, 0.65, fract(s)), m = vnoise(xn * f * 0.3 + 5.0) * 1.2;
+  vec3 r = rib(xn, floor(s), f, m);
+  if (w > 0.0) r = mix(r, rib(xn, floor(s) + 1.0, f, m), w);
+  return r;
+}
+vec3 micro(vec2 xn, vec3 n, float px, float canopy, float lum) {
+  if (uMicro < 0.5 || px > 0.03) return vec3(0.0, 0.0, 1.0);
+  float f1 = 1.0 - smoothstep(0.015, 0.03, px), f2 = 1.0 - smoothstep(0.005, 0.01, px), f3 = 1.0 - smoothstep(0.0013, 0.0027, px);
+  float kr = smoothstep(0.08, 0.3, 1.0 - n.y) * (1.0 - 0.7 * canopy);
+  float bare = (1.0 - gCrown) * (1.0 - smoothstep(0.1, 0.18, lum));
+  float ridge = 0.0;
+  vec2 g = vec2(0.0);
+  if (kr > 0.01) {
+    vec3 a = ribs(xn, n, 11.0) * f1;
+    ridge = (a.x - 0.8 * f1) * 0.6;
+    g = a.yz * 0.0045;
+    if (f2 > 0.0) {
+      a = ribs(xn, n, 33.0) * f2;
+      ridge += (a.x - 0.8 * f2) * 0.4;
+      g += a.yz * 0.0022;
+    }
+    g *= kr;
+  }
+  if (f2 > 0.0 && bare > 0.01) g += vnoiseD(xn * 33.0 + 71.0).yz * 0.0025 * bare * f2;
+  gRib = kr * ridge;
+  float c = 1.0 + 0.3 * kr * ridge;
+  // a forest too far for its trees to be drawn: clumps 25 m across, and crowns
+  // with dark gaps between them 8 m across, light or not
+  if (canopy > 0.05 && f2 > 0.0) c *= 1.0 + 0.35 * canopy * ((vnoise(xn * 40.0 + 13.0) - 0.5) * 0.5 * f2 + (smoothstep(0.3, 0.7, vnoise(xn * 120.0 + 3.0)) - 0.5) * f3);
+  return vec3(g * uExag, c);
+}`;
+
 // no depth under this (mm) shows, by the largest the noise can make it: 15 / 1.68
 export const DEPTH_MM = 8.5;
 // snow on the ground (snow.js): mode 0 the fixed line at uSnowKm, 1 the
@@ -299,7 +359,7 @@ float ragged(vec2 xn) {
   float r = (vnoise(xn * 5.0 + 2.7) - 0.5) * 0.5 * (1.0 - smoothstep(0.06, 0.2, gPx));
   if (gPx < 0.05) r += (vnoise(xn * 17.0 + 8.1) - 0.5) * 0.34 * (1.0 - smoothstep(0.018, 0.05, gPx));
   if (gPx < 0.014) r += (vnoise(xn * 61.0) - 0.5) * 0.26 * (1.0 - smoothstep(0.005, 0.014, gPx));
-  return r;
+  return r - gRib;
 }
 // steep rock sheds its snow, in ribs and gullies, however much has fallen
 float bareRock(float r, float slope) { return 0.9 * smoothstep(0.36, 0.56, slope - 0.3 * r); }
@@ -515,8 +575,11 @@ uniform vec3 uEye;
 uniform float uTreePx;
 uniform float uStand;
 float gCanopy = -1.0;
+// the crowns' share of the ground by the land cover, drawn trees or not
+float gCrown = 0.0;
 float gLook = 1.0;
 float hAt(vec2 xn) { return uHasCore > 0.5 && inC(xn, 1.0) ? hC(xn) : hW(xn); }
+${MICRO}
 ${SNOW}
 ${FIRE}
 void main() {
@@ -564,16 +627,21 @@ void main() {
     alb = mix(land.rgb, mix(gWhole, crowns, more), far);
     alb *= mix(vec3(1.0), vec3(${EXPOSE.join(", ")}), smoothstep(${DIM[0]}, ${DIM[1]}, dot(alb, vec3(0.3, 0.6, 0.1))));
     gCanopy = land.a * mix(1.0, far, gFineLand);
+    gCrown = land.a;
   }
   if (uFireOn > 0.5) alb = burnt(alb, xn);
   // what a pixel covers: narrow across the view, long away from it
   vec2 dx = dFdx(xn), dy = dFdy(xn);
   vec2 across = vec2(length(dx), length(dy));
   gPx = max(min(across.x, across.y), max(across.x, across.y) / 3.0);
+  vec3 mi = micro(xn, n, gPx, max(gCanopy, 0.0), dot(alb, vec3(0.3, 0.6, 0.1)));
+  alb *= mi.z;
   float sn = snowCover(xn, h, slope, n);
   // the ground's own tone, where the snow leaves any of it to see
   if (uLandOn > 0.5 && sn < 0.97) alb *= landTone(xn, dx, dy);
   alb = mix(alb, snow, clamp(sn, 0.0, 1.0));
+  // snow lies smoother than the ground under it
+  n = normalize(n + vec3(-mi.x, 0.0, mi.y) * (1.0 - 0.6 * clamp(sn, 0.0, 1.0)));
   if (sn > 0.05) {
     vec2 g = drifts(xn) * sn;
     n = normalize(n + vec3(-g.x, 0.0, g.y));
