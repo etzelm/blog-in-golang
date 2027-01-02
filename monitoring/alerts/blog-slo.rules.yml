@@ -243,3 +243,42 @@ groups:
         annotations:
           summary: "Many refused listing writes or photo uploads on the home demo: someone may be probing it ({{ $labels.env }})"
           runbook: docs/reliability/runbooks/demo-writes.md
+
+  # Weather freshness SLO (docs/reliability/SLO.md). Nothing polls upstream:
+  # the data age gauge is set only when a snapshot build looks the data up,
+  # and keeps its last value when nobody visits. Both alerts therefore need
+  # lookups in their window, so a quiet night after one old answer is silent.
+  - name: blog-weather-alerts
+    rules:
+      # The newest station observation is over an hour old while visitors keep
+      # asking. min over the station keys: one dead station is not an outage.
+      # Past MaxStale (2 h) the lookup counts as "unavailable" and leaves the
+      # gauge alone, which is why the guard counts every cache outcome.
+      - alert: BlogWeatherStale
+        expr: |
+          min by (env) (blog_upstream_data_age_seconds{job=~"blog|blog-gcp",source="nws-obs"}) > 3600
+          and on (env)
+          sum by (env) (increase(blog_upstream_cache_total{job=~"blog|blog-gcp",source="nws-obs"}[10m])) > 0
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Weather on the page is over an hour old and does not refresh ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/weather.md
+      # Every weather source asked in the last 30 minutes failed, at least
+      # three of them, and none answered. Refusals by the backoff or the open
+      # breaker count as failures (the breaker stays open 30 minutes, so
+      # errors alone would stop inside the window). The PR count is not weather.
+      - alert: BlogWeatherSourcesFailing
+        expr: |
+          count by (env) (
+            sum by (env, source) (increase(blog_upstream_calls_total{job=~"blog|blog-gcp",source!="github-pulls",result=~"error|invalid|backoff|breaker"}[30m])) > 0
+          ) >= 3
+          unless on (env)
+          sum by (env) (increase(blog_upstream_calls_total{job=~"blog|blog-gcp",source!="github-pulls",result=~"ok|not_modified"}[30m])) > 0
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Every weather source fails: the page shows old weather or none ({{ $labels.env }})"
+          runbook: docs/reliability/runbooks/weather.md

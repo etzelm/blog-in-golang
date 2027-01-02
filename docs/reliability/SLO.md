@@ -118,12 +118,14 @@ the Prometheus rules page once loaded, but nobody is told.
 ## Gaps
 
 - Edge availability is not measured (no external probe): see above.
-- Weather freshness is defined by the weather data path, whose metrics
-  (`blog_upstream_*{source=...}`) arrive with that branch. Its alerts are
-  written there, not in `blog-slo.rules.yml`: observation age above 3600 s
-  for 30 minutes, or errors from every weather source at once (the circuit
-  breaker is open); both are tickets. The data age gauge is set at each
-  lookup, so windows with no visitor are not counted. Accepted: the upstream
+- Weather freshness alerts are in `blog-slo.rules.yml` (group
+  blog-weather-alerts, runbook runbooks/weather.md): BlogWeatherStale, the
+  newest observation above 3600 s for 30 minutes while builds keep looking
+  it up, and BlogWeatherSourcesFailing, every weather source asked in 30
+  minutes failing or held back by its breaker (at least three, none
+  answering); both are tickets. The data age gauge is set only at a lookup
+  and keeps its last value, so both alerts require lookups in their window
+  and windows with no visitor are not counted. Accepted: the upstream
   weather service sometimes publishes 60 to 90 minutes late, which spends
   budget with nothing to fix on our side.
 - Rule evaluation was validated with `promtool check rules` and

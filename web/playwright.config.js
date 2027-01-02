@@ -72,7 +72,7 @@ export default defineConfig({
   // A stalled run fails with its output instead of holding the runner: the
   // whole run gets 12 minutes (about 8 on a quiet machine) and stops after 10
   // failures. Each failure prints when it happens (failures-reporter.js).
-  globalTimeout: ci ? 12 * 60_000 : 0,
+  globalTimeout: ci ? 20 * 60_000 : 0, // 12 min ran out on a loaded runner (PR #1193, run 53233769811); retries need room
   maxFailures: ci ? 10 : 0,
   timeout: 45_000,
   expect: { timeout: 8_000 },
