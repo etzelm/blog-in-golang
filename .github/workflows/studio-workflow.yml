@@ -912,6 +912,12 @@ jobs:
         with:
           files: |
             blog/data/og/**
+      - name: Get Changed article picture copies
+        id: changed-pictures
+        uses: tj-actions/changed-files@v47
+        with:
+          files: |
+            blog/files/posts/**
       - name: Compile Résumé PDF
         id: compile
         if: steps.changed-resume.outputs.any_changed == 'true' || github.event.inputs.force_deploy == 'true'
@@ -1028,4 +1034,33 @@ jobs:
               --paths "/og/*"
           else
             echo "::warning::DISTRIBUTION_ID2 unset, uploaded the pictures but skipped CloudFront invalidation"
+          fi
+      # AVIF and WebP copies of the PNGs in the articles' text, next to them at
+      # files.mitchelletzel.com/posts/ (see blog/files/posts/README.md). The
+      # server names them only once they answer there, so develop keeps the PNGs
+      # until this runs with a release.
+      - name: Publish article picture copies to files.mitchelletzel.com (prod only)
+        if: (steps.changed-pictures.outputs.any_changed == 'true' || github.event.inputs.force_deploy == 'true') && github.ref == 'refs/heads/master'
+        shell: bash
+        env:
+          DISTRIBUTION_ID_FILES: ${{ secrets.DISTRIBUTION_ID2 }}
+        run: |
+          set -e
+          set -o pipefail
+          # --acl public-read: posts/ is not covered by the public/* bucket
+          # policy (see the PDF step above). A copy never changes under its
+          # name (a new one gets a new name), so it may be kept a year.
+          for type in avif webp; do
+            aws s3 cp blog/files/posts/ s3://blog-in-golang/posts/ --recursive \
+              --exclude "*" --include "*.${type}" \
+              --content-type "image/${type}" \
+              --cache-control "public, max-age=31536000" \
+              --acl public-read
+          done
+          if [ -n "$DISTRIBUTION_ID_FILES" ]; then
+            aws cloudfront create-invalidation \
+              --distribution-id "$DISTRIBUTION_ID_FILES" \
+              --paths "/posts/*"
+          else
+            echo "::warning::DISTRIBUTION_ID2 unset, uploaded the copies but skipped CloudFront invalidation"
           fi
