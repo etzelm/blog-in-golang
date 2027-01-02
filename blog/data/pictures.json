@@ -1,0 +1,18 @@
+{
+  "posts/EMR/EMR-slide1": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/EMR/EMR-slide2": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/EMR/EMR-slide3": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/EMR/EMR-slide4": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/EMR/EMR-slide5": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/EMR/EMR-slide6": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/EMR/EMR-slide7": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/IAC/IAC-article2": {"width": 2000, "height": 1341, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/IAC/IAC-article3": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/IAC/IAC-article4": {"width": 1000, "height": 1000, "widths": [500, 750, 1000]},
+  "posts/RG/RG-article2": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/RG/RG-article3": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/RG/RG-article4": {"width": 2000, "height": 1000, "widths": [500, 750, 1000, 1500, 2000]},
+  "posts/SRE/SRE-elim-toil": {"width": 800, "height": 610, "widths": [500, 750, 800]},
+  "posts/SRE/SRE-post-mortem": {"width": 600, "height": 600, "widths": [500, 600]},
+  "posts/SRE/SRE-second-lesson": {"width": 940, "height": 408, "widths": [500, 750, 940]}
+}
