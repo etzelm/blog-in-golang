@@ -202,6 +202,11 @@ func localCopies(s, sizes string, widths []int) string {
 // others wait until they are scrolled near.
 func CoverImage(first bool, h template.HTML) template.HTML {
 	s := localCopies(string(h), coverSizes, coverWidths)
+	if s != string(h) {
+		// The copies are square. site.css sets the size; the attributes keep
+		// the box known before the file arrives.
+		s = strings.Replace(s, ` srcset="`, ` width="800" height="800" srcset="`, 1)
+	}
 	if first {
 		return leadImage(s)
 	}

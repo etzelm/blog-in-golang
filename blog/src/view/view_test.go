@@ -85,7 +85,7 @@ func postPictures(t *testing.T, names ...string) map[string]string {
 func TestCoverImageUsesLocalCopies(t *testing.T) {
 	u := postPictures(t, "AB-cover-800.webp", "AB-cover-1000.webp", "AB-cover-1200.webp")
 	want := `src="` + u["AB-cover-800.webp"] + `"
- srcset="` + u["AB-cover-800.webp"] + ` 800w, ` + u["AB-cover-1000.webp"] + ` 1000w, ` + u["AB-cover-1200.webp"] + ` 1200w" sizes="` + coverSizes + `" alt=""></div>`
+ width="800" height="800" srcset="` + u["AB-cover-800.webp"] + ` 800w, ` + u["AB-cover-1000.webp"] + ` 1000w, ` + u["AB-cover-1200.webp"] + ` 1200w" sizes="` + coverSizes + `" alt=""></div>`
 	if got, w := string(CoverImage(true, storedCover)), `<div class="entry__thumb"><img fetchpriority="high" `+want; got != w {
 		t.Errorf("first cover:\n got %s\nwant %s", got, w)
 	}
