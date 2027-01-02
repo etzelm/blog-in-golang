@@ -657,7 +657,8 @@ void main() {
   if (uShadeOn > 0.5) lam *= sunLeft(xn, h);
   else if (uCloud > 0.0 || uCover >= 0.0) {
     vec2 q = (xn - uDrift) * 0.12;
-    float cl = vnoise(q) * 0.65 + vnoise(q * 2.3 + 7.1) * 0.35;
+    // the made-up cloud only where the satellite does not place it
+    float cl = uSatOn > 0.5 && uCover >= 0.0 ? 0.0 : vnoise(q) * 0.65 + vnoise(q * 2.3 + 7.1) * 0.35;
     if (uCover < 0.0) {
       lam *= 1.0 - uCloud * 0.5 * smoothstep(0.5, 0.72, cl);
     } else {
