@@ -26,10 +26,34 @@ describe("heights", () => {
   it("packs quantised heights into RGBA8", () => {
     const t = grid();
     const px = packHeights(t);
-    // heights 1050, 1052.5, 1051.5, 1051.5, 1052, 1052.5 -> q = 100, 105, 103, 103, 104, 105
-    expect(Array.from(px.slice(0, 8))).toEqual([0, 100, 0, 255, 0, 105, 0, 255]);
-    const hi = packHeights({ w: 1, h: 1, minM: 0, stepM: 1, heights: [513] });
-    expect(Array.from(hi)).toEqual([2, 1, 0, 255]);
+    // heights 1050, 1052.5, 1051.5, 1051.5, 1052, 1052.5 -> q = 100, 105, 103, 103, 104, 105;
+    // B, A: the normal's east and south parts (cell 0: rising 2.5 m east over
+    // 100 m, 1.5 m south -> 128 - 3, 128 - 2)
+    expect(Array.from(px.slice(0, 8))).toEqual([0, 100, 125, 126, 0, 105, 127, 129]);
+    const hi = packHeights({ w: 1, h: 1, minM: 0, stepM: 1, cell: 30, heights: [513] });
+    expect(Array.from(hi)).toEqual([2, 1, 128, 128]);
+  });
+  it("works the normal out from the metres, the same as the shader read it from four heights", () => {
+    // a plane rising 30 m east and 10 m north per 100 m cell
+    const w = 5, h = 4, cell = 100, heights = [];
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) heights.push(2000 + 30 * c + 10 * (h - 1 - r));
+    const px = packHeights({ w, h, minM: 1900, stepM: 1, cell, heights });
+    const n = [-0.3, 1, 0.1].map((v) => v / Math.hypot(0.3, 1, 0.1));
+    for (let i = 0; i < w * h; i++) {
+      // decoded as surfaceFS does: (byte - 128) / 127 = x and z of the normal
+      expect((px[i * 4 + 2] - 128) / 127).toBeCloseTo(n[0], 2);
+      expect((px[i * 4 + 3] - 128) / 127).toBeCloseTo(n[2], 2);
+    }
+    // flat ground is exactly 128, 128: no lean from rounding
+    expect(Array.from(packHeights({ w: 3, h: 3, minM: 0, stepM: 1, cell, heights: Array(9).fill(5) }).slice(16, 20))).toEqual([0, 5, 128, 128]);
+    // two bytes only (the fine grid): no normal
+    expect(packHeights({ w, h, minM: 1900, stepM: 1, cell, heights }, 2)).toHaveLength(w * h * 2);
+  });
+  it("keeps the normals of grids stacked in one texture apart", () => {
+    // core 3x2 flat at 100 m over a town 2x2 flat at 900 m, padded to 3 wide
+    const t = { w: 3, h: 4, minM: 0, stepM: 1, cell: 50, heights: [100, 100, 100, 100, 100, 100, 900, 900, 0, 900, 900, 0], parts: [[0, 2, 3], [2, 2, 2]] };
+    const px = packHeights(t);
+    for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 9, 10]) expect([px[i * 4 + 2], px[i * 4 + 3]]).toEqual([128, 128]);
   });
   it("converts the grid to shader uniforms in km", () => {
     expect(gridUniforms(grid())).toEqual({ geo: [-0.1, 0.2, 0.1], size: [3, 2], range: [1, 0.0005] });

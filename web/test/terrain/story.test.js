@@ -125,6 +125,32 @@ describe("shots", () => {
       expect(mixShot({ waypoint: 3 }, {}, 0.1).waypoint).toBe(3);
       expect(mixShot({}, { waypoint: 3 }, 0.9).waypoint).toBe(3);
     });
+    // pitch down (degrees) and heading of a shot's view
+    const down = (s) => (Math.asin((s.eye[2] - s.look[2]) / Math.hypot(...s.eye.map((v, i) => v - s.look[i]))) * 180) / Math.PI;
+    const heading = (s) => (Math.atan2(s.look[1] - s.eye[1], s.look[0] - s.eye[0]) * 180) / Math.PI;
+    it("never looks down steeper than its ends while the eye moves across the look point", () => {
+      // about (low in the east, looking west) to a summit climb shot (up in
+      // the west, looking back east), as at the Experience stop
+      const a = { eye: [10, 0, 1.8], look: [-10, 0, 2.1] }, b = { eye: [-14, 1, 5], look: [-7, 0, 2.9] };
+      const most = Math.max(down(a), down(b));
+      for (let t = 0; t <= 1; t += 0.05) expect(down(mixShot(a, b, t))).toBeLessThanOrEqual(most + 1e-9);
+      // the plain blend of both points looked nearly straight down on the way
+      const lerp = (t) => ({ eye: a.eye.map((v, i) => v + (b.eye[i] - v) * smooth(t)), look: a.look.map((v, i) => v + (b.look[i] - v) * smooth(t)) });
+      expect(Math.max(...Array.from({ length: 41 }, (_, i) => down(lerp(0.4 + i / 100))))).toBeGreaterThan(60);
+      // the ends are the shots themselves
+      expect(mixShot(a, b, 0).look).toEqual(a.look);
+      expect(mixShot(a, b, 1).look).toEqual(b.look);
+    });
+    it("turns the short way round and keeps the look distance in between", () => {
+      const a = { eye: [0, 0, 1], look: [Math.cos(3), Math.sin(3), 1] }, b = { eye: [0, 0, 1], look: [3 * Math.cos(-3), 3 * Math.sin(-3), 1] };
+      const m = mixShot(a, b, 0.5);
+      expect(Math.abs(heading(m))).toBeCloseTo(180);
+      expect(Math.hypot(m.look[0], m.look[1])).toBeCloseTo(2);
+      // a shot that looks at its own eye does not divide by zero
+      expect(mixShot({ eye: [0, 0, 0], look: [0, 0, 0] }, { eye: [1, 0, 0], look: [2, 0, 0] }, 0.5).look.every(Number.isFinite)).toBe(true);
+      // a shot without an eye or look keeps the plain blend
+      expect(mixShot({ look: [0, 0, 0] }, { look: [2, 2, 2] }, 0.5).look).toEqual([1, 1, 1]);
+    });
   });
 
   it("travels between anchors by page position", () => {

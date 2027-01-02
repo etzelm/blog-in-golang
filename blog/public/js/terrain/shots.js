@@ -93,8 +93,17 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 export const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
+// the way a shot looks: heading, pitch (radians) and distance from eye to look
+const aim = (s) => {
+  const v = sub(s.look, s.eye), d = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [Math.atan2(v[1], v[0]), Math.asin(v[2] / d), d];
+};
+
 // mixShot blends two shots: numbers and 3-vectors interpolate (a missing
-// number counts as 0), everything else switches at the midpoint
+// number counts as 0), everything else switches at the midpoint. The look
+// point follows the blended heading and pitch from the blended eye: blended on
+// its own, it passed under an eye that moved across it (about to the summit
+// climb), and the view tipped to look straight down at ground too close to draw
 export function mixShot(a, b, t) {
   const e = smooth(t);
   const o = {};
@@ -103,6 +112,12 @@ export function mixShot(a, b, t) {
     if (Array.isArray(x) && Array.isArray(y)) o[k] = lerp3(x, y, e);
     else if ((typeof x === "number" || x === undefined) && (typeof y === "number" || y === undefined) && k !== "waypoint") o[k] = lerp(x || 0, y || 0, e);
     else o[k] = e < 0.5 ? x : y;
+  }
+  if ([a.eye, a.look, b.eye, b.look].every(Array.isArray) && e > 0 && e < 1) {
+    const [ha, pa, da] = aim(a), [hb, pb, db] = aim(b);
+    const turn = hb - ha - 2 * Math.PI * Math.round((hb - ha) / (2 * Math.PI));
+    const h = ha + turn * e, p = lerp(pa, pb, e), d = lerp(da, db, e);
+    o.look = [o.eye[0] + d * Math.cos(p) * Math.cos(h), o.eye[1] + d * Math.cos(p) * Math.sin(h), o.eye[2] + d * Math.sin(p)];
   }
   return o;
 }
