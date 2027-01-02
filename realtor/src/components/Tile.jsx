@@ -2,6 +2,10 @@ import React from "react";
 import Card from 'react-bootstrap/Card';
 import Button from 'react-bootstrap/Button';
 import { toast } from 'react-toastify';
+import { isStored, photoAt, photoSrcSet } from '../photo';
+
+// the deck shows 1 column on a phone, 2 from 768px, 3 from 992px, 4 from 1400px
+const TILE_SIZES = '(min-width: 1400px) 25vw, (min-width: 992px) 33vw, (min-width: 768px) 50vw, 100vw';
 
 export default class Tile extends React.Component {
   constructor(props) {
@@ -9,7 +13,9 @@ export default class Tile extends React.Component {
     this.state = {
       card: this.props.card || null,
       imageError: false,
-      imageLoaded: false
+      imageLoaded: false,
+      // the scaled photo failed: try the stored one before giving up
+      storedPhoto: false
     };
     this.onStateChange = this.onStateChange.bind(this);
     this.onImageError = this.onImageError.bind(this);
@@ -77,6 +83,10 @@ export default class Tile extends React.Component {
   }
 
   onImageError(event) {
+    if (isStored(this.props.card['List Photo']) && !this.state.storedPhoto) {
+      this.setState({ storedPhoto: true });
+      return;
+    }
     console.error("Image failed to load:", event.target.src);
     this.setState({ imageError: true });
   }
@@ -86,15 +96,6 @@ export default class Tile extends React.Component {
   }
 
   render() {
-    const imgStyle = {
-      width: '100%', 
-      height: '15vw',
-      whiteSpace: 'pre-line'
-    };
-    const linkStyle = {
-      cursor: 'pointer',
-      color: 'black'
-    };
     const street = (this.props.card['Street2'] !== "*") ?
       `${this.props.card['Street1']}, ${this.props.card['Street2']} | ` :
       `${this.props.card['Street1']} | `;
@@ -108,49 +109,55 @@ export default class Tile extends React.Component {
     const time = new Date().getTime();
     const ago = Tile.timeDifference(time, this.props.card['Last Modified']);
     const price = `Price: $${this.props.card['Sales Price']}`;
-    
+    const photo = this.props.card['List Photo'];
+    const scaled = !this.state.storedPhoto;
+
     return (
-      <a style={linkStyle} href={"/realtor/listing?MLS=" + this.props.card['MLS']} data-testid={`tile-${this.props.card['MLS']}`}>
-        <Card>
-          {this.state.imageError ? (
-            <div style={{...imgStyle, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8f9fa', color: '#565e64'}}>
-              Image failed to load
-            </div>
-          ) : (
-            <Card.Img 
-              style={imgStyle} 
-              variant="top" 
-              src={this.props.card['List Photo']} 
-              onError={this.onImageError}
-              onLoad={this.onImageLoad}
-              alt={`Property at ${this.props.card['Street1']}`}
-            />
-          )}
+      <Card className="tile h-100">
+        <a className="tile-link" href={"/realtor/listing?MLS=" + this.props.card['MLS']} data-testid={`tile-${this.props.card['MLS']}`}>
+          <div className="tile-photo">
+            {this.state.imageError ? (
+              <div className="tile-photo-missing" style={{backgroundColor: '#f8f9fa', color: '#565e64'}}>
+                Image failed to load
+              </div>
+            ) : (
+              <Card.Img 
+                variant="top" 
+                src={scaled ? photoAt(photo, 800) : photo}
+                srcSet={scaled ? photoSrcSet(photo) : undefined}
+                sizes={scaled && isStored(photo) ? TILE_SIZES : undefined}
+                width={800}
+                height={600}
+                decoding="async"
+                fetchPriority={this.props.first ? 'high' : undefined}
+                onError={this.onImageError}
+                onLoad={this.onImageLoad}
+                alt={`Property at ${this.props.card['Street1']}`}
+              />
+            )}
+          </div>
           <Card.Body>
             <Card.Title role="heading" aria-level={2}>{addr}</Card.Title>
-            <Card.Text>{price}</Card.Text>
+            <Card.Text className="tile-price">{price}</Card.Text>
             <Card.Text>{desc2}</Card.Text>
             <Card.Text>{desc1}</Card.Text>
-            {this.props.user && (
-              <div>
-                <a style={linkStyle} href={"/realtor/my-listing?MLS=" + this.props.card['MLS']}>
-                  <Button variant="primary">Edit Listing</Button>
-                </a>
-                {'       '}
-                {this.state.card["deleted"] === "true" && (
-                  <Button variant="primary" onClick={this.onStateChange}>Publish Listing</Button>
-                )}
-                {this.state.card["deleted"] === "false" && (
-                  <Button variant="primary" onClick={this.onStateChange}>Remove Listing</Button>
-                )}
-              </div>
-            )}
           </Card.Body>
-          <Card.Footer>
-            <small className="text-muted">Last updated: {ago}</small>
-          </Card.Footer>
-        </Card>
-      </a>
+        </a>
+        {this.props.user && (
+          <div className="tile-actions">
+            <Button variant="primary" href={"/realtor/my-listing?MLS=" + this.props.card['MLS']}>Edit Listing</Button>
+            {this.state.card["deleted"] === "true" && (
+              <Button variant="primary" onClick={this.onStateChange}>Publish Listing</Button>
+            )}
+            {this.state.card["deleted"] === "false" && (
+              <Button variant="secondary" onClick={this.onStateChange}>Remove Listing</Button>
+            )}
+          </div>
+        )}
+        <Card.Footer>
+          <small className="text-muted">Last updated: {ago}</small>
+        </Card.Footer>
+      </Card>
     );
   }
 }
