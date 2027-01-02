@@ -863,8 +863,8 @@ html[data-world="live"] body:has(.world-now:not([hidden])) .terrain-readout { di
   .now-line button, .now-place { padding-block: 0.75rem; }
 }
 .world-explore[aria-pressed="true"] { background: var(--heading); color: var(--bg); border-color: var(--heading); }
-/* explore mode: the panels step aside and the world takes pointer input */
-html[data-explore="1"] main > :not(.world):not(.world-ui) { opacity: 0; visibility: hidden; transition: opacity 300ms var(--ease), visibility 0s 300ms; }
+/* explore mode: the panels and the footer step aside (hidden, so the Tab key never lands on a link under the world) and the world takes pointer input */
+html[data-explore="1"] :is(main > :not(.world):not(.world-ui), .site-footer) { opacity: 0; visibility: hidden; transition: opacity 300ms var(--ease), visibility 0s 300ms; }
 html[data-explore="1"] .world { pointer-events: auto; cursor: grab; touch-action: none; }
 html[data-explore="1"] .world:active { cursor: grabbing; }
 body:has(.world) main { touch-action: pan-y pinch-zoom; pointer-events: none; }

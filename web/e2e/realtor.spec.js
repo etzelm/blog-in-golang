@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { test, expect, listings } from "./fixtures.js";
 
 test.describe("realtor demo", () => {
@@ -120,4 +121,27 @@ test.describe("realtor demo", () => {
       expect(contrast).toBeGreaterThanOrEqual(3);
     });
   }
+});
+
+test.describe("realtor demo for screen readers", () => {
+  test("signed out, the new listing page and my listings have a level-one heading", async ({ page }) => {
+    await page.goto("/realtor/new");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Please sign in above to list your property.");
+    await page.goto("/realtor/my-listings");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Please sign in above to see your listed properties.");
+  });
+
+  test("a tile whose photo fails says so at AA contrast", async ({ page }) => {
+    // the tile says so in the console as well: expected here, and only here
+    await page.addInitScript(() => {
+      const error = console.error;
+      console.error = (...a) => (/^Image failed to load/.test(String(a[0])) ? undefined : error(...a));
+    });
+    // a picture that cannot be drawn: the tile puts its stand-in there
+    await page.route(/house\.jpg/, (r) => r.fulfill({ status: 200, contentType: "image/jpeg", body: "not a picture" }));
+    await page.goto("/realtor");
+    await expect(page.getByText("Image failed to load")).toHaveCount(listings.length);
+    const { violations } = await new AxeBuilder({ page }).withRules(["color-contrast"]).include('a[data-testid^="tile-"]').analyze();
+    expect(violations.flatMap((v) => v.nodes.map((n) => n.failureSummary))).toEqual([]);
+  });
 });
