@@ -55,7 +55,7 @@ export function hash(a, b) {
 // single farms, which would speckle the open country
 export const LAMP_MIN = 1.5;
 // one point for this much radiance in a cell
-export const RAD_PER_LAMP = 0.8;
+const RAD_PER_LAMP = 0.8;
 
 // lampPoints: the ground lights as points [x, height km, z, brightness, warmth],
 // z = -north. height(x, n) gives metres, or null outside the terrain (no
@@ -170,7 +170,7 @@ export function glowProfile(sources, x, n, out = new Float32Array(AZIMUTHS)) {
 
 // the glow against height (s = sine of the altitude), 1 at 45 degrees: it
 // gathers toward the horizon
-export const SHAPE = { floor: 0.2, power: 1.5 };
+const SHAPE = { floor: 0.2, power: 1.5 };
 export const elevationShape = (s) => Math.pow((Math.SQRT1_2 + SHAPE.floor) / (Math.max(0, s) + SHAPE.floor), SHAPE.power);
 
 // naked-eye limiting magnitude for a sky of sqm mag/arcsec2 (B. E. Schaefer,
@@ -230,6 +230,11 @@ float townLoss(vec3 d) {
 // deep over the lamp: a town glows from below and shows no points. FOG_OUT is
 // the part of a lamp's light that leaves the fog upward.
 const FOG_OUT = 0.6;
+// A lamp's light falls off as the square of its distance. Near to, a point
+// of a few pixels stands for it; from LAMP_KNEE_KM on, where a far town's lamps
+// share pixels and add up, their light falls off as it does, so that a town
+// 30 km away is no brighter than one close by (our choice of knee)
+export const LAMP_KNEE_KM = 8;
 export const LAMP_VS = `
 attribute vec3 aPos;
 attribute vec2 aLamp;
@@ -249,7 +254,9 @@ void main() {
   vec3 p = vec3(aPos.x, aPos.y * uExag + 0.012, aPos.z);
   float d = distance(p, uEye);
   gl_Position = uMVP * vec4(mix(p, uEye, 0.006), 1.0);
-  float size = uScale * mix(3.2, 1.8, smoothstep(5.0, 60.0, d));
+  float spot = mix(3.2, 1.8, smoothstep(5.0, 60.0, d));
+  float size = uScale * spot;
+  float fall = min(1.0, ${f(LAMP_KNEE_KM * LAMP_KNEE_KM)} / (d * d)) * 10.24 / (spot * spot);
   float deep = max(uMist.x - aPos.y, 0.0) * smoothstep(uMist.z - 3.0, uMist.z + 3.0, aPos.x);
   float path = uEye.y > uMist.x * uExag ? min(d, deep * uExag / max((uEye.y - p.y) / d, 0.12)) : d * step(0.001, deep);
   float through = exp(-uMist.y * path);
@@ -261,7 +268,7 @@ void main() {
   // haze takes less from a lamp than from the ground behind it
   float haze = exp(-max(d - uFogK.x, 0.0) * uFogK.y * 0.7);
   vec3 warm = mix(vec3(1.0, 0.66, 0.32), vec3(1.0, 0.86, 0.64), aLamp.y * aLamp.y);
-  vCol = warm * aLamp.x * uK * haze * mix(through, ${f(FOG_OUT)}, vSoft) * spread * spread;
+  vCol = warm * aLamp.x * uK * haze * min(fall, 1.0) * mix(through, ${f(FOG_OUT)}, vSoft) * spread * spread;
 }`;
 
 export const LAMP_FS = `

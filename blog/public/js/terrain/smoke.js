@@ -66,9 +66,12 @@ export function smokeLight(L, k) {
   if (!(k > 0)) return L;
   const sun = (v) => v.map((x, i) => x * (1 - 0.35 * k) * [1, 0.94, 0.82][i]);
   // the sun's disc goes orange: a white dot looked like a hole in the sky. The
-  // sky shader adds it to the sky behind it
+  // sky shader adds it to the sky behind it. Its light crosses more smoke the
+  // lower it stands (1 / sin of its height): a low sun is orange under medium
+  // smoke, a high one under light smoke nearly white
   const sunK = L.sunK * (1 - 0.5 * k), sky = toward(L.horizon, k);
-  const atm = L.atm && sunK > 0.05 && { atm: { ...L.atm, disc: L.atm.disc.map((x, i) => x + ((SMOKY_SUN[i] - sky[i]) / sunK - x) * k) } };
+  const w = L.atm && Math.min(1, k / (1.5 * Math.max(0.1, L.atm.sunDir[1])));
+  const atm = L.atm && sunK > 0.05 && { atm: { ...L.atm, disc: L.atm.disc.map((x, i) => x + ((SMOKY_SUN[i] - sky[i]) / sunK - x) * w) } };
   return { ...L, smoke: k, ...atm, ...(L.sunOpen && { sunOpen: sun(L.sunOpen) }), zenith: toward(L.zenith, k * 0.7), horizon: toward(L.horizon, k), fog: toward(L.fog, k), sun: sun(L.sun), sunK, stars: L.stars * (1 - 0.8 * k) };
 }
 

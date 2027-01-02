@@ -17,10 +17,10 @@ export const TEXEL_KM = { fine: 0.125, low: 0.25 };
 // empty border around the box, so clamped lookups outside it read nothing
 export const MARGIN_KM = 4;
 // Flames near 1000 K give off about 57 kW per square metre (Stefan-Boltzmann).
-export const FLAME_MW_M2 = 0.057;
+const FLAME_MW_M2 = 0.057;
 // a burning patch is 30 m of flame front about 3 m deep (our assumption)
 export const PATCH_KM = 0.03;
-export const FRONT_M2 = 90;
+const FRONT_M2 = 90;
 // the texture's G channel is the share of patches alight, up to this
 export const SHARE_MAX = 0.2;
 export const MAX_FIRES = 4000;
