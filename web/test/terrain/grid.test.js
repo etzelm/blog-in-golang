@@ -8,6 +8,8 @@ describe("the ground round Bend under the mountains' grid", () => {
   it("shares a texture with it only where the cells are the same size", () => {
     const core = decode(bin("terrain-core.bin")), town = decode(bin("terrain-town.bin"));
     expect(withTown(core, town).h).toBeGreaterThan(core.h);
+    // where each one lies in it, so their normals never mix (gl.js packHeights)
+    expect(withTown(core, town)).toMatchObject({ cell: core.cell, parts: [[0, core.h, core.w], [core.h, town.h, town.w]] });
     expect(() => withTown(core, { ...town, cell: town.cell * 2 })).toThrow("town cells");
   });
 });

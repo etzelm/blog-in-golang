@@ -585,11 +585,10 @@ ${FIRE}
 void main() {
   vec2 xn = vec2(vPos.x, -vPos.z);
   bool core = uHasCore > 0.5 && inC(xn, 1.0);
-  float e = core ? uCGeo.z : uWGeo.z;
-  float hx = hAt(xn + vec2(e, 0.0)) - hAt(xn - vec2(e, 0.0));
-  float hn = hAt(xn + vec2(0.0, e)) - hAt(xn - vec2(0.0, e));
-  // normal in exaggerated world space (x east, y up, z south)
-  vec3 n = normalize(vec3(-hx * uExag, 2.0 * e, hn * uExag));
+  // normal in exaggerated world space (x east, y up, z south), from the one
+  // worked out for each cell (gl.js packHeights)
+  vec2 q = ((core ? texture2D(uC, uvC(xn)) : texture2D(uW, uvW(xn))).ba * 255.0 - 128.0) / 127.0;
+  vec3 n = normalize(vec3(q.x * uExag, sqrt(max(1.0 - dot(q, q), 0.0)), q.y * uExag));
   // 1/3 arc-second detail over the core (tiers 2 and 3): the 10 m slope
   // beyond the 75 m mesh, and sky view from the 10 m horizons
   float dAO = 1.0;

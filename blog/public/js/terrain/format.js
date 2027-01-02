@@ -173,7 +173,7 @@ export function withTown(core, town) {
   const heights = new Float32Array(w * h).fill(core.minM);
   for (let r = 0; r < core.h; r++) heights.set(core.heights.subarray(r * core.w, (r + 1) * core.w), r * w);
   for (let r = 0; r < town.h; r++) heights.set(town.heights.subarray(r * town.w, (r + 1) * town.w), (core.h + r) * w);
-  return { w, h, heights, minM: Math.min(core.minM, town.minM), stepM: core.stepM };
+  return { w, h, heights, minM: Math.min(core.minM, town.minM), stepM: core.stepM, cell: core.cell, parts: [[0, core.h, core.w], [core.h, town.h, town.w]] };
 }
 
 // ---- the range coder ----

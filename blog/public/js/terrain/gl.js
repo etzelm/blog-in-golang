@@ -33,14 +33,35 @@ export function rendererName(gl) {
 }
 
 // packHeights turns a decoded grid into RGBA8 texels (R high byte, G low byte
-// of the quantised height), rows north to south like the grid; n = 2: RG8
+// of the quantised height), rows north to south like the grid; n = 2: RG8.
+// B and A hold the ground's normal, east and south parts, 128 + 127 x (see
+// normalAt in shaders.js). It is worked out here from the metres: made in the
+// shader from four filtered height reads it came out in rings along the
+// contours, because some graphics cards filter the high byte with too few
+// bits. t.parts: [first row, rows, columns] of grids stacked in one texture
+// (withTown); a normal never reaches across into the next one
 export function packHeights(t, n = 4) {
   const out = new Uint8Array(t.w * t.h * n);
+  const H = t.heights, parts = t.parts || [[0, t.h, t.w]];
   for (let i = 0; i < t.w * t.h; i++) {
-    const q = Math.round((t.heights[i] - t.minM) / t.stepM);
+    const q = Math.round((H[i] - t.minM) / t.stepM);
     out[i * n] = q >> 8;
     out[i * n + 1] = q & 255;
-    if (n === 4) out[i * 4 + 3] = 255;
+  }
+  if (n === 4) {
+    for (const [r0, rows, cols] of parts) {
+      for (let r = r0; r < r0 + rows; r++) {
+        const up = Math.max(r0, r - 1), dn = Math.min(r0 + rows - 1, r + 1);
+        for (let c = 0; c < cols; c++) {
+          const lf = Math.max(0, c - 1), rt = Math.min(cols - 1, c + 1);
+          const gx = (H[r * t.w + rt] - H[r * t.w + lf]) / ((rt - lf || 1) * t.cell);
+          const gn = (H[up * t.w + c] - H[dn * t.w + c]) / ((dn - up || 1) * t.cell);
+          const k = 127 / Math.hypot(gx, 1, gn), i = (r * t.w + c) * 4;
+          out[i + 2] = 128 + Math.round(-gx * k);
+          out[i + 3] = 128 + Math.round(gn * k);
+        }
+      }
+    }
   }
   return out;
 }
