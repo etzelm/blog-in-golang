@@ -758,7 +758,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const fr = frameAt(now, card);
     const { shot, c, climbing, sec, ms } = fr;
     st.cam = c;
-    let W = st.wx && st.wx.active ? st.wx : null;
+    // the lowest tier's sheet from the cloud grid has its own cover and base
+    let W = st.wx && st.wx.active ? st.sheetWx || st.wx : null;
     let wxFrame = W ? st.wxFrame : null;
     // a valley inversion: clear above its top, and its own layer below (tiers
     // 2 and 3, seen from above) or the valley fog term (tier 1, or from inside)
@@ -789,7 +790,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const deck = W && W.baseKm != null ? overDeck(c.eye[1] / c.exag - W.baseKm) : 0;
     // the light changes only with what it is made of: the clear sky's, the
     // weather and the eye's height under its deck, smoke, moon and aurora
-    const lightIn = [L, W && st.wx, inv, layer, deck, st.smokeK, cover, st.sky, st.aurora, st.tier];
+    const lightIn = [L, W, inv, layer, deck, st.smokeK, cover, st.sky, st.aurora, st.tier];
     if (!same(st.lightIn, lightIn)) {
       st.lightIn = lightIn;
       L = tinted(L, (x) => smokeLight(vol ? { ...x, valley: W.fog } : W ? { ...wxDim(x, W, deck), valley: inv && !layer ? inv.valley : W.fog } : x, st.smokeK));
@@ -1166,6 +1167,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // this whole scene, for as long as the page is kept
     if (gone) gone.abort("gone");
     if (st.feed) st.feed.stop();
+    if (st.flat) st.flat.stop();
     st.timer = 0;
     st.raf = 0;
     st.lost = true;
@@ -1638,7 +1640,9 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // a lower tier drops the extra geometry and the big maps at once
     if (t < 2) clearForest();
     if (st.feed && t < 2) st.feed.stop();
-    else if (st.feed && st.feed.state() !== "live") askClouds();
+    if (st.flat && t > 1) st.flat.stop();
+    const grid = t > 1 ? st.feed : st.flat;
+    if (grid && grid.state() !== "live") askClouds();
     if (!TIERS[t].fineCore && root.dataset.worldFine === "1") {
       renderer.setFine(null);
       renderer.setRoute(ribbon(p3, ROUTE_W));
@@ -1954,6 +1958,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // programs that do not compile) turns weather off for this page view
   // the cloud grid: only where volumes are drawn, only for now
   if (wxOn && root.dataset.worldVolumes !== "0") st.feed = createFeed({ win, renderer, later, ground: hAt, url: root.dataset.worldCloudsSrc || "/api/clouds", now: wallNow, again: askClouds, before: () => soften(), onChange: () => { set("worldCloudVolumes", st.feed.state()); applyWx(); kick(); } });
+  // the lowest tier: the same grid places its one sheet (no volumes, no ray march)
+  if (st.feed) st.flat = createFeed({ win, renderer, later, ground: hAt, url: root.dataset.worldCloudsSrc || "/api/clouds", now: wallNow, again: askClouds, flat: true, load: () => import("./cloudsheet.js").then((m) => [null, m]), onChange: () => { set("worldCloudSheet", st.flat.state()); applyWx(); kick(); } });
   function applyWx() {
     try {
       showWx();
@@ -1986,6 +1992,11 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     const wx = wxScene(snap, { enabled: wxOn && !st.wxBroken, mode: clockMode(), now: momentNow(), ...solid });
     const was = st.wx;
     st.wx = wx;
+    // the grid's sheet, on the lowest tier, for now
+    const sheet = st.flat && st.tier === 1 && !st.trip && wx.active ? st.flat.sheet(wallNow()) : null;
+    const sheetWas = st.sheet;
+    st.sheet = sheet;
+    st.sheetWx = sheet ? { ...wx, cover: sheet.cover, baseKm: sheet.baseKm } : null;
     // snow on the ground (data-world-snow="0" keeps the fixed line)
     const sn = snowScene(snap, { enabled: wxOn && !st.wxBroken && root.dataset.worldSnow !== "0", mode: clockMode() });
     const snWas = st.snow;
@@ -2023,7 +2034,7 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     set("worldInversionState", iv.state);
     // volumes know their base over each place. Of the sheet, a layer whose height
     // nobody measured is not drawn from above, so there is nothing to go under
-    placeCamera(wx.active && solidNow() && !(iv.sigma > 0) ? st.feed.sky() : wx.active && wx.cover > 0 && wx.baseKm != null && !wx.floor
+    placeCamera(wx.active && solidNow() && !(iv.sigma > 0) ? st.feed.sky() : sheet ? (iv.sigma > 0 ? null : st.flat.sky()) : wx.active && wx.cover > 0 && wx.baseKm != null && !wx.floor
       ? { baseKm: wx.baseKm, over: wx.sat ? satOver(wx.satField, satBox(wx.satField, wideT.lon0, wideT.lat0)) : () => wx.cover } : null);
     renderer.setInversion(iv.sigma > 0 ? { west: toKm(CREST_LON, wideT.lat0, wideT.lon0, wideT.lat0)[0] } : null);
     const wa = showWater(snap);
@@ -2061,8 +2072,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
       // the row takes its new place with the text, not a frame later
       if (nowEl.offsetHeight !== high) measure();
     }
-    if (wx.active && (wx.tex || wx.sat)) {
-      if (!was || was.tex !== wx.tex || was.sat !== wx.sat || st.wxTier !== st.tier) {
+    if (wx.active && (wx.tex || wx.sat || sheet)) {
+      if (!was || was.tex !== wx.tex || was.sat !== wx.sat || st.wxTier !== st.tier || sheetWas !== sheet) {
         st.wxTier = st.tier;
         const geo = texGeo(snap, wideT.lon0, wideT.lat0);
         const tier = TIERS[st.tier];
@@ -2070,14 +2081,14 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
         renderer.setWeather(wx.tex ? { tex: wx.tex, geo, curtains: curtains(wx.tex, geo, block, tier.rainMax), block } : null);
         // the lowest tier keeps the sheet and drops its detail and shadows
         const box = wx.sat && satBox(wx.satField, wideT.lon0, wideT.lat0);
-        renderer.setClouds(box ? { tex: wx.sat, box, detail: st.tier > 1 } : null);
+        renderer.setClouds(sheet ? { tex: sheet, box: sheet.box, grid: true } : box ? { tex: wx.sat, box, detail: st.tier > 1 } : null);
       }
       const sl = wx.snowKm != null ? wx.snowKm : SNOW_KM;
       const slant = wx.wind ? [(wx.wind[0] / Math.hypot(wx.wind[0], wx.wind[1] || 1e-9)) * 0.25, (wx.wind[1] / Math.hypot(wx.wind[0] || 1e-9, wx.wind[1])) * 0.25] : [0, 0];
       // a deck is drawn at any known base; the curtains reach it only when a
       // station measured it (a forecast-only base is a lower bound, so the
       // renderer does not draw that sheet from above)
-      st.wxFrame = { cover: wx.cover, deckKm: wx.baseKm || 0, topKm: wx.cloudSource && !wx.floor ? wx.baseKm || 0 : 0, floor: wx.floor, snowKm: sl, slant };
+      st.wxFrame = { cover: sheet ? sheet.cover : wx.cover, deckKm: sheet ? sheet.baseKm : wx.baseKm || 0, topKm: wx.cloudSource && !wx.floor ? wx.baseKm || 0 : 0, floor: !sheet && wx.floor, snowKm: sl, slant };
     } else {
       if (was && was.active) {
         renderer.setWeather(null);
@@ -2106,7 +2117,11 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
   // reader who stopped at three pictures on the way has had this page's weight
   // already: the sheet stays (home-weight.test.js)
   function askClouds() {
-    if (st.feed && st.snap && st.visible && !st.lost && st.tier > 1 && doc.querySelectorAll(".vista[data-near]").length < 3) return st.feed.ask();
+    if (!st.feed || !st.snap || !st.visible || st.lost || doc.querySelectorAll(".vista[data-near]").length >= 3) return null;
+    if (st.tier > 1) return st.feed.ask();
+    // the lowest tier never waits for it: it comes after the first picture
+    // (tier 0 has stopped the scene)
+    later(st.flat.ask, 0);
     return null;
   }
   // the first weather is there: drawn once under the still, then shown

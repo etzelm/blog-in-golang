@@ -112,6 +112,8 @@ export const PROGRAMS = ["surface", "sky", "route", "bake"];
 // compiled only once live weather arrives, so the scene without weather
 // costs exactly what it did before
 export const WX_PROGRAMS = ["deck", "rain"];
+// cells along each side of the grid's sheet: 2.5 km over its 160 km
+export const SHEET_CELLS = 64;
 
 // the programs of the layers that load later: source and attributes by name.
 // compile() builds them in the background and compiled() takes them over while
@@ -266,6 +268,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
   const setVolumes = (d, next) => { if (volumes) volumes.set(d, next); };
   const hooks = { sky: drawAtmosphere, haze: setHaze, ground: drawWide };
   const quad = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
+  // the mesh of the grid's sheet (drawDeck), made when it is first drawn
+  let sheet = null;
   const corners = buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]));
 
   // bake renders the cast shadows of the three preset lights into an RGB
@@ -885,7 +889,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    sat = { tex, box: d.box, detail: d.detail };
+    sat = { tex, box: d.box, detail: d.detail, grid: d.grid };
   }
 
   // the satellite's uniforms; its texture sits on unit 10
@@ -982,6 +986,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform4fv(d.u.uBox, sat ? sat.box : wx.box);
     bindClouds(d.u, sat);
     gl.uniform1f(d.u.uSatDetail, sat && sat.detail ? 1 : 0);
+    const grid = sat && sat.grid;
+    gl.uniform1f(d.u.uGrid, grid ? 1 : 0);
     gl.uniform3fv(d.u.uEye, f.eye);
     gl.uniform1f(d.u.uCover, W.cover);
     gl.uniform2fv(d.u.uDrift, f.drift || ZERO2);
@@ -993,10 +999,23 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     setHaze(d.u, f, L);
     gl.uniform1f(d.u.uBelow, over ? 0 : 1);
     gl.uniform1f(d.u.uNear, nearDeck(f.eye[1] / f.exag - W.deckKm));
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    // the grid's sheet follows its cloud up and down: a mesh, not one quad
+    if (grid && !sheet) {
+      const v = [], ix = [];
+      for (let j = 0; j <= SHEET_CELLS; j++) for (let i = 0; i <= SHEET_CELLS; i++) v.push(i / SHEET_CELLS, j / SHEET_CELLS);
+      for (let j = 0; j < SHEET_CELLS; j++) for (let i = 0; i < SHEET_CELLS; i++) {
+        const a = j * (SHEET_CELLS + 1) + i, b = a + SHEET_CELLS + 1;
+        ix.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+      sheet = { vbo: buffer(gl, gl.ARRAY_BUFFER, new Float32Array(v)), ibo: buffer(gl, gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix)) };
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, grid ? sheet.vbo : quad);
     gl.enableVertexAttribArray(d.a.aPos);
     gl.vertexAttribPointer(d.a.aPos, 2, gl.FLOAT, false, 0, 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (grid) {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sheet.ibo);
+      gl.drawElements(gl.TRIANGLES, SHEET_CELLS * SHEET_CELLS * 6, gl.UNSIGNED_SHORT, 0);
+    } else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.disableVertexAttribArray(d.a.aPos);
   }
 
@@ -1211,8 +1230,8 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     // them it is the mean under the cloud
     gl.uniform3fv(u.uSun, ((W || solid) && L.sunOpen) || L.sun);
     gl.uniform3fv(u.uAmbOpen, (W && L.ambOpen) || L.amb);
-    // satellite cloud shadows only above the lowest tier
-    bindClouds(u, W && sat && sat.detail);
+    // satellite cloud shadows above the lowest tier, and from the grid's sheet
+    bindClouds(u, W && sat && (sat.detail || sat.grid));
     if (sat) gl.uniform4fv(u.uSatBox, sat.box);
     gl.uniform1f(u.uDeckKm, W && W.deckKm ? W.deckKm : 0);
     gl.uniform1f(u.uShadeOn, solid ? 1 : 0);
@@ -1391,6 +1410,10 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     if (atm) gl.deleteTexture(atm.tex);
     atm = null;
     gl.deleteBuffer(quad);
+    if (sheet) {
+      gl.deleteBuffer(sheet.vbo);
+      gl.deleteBuffer(sheet.ibo);
+    }
     gl.deleteBuffer(corners);
     for (const k in progs) gl.deleteProgram(progs[k].p);
     for (const l of [...soon.values(), ...built.values()]) if (l.p) gl.deleteProgram(l.p);
