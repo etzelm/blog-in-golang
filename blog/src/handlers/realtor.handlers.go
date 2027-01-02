@@ -32,23 +32,23 @@ func createS3Client(ctx context.Context) (*s3.Client, error) {
 	return s3.NewFromConfig(cfg), nil
 }
 
-// ListingsGETAPI : Gets All Realtor Listings
+// ListingsGETAPI : Gets All Realtor Listings, without their owners' emails
 func ListingsGETAPI(c *gin.Context) {
-	c.Header("Cache-Control", "no-cache")
-	listings := models.GetRealtorListings()
+	readHeaders(c)
+	listings := listingViews(models.GetRealtorListings(), viewerEmail(c))
 
 	// Call the JSON method of the Context to return the results
 	c.JSON(200, listings)
 
 }
 
-// ListingGETAPI : Gets A Realtor Listing
+// ListingGETAPI : Gets A Realtor Listing, without its owner's email
 func ListingGETAPI(c *gin.Context) {
-	c.Header("Cache-Control", "no-cache")
+	readHeaders(c)
 
 	if listing := c.Param("listing"); listing != "" {
 
-		card := models.GetRealtorListing(listing)
+		card := listingViews(models.GetRealtorListing(listing), viewerEmail(c))
 
 		// Call the JSON method of the Context to return the results
 		c.JSON(200, card)
@@ -138,11 +138,20 @@ func ListingPOSTAPI(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "listing too large"})
 		return
 	}
-	if !strings.EqualFold(listing.User, email) {
+	// Reads no longer send User: an empty one is the signed-in user.
+	if listing.User != "" && !strings.EqualFold(listing.User, email) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "listing belongs to another user"})
 		return
 	}
 	listing.User = email
+	// A visitor's stand-in photo address is not a stored photo; saving it
+	// would lose the real one.
+	for _, p := range append([]string{listing.ListPhoto}, listing.PhotoArray...) {
+		if strings.HasPrefix(p, photoByID) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "photo address not accepted"})
+			return
+		}
+	}
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), models.DataTimeout)
 	defer cancel()

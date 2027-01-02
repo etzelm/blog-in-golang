@@ -127,25 +127,22 @@ var errPhotoAsIs = fmt.Errorf("photo is sent as stored")
 // Answers the photo scaled to w pixels wide as JPEG, or a redirect to the
 // stored photo when scaling would not make it smaller. 400 for an address
 // that is not a stored photo or a width the demo does not use, 502 when the
-// photo cannot be read.
+// photo cannot be read. With id=<id> instead of src it serves a photo whose
+// address is kept from visitors (listingPhotoByID).
 func ListingPhotoGETAPI(c *gin.Context) {
-	w, err := strconv.Atoi(c.Query("w"))
+	if id, ok := c.GetQuery("id"); ok {
+		listingPhotoByID(c, id)
+		return
+	}
+	w, okW := photoWidth(c.Query("w"))
 	src, ok := photoSource(c.Query("src"))
-	if err != nil || !photoWidths[w] || !ok {
+	if !okW || !ok {
 		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
-	key := strconv.Itoa(w) + " " + src
-	body, hit := photos.get(key)
-	if !hit {
-		body, err = scalePhoto(c.Request.Context(), src, w)
-		if err != nil && err != errPhotoAsIs {
-			c.Header("Cache-Control", "no-store")
-			c.AbortWithStatus(http.StatusBadGateway)
-			return
-		}
-		// an empty entry remembers "send it as stored"
-		photos.put(key, body)
+	body, ok := scaledPhoto(c, src, w)
+	if !ok {
+		return
 	}
 	// Uploads get a new random key, so a stored photo never changes.
 	c.Header("Cache-Control", "public, max-age=604800")
@@ -154,6 +151,31 @@ func ListingPhotoGETAPI(c *gin.Context) {
 		return
 	}
 	c.Data(http.StatusOK, "image/jpeg", body)
+}
+
+// photoWidth reads a width the demo asks for.
+func photoWidth(s string) (int, bool) {
+	w, err := strconv.Atoi(s)
+	return w, err == nil && photoWidths[w]
+}
+
+// scaledPhoto returns the photo at width w, or nil when it is better sent as
+// stored. On a read failure it has answered 502 and returns false.
+func scaledPhoto(c *gin.Context, src string, w int) ([]byte, bool) {
+	key := strconv.Itoa(w) + " " + src
+	body, hit := photos.get(key)
+	if !hit {
+		var err error
+		body, err = scalePhoto(c.Request.Context(), src, w)
+		if err != nil && err != errPhotoAsIs {
+			c.Header("Cache-Control", "no-store")
+			c.AbortWithStatus(http.StatusBadGateway)
+			return nil, false
+		}
+		// an empty entry remembers "send it as stored"
+		photos.put(key, body)
+	}
+	return body, true
 }
 
 func scalePhoto(ctx context.Context, src string, w int) ([]byte, error) {

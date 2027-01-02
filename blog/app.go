@@ -221,6 +221,7 @@ func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 	server.POST("/contact", handlers.ContactResponse(&RandomOne, &RandomTwo))
 	server.GET("/listing/:listing", handlers.ListingGETAPI)
 	server.GET("/listings", handlers.ListingsGETAPI)
+	server.GET("/listings/mine", handlers.MyListingsGETAPI)
 	server.GET("/realtor/photo", handlers.ListingPhotoGETAPI)
 	server.GET("/auth", handlers.AuthPage)
 	server.POST("/auth", handlers.AuthResponse)
