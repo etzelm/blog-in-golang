@@ -176,23 +176,45 @@ A river with no gauge keeps its plain look.
 Lake ice is an ESTIMATE; nobody reports ice on these lakes. The daily mean air
 temperature of the SNOTEL stations since 1 October is moved to 1500 m with the
 standard atmosphere's 6.5 K per km, the median is taken (at least 3 stations a
-day), and the browser moves it to each lake's own height. Ice grows by
-Stefan's equation, 2.0 cm per root freezing degree day (C), inside the 1.7 to
-2.4 that USACE EM 1110-2-1612 gives for an average lake with snow. Two numbers
-are our own assumptions: a lake first loses its summer heat over
-30 + 30 log10(hectares) degree days, a stand-in for the depths we do not have,
-and ice thaws 0.5 cm per degree day above freezing. A lake counts as frozen
-from 2 cm. Snow lies on the ice where the snow field has 25 mm or more. The
-model knows nothing about wind, springs, inflow or reservoir levels, so
-spring-fed water (Clear Lake on the McKenzie, for one) can show ice it would
-not have.
+day), and the browser moves it to each lake's own height, 2 C colder again
+because the lakes lie in basins where cold air pools on calm nights. Before
+ice forms the water gives up its summer heat: it starts at 12 C on 1 October
+and moves toward the air by 0.15 m / depth a day (a heat exchange of about
+7 W/m2 per degree), over the whole mean depth above 4 C and over the top 2 m
+below it. The cooling past 0 C becomes ice. Ice grows by Stefan's equation,
+2.4 cm per root freezing degree day (C), the top of the 1.7 to 2.4 that USACE
+EM 1110-2-1612 gives for an average lake with snow, and thaws 0.35 cm per
+degree day above freezing. A lake counts as frozen from 2 cm. Snow lies on the
+ice where the snow field has 25 mm or more.
 
-On the recorded day (2026-12-26, after a warm start to winter) it gives 12
-frozen lakes of 117, all above 1690 m (Todd, Paulina and East Lake, the lakes
-at Three Creek); Sparks, Elk and the reservoirs are open.
+Mean depths (`flow/depths.go`, sent with the temperatures): the Atlas of
+Oregon Lakes (Johnson and others, 1985) for 15 lakes, and 0.4 of the atlas's
+maximum depth for 19 more; every other lake is taken as 4 m deep. Deep water
+is why Waldo, Cultus and Paulina stay open while the shallow lakes around
+them freeze.
+
+The numbers were fitted to pictures: 386 Sentinel-2 L2A and 183 Landsat 8
+and 9 Collection 2 Level-2 scenes (Microsoft Planetary Computer) from
+November to May of 2023-24, 2024-25 and 2025-26 and from November and
+December 2026, with the 84 lakes of 8 ha or more read inside their shores.
+A lake-day counts when at most a tenth of it is under cloud (the scenes' own
+cloud masks), 5,762 lake-days on 191 dates; a pixel is ice when it is bright
+in green light (reflectance over 0.15) and snow-like (NDSI 0.4 or more).
+Every third date (63) was held out of the fit. On those the estimate gets
+88% of lake-days right (the model before this one: 74%), 87% from December
+to May (70%). What is left: the ice comes about a week too early on some
+high lakes in December, late spring ice-off on East Lake, and Paulina Lake,
+which froze over in the cold February of 2025, stays open. The model knows
+nothing about wind, springs, inflow or reservoir levels, so spring-fed water
+(Clear Lake on the McKenzie, for one) can show ice it would not have.
+
+On the recorded day (2026-12-26) it gives 80 frozen lakes of 117: the shallow
+lakes from about 1300 m up and the reservoirs; Waldo, Cultus, Paulina, East
+Lake, Suttle and the low reservoirs are open. The pictures of 14 December 2026
+show ice on 35 of the 71 lakes they could see.
 
 Readout: "river flow: Deschutes at Benham Falls 464 cfs, below normal (OWRD
-and USGS, provisional)" and "lake ice: 12 of 117 lakes frozen (estimated from
+and USGS, provisional)" and "lake ice: 80 of 117 lakes frozen (estimated from
 air temperatures)". Credit lines (in the snapshot): "River flow: Oregon Water
 Resources Department and U.S. Geological Survey gauges, provisional data." and
 "Lake ice: a degree-day estimate from USDA NRCS SNOTEL daily air temperatures

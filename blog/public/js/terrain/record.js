@@ -17,7 +17,8 @@ const f1 = (x) => x.toFixed(4);
 // green near 110 km, red from 200 km up, nitrogen's violet over both), and how
 // far east the ray. Heights and colours are physics; the pattern is a drawing.
 export const CURTAINS = 7;
-export const DIP = 66, DECLINATION = 14;
+const DIP = 66;
+export const DECLINATION = 14;
 const lightsVS = `
 attribute vec2 aPos;
 varying vec2 vNdc;
@@ -108,7 +109,7 @@ void main() {
 // edge and puts a point of fire every STEP_KM, as bright as the heat measured
 // around it. Only marks of the last ACTIVE_MIN burn; older ones are burnt ground.
 export const CELL_KM = 0.1;
-export const STEP_KM = 0.022;
+const STEP_KM = 0.022;
 export const ACTIVE_MIN = 12 * 60;
 export const MAX_FRONT = 9000;
 export const MAX_PLUMES = 24;

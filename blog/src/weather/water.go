@@ -196,8 +196,10 @@ type GaugeOut struct {
 // LakeTempOut is the temperature record the ice model runs on.
 type LakeTempOut struct {
 	flow.Series
-	Stale  bool   `json:"stale"`
-	Credit string `json:"credit"`
+	// mean depths of the lakes we know (flow.Depths)
+	Depths map[string]float64 `json:"depths"`
+	Stale  bool               `json:"stale"`
+	Credit string             `json:"credit"`
 }
 
 const (
@@ -246,5 +248,5 @@ func lakeTempFrom(in Inputs, now time.Time) *LakeTempOut {
 	if !flow.SeasonStart(today.AddDate(0, 0, -1)).Equal(from) || today.Sub(last) > maxTempsAge || last.After(today) {
 		return nil
 	}
-	return &LakeTempOut{Series: *s, Stale: in.Stale["snotel-temp"], Credit: creditTemps}
+	return &LakeTempOut{Series: *s, Depths: flow.DepthsByLake(), Stale: in.Stale["snotel-temp"], Credit: creditTemps}
 }
