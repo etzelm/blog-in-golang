@@ -1,7 +1,7 @@
 // Town lights: the asset, the points, Walker's law, the sky glow and the lost
 // stars, then the renderer and the world around them.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeLamps, hash, lampPoints, glowSources, glowProfile, glowTowns, walker, elevationShape, nelm, limitLoss, lampsOn, glowOn, TOWN_GLSL, LAMP_VS, AZIMUTHS, LAMP_MIN, NEAR_KM, LAMP_KNEE_KM } from "../../../blog/public/js/terrain/lights.js";
+import { decodeLamps, hash, lampPoints, glowSources, glowProfile, glowTowns, walker, elevationShape, nelm, limitLoss, lampsOn, glowOn, TOWN_GLSL, LAMP_VS, AZIMUTHS, LAMP_MIN, NEAR_KM, LAMP_KNEE_KM, SODIUM } from "../../../blog/public/js/terrain/lights.js";
 import { FormatError } from "../../../blog/public/js/terrain/format.js";
 import { TIERS } from "../../../blog/public/js/terrain/tiers.js";
 import { source, starsSource } from "../../../blog/public/js/terrain/shaders.js";
@@ -171,6 +171,30 @@ describe("sky glow", () => {
     const stars = starsSource(true).vs;
     expect(stars).toContain("float lim = uLim - townLoss(w);");
     expect(LAMP_VS).toContain("uniform float uK;");
+  });
+
+  it("gives Bend's zenith a small city's sky, its edges Bortle 4 and the Cascades a dark one", () => {
+    const s = glowSources(G, LON0, LAT0);
+    const zenith = (at) => {
+      const p = glowProfile(s, ...at);
+      return 21.9 - 2.5 * Math.log10(1 + (p.reduce((a, b) => a + b, 0) / p.length) * elevationShape(1));
+    };
+    // the DarkSkySites report for Bend: SQM 19.40
+    expect(zenith(TOWNS.bend)).toBeGreaterThan(19.3);
+    expect(zenith(TOWNS.bend)).toBeLessThan(19.8);
+    // Shevlin Park and the Badlands, at the edges of town: Bortle 4 (20.4 to 21.3)
+    for (const edge of [km(44.08, -121.39), km(44.0, -121.2)]) {
+      expect(zenith(edge)).toBeGreaterThan(20.4);
+      expect(zenith(edge)).toBeLessThan(21.3);
+    }
+    expect(zenith(TOWNS.southSister)).toBeGreaterThan(21.7);
+  });
+
+  it("draws a share of the lamps sodium orange and the rest white LEDs, most near 3000 K", () => {
+    expect(SODIUM).toBe(0.25);
+    expect(LAMP_VS).toContain("aLamp.y < 0.2500 ? vec3(1.0, 0.57, 0.12)");
+    expect(LAMP_VS).toContain("mix(vec3(1.0, 0.68, 0.35), vec3(1.0, 0.83, 0.65), led * led)");
+    expect(LAMP_VS).toContain("max(aLamp.y - 0.2500, 0.0) / 0.7500");
   });
 
   it("dims a far lamp with the square of its distance, past the knee", () => {
