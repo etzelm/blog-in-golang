@@ -770,7 +770,8 @@ export async function start(root, win = window, { rest, longTasks, load = (u) =>
     // Always as they are now, also while the sun still runs back from another time
     const vol = W && solidNow() && !inv ? st.feed.frame(L, wallNow(), c.eyeR, st.tier, st.moving) : null;
     if (vol) L = vol.L;
-    let fogK = small ? [8, 0.022] : [12, 0.014];
+    // the same air on every tier and screen (the small grids cover the same land)
+    let fogK = [12, 0.014];
     if (W) {
       // measured: cloud cover dims the sun, fog and visibility thicken the air
       // over a low cloud the airport's sight is not the reader's
