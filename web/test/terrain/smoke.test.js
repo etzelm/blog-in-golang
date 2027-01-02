@@ -77,6 +77,17 @@ describe("smokeLight and smokeFog", () => {
     const full = { ...day, atm: { ...day.atm, sunK: 1 }, fogDir: Array(9).fill(0) };
     expect(tinted(full, (x) => smokeLight(x, 1)).atm.disc).toEqual(smokeLight(day, 1).atm.disc);
   });
+  it("reddens a low sun more than a high one: its light crosses more smoke", () => {
+    const at = (alt) => ({ ...L, atm: { disc: [3, 3, 2.8], sunDir: [Math.cos((alt * Math.PI) / 180), Math.sin((alt * Math.PI) / 180), 0] } });
+    const g = (alt, k) => { const S = smokeLight(at(alt), k); return Math.min(1, S.horizon[1] + S.atm.disc[1] * S.sunK); };
+    // medium smoke over all the map (0.6): orange at 17 degrees, as orange as the thickest smoke
+    expect(g(17, 0.6)).toBeCloseTo(0.45, 6);
+    // light smoke (0.3) with the sun 60 degrees up: still nearly white
+    expect(g(60, 0.3)).toBe(1);
+    const blue = (alt) => smokeLight(at(alt), 0.3).atm.disc[2];
+    expect(blue(60)).toBeGreaterThan(2 * blue(17));
+  });
+
   it("brings the haze nearer and thicker", () => {
     const [a, b] = smokeFog([12, 0.014], 0.5);
     expect(a).toBeCloseTo(12 * (1 - 0.45 * 0.5), 9);
