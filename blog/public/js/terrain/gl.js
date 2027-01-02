@@ -83,9 +83,10 @@ function check(gl, l, attribs = ["aPos", "aK", "aCorner", "aInst", "aOff"]) {
 // no moon (a theme sky without a real time): the disc and halo add nothing
 const NO_MOON = { moonDir: [0, 1, 0], moonSun: [0, 1, 0], moonCol: [0, 0, 0], moonHalo: 0 };
 const NO_AURORA = [0, 0, 0];
+const WHITE = [1, 1, 1];
 
 // how far the route reaches to one side of its middle, at least and at most (px)
-export const ROUTE_PX = [0.8, 3];
+const ROUTE_PX = [0.8, 3];
 export const PROGRAMS = ["surface", "sky", "route", "bake"];
 // compiled only once live weather arrives, so the scene without weather
 // costs exactly what it did before
@@ -1091,6 +1092,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     gl.uniform1f(u.uAtmE, A.exposure);
     gl.uniform1f(u.uLow, A.low);
     gl.uniform1f(u.uMieK, A.mieK);
+    gl.uniform3fv(u.uSmokeTint, A.smokeTint || WHITE);
     gl.uniform3fv(u.uAtmSun, A.sunDir);
     gl.uniformMatrix3fv(u.uTintZ, false, A.tintZ || IDENTITY);
     gl.uniformMatrix3fv(u.uTintH, false, A.tintH || IDENTITY);

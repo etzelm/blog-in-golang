@@ -8,7 +8,7 @@ import { BEND, sunTimes } from "./astro.js";
 // second at most: one frame for every WX_STEP_KM the wind carries it, between
 // one and WX_FPS a second.
 export const STILL_MS = 5000;
-export const WX_STEP_KM = 0.005;
+const WX_STEP_KM = 0.005;
 export const WX_FPS = 6;
 export const IDLE_MS = 20000;
 // nobody looking: no frame until something happens, or until the clock's next
@@ -41,8 +41,8 @@ export const same = (a, b) => a.length === b.length && a.every((v, i) => v === b
 // second whatever the screen's own rate, and half of that for the slow moves
 // (the sway of the start, the lean toward the pointer, light and trees easing
 // in). due() tells whether a screen refresh now (ms) is worth a frame.
-export const HAND_GAP_MS = 9.5;
-export const EASE_GAP_MS = 25;
+const HAND_GAP_MS = 9.5;
+const EASE_GAP_MS = 25;
 export const due = (now, last, hand) => !(now - last < (hand ? HAND_GAP_MS : EASE_GAP_MS));
 
 // pixels while the view moves: at most MOVE_DPR a CSS pixel; the first frame

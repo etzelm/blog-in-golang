@@ -312,7 +312,7 @@ export const PASS_KM = 0.12;
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 export const nearDeck = (km) => ease((Math.abs(km) - 0.02) / (PASS_KM - 0.02));
 export const overDeck = (km) => ease((km + PASS_KM) / (2 * PASS_KM));
-export const CLOUD_WHITE = [0.97, 1, 1.05];
+const CLOUD_WHITE = [0.97, 1, 1.05];
 export const throughCloud = (k) => 1 - 0.75 * Math.pow(k, 3.4);
 export function cloudLight(L, k, above) {
   const up = Math.max(0, L.dir ? L.dir[1] : 0.5);

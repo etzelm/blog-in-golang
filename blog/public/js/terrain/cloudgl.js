@@ -13,9 +13,9 @@ export const cloudProgram = (name, steps, near) => {
   return { vs: header(true, "vs") + vs, fs: header(true, "fs").replace("out vec4 fragColor", "layout(location = 0) out vec4 fragColor") + fs };
 };
 // pixels of the marched picture: at rest and while the view moves, by tier
-export const PIXELS = { 2: { rest: 260000, move: 110000, step: 0.034 }, 3: { rest: 560000, move: 200000, step: 0.022 } };
+const PIXELS = { 2: { rest: 260000, move: 110000, step: 0.034 }, 3: { rest: 560000, move: 200000, step: 0.022 } };
 export const PASSES = 8;
-export const SHADE_N = 512, SHADE_HALF = 62;
+const SHADE_N = 512, SHADE_HALF = 62;
 // the light and the shadows are drawn again once the clouds have come this far (km)
 const LIGHT_MOVE = 0.35, MAP_MOVE = 0.03, SHADE_MOVE = 0.06, SUN_TURN = 0.0045;
 

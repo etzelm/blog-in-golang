@@ -13,14 +13,14 @@ const SKEW_MS = 5 * 60000;
 // longitude is another air mass
 export const CREST_LON = -121.75;
 // a reported cloud base this close to the top, or below it, is the fog itself
-export const FOG_CLOUD_KM = 0.15;
+const FOG_CLOUD_KM = 0.15;
 // The layer dims the view by exp(-extinction * km). Extinction comes from the
 // visibility the valley stations measure (Koschmieder: 3.912 / visibility).
 // They report nothing beyond 10 miles, so from there on it is only known to be
 // small: at most 3.912 / 16.1, less in drier air.
-export const KOSCHMIEDER = 3.912;
+const KOSCHMIEDER = 3.912;
 export const FAR_KM = 16;
-export const FOG_SIGMA = [4, 15]; // fog never thinner or thicker than this
+const FOG_SIGMA = [4, 15]; // fog never thinner or thicker than this
 export const FOG_USUAL = 9; // fog with no visibility reported
 
 export function extinction(v) {

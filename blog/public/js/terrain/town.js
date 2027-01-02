@@ -112,7 +112,7 @@ export function hash(x, y) {
 }
 
 // how far (km) a place is from piece i
-export function pieceDist(P, i, x, n) {
+function pieceDist(P, i, x, n) {
   const dx = P[i + 2] - P[i], dn = P[i + 3] - P[i + 1];
   const t = Math.min(1, Math.max(0, ((x - P[i]) * dx + (n - P[i + 1]) * dn) / (dx * dx + dn * dn)));
   return Math.hypot(x - P[i] - t * dx, n - P[i + 1] - t * dn);
@@ -126,7 +126,7 @@ export const HOUSE_STRIDE = 20;
 // homes.bin holds three classes: large buildings, houses, and garages and
 // sheds. For each the size (km) that counts and the pixels between which it
 // comes in; below, the colour of the ground does the job
-export const CLASSES = [[0.03, 1, 2.5], [0.014, 1, 2.6], [0.008, 1.8, 3.5]];
+const CLASSES = [[0.03, 1, 2.5], [0.014, 1, 2.6], [0.008, 1.8, 3.5]];
 // how much of a tile's buildings to draw where a kilometre is pxKm pixels wide:
 // 0 to 1, a third for each class
 export const houseKeep = (pxKm) => CLASSES.reduce((v, [km, from, to]) => v + Math.min(1, Math.max(0, (km * pxKm - from) / (to - from))), 0) / CLASSES.length;
@@ -136,7 +136,7 @@ export const houseKeep = (pxKm) => CLASSES.reduce((v, [km, from, to]) => v + Mat
 const HOMES_WIDE = 20, HOMES_HIGH = 16, HOMES_KM = 2.56, STEPS = 2048;
 export const HOMES_HEAD = 2048;
 const CNT = 0, DIR = 256, LEN = DIR + 192, DEP = LEN + 192, WALL = DEP + 128, RISE = WALL + 384, COL = RISE + 96, HOMES_ALL = COL + 192;
-export const LENGTH = 1.13;
+const LENGTH = 1.13;
 export const decodeHomesHead = (buf) => readHead(buf, "HOM1", HOMES_ALL, CLASSES.flatMap((c, k) => order(HOMES_WIDE, HOMES_HIGH).map((p) => k + "," + p)));
 // the buildings of a block of class k: { x, y (steps from its corner), dir (of
 // 48 to the half turn), long, deep (m), wall, rise (m), roof (palette) }

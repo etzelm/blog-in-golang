@@ -144,10 +144,12 @@ export function glowTowns(sources, count = 2) {
 export const walker = (pop, d) => 0.01 * pop * Math.pow(d, -2.5);
 
 // Walker's law was measured outside towns and grows without limit inside one.
-// Held level nearer than about this, it gives the middle of Bend a sky near
-// 19.3 mag/arcsec2, that of a small city, and leaves the law as it is from
-// about 15 km out. Our choice
-export const NEAR_KM = 6.3;
+// Held level nearer than about this, it gives the zenith over the middle of
+// Bend 19.6 mag/arcsec2 (the DarkSkySites report for Bend says SQM 19.40) and
+// 20.8 to 21.1 at the edges of town (Bortle 4), while no direction 45 degrees
+// up is brighter than 19; it leaves the law as it is from about 10 km out.
+// Our choice
+export const NEAR_KM = 4;
 export const AZIMUTHS = 32;
 
 // glowProfile: for an eye at (x, n) km, the brightness fraction at 45 degrees
@@ -235,6 +237,13 @@ const FOG_OUT = 0.6;
 // share pixels and add up, their light falls off as it does, so that a town
 // 30 km away is no brighter than one close by (our choice of knee)
 export const LAMP_KNEE_KM = 8;
+// Lamp colours, from CIE 1931 chromaticity to screen sRGB: high pressure
+// sodium (x 0.519, y 0.418) and white LEDs from 2700 K (porches, windows) to
+// 4000 K (car parks, highways). Bend changed about 2,300 public street lights
+// from sodium to 3000 K LEDs in 2019, and Pacific Power swaps its own sodium
+// lamps for LEDs as they fail, so SODIUM of the lamps are still sodium (our
+// estimate) and the rest spread from 2700 to 4000 K, most near 3000 K
+export const SODIUM = 0.25;
 export const LAMP_VS = `
 attribute vec3 aPos;
 attribute vec2 aLamp;
@@ -267,7 +276,8 @@ void main() {
   float spread = size / gl_PointSize;
   // haze takes less from a lamp than from the ground behind it
   float haze = exp(-max(d - uFogK.x, 0.0) * uFogK.y * 0.7);
-  vec3 warm = mix(vec3(1.0, 0.66, 0.32), vec3(1.0, 0.86, 0.64), aLamp.y * aLamp.y);
+  float led = max(aLamp.y - ${f(SODIUM)}, 0.0) / ${f(1 - SODIUM)};
+  vec3 warm = aLamp.y < ${f(SODIUM)} ? vec3(1.0, 0.57, 0.12) : mix(vec3(1.0, 0.68, 0.35), vec3(1.0, 0.83, 0.65), led * led);
   vCol = warm * aLamp.x * uK * haze * min(fall, 1.0) * mix(through, ${f(FOG_OUT)}, vSoft) * spread * spread;
 }`;
 

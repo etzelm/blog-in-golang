@@ -315,12 +315,12 @@ export const SETTLE_MS = 250;
 export const BAKE_ROWS = 8;
 // slow motion is a sun that moved less than this since the last frame; a jump
 // (a time or section change) is baked at once, as before
-export const DRIFT_DEG = 0.1;
+const DRIFT_DEG = 0.1;
 // the eye takes a moment to adapt: the exposure closes in on its goal with this
 // time constant (scene frames count for at most 100 ms each)
-export const ADAPT_MS = 500;
+const ADAPT_MS = 500;
 // the model takes over from the night colours between these sun altitudes
-export const NIGHT_ALT = -12, DAY_ALT = -4;
+const NIGHT_ALT = -12, DAY_ALT = -4;
 // adaptation stops here (the model has no light left to show below about -12)
 export const MAX_EXPOSURE = 3e5;
 // how bright the zenith and the low sky look on screen while the eye adapts to

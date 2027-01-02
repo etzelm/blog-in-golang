@@ -26,7 +26,7 @@ export function coefficient(nm, hKm = HEIGHT_KM) {
 export const K_EYE = coefficient(510);
 export const K_RGB = [610, 550, 450].map((nm) => coefficient(nm));
 
-export const KY = { a: 0.50572, b: 6.07995, c: 1.6364 };
+const KY = { a: 0.50572, b: 6.07995, c: 1.6364 };
 
 export function airmass(altDeg) {
   const h = Math.max(0, altDeg);

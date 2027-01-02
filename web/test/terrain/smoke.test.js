@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tinted } from "../../../blog/public/js/terrain/sky.js";
-import { validSmoke, smokeScene, smokeLight, smokeFog, WEIGHT, MAX_SMOKE_MS } from "../../../blog/public/js/terrain/smoke.js";
+import { validSmoke, smokeScene, smokeLight, smokeFog, smokeTint, WEIGHT, MAX_SMOKE_MS, SMOKE_AOD } from "../../../blog/public/js/terrain/smoke.js";
 
 const NOW = Date.parse("2026-12-27T00:47:00Z");
 const H = 3600000;
@@ -86,6 +86,34 @@ describe("smokeLight and smokeFog", () => {
     expect(g(60, 0.3)).toBe(1);
     const blue = (alt) => smokeLight(at(alt), 0.3).atm.disc[2];
     expect(blue(60)).toBeGreaterThan(2 * blue(17));
+  });
+
+  it("turns the sky around a low sun orange in smoke, not pale cream", () => {
+    const sin = (deg) => Math.sin((deg * Math.PI) / 180);
+    // medium smoke over the whole box (0.6) is an optical depth near 0.9
+    expect(SMOKE_AOD * 0.6).toBeCloseTo(0.9, 9);
+    // Sep 10 2024, 6 PM, sun 17 degrees up: the slant path takes blue and much green
+    const [r, g, b] = smokeTint(0.6, sin(17));
+    expect(r).toBe(1);
+    expect(g).toBeGreaterThan(0.55);
+    expect(g).toBeLessThan(0.7);
+    expect(b).toBeLessThan(0.25);
+    // a high sun under light smoke keeps a nearly white glow, and none is brighter than clean air
+    const high = smokeTint(0.3, sin(60));
+    expect(high[1]).toBeGreaterThan(0.9);
+    expect(high[2]).toBeGreaterThan(0.75);
+    expect(smokeTint(0.01, 1)).toEqual([1, 1, 1]);
+    // a sun on the horizon counts as 0.1 up, not as an endless path
+    expect(smokeTint(0.6, 0)).toEqual(smokeTint(0.6, 0.1));
+  });
+
+  it("hands the tint to the sky pass, also when the sun is nearly gone", () => {
+    const low = { ...L, sunK: 0.04, atm: { disc: [3, 3, 2.8], sunDir: [0.96, 0.29, 0] } };
+    const S = smokeLight(low, 0.6);
+    expect(S.atm.smokeTint).toEqual(smokeTint(0.6, 0.29));
+    // the disc is left as it was once too little sun comes through
+    expect(S.atm.disc).toBe(low.atm.disc);
+    expect(smokeLight(L, 0.6).atm).toBeUndefined();
   });
 
   it("brings the haze nearer and thicker", () => {

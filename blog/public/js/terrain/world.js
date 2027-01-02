@@ -68,7 +68,7 @@ const VIEW_MS = 1400;
 // the lights and the smoke of a recorded day move slowly: this often is smooth
 const RECORD_MS = 250;
 // and the camera takes this long to come down under clouds, or back up
-export const SKY_EASE_MS = 2500;
+const SKY_EASE_MS = 2500;
 // a scroll or a turn of the wheel counts as a move this long; the picture is
 // drawn sharp this long after the last frame of a move
 const HAND_MS = 250;
