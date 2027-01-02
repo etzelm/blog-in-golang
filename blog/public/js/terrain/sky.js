@@ -11,7 +11,7 @@
 // without which the horizon turns mustard at low sun and black opposite it
 // after sunset. Light bounced off the ground is left out. Units are km. Pure.
 
-import { toward } from "./astro.js";
+import { toward, smooth } from "./astro.js";
 
 // The integral runs at seven wavelengths and only the finished light is turned
 // into red, green and blue, through the colour response of the eye: the ozone
@@ -53,11 +53,6 @@ export const ATMOS = {
 export const OBSERVER_KM = 1.1;
 
 const RAD = Math.PI / 180;
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
 export const rayleighPhase = (mu) => (3 / (16 * Math.PI)) * (1 + mu * mu);
 export const miePhase = (mu, g = ATMOS.g) => ((3 / (8 * Math.PI)) * (1 - g * g) * (1 + mu * mu)) / ((2 + g * g) * Math.pow(1 + g * g - 2 * g * mu, 1.5));
 

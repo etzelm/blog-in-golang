@@ -5,18 +5,14 @@
 // no smoke, the sky stays clear and the readout says nothing. Pure.
 
 // haze strength per HMS density (a look, not a measured quantity)
+import { isObj, when } from "./sat.js";
+import { clock } from "./wx.js";
+
 export const WEIGHT = { none: 0, light: 0.3, medium: 0.6, heavy: 0.9 };
 // the newest analysis that still counts (smoke is not mapped at night)
 export const MAX_SMOKE_MS = 12 * 3600000;
 const SKEW_MS = 5 * 60000;
 const DENSITIES = ["none", "light", "medium", "heavy"];
-
-const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-
-function when(x) {
-  const ms = typeof x === "string" && x.length < 40 ? Date.parse(x) : NaN;
-  return ms > Date.UTC(2000, 0, 1) && ms < Date.UTC(2100, 0, 1) ? ms : NaN;
-}
 
 // validSmoke: the snapshot's smoke field checked, or null
 export function validSmoke(raw, serverMs, fixture) {
@@ -28,12 +24,6 @@ export function validSmoke(raw, serverMs, fixture) {
   if (!(t <= serverMs + SKEW_MS) || (!fixture && serverMs - t > MAX_SMOKE_MS)) return null;
   out.time = new Date(t).toISOString();
   return out;
-}
-
-const hhmm = new Map();
-function clock(ms, zone) {
-  if (!hhmm.has(zone)) hhmm.set(zone, new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }));
-  return hhmm.get(zone).format(ms);
 }
 
 const CLEAR = { k: 0, line: "" };

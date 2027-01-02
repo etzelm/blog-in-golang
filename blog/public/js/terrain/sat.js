@@ -11,10 +11,11 @@ export const MAX_SAT_MS = 90 * 60000;
 export const MAX_SAT_CELLS = 1 << 16;
 const SKEW_MS = 5 * 60000;
 
-const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
+export const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+export const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
 
-function when(x) {
+// milliseconds of an ISO time in 2000..2099, else NaN
+export function when(x) {
   const ms = typeof x === "string" && x.length < 40 ? Date.parse(x) : NaN;
   return ms > Date.UTC(2000, 0, 1) && ms < Date.UTC(2100, 0, 1) ? ms : NaN;
 }

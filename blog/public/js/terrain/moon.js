@@ -1,14 +1,9 @@
 // The moon in the sky pass (gl.js, shaders.js skyFS): a disc of its true
 // angular size, lit from the sun's direction so the phase and the bright limb
 // come out right, and a small soft halo. No surface detail, no texture. Pure.
-import { MOON_DEG, toward } from "./astro.js";
+import { MOON_DEG, toward, smooth } from "./astro.js";
 
 const RAD = Math.PI / 180;
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
 // the halo: two gaussians, [weight, width in degrees], peak 1 at the centre.
 // Half brightness at 0.5 degrees from the centre (one moon diameter), under 1
 // percent of the peak past 2.1 degrees. The GLSL uses these numbers.

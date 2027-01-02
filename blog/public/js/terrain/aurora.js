@@ -5,6 +5,8 @@
 // high the glow stands, and daylight, moonlight, cloud and smoke wash it out.
 // Pure.
 import { BEND } from "./astro.js";
+import { isObj, fin } from "./sat.js";
+import { clock } from "./wx.js";
 
 // the newest OVATION forecast that still counts
 export const MAX_AURORA_MS = 2 * 3600000;
@@ -16,8 +18,6 @@ export const GREEN_KM = 120;
 export const RED_KM = 250;
 const RAD = Math.PI / 180;
 
-const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const smooth = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1);
@@ -42,12 +42,6 @@ export function elevation(hKm, dKm) {
   const a = dKm / R_KM;
   if (a <= 0) return 90;
   return Math.atan((Math.cos(a) - R_KM / (R_KM + hKm)) / Math.sin(a)) / RAD;
-}
-
-const hhmm = new Map();
-function clock(ms, zone) {
-  if (!hhmm.has(zone)) hhmm.set(zone, new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }));
-  return hhmm.get(zone).format(ms);
 }
 
 const NONE = { k: 0, green: 0, red: 0, reach: 0, line: "" };

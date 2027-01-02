@@ -14,6 +14,12 @@ const clamp1 = (x) => Math.max(-1, Math.min(1, x));
 // Bend, Oregon (USGS GNIS position, as in peaks.json)
 export const BEND = { lat: 44.0582, lon: -121.3153 };
 
+// 0 below a, 1 above b, smooth in between (GLSL smoothstep)
+export const smooth = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
 export const julian = (ms) => ms / 86400000 + 2440587.5;
 const century = (ms) => (julian(ms) - 2451545) / 36525;
 

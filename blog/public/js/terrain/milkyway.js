@@ -7,13 +7,9 @@ import { header } from "./shaders.js";
 import { EXTINCTION_GLSL, K_EYE } from "./extinction.js";
 import { FormatError, viewOf } from "./format.js";
 import { TOWN_GLSL } from "./lights.js";
+import { smooth } from "./astro.js";
 
 const RAD = Math.PI / 180;
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
 export function decodeMilkyWay(buf) {
   const v = viewOf(buf);
   if (buf.byteLength < 8 || v.getUint32(0, false) !== 0x4d575932) throw new FormatError("not a Milky Way file");

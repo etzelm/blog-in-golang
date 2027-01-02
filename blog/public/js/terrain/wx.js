@@ -3,7 +3,7 @@
 // What is measured drives the scene; what is drawn but not measured (cloud
 // texture, streaks, flakes) is procedural detail inside those limits.
 
-import { validSat, satTexture, satLine, satOver } from "./sat.js";
+import { validSat, satTexture, satLine, satOver, isObj, fin, when } from "./sat.js";
 import { BEND } from "./astro.js";
 
 export const R_KM = 6371.0088;
@@ -61,15 +61,7 @@ export const MAX_OBS_MS = 2 * 3600000;
 // a client clock this far from the server's is skew, not data
 export const SKEW_MS = 5 * 60000;
 
-const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
 const str = (x, max = 200) => typeof x === "string" && x.length <= max;
-
-// milliseconds of an ISO time in 2000..2099, else NaN
-function when(x) {
-  const ms = typeof x === "string" && x.length < 40 ? Date.parse(x) : NaN;
-  return ms > Date.UTC(2000, 0, 1) && ms < Date.UTC(2100, 0, 1) ? ms : NaN;
-}
 
 // a radar box with a sane size and place
 function radarOk(r) {
@@ -158,7 +150,7 @@ export function curtains(tex, geo, b = 1, max = 4096) {
 }
 
 const hhmm = new Map();
-function clock(ms, zone) {
+export function clock(ms, zone) {
   if (!hhmm.has(zone)) hhmm.set(zone, new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }));
   return hhmm.get(zone).format(ms);
 }

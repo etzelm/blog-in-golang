@@ -5,6 +5,7 @@
 // is drawn and nothing is said. Pure, apart from the GLSL text.
 
 import { header, grid, coreGrid, NOISE, HAZE } from "./shaders.js";
+import { isObj, fin, when } from "./sat.js";
 
 // the oldest reading of an inversion may be this old (server time)
 export const MAX_INVERSION_MS = 3 * 3600000;
@@ -27,14 +28,6 @@ export function extinction(v) {
   const s = v.visKm != null ? KOSCHMIEDER / Math.max(0.05, v.visKm) : 0;
   if (v.kind === "fog") return s ? Math.min(FOG_SIGMA[1], Math.max(FOG_SIGMA[0], s)) : FOG_USUAL;
   return v.visKm != null && v.visKm < FAR_KM ? Math.min(FOG_SIGMA[0], s) : (KOSCHMIEDER / FAR_KM) * v.density;
-}
-
-const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
-
-function when(x) {
-  const ms = typeof x === "string" && x.length < 40 ? Date.parse(x) : NaN;
-  return ms > Date.UTC(2000, 0, 1) && ms < Date.UTC(2100, 0, 1) ? ms : NaN;
 }
 
 // validInversion: the snapshot's inversion field checked, or null

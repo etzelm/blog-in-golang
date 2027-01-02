@@ -6,6 +6,7 @@
 // readout says nothing about snow. Pure.
 
 import { toKm } from "./wx.js";
+import { isObj, fin, when } from "./sat.js";
 
 // server encoding: mm per code step (254 = 2.54 m or more), and no data
 export const MM_PER_CODE = 10;
@@ -31,14 +32,6 @@ const SKEW_MS = 5 * 60000;
 export const CREST_LON = -121.72;
 export const SHADOW_KM = 14;
 export const rainShadow = (kmEast) => 1 / (1 + (Math.max(0, kmEast) / SHADOW_KM) ** 3);
-
-const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-const fin = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
-
-function when(x) {
-  const ms = typeof x === "string" && x.length < 40 ? Date.parse(x) : NaN;
-  return ms > Date.UTC(2000, 0, 1) && ms < Date.UTC(2100, 0, 1) ? ms : NaN;
-}
 
 function b64len(s) {
   if (typeof s !== "string") return -1;
