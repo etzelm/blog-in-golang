@@ -1583,9 +1583,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-dropzone@npm:^20.2.3":
-  version: 20.2.3
-  resolution: "react-dropzone@npm:20.2.3"
+"react-dropzone@npm:^20.2.9":
+  version: 20.2.9
+  resolution: "react-dropzone@npm:20.2.9"
   dependencies:
     attr-accept: "npm:^4.0.1"
     file-selector: "npm:^5.0.3"
@@ -1595,7 +1595,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/84853581b7f44b043fc49eeaae5ef84b8539a044cd55e7b46e49d79aa179f156eec6a847cb0c202683839d4f1ae335cc4482c7efe84f691f445573f23379c067
+  checksum: 10c0/b1d4abf6a23eecf96e0caa7aeba590346a751f153d3fc1402e46147998ab025cc78106dd6bb5c914793b32e28d2501c1cb724ac2544b55fd0443b6359013aabf
   languageName: node
   linkType: hard
 
@@ -1709,7 +1709,7 @@ __metadata:
     react: "npm:^19.3.1"
     react-bootstrap: "npm:^2.10.10"
     react-dom: "npm:^19.3.1"
-    react-dropzone: "npm:^20.2.3"
+    react-dropzone: "npm:^20.2.9"
     react-router: "npm:^8.5.5"
     react-toastify: "npm:^11.2.0"
     terser: "npm:^5.51.4"
