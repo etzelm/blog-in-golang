@@ -152,7 +152,10 @@ describe('Listing', () => {
     fetchMock.mockReturnValueOnce(ok([home({ 'Photo Array': [STORED, STORED + '2', STORED + '3'] })]));
     const { container } = render(<MemoryRouter><Listing /></MemoryRouter>);
     expect(container.querySelector('.listing-card')).toHaveAttribute('aria-busy', 'true');
+    // the rows of details keep their room while loading, so the footer does not jump
+    expect(container.querySelectorAll('.list-group[aria-hidden="true"] .list-group-item .skeleton-line')).toHaveLength(5);
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('123 Real Avenue');
+    expect(container.querySelector('.list-group[aria-hidden="true"]')).toBeNull();
     const imgs = container.querySelectorAll('.carousel-item img');
     expect(imgs[0]).toHaveAttribute('src', photoAt(STORED, 1200));
     expect(imgs[0]).toHaveAttribute('alt', 'Photo 1 of 3, 123 Real Avenue');

@@ -155,6 +155,13 @@ export default class Listing extends React.Component {
                             { card && card['Description']}
                         </Card.Text>
                     </Card.Body>
+                    {loading && (
+                        <ListGroup className="list-group-flush" aria-hidden="true">
+                            {[0, 1, 2, 3, 4].map((i) => (
+                                <ListGroupItem key={i}><div className="skeleton-line" /></ListGroupItem>
+                            ))}
+                        </ListGroup>
+                    )}
                     {card && (
                         <ListGroup className="list-group-flush">
                             <ListGroupItem className="listing-price">{price}</ListGroupItem>

@@ -260,6 +260,7 @@ main { padding-top: 76px; min-height: 100vh; outline: none; }
 .skeleton-tile .skeleton-photo { aspect-ratio: 4 / 3; margin-bottom: 1rem; }
 .skeleton-line { height: 0.9rem; border-radius: 6px; margin: 0.6rem 1.25rem; width: 70%; }
 .skeleton-line.short { width: 40%; }
+.list-group-item .skeleton-line { margin: 0.3rem 0; width: 55%; }
 @media (prefers-reduced-motion: no-preference) {
   .skeleton-photo, .skeleton-line { animation: skeleton 1.4s ease-in-out infinite; }
 }
