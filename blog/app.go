@@ -221,6 +221,7 @@ func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 	server.POST("/contact", handlers.ContactResponse(&RandomOne, &RandomTwo))
 	server.GET("/listing/:listing", handlers.ListingGETAPI)
 	server.GET("/listings", handlers.ListingsGETAPI)
+	server.GET("/realtor/photo", handlers.ListingPhotoGETAPI)
 	server.GET("/auth", handlers.AuthPage)
 	server.POST("/auth", handlers.AuthResponse)
 	server.GET("/secure", handlers.SecurePage)
@@ -386,11 +387,20 @@ func (w noLastModified) WriteString(s string) (int, error) {
 func staticCacheMiddleware() gin.HandlerFunc {
 	staticPrefixes := []string{
 		"/public/", "/favicon.ico", "/robots.txt",
-		"/realtor/js/", "/realtor/css/", "/realtor/images/", "/realtor/static/",
+		"/realtor/assets/", "/realtor/js/", "/realtor/css/", "/realtor/images/", "/realtor/static/",
 	}
 	return func(c *gin.Context) {
 		for _, prefix := range staticPrefixes {
 			if strings.HasPrefix(c.Request.URL.Path, prefix) {
+				// The realtor build hashes the names of what it writes to
+				// assets/; the rest of it keeps its names, so it may change
+				// under the same address and is kept for a day only.
+				if strings.HasPrefix(prefix, "/realtor/") && prefix != "/realtor/assets/" {
+					c.Header("Cache-Control", "public, max-age=86400")
+					c.Header("Vary", "Accept-Encoding")
+					c.Header("X-Content-Type-Options", "nosniff")
+					break
+				}
 				// Enhanced caching with ETag support. The terrain modules import
 				// each other by relative path; the import map in the page
 				// (view.TerrainImportMap) sends them under a prefix with the hash
