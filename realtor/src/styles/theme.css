@@ -1,0 +1,305 @@
+/* Theme tokens shared with the blog redesign. Overrides Bootstrap surfaces. */
+@font-face {
+  font-family: "Geist";
+  src: url("/public/fonts/geist-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/public/fonts/geist-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a0a0b;
+  --surface: #111114;
+  --surface-2: #17171b;
+  --border: rgba(255, 255, 255, 0.09);
+  --text: #ededef;
+  --muted: #a1a1aa;
+  --accent: #a78bfa;
+  --accent-strong: #8b5cf6;
+  --accent-contrast: #0a0a0b;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --border: rgba(0, 0, 0, 0.09);
+  --text: #09090b;
+  --muted: #52525b;
+  --accent: #6d28d9;
+  --accent-strong: #5b21b6;
+  --accent-contrast: #ffffff;
+}
+:root {
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --radius-chip: 999px;
+  --font-ui: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+h1, h2, h3, h4, h5, h6 { color: var(--text); font-weight: 600; }
+.text-muted, small, .form-text { color: var(--muted) !important; }
+label, .form-label, .badge {
+  font-family: var(--font-mono);
+}
+label, .form-label { font-size: 0.8rem; color: var(--muted); }
+a { color: var(--accent); }
+a:hover { color: var(--accent-strong); }
+
+/* navbar */
+.navbar, .navbar.bg-dark {
+  background-color: color-mix(in srgb, var(--bg) 72%, transparent) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+}
+.navbar-brand, .navbar-dark .navbar-brand { color: var(--text); font-weight: 600; }
+/* takes the room between the name and the menu button and wraps in it, so the
+   button stays on the first line of the bar on a phone */
+.navbar .demo-note { flex: 1 1 0; min-width: 0; padding: 0; margin-right: 1rem; color: var(--muted); font-size: 0.8rem; line-height: 1.3; }
+/* a small phone: the bar keeps its height */
+@media (max-width: 379.98px) { .navbar .navbar-brand { font-size: 1rem; margin-right: 0.75rem; } .navbar .demo-note { font-size: 0.7rem; line-height: 1.2; margin-right: 0.5rem; } }
+@media (min-width: 992px) { .navbar .demo-note { flex: 0 100 auto; min-width: 7.5rem; } } /* two lines before the links wrap */
+/* a larger text size set in the browser: the bar would need more than the screen
+   and its parts lie over each other, so it folds into the menu, as on a phone.
+   At the usual size 62em is 992px, where the bar opens out */
+@media (min-width: 992px) and (max-width: 61.99em) {
+  .navbar-expand-lg > .container { flex-wrap: wrap; }
+  .navbar-expand-lg .navbar-toggler { display: block; }
+  .navbar-expand-lg .navbar-collapse { flex-basis: 100%; }
+  .navbar-expand-lg .navbar-collapse:not(.show):not(.collapsing) { display: none !important; }
+  .navbar-expand-lg .navbar-collapse.show, .navbar-expand-lg .navbar-collapse.collapsing { display: block !important; }
+  .navbar-expand-lg .navbar-nav { flex-direction: column; }
+  .navbar .demo-note { flex: 1 1 0; min-width: 0; }
+}
+.navbar-dark .navbar-nav .nav-link { color: var(--muted); }
+.navbar-dark .navbar-nav .nav-link:hover,
+.navbar-dark .navbar-nav .nav-link:focus { color: var(--text); }
+.navbar-dark .navbar-toggler { border-color: var(--border); }
+/* Bootstrap draws this icon white for its dark bar; the light bar needs it dark */
+:root[data-theme="light"] .navbar-dark .navbar-toggler-icon { filter: invert(1); }
+
+/* cards, tiles, lists */
+.card, .modal-content, .list-group-item {
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.card, .modal-content { border-radius: var(--radius-card); overflow: hidden; }
+.card-img-top { border-radius: 0; }
+.list-group-item { background-color: var(--surface-2); }
+.modal-header, .modal-footer, .card-header, .card-footer {
+  border-color: var(--border);
+  background-color: transparent;
+}
+.btn-close { filter: invert(var(--close-invert, 1)); }
+:root[data-theme="light"] { --close-invert: 0; }
+
+/* buttons */
+.btn { border-radius: var(--radius-control); font-weight: 500; }
+.btn-primary {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+.btn-primary:hover, .btn-primary:focus, .btn-primary:active,
+.btn-check:checked + .btn-primary {
+  background-color: var(--accent-strong) !important;
+  border-color: var(--accent-strong) !important;
+  color: var(--accent-contrast) !important;
+}
+.btn-secondary, .btn-outline-secondary {
+  background-color: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+.btn-secondary:hover, .btn-outline-secondary:hover {
+  background-color: var(--surface);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.btn:focus-visible, .btn:focus { box-shadow: 0 0 0 2px var(--accent); }
+
+/* forms */
+.form-control, .form-select {
+  background-color: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.form-control::placeholder { color: var(--muted); }
+.form-control:focus, .form-select:focus {
+  background-color: var(--surface-2);
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.form-control:disabled, .form-select:disabled { background-color: var(--surface); color: var(--muted); }
+.form-check-input { background-color: var(--surface-2); border-color: var(--border); }
+.form-check-input:checked { background-color: var(--accent); border-color: var(--accent); }
+
+/* dropdowns */
+.dropdown-menu {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.dropdown-item { color: var(--text); }
+.dropdown-item:hover, .dropdown-item:focus { background-color: var(--surface-2); color: var(--text); }
+.dropdown-item.disabled, .dropdown-item:disabled { color: var(--muted); }
+.dropdown-divider { border-color: var(--border); }
+
+/* tables */
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--text);
+  --bs-table-border-color: var(--border);
+  color: var(--text);
+  border-color: var(--border);
+}
+.table > :not(caption) > * > * { background-color: transparent; color: var(--text); border-color: var(--border); }
+
+/* chips and alerts */
+.badge, .pagination .page-link { border-radius: var(--radius-chip); }
+.pagination .page-link { background-color: var(--surface); border-color: var(--border); color: var(--text); }
+.pagination .active > .page-link { background-color: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.alert { border-radius: var(--radius-control); }
+hr { border-color: var(--border); opacity: 1; }
+
+/* Page areas set inline background colors in the components (LightGray,
+   Gray, White). Map them to theme surfaces so dark mode is dark everywhere.
+   Browsers serialize React's style objects in lowercase; "i" covers both. */
+[style*="background-color: lightgray" i] { background-color: var(--bg) !important; }
+[style*="background-color: gray" i] { background-color: var(--surface-2) !important; }
+[style*="background-color: white" i] { background-color: var(--surface) !important; color: var(--text); }
+
+/* The tile deck wraps its row in 2vw padding, but the bundled Bootstrap 4
+   .row has fixed -15px side margins, so below ~750px the page scrolls
+   sideways. Clamp the margins so they never exceed the padding. */
+.row.g-4 { margin-left: max(-15px, -2vw); margin-right: max(-15px, -2vw); }
+
+/* react-bootstrap 2 writes Bootstrap 5 markup; the bundled stylesheet is
+   Bootstrap 4.4. These are the Bootstrap 5 rules its carousel and labels
+   need: without them the carousel's "Previous"/"Next" words show and its
+   slides jump instead of sliding. */
+.visually-hidden, .visually-hidden-focusable:not(:focus):not(:focus-within) {
+  position: absolute !important; width: 1px !important; height: 1px !important;
+  padding: 0 !important; margin: -1px !important; overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important;
+}
+.carousel-item-next.carousel-item-start, .carousel-item-prev.carousel-item-end { transform: translateX(0); }
+.active.carousel-item-end, .carousel-item-next:not(.carousel-item-start) { transform: translateX(100%); }
+.active.carousel-item-start, .carousel-item-prev:not(.carousel-item-end) { transform: translateX(-100%); }
+.carousel-indicators [data-bs-target] {
+  box-sizing: content-box; flex: 0 1 auto; width: 30px; height: 3px; padding: 0;
+  margin: 0 3px; text-indent: -999px; cursor: pointer; background-color: #fff;
+  background-clip: padding-box; border: 0; border-top: 10px solid transparent;
+  border-bottom: 10px solid transparent; opacity: .5; transition: opacity .6s ease;
+}
+.carousel-indicators .active { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .carousel-item, .carousel-indicators [data-bs-target] { transition: none; } }
+
+/* skip link, as on the main site: hidden until it has the keyboard */
+.skip-link {
+  position: fixed; top: 0.5rem; left: 0.5rem; z-index: 1100; padding: 0.5rem 0.9rem;
+  background: var(--accent); color: var(--accent-contrast); border-radius: var(--radius-control);
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; color: var(--accent-contrast); }
+
+/* pages sit under the fixed bar */
+main { padding-top: 76px; min-height: 100vh; outline: none; }
+.page { max-width: 1400px; margin: 0 auto; padding: 1rem 2vw 3rem; }
+.page-head { margin: 0.5rem 0 1.25rem; }
+.page-head h1 { font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.25rem); letter-spacing: -0.02em; margin-bottom: 0.35rem; }
+.page-lead { color: var(--muted); max-width: 46rem; margin-bottom: 0.25rem; }
+.page-count { color: var(--muted); font-family: var(--font-mono); font-size: 0.8rem; margin: 0; min-height: 1.2em; }
+.page-note { color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1rem 1.25rem; margin: 0 0 1.25rem; }
+.page-note p:last-child { margin-bottom: 0; }
+.load-failed { border-color: color-mix(in srgb, #f87171 55%, var(--border)); }
+.page-center { text-align: center; padding-top: 3rem; }
+.back-row { margin: 0 0 0.75rem; font-size: 0.9rem; }
+.back-row a::before { content: "\2190\00a0"; }
+
+/* tiles: the photo keeps a 4:3 frame at every width (it was 15vw tall, a
+   sliver on a phone); the whole text is one link, owner buttons sit outside it */
+.tile-deck { padding: 0; }
+.tile { transition: border-color .15s ease, transform .15s ease; }
+.tile:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
+.tile-link { display: block; color: inherit; text-decoration: none; }
+.tile-link:hover, .tile-link:focus { color: inherit; text-decoration: none; }
+.tile-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-card); }
+.tile-photo { aspect-ratio: 4 / 3; background: var(--surface-2); overflow: hidden; }
+.tile-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tile-photo-missing { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.tile .card-title { font-size: 1.05rem; line-height: 1.35; }
+.tile .card-text { margin-bottom: 0.35rem; color: var(--muted); }
+.tile .card-text.tile-price { color: var(--text); font-weight: 600; }
+.tile-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0 1.25rem 1rem; }
+@media (prefers-reduced-motion: no-preference) { .tile:hover { transform: translateY(-2px); } }
+
+/* loading placeholders, the shape of the tiles */
+.skeleton-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 1.5rem; }
+.skeleton-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; padding-bottom: 1rem; }
+.skeleton-photo, .skeleton-line { background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in srgb, var(--surface-2) 60%, var(--muted) 12%) 50%, var(--surface-2) 100%); background-size: 200% 100%; }
+.skeleton-tile .skeleton-photo { aspect-ratio: 4 / 3; margin-bottom: 1rem; }
+.skeleton-line { height: 0.9rem; border-radius: 6px; margin: 0.6rem 1.25rem; width: 70%; }
+.skeleton-line.short { width: 40%; }
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-photo, .skeleton-line { animation: skeleton 1.4s ease-in-out infinite; }
+}
+@keyframes skeleton { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* the listing page: one card as wide as a phone, at most 960px */
+.listing-card { max-width: 960px; margin: 0 auto; }
+.listing-photos { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); }
+.listing-photos.is-empty { display: none; }
+.listing-carousel, .listing-carousel .carousel-inner, .listing-carousel .carousel-item { height: 100%; }
+.listing-carousel img { width: 100%; height: 100%; object-fit: cover; }
+.listing-carousel .carousel-control-prev, .listing-carousel .carousel-control-next { width: 12%; min-width: 44px; }
+.listing-carousel .carousel-control-prev-icon, .listing-carousel .carousel-control-next-icon { filter: drop-shadow(0 0 3px rgba(0, 0, 0, .8)); width: 2.25rem; height: 2.25rem; }
+.listing-no-photos { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; color: var(--muted); }
+.listing-card .card-title { font-size: clamp(1.25rem, 1.05rem + 0.9vw, 1.75rem); letter-spacing: -0.01em; }
+.listing-card .listing-price { font-weight: 600; font-size: 1.1rem; }
+
+/* search and the listing form */
+.search-card, .form-card { padding: 1.25rem; }
+.search-card { max-width: 960px; margin: 0 auto 1rem; }
+.search-result { max-width: 960px; margin: 0 auto 1rem; }
+.search-result:empty { margin: 0; }
+.form-card { border: 0; }
+.form-card .form-group { margin-bottom: 0.9rem; }
+.form-buttons { display: flex; justify-content: center; gap: 0.75rem; margin-top: 1rem; }
+.dropzone { border: 2px dashed var(--border); border-radius: var(--radius-control); padding: 1.25rem; text-align: center; cursor: pointer; flex: 1; margin-bottom: 0.9rem; }
+.dropzone p { margin: 0; }
+.dropzone:hover, .dropzone:focus-visible { border-color: var(--accent); outline: none; }
+.dropzone-row { display: flex; gap: 0.75rem; align-items: stretch; }
+.dropzone-preview { width: 160px; height: 120px; object-fit: cover; border-radius: var(--radius-control); flex: none; }
+.upload-status { color: var(--muted); font-size: 0.85rem; min-height: 1.2em; }
+@media (max-width: 575.98px) { .dropzone-row { flex-direction: column; } .dropzone-preview { width: 100%; height: auto; aspect-ratio: 4 / 3; } }
+/* links inside running text are underlined, not told apart by colour alone */
+.page-lead a, .page-note a, .page-center a, .back-row a, .listing-card .card-text a { text-decoration: underline; text-underline-offset: 0.15em; }
+/* react-bootstrap 2 form groups have no class, so Bootstrap 4 gives them no
+   room: each label sat on the box above it */
+.form-card form > div:not(.row):not(.form-buttons), .form-card .row > *, .search-card .row > * { margin-bottom: 0.75rem; }
+.search-card .row.mb-3 { margin-bottom: 0 !important; }
+/* the placeholders take the deck's columns: 1, 2 from 768px, 3 from 992px */
+.skeleton-row { grid-template-columns: 1fr; }
+@media (min-width: 768px) { .skeleton-row { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 992px) { .skeleton-row { grid-template-columns: repeat(3, 1fr); } }
+.page-center p { color: var(--muted); max-width: 34rem; margin: 0.5rem auto 0; }
