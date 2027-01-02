@@ -885,6 +885,8 @@ uniform vec2 uAtmSize;
 uniform float uAtmW;
 uniform float uAtmE;
 uniform float uMieK;
+// the colour smoke gives the sky's light (smoke.js smokeTint), white without
+uniform vec3 uSmokeTint;
 uniform vec3 uAtmSun;
 uniform mat3 uTintZ;
 uniform mat3 uTintH;
@@ -901,7 +903,7 @@ vec3 skyLight(vec3 dir) {
   float pr = 0.0596831 * (1.0 + mu * mu);
   float g = ${ATMOS.g.toFixed(2)};
   float pm = 0.119366 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
-  return texture2D(uAtm, uv).rgb * pr + texture2D(uAtm, uv + vec2(0.0, 0.5)).rgb * mix(0.0795775, pm, uMieK);
+  return (texture2D(uAtm, uv).rgb * pr + texture2D(uAtm, uv + vec2(0.0, 0.5)).rgb * mix(0.0795775, pm, uMieK)) * uSmokeTint;
 }
 // exposed light to the screen, for the sky and the clouds in it (clouds.js)
 vec3 shown(vec3 c) {

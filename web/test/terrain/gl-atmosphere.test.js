@@ -32,6 +32,16 @@ describe("the sky pass and the atmosphere", () => {
     expect(called(gl, "deleteTexture")).toHaveLength(1);
   });
 
+  it("tints the sky under smoke and leaves it white without", () => {
+    const gl = mockGL();
+    const r = createRenderer(gl);
+    r.draw(frame(0.5), lit(20));
+    expect(u(gl, "uniform3fv", "uSmokeTint")[0]).toEqual([[1, 1, 1]]);
+    r.draw(frame(0.5), { ...lit(20), atm: { ...lit(20).atm, smokeTint: [1, 0.6, 0.2] } });
+    expect(u(gl, "uniform3fv", "uSmokeTint")[1]).toEqual([[1, 0.6, 0.2]]);
+    r.dispose();
+  });
+
   it("switches the model off for a light without it", () => {
     const gl = mockGL();
     const r = createRenderer(gl);

@@ -60,6 +60,22 @@ const toward = (v, k) => {
 
 const SMOKY_SUN = [1, 0.45, 0.16];
 
+// The sky under smoke. Its light, the glow around the sun most of all, is
+// sunlight the smoke scatters toward the eye, and that light has crossed the
+// smoke on the sun's slant path, which takes blue first. Smoke scatters more
+// toward blue than clean haze (Angstrom exponent about 1.8 against sky.js's
+// 1.3). Against red each colour keeps
+// (nm / 610)^-0.5 exp(-(tau - tau red)), tau = AOD m (nm / 550)^-1.8, m = 1 /
+// sin of the sun's height. The optical depth at 550 nm is SMOKE_AOD k: medium
+// smoke over the whole box then stands near 0.9, what Bend's 5 mile sight on
+// 10 September 2024 gives through a smoke layer 2.5 km deep (our estimate)
+export const SMOKE_AOD = 1.5;
+const NM = [610, 550, 450];
+export function smokeTint(k, sinAlt) {
+  const tau = NM.map((nm) => (SMOKE_AOD * k * (nm / 550) ** -1.8) / Math.max(0.1, sinAlt));
+  return NM.map((nm, i) => Math.min(1, (nm / 610) ** -0.5 * Math.exp(tau[0] - tau[i])));
+}
+
 // light under smoke: duller, warmer sky and fog, a weaker and redder sun,
 // fewer stars; unchanged when k is 0
 export function smokeLight(L, k) {
@@ -71,7 +87,7 @@ export function smokeLight(L, k) {
   // smoke, a high one under light smoke nearly white
   const sunK = L.sunK * (1 - 0.5 * k), sky = toward(L.horizon, k);
   const w = L.atm && Math.min(1, k / (1.5 * Math.max(0.1, L.atm.sunDir[1])));
-  const atm = L.atm && sunK > 0.05 && { atm: { ...L.atm, disc: L.atm.disc.map((x, i) => x + ((SMOKY_SUN[i] - sky[i]) / sunK - x) * w) } };
+  const atm = L.atm && { atm: { ...L.atm, ...(sunK > 0.05 && { disc: L.atm.disc.map((x, i) => x + ((SMOKY_SUN[i] - sky[i]) / sunK - x) * w) }), smokeTint: smokeTint(k, L.atm.sunDir[1]) } };
   return { ...L, smoke: k, ...atm, ...(L.sunOpen && { sunOpen: sun(L.sunOpen) }), zenith: toward(L.zenith, k * 0.7), horizon: toward(L.horizon, k), fog: toward(L.fog, k), sun: sun(L.sun), sunK, stars: L.stars * (1 - 0.8 * k) };
 }
 
