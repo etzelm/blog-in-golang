@@ -70,3 +70,13 @@ func TestSiteScripts(t *testing.T) {
 		t.Errorf("run = %d files, %d to %d bytes, %v", files, before, after, err)
 	}
 }
+
+// Shader lines lose the spaces around operators, but never so that two signs
+// join into another, and lines where a space can matter keep theirs.
+func TestSqueezeShaderLines(t *testing.T) {
+	in := "const s=`x\nfloat a = b * (c + d), e = f <= g ? 1.0 : -h;\nif (a != b && c > d) { e += 1.0; }\n#define X (1.0)\nfloat y = a - -b;\nfloat z = a + +b;\nfloat w = a / *p;\nfloat v = a; // note\nvec2 u = ${v};\n}`;"
+	want := "const s=`x\nfloat a=b*(c+d),e=f<=g?1.0:-h;\nif(a!=b&&c>d){e+=1.0;}\n#define X (1.0)\nfloat y=a - -b;\nfloat z = a + +b;\nfloat w = a / *p;\nfloat v = a; // note\nvec2 u = ${v};\n}`;"
+	if got := squeeze(in); got != want {
+		t.Errorf("squeeze:\n%s\nwant:\n%s", got, want)
+	}
+}

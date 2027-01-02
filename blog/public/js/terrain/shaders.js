@@ -1030,7 +1030,8 @@ attribute float aK;
 attribute vec2 aOff;
 uniform mat4 uMVP;
 uniform float uExag;
-uniform vec2 uWide; // least and most reach to one side, km for each km of distance
+// least and most reach to one side, km for each km of distance
+uniform vec2 uWide;
 varying float vK;
 void main() {
   vK = aK;
