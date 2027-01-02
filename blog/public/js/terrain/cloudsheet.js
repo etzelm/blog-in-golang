@@ -109,7 +109,7 @@ export function* decodingClouds(buf, ground = () => null) {
 // those of the cloud nearby, so that the sheet does not fold down to its edge.
 // cover is its mean share, baseKm its mean base by share
 export const SHEET_KM = 80, SHEET_N = 128;
-const OWN_TAU = 0.3, FILL = 4;
+const OWN_TAU = 0.3, FILL = 4, BLUR = 2;
 export const sheetOf = (d) => drain(sheeting(d));
 export function* sheeting(d) {
   const { n, half, warp, mid } = d, m = half / Math.sinh(warp), N = SHEET_N, step = (2 * SHEET_KM) / N;
@@ -169,6 +169,24 @@ export function* sheeting(d) {
   for (let o = 0; o < px.length; o += 4) {
     if (!px[o + 3]) [px[o + 1], px[o + 2]] = [mb, mt];
     px[o + 3] = 255;
+  }
+  // the heights smoothed over a few km, across and then along, twice: seen from
+  // just under it, the grid's 125 m steps would show as facets of the sheet
+  for (let pass = 0; pass < 4; pass++) {
+    const was = px.slice(), [a, c] = pass % 2 ? [N * 4, 4] : [4, N * 4];
+    for (let j = 0; j < N; j++) {
+      // a running sum along the line, BLUR texels either side
+      for (const ch of [1, 2]) {
+        let sum = 0, k = 0;
+        for (let d = 0; d < BLUR; d++) sum += was[j * c + d * a + ch], k++;
+        for (let i = 0; i < N; i++) {
+          if (i + BLUR < N) sum += was[j * c + (i + BLUR) * a + ch], k++;
+          if (i - BLUR - 1 >= 0) sum -= was[j * c + (i - BLUR - 1) * a + ch], k--;
+          px[j * c + i * a + ch] = Math.round(sum / k);
+        }
+      }
+      if (j % ROWS === ROWS - 1) yield;
+    }
   }
   return { w: N, h: N, px, box: [mid[0] - SHEET_KM, mid[1] - SHEET_KM, mid[0] + SHEET_KM, mid[1] + SHEET_KM], cover: share / 255 / (N * N), baseKm: (mb / 255) * HEIGHT_KM };
 }

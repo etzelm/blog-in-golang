@@ -153,8 +153,11 @@ describe("the grid's sheet in the renderer", () => {
   it("lifts the sheet to each place's base or top in the vertex shader", () => {
     const { vs, fs } = source("deck", true);
     expect(vs).toContain("uniform sampler2D uSat;");
-    expect(vs).toMatch(/h = e > t \? t : s\.g \* 31\.875;/);
+    expect(vs).toContain("return mix(b, t, smoothstep(-0.2, 0.2, e - t));");
+    // steep parts (a lower layer ending under an upper one) are not drawn
+    expect(vs).toContain("vWall = 1.0 - smoothstep(0.2, 0.6, rise);");
     expect(31.875).toBe(HEIGHT_KM);
     expect(fs).toContain("a * solid * vNear");
+    expect(fs).toContain("smoothstep(0.02, 0.12, abs(vRel)) * vWall");
   });
 });

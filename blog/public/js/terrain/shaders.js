@@ -710,8 +710,10 @@ void main() {
 // exaggerated like the terrain), over the radar box. Its share of the sky
 // follows the measured cover; its texture is procedural. On the lowest tier
 // the cloud grid (cloudsheet.js) gives each place its own base and top (G, B
-// in steps of 0.125 km): the sheet lies at the base seen from below and at the
-// top seen from above, and fades where the eye comes close to it.
+// in steps of 0.125 km): the sheet lies at the base seen from below and goes
+// over to the top as the eye rises past it. Where it would stand up steeply (a
+// lower layer ending under an upper one) it is not drawn: a flat sheet cannot
+// show a wall of cloud.
 const deckVS = `
 attribute vec2 aPos;
 uniform mat4 uMVP;
@@ -719,31 +721,35 @@ uniform float uExag;
 uniform float uDeckKm;
 uniform vec4 uBox;
 uniform vec3 uEye;
-uniform float uBelow;
-uniform float uNear;
 uniform float uGrid;
 uniform sampler2D uSat;
 varying vec2 vXn;
 varying vec2 vEdge;
 varying float vDist;
 varying vec2 vTo;
-varying float vBelow;
-varying float vNear;
+varying float vRel;
 varying float vThick;
+varying float vWall;
+float sheetKm(vec2 at, float e) {
+  vec4 s = texture2D(uSat, vec2(at.x, 1.0 - at.y));
+  float b = s.g * 31.875, t = max(s.b * 31.875, b);
+  return mix(b, t, smoothstep(-0.2, 0.2, e - t));
+}
 void main() {
   vec2 xn = mix(uBox.xy, uBox.zw, aPos);
   float h = uDeckKm;
-  vBelow = uBelow;
-  vNear = uNear;
   vThick = 0.0;
+  vWall = 1.0;
   if (uGrid > 0.5) {
+    float e = uEye.y / uExag;
     vec4 s = texture2D(uSat, vec2(aPos.x, 1.0 - aPos.y));
-    float e = uEye.y / uExag, t = s.b * 31.875;
-    vBelow = e > t ? 0.0 : 1.0;
-    h = e > t ? t : s.g * 31.875;
-    vNear = smoothstep(0.02, 0.12, abs(e - h));
-    vThick = t - s.g * 31.875;
+    h = sheetKm(aPos, e);
+    vThick = max(s.b - s.g, 0.0) * 31.875;
+    float rise = max(abs(sheetKm(aPos + vec2(0.0078, 0.0), e) - h), abs(sheetKm(aPos + vec2(0.0, 0.0078), e) - h));
+    vWall = 1.0 - smoothstep(0.2, 0.6, rise);
   }
+  // the eye's height over the sheet (km): exact between the corners
+  vRel = uEye.y / uExag - h;
   vec3 p = vec3(xn.x, h * uExag, -xn.y);
   vXn = xn;
   vEdge = aPos;
@@ -759,9 +765,11 @@ uniform vec3 uSun;
 uniform vec3 uAmb;
 varying vec2 vTo;
 ${HAZE}
-varying float vBelow;
-varying float vNear;
+uniform float uBelow;
+uniform float uNear;
+varying float vRel;
 varying float vThick;
+varying float vWall;
 uniform float uGrid;
 uniform sampler2D uSat;
 uniform float uSatOn;
@@ -779,6 +787,9 @@ float puff(vec2 p) {
   return a * 0.55 + b * 0.3 + vnoise(p * 3.1 + 4.2) * 0.15;
 }
 void main() {
+  // the grid's sheet is below or above the eye, and fades near it, here and now
+  float vBelow = uGrid > 0.5 ? step(vRel, 0.0) : uBelow;
+  float vNear = uGrid > 0.5 ? smoothstep(0.02, 0.12, abs(vRel)) * vWall : uNear;
   vec2 q = (vXn - uDrift) * 0.12;
   float cl = 0.5;
   if (uSatOn < 0.5 || uSatDetail > 0.5) cl = vnoise(q) * 0.5 + vnoise(q * 2.3 + 7.1) * 0.3 + vnoise(q * 5.1 + 3.3) * 0.2;
