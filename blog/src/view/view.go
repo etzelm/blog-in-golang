@@ -227,9 +227,10 @@ var windowSizes = regexp.MustCompile(`sizes="\(max-width: \d+px\) 100vw, \d+px"`
 
 // BodyImages prepares the pictures in stored article text: they load when they
 // are scrolled near. Their stored sizes claim the width of the window, which
-// made a desktop fetch 2000 px files for the column.
+// made a desktop fetch 2000 px files for the column. Listed pictures get their
+// size and AVIF and WebP sources (pictures.go).
 func BodyImages(h template.HTML) template.HTML {
-	return LazyImages(template.HTML(windowSizes.ReplaceAllLiteralString(string(h), `sizes="`+bodySizes+`"`)))
+	return LazyImages(template.HTML(modernPictures(windowSizes.ReplaceAllLiteralString(string(h), `sizes="`+bodySizes+`"`))))
 }
 
 // TrimColon drops a trailing colon from résumé labels such as

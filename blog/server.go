@@ -340,6 +340,26 @@ func httpsRedirect(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusMovedPermanently)
 }
 
+// startPictureCheck reads the list of article picture copies and starts asking
+// the files host for them (view.CheckPictures): a page names the AVIF and WebP
+// copies only once they are uploaded, which is at a release. PICTURES_LIVE=1
+// takes them as uploaded (test runs without a network).
+func startPictureCheck(ctx context.Context, getenv func(string) string, purge func()) {
+	if err := view.LoadPictures(); err != nil {
+		log.WithError(err).Warn("article pictures stay PNG only")
+		return
+	}
+	if getenv("PICTURES_LIVE") == "1" {
+		view.MarkPicturesLive()
+		return
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	go view.CheckPictures(ctx, client, 10*time.Minute, func() {
+		purge()
+		log.Info("article picture copies found on the files host, page cache purged")
+	})
+}
+
 // run starts the server and blocks until SIGTERM or SIGINT, then drains.
 // SIGHUP purges the page cache.
 func run(parent context.Context, getenv func(string) string) error {
@@ -385,6 +405,7 @@ func run(parent context.Context, getenv func(string) string) error {
 		}
 	}()
 	go rotateRobotCheck(ctx)
+	startPictureCheck(ctx, getenv, pages.Purge)
 	count := pulls.FromEnv(getenv, showPullCount(pages))
 	count.Restore()
 	go count.Run(ctx)
