@@ -63,11 +63,35 @@ func run(dir string) (files, before, after int, err error) {
 var (
 	shaderNote   = regexp.MustCompile("\\n[ \\t]*//[^\\n`$]*(\\n|$)")
 	shaderIndent = regexp.MustCompile("\\n[ \\t]+")
+	shaderSpace  = regexp.MustCompile(` ?(==|!=|<=|>=|\+=|-=|\*=|/=|&&|\|\||[=+*/<>,;{}()?:]) ?`)
 )
+
+// squeeze takes the spaces around operators out of the lines of a shader (the
+// lines after a line break). It leaves preprocessor lines alone (a space can
+// matter there), lines that hold JavaScript (${ or a backtick) or a comment,
+// and any line where a lost space would join two signs into one (++, --, /*).
+func squeeze(code string) string {
+	lines := strings.Split(code, "\n")
+	for i := 1; i < len(lines); i++ {
+		l := lines[i]
+		if strings.HasPrefix(l, "#") || strings.Contains(l, "${") || strings.Contains(l, "`") || strings.Contains(l, "//") {
+			continue
+		}
+		s := shaderSpace.ReplaceAllString(l, "$1")
+		joined := false
+		for _, t := range []string{"++", "--", "/*"} {
+			joined = joined || strings.Count(s, t) > strings.Count(l, t)
+		}
+		if !joined {
+			lines[i] = s
+		}
+	}
+	return strings.Join(lines, "\n")
+}
 
 // strip returns src without comments and spare white space, its own names cut
 // short. Imports, exports and the text of strings stay, and of templates (the
-// shaders) all but comment lines and indents.
+// shaders) all but comment lines, indents and the spaces around operators.
 func strip(src string) (string, error) {
 	r := api.Transform(src, api.TransformOptions{
 		Loader: api.LoaderJS, Target: api.ESNext, Charset: api.CharsetUTF8,
@@ -80,7 +104,7 @@ func strip(src string) (string, error) {
 	for {
 		next := shaderNote.ReplaceAllString(code, "\n")
 		if next == code {
-			return shaderIndent.ReplaceAllString(code, "\n"), nil
+			return squeeze(shaderIndent.ReplaceAllString(code, "\n")), nil
 		}
 		code = next // notes on neighbouring lines share a line break
 	}

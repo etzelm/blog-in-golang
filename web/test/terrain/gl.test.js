@@ -615,6 +615,16 @@ describe("weather, detail and fine mesh", () => {
       expect(called(gl, "activeTexture").map((c) => c[1])).not.toContain("TEXTURE5");
     });
 
+    it("turns the made-up relief on only when the frame asks (tier 3)", () => {
+      const { gl, r } = setup(true);
+      gl.calls.length = 0;
+      r.draw(frame({ micro: true }), L);
+      expect(u(gl, "uniform1f", "uMicro")).toEqual([1]);
+      gl.calls.length = 0;
+      r.draw(frame(), L);
+      expect(u(gl, "uniform1f", "uMicro")).toEqual([0]);
+    });
+
     it("shows no detail without a core grid", () => {
       const { gl, r } = setup();
       r.setDetail(d());

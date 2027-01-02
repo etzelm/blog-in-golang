@@ -264,6 +264,20 @@ describe("the quality control", () => {
 });
 
 describe("detail maps and the fine mesh", () => {
+  it("asks for the made-up near relief at tier 3 only", async () => {
+    const t = await boot({ store: { "terrain-quality": "high" } });
+    warm(t);
+    await flush(t);
+    const micro = () => t.calls("uniform1f").filter((c) => c[1] && c[1].name === "uMicro").map((c) => c[2]);
+    t.run(2);
+    expect(micro().pop()).toBe(1);
+    t.doc.querySelector("[data-world-quality]").click();
+    expect(tierOf(t)).toEqual(["2", "choice-auto"]);
+    t.gl.calls.length = 0;
+    t.run(2);
+    expect(micro().pop()).toBe(0);
+  });
+
   it("loads the 12.5 m maps and the 30 m core mesh at tier 3, draws them, and drops them with the tier", async () => {
     const t = await boot({ store: { "terrain-quality": "high" } });
     warm(t);

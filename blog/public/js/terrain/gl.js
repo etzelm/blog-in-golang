@@ -1227,6 +1227,7 @@ export function createRenderer(gl, progs = prepare(gl).finish()) {
     bindLand(u, f);
     bindGrids(p);
     gl.uniform1f(u.uDetailAmt, detail && core ? 1 : 0);
+    gl.uniform1f(u.uMicro, f.micro ? 1 : 0);
     if (detail && core) {
       gl.activeTexture(gl.TEXTURE5);
       gl.bindTexture(gl.TEXTURE_2D, detail.tex);
