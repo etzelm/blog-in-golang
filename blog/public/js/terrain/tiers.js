@@ -60,7 +60,7 @@ export const UP_SHARE = 0.05;
 export const UP_HOLD_MS = 20000;
 export const MIN_SAMPLES = 8;
 export const SLOW_MS = 300;
-export const SLOW_FRAMES = 3;
+const SLOW_FRAMES = 3;
 
 // adapt: s = { tier, samples, upAt, raised, ceiling }; regular = false for a
 // frame timed only because the last one was very slow. Returns the new state

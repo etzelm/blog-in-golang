@@ -38,14 +38,14 @@ export const MAX_ABOVE_KM = 2.6;
 export const THIN_ABOVE_KM = 2.1;
 // a level is asked for once this share of it would show: a piece of the file
 // for a handful of trees is not worth its bytes
-export const SPARE = 0.3;
+const SPARE = 0.3;
 // trees that come nearer than their level was shown grow over this long
-export const GROW_MS = 700;
+const GROW_MS = 700;
 // as many trees may be made ready for the graphics card in one frame (some
 // 5 ms), the nearest first; the others keep what they show until their turn
 export const MAKE = 6000;
 // as many trees as one drawn group may show
-export const GROUP = 7;
+const GROUP = 7;
 // tiles kept with the graphics card: all that the page's own views show, and
 // some of a reader's who flies about; the ones longest out of the picture go
 // first

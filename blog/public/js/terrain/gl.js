@@ -85,7 +85,7 @@ const NO_MOON = { moonDir: [0, 1, 0], moonSun: [0, 1, 0], moonCol: [0, 0, 0], mo
 const NO_AURORA = [0, 0, 0];
 
 // how far the route reaches to one side of its middle, at least and at most (px)
-export const ROUTE_PX = [0.8, 3];
+const ROUTE_PX = [0.8, 3];
 export const PROGRAMS = ["surface", "sky", "route", "bake"];
 // compiled only once live weather arrives, so the scene without weather
 // costs exactly what it did before

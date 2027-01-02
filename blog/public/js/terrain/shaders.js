@@ -73,24 +73,24 @@ export const TREE_KM = 0.018;
 export const FADE_PX = [0.5, 1.2];
 // where trees are drawn but small, this much of what the crowns hide of the
 // ground keeps the forest's colour: the trees between and under them
-export const UNDER = 0.8;
+const UNDER = 0.8;
 
 // sunlit needles in the photos: the pines and junipers of the lower ground, the
 // firs and hemlocks above
-export const CROWN_LOW = [0.24, 0.265, 0.215], CROWN_HIGH = [0.19, 0.225, 0.185];
+const CROWN_LOW = [0.24, 0.265, 0.215], CROWN_HIGH = [0.19, 0.225, 0.185];
 
 // The picture holds how much light the land gives back. A camera set for this
 // land, not for the snow above it, shows it lighter and a little greener: how
 // much, from the 2024 photos laid over the same view. Dark ground (lava, closed
 // forest: DIM) keeps its own tone, or it would turn to sand. A drawing choice
-export const EXPOSE = [1.32, 1.33, 1.24];
-export const DIM = [0.24, 0.36];
+const EXPOSE = [1.32, 1.33, 1.24];
+const DIM = [0.24, 0.36];
 export const exposed = (rgb) => rgb.map((v, i) => v * EXPOSE[i]);
 
 // how much lighter or darker the open ground is inside a cell, light to dark, at
 // 30 m and at 7 m, and the places along a pixel it is averaged over
-export const GRAIN = [0.2, 0.22];
-export const LAND_TAPS = 4;
+const GRAIN = [0.2, 0.22];
+const LAND_TAPS = 4;
 
 const vec = (a) => `vec${a.length}(${a.map((v) => (Number.isInteger(v) ? v.toFixed(1) : v)).join(", ")})`;
 const part = (p) => `${vec([...p.at, ...p.size])}, ${vec(p.geo)}`;
@@ -471,7 +471,7 @@ vec3 fireGlow(vec3 col, vec2 xn, float fog) {
 // duller and redder opposite it (uFogDir, sky.js; zero keeps one colour all
 // round).
 export const AIR = [0.0058, 0.0135, 0.029], HAZE_SHARE = 0.85;
-export const AIR_KM = 8, HAZE_KM = 2, LAND_KM = 1.2;
+const AIR_KM = 8, HAZE_KM = 2, LAND_KM = 1.2;
 // the haze of a clear day at most; what is denser (fog, smoke) stays as measured
 export const CLEAR_HAZE = 0.022;
 // what is left of clean air (of sea level's) and of a clear day's haze (of that
@@ -790,7 +790,7 @@ void main() {
 }`;
 
 // from here to there (km) the streaks of a shower melt into a veil
-export const STREAK_KM = [2, 12];
+const STREAK_KM = [2, 12];
 // precipitation curtains: one camera-facing vertical quad per radar block
 // with echo, from the ground to the cloud base, leaning with the wind; rain
 // below the snow level, snow above it (or snow all the way where MRMS says
