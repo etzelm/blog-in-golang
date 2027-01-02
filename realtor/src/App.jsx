@@ -125,6 +125,7 @@ function App() {
   return (
     <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
       <div className="App">
+        <a className="skip-link" href="#main">Skip to content</a>
         <NavBar 
           loggedIn={loggedIn} 
           user={user} 

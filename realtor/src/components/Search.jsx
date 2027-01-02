@@ -5,6 +5,7 @@ import Form from 'react-bootstrap/Form';
 import Row from 'react-bootstrap/Row';
 import Button from 'react-bootstrap/Button';
 import TileDeck from "./TileDeck";
+import { ListingsLoading, LoadFailed } from "./States";
 
 export default class Search extends React.Component {
     constructor(props) {
@@ -14,7 +15,11 @@ export default class Search extends React.Component {
             user: props.user || null,
             cards: [],
             orgCards: [],
-            noResults: false
+            noResults: false,
+            // loading, ready or failed
+            status: 'loading',
+            // how many homes the last search found (null before one)
+            found: null
         };
         
         // Create refs
@@ -25,11 +30,18 @@ export default class Search extends React.Component {
         this.bathroomsRef = React.createRef();
         this.mlsRef = React.createRef();
         this.squareFeetRef = React.createRef();
+        this.load = this.load.bind(this);
     }
 
-    async componentDidMount() {
+    componentDidMount() {
+        this.load();
+    }
+
+    async load() {
+        this.setState({ status: 'loading' });
         try {
             const response = await fetch('/listings');
+            if (response.ok === false) throw new Error(`Failed to fetch listings: ${response.status}`);
             const data = await response.json();
             console.log('Raw API response:', data);
             const listings = data.filter(card => card.deleted === "false" || card.deleted === false);
@@ -38,10 +50,12 @@ export default class Search extends React.Component {
             console.log('Excluded listings (deleted=true):', excludedListings);
             this.setState({ 
                 cards: listings,
-                orgCards: listings
+                orgCards: listings,
+                status: 'ready'
             });
         } catch (error) {
             console.error("Error fetching listings:", error);
+            this.setState({ status: 'failed' });
         }
     }
 
@@ -104,7 +118,8 @@ export default class Search extends React.Component {
         console.log('Filtered cards:', filteredCards);
         this.setState({ 
             cards: filteredCards,
-            noResults: filteredCards.length === 0
+            noResults: filteredCards.length === 0,
+            found: filteredCards.length
         });
     }
 
@@ -120,72 +135,48 @@ export default class Search extends React.Component {
         // Restore original cards
         this.setState({ 
             cards: this.state.orgCards,
-            noResults: false
+            noResults: false,
+            found: null
         });
         console.log('Form reset, restored original cards');
     }
 
     render() {
-        const homeStyle = {
-            backgroundColor: 'LightGray',
-            margin: "0px",
-            padding: "0px",
-            minHeight: "100vh"
-        };
-
-        const cardStyle = {
-            width: '82vw',
-            paddingTop: '1vw',
-            paddingLeft: '2vw',
-            paddingRight: '2vw',
-            paddingBottom: '5vw',
-            margin: 'auto',
-            backgroundColor: 'White'
-        };
-
-        const buttonStyle = {
-            margin: "0 10px",
-            position: "relative",
-            display: "inline-block"
-        };
-
-        const buttonContainerStyle = {
-            textAlign: "center",
-            marginTop: "20px"
-        };
-
+        const { found, noResults, status } = this.state;
         return (
-            <div style={homeStyle}>
-                <h1 className="sr-only">Search Listings</h1>
-                <br/><br/><br/>
-                <Card style={cardStyle}>
+            <div className="page">
+                <header className="page-head">
+                    <h1>Search Listings</h1>
+                    <p className="page-lead">Fill in any of the boxes; a home has to match all of them.</p>
+                </header>
+                <Card className="search-card">
                     <Form onSubmit={this.onSubmit}>
-                        <Row>
-                            <Form.Group as={Col} controlId="formGridCity">
+                        <Row className="mb-3">
+                            <Form.Group as={Col} xs={12} sm={4} controlId="formGridCity">
                                 <Form.Label>City</Form.Label>
-                                <Form.Control type="text" ref={this.cityRef} />
+                                <Form.Control type="text" ref={this.cityRef} autoComplete="address-level2" />
                             </Form.Group>
 
-                            <Form.Group as={Col} controlId="formGridState">
+                            <Form.Group as={Col} xs={6} sm={4} controlId="formGridState">
                                 <Form.Label>State</Form.Label>
-                                <Form.Control type="text" ref={this.stateRef} />
+                                <Form.Control type="text" ref={this.stateRef} autoComplete="address-level1" />
                             </Form.Group>
 
-                            <Form.Group as={Col} controlId="formGridZip">
+                            <Form.Group as={Col} xs={6} sm={4} controlId="formGridZip">
                                 <Form.Label>Zip Code</Form.Label>
-                                <Form.Control type="text" ref={this.zipCodeRef} />
+                                <Form.Control type="text" inputMode="numeric" ref={this.zipCodeRef} autoComplete="postal-code" />
                             </Form.Group>
                         </Row>
 
                         <Row className="mb-3">
                             <Form.Group as={Col} controlId="formGridBedrooms">
                                 <Form.Label>Bedrooms</Form.Label>
-                                <Form.Control type="number" ref={this.bedroomsRef} />
+                                <Form.Control type="number" min="0" ref={this.bedroomsRef} />
                             </Form.Group>
 
                             <Form.Group as={Col} controlId="formGridBathrooms">
                                 <Form.Label>Bathrooms</Form.Label>
-                                <Form.Control type="number" step="any" ref={this.bathroomsRef} />
+                                <Form.Control type="number" min="0" step="any" ref={this.bathroomsRef} />
                             </Form.Group>
                         </Row>
 
@@ -197,33 +188,30 @@ export default class Search extends React.Component {
 
                             <Form.Group as={Col} controlId="formGridSquareFeet">
                                 <Form.Label>Square Feet</Form.Label>
-                                <Form.Control type="number" ref={this.squareFeetRef} />
+                                <Form.Control type="number" min="0" ref={this.squareFeetRef} />
                             </Form.Group>
                         </Row>
 
-                        <div style={buttonContainerStyle}>
-                            <Button 
-                                style={buttonStyle} 
-                                variant="primary" 
-                                type="submit"
-                            >
+                        <div className="form-buttons">
+                            <Button variant="primary" type="submit">
                                 Submit
                             </Button>
-                            <Button 
-                                style={buttonStyle} 
-                                variant="secondary" 
-                                onClick={this.resetForm}
-                            >
+                            <Button variant="secondary" onClick={this.resetForm}>
                                 Reset
                             </Button>
                         </div>
                     </Form>
                 </Card>
-                {this.state.noResults && (
-                    <div style={{ textAlign: 'center', marginTop: '20px', color: 'red' }}>
-                        No listings match your criteria.
-                    </div>
-                )}
+                <div className="search-result" role="status">
+                    {noResults && (
+                        <p className="page-note">No listings match your criteria.</p>
+                    )}
+                    {!noResults && found !== null && (
+                        <p className="page-count">{found === 1 ? '1 home matches.' : `${found} homes match.`}</p>
+                    )}
+                </div>
+                {status === 'loading' && <ListingsLoading />}
+                {status === 'failed' && <LoadFailed what="The listings" onRetry={this.load} />}
                 <TileDeck cards={this.state.cards} />
             </div>
         );

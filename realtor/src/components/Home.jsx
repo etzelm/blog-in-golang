@@ -1,15 +1,24 @@
 import React from "react";
 import TileDeck from "./TileDeck";
+import { ListingsLoading, LoadFailed } from "./States";
 
 export default class Home extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      cards: []
+      cards: [],
+      // loading, ready or failed
+      status: 'loading'
     };
+    this.load = this.load.bind(this);
   }
 
-  async componentDidMount() {
+  componentDidMount() {
+    this.load();
+  }
+
+  async load() {
+    this.setState({ status: 'loading' });
     try {
       const response = await fetch('/listings');
       if (!response.ok) {
@@ -24,28 +33,37 @@ export default class Home extends React.Component {
         new Map(listings.map(item => [item.MLS, item])).values()
       );
       console.log('Filtered listings:', uniqueListings.map(l => ({ MLS: l.MLS, deleted: l.deleted })));
-      this.setState({ cards: uniqueListings });
+      this.setState({ cards: uniqueListings, status: 'ready' });
     } catch (error) {
       console.error('Error fetching listings:', error);
-      this.setState({ cards: [] });
+      this.setState({ cards: [], status: 'failed' });
     }
   }
 
   render() {
-    console.log('Rendering with cards:', this.state.cards.map(c => c.MLS));
-    const homeStyle = {
-      backgroundColor: 'LightGray',
-      margin: "0px",
-      padding: "0px",
-      height: "240vh"
-    };
-
+    const { cards, status } = this.state;
+    const count = cards.length === 1 ? '1 home' : `${cards.length} homes`;
     return (
-      <div style={homeStyle}>
-        <h1 className="sr-only">Listings</h1>
-        <br />
-        <br />
-        <TileDeck cards={this.state.cards} />
+      <div className="page">
+        <header className="page-head">
+          <h1>Listings</h1>
+          <p className="page-lead">
+            A made-up market in Bend, Oregon. Open a home to see its photos,
+            or <a href="/realtor/search">search by city, size and rooms</a>.
+          </p>
+          <p className="page-count" role="status">
+            {status === 'ready' && cards.length > 0 ? `${count} for sale, newest first.` : ''}
+          </p>
+        </header>
+        {status === 'loading' && <ListingsLoading />}
+        {status === 'failed' && <LoadFailed what="The listings" onRetry={this.load} />}
+        {status === 'ready' && cards.length === 0 && (
+          <div className="page-note">
+            <p>No homes are listed right now.</p>
+            <p><a href="/realtor/new">List your property</a> to be the first.</p>
+          </div>
+        )}
+        <TileDeck cards={cards} />
       </div>
     );
   }

@@ -221,6 +221,7 @@ func LoadServerRoutes(server *gin.Engine) *pagecache.Cache {
 	server.POST("/contact", handlers.ContactResponse(&RandomOne, &RandomTwo))
 	server.GET("/listing/:listing", handlers.ListingGETAPI)
 	server.GET("/listings", handlers.ListingsGETAPI)
+	server.GET("/realtor/photo", handlers.ListingPhotoGETAPI)
 	server.GET("/auth", handlers.AuthPage)
 	server.POST("/auth", handlers.AuthResponse)
 	server.GET("/secure", handlers.SecurePage)
@@ -386,7 +387,7 @@ func (w noLastModified) WriteString(s string) (int, error) {
 func staticCacheMiddleware() gin.HandlerFunc {
 	staticPrefixes := []string{
 		"/public/", "/favicon.ico", "/robots.txt",
-		"/realtor/js/", "/realtor/css/", "/realtor/images/", "/realtor/static/",
+		"/realtor/assets/", "/realtor/js/", "/realtor/css/", "/realtor/images/", "/realtor/static/",
 	}
 	return func(c *gin.Context) {
 		for _, prefix := range staticPrefixes {
@@ -403,7 +404,13 @@ func staticCacheMiddleware() gin.HandlerFunc {
 				} else if strings.HasPrefix(c.Request.URL.Path, "/public/js/terrain/") && c.Query("v") == "" {
 					immutable = false
 				}
-				if immutable {
+				// The realtor build hashes the names of what it writes to
+				// assets/; the rest of it keeps its names, so it may change
+				// under the same address and is kept for a day only.
+				daily := strings.HasPrefix(prefix, "/realtor/") && prefix != "/realtor/assets/"
+				if daily {
+					c.Header("Cache-Control", "public, max-age=86400")
+				} else if immutable {
 					c.Header("Cache-Control", "public, max-age=31536000, immutable")
 					// never asked again, so nothing to compare a date with
 					c.Writer = noLastModified{c.Writer}

@@ -8,8 +8,8 @@ import Form from 'react-bootstrap/Form';
 import Button from 'react-bootstrap/Button';
 import { useDropzone } from 'react-dropzone';
 import { v4 as uuid } from 'uuid';
-import { toast, ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
+import { toast } from 'react-toastify';
+import { photoAt } from '../photo';
 
 // Error Boundary Component
 class MyListingErrorBoundary extends React.Component {
@@ -337,6 +337,9 @@ const MyListing = ({ loggedIn, user, idToken }) => {
     }
   };
 
+  // photos being uploaded now, said next to the drop areas
+  const [uploading, setUploading] = useState(0);
+
   const onListDrop = useCallback(async (acceptedFiles) => {
     log('onListDrop triggered', { instanceId, fileCount: acceptedFiles.length });
     if (!isMountedRef.current) {
@@ -344,7 +347,9 @@ const MyListing = ({ loggedIn, user, idToken }) => {
       return;
     }
     if (acceptedFiles.length > 0) {
+      setUploading((n) => n + 1);
       const url = await uploadImage(acceptedFiles[0], idToken);
+      setUploading((n) => n - 1);
       if (!url) return;
       safeSetState((prev) => {
         const newCard = prev.card ? { ...prev.card } : {};
@@ -361,7 +366,9 @@ const MyListing = ({ loggedIn, user, idToken }) => {
       return;
     }
     for (const file of acceptedFiles) {
+      setUploading((n) => n + 1);
       const url = await uploadImage(file, idToken);
+      setUploading((n) => n - 1);
       if (!url) continue;
       safeSetState((prev) => {
         const newCard = prev.card ? { ...prev.card } : { 'Photo Array': [] };
@@ -421,49 +428,6 @@ const MyListing = ({ loggedIn, user, idToken }) => {
     params,
   });
 
-  const h3Style = { textAlign: 'center' };
-  const listingStyle = {
-    backgroundColor: 'Gray',
-    margin: '0px',
-    padding: '0px',
-    height: '400vh',
-  };
-  const cardStyle = {
-    width: '90vw',
-    paddingTop: '3vw',
-    paddingLeft: '2vw',
-    paddingRight: '2vw',
-    paddingBottom: '3vw',
-    margin: 'auto',
-    backgroundColor: 'LightGray',
-  };
-  const card2Style = {
-    width: '82vw',
-    paddingTop: '3vw',
-    paddingLeft: '2vw',
-    paddingRight: '2vw',
-    paddingBottom: '3vw',
-    margin: 'auto',
-    backgroundColor: 'White',
-  };
-  const carouselStyle = {
-    width: '70vw',
-    height: '25vw',
-    margin: 'auto',
-    paddingBottom: '7vw',
-    borderStyle: 'solid',
-    borderWidth: '8px',
-  };
-  const itemStyle = {
-    backgroundSize: 'auto',
-    objectFit: 'cover',
-    width: '100%',
-    height: '24vw',
-    overflow: 'hidden',
-    alignItems: 'center',
-  };
-  const buttonStyle = { margin: '0', position: 'absolute', left: '50%', transform: 'translateX(-50%)' };
-
   const photos = Array.isArray(state.card?.['Photo Array']) 
     ? state.card['Photo Array'] 
     : (typeof state.card?.['Photo Array'] === 'number' && state.card['Photo Array'] > 0)
@@ -474,22 +438,19 @@ const MyListing = ({ loggedIn, user, idToken }) => {
 
   if (!state.loaded) {
     log('Rendering loading state', { instanceId });
-    return <div>Loading...</div>;
+    return (
+      <div className="page" aria-busy="true">
+        <p className="page-note" role="status">Loading...</p>
+      </div>
+    );
   }
 
   if (!loggedIn) {
     log('Rendering not logged in state', { instanceId });
     return (
-      <div>
-        <br />
-        <br />
-        <br />
-        <br />
-        <br />
-        <h1 className="h3" style={h3Style}>Please sign in above to list your property.</h1>
-        <br />
-        <br />
-        <h3 style={h3Style}>Thank you.</h3>
+      <div className="page page-center">
+        <h1 className="h3">Please sign in above to list your property.</h1>
+        <p>Use the Sign in button at the top (in the menu on a phone). Only you can change the listings you add.</p>
       </div>
     );
   }
@@ -498,12 +459,12 @@ const MyListing = ({ loggedIn, user, idToken }) => {
   let carouselContent = <div>Carousel placeholder</div>;
   if (isClient) {
     carouselContent = (
-      <Carousel style={carouselStyle}>
-        {photos.map((photo) => (
-          <Carousel.Item style={itemStyle} key={photo}>
-            <img className="d-block w-100" src={photo} alt="Property" />
+      <Carousel className="listing-carousel" interval={null} controls={photos.length > 1} indicators={photos.length > 1}>
+        {photos.map((photo, i) => (
+          <Carousel.Item key={photo}>
+            <img className="d-block w-100" src={photoAt(photo, 1200)} width={1200} height={675} decoding="async" alt={`Photo ${i + 1} of ${photos.length}`} />
             <Carousel.Caption>
-              <Button variant="primary" onClick={() => onRemove(photo)}>
+              <Button variant="primary" onClick={() => onRemove(photo)} aria-label={`Remove photo ${i + 1}`}>
                 Remove
               </Button>
             </Carousel.Caption>
@@ -516,17 +477,14 @@ const MyListing = ({ loggedIn, user, idToken }) => {
   log('Rendering main content', { instanceId });
   return (
     <MyListingErrorBoundary>
-      <div style={listingStyle}>
-        <br />
-        <br />
-        <br />
-        <Card style={cardStyle}>
-          <h1 className="h3" style={h3Style}>{!state.card ? 'List your property with us.' : 'Edit your listing'}</h1>
-          <br />
-          <br />
-          <p style={{ whiteSpace: 'pre-wrap' }}>{carouselContent}</p>
-          <br />
-          <Card style={card2Style}>
+      <div className="page">
+        <header className="page-head">
+          <h1>{!state.card ? 'List your property with us.' : 'Edit your listing'}</h1>
+          <p className="page-lead">Every box is needed. Photos upload as soon as you drop them; Submit saves the listing.</p>
+        </header>
+        <Card className="listing-card">
+          <div className={`listing-photos${photos.length ? '' : ' is-empty'}`}>{carouselContent}</div>
+          <Card className="form-card">
             <Form ref={formRef} onSubmit={onSubmit}>
               <Form.Group controlId="formGridAddress1">
                 <Form.Label>Address</Form.Label>
@@ -628,39 +586,34 @@ const MyListing = ({ loggedIn, user, idToken }) => {
 
               {isClient && (
                 <>
-                  <div>List Photo (Only One Image Please)</div>
-                  <br />
-                  <div {...getListRootProps()} style={{ border: '2px dashed #ccc', padding: '20px', textAlign: 'center' }}>
-                    <input {...getListInputProps()} />
-                    <p>Drag 'n' drop a single image here, or click to select</p>
+                  <div className="form-label" id="list-photo-label">List Photo (Only One Image Please)</div>
+                  <div className="dropzone-row">
+                    {state.card?.['List Photo'] && (
+                      <img className="dropzone-preview" src={photoAt(state.card['List Photo'], 480)} alt="The list photo now" width={160} height={120} />
+                    )}
+                    <div {...getListRootProps({ className: 'dropzone', role: 'group', 'aria-labelledby': 'list-photo-label list-photo-hint' })}>
+                      <input {...getListInputProps()} />
+                      <p id="list-photo-hint">Drag 'n' drop a single image here, or click to select</p>
+                    </div>
                   </div>
 
-                  <br />
-                  <div>Photo Array</div>
-                  <br />
-                  <div {...getArrayRootProps()} style={{ border: '2px dashed #ccc', padding: '20px', textAlign: 'center' }}>
+                  <div className="form-label" id="photo-array-label">Photo Array</div>
+                  <div {...getArrayRootProps({ className: 'dropzone', role: 'group', 'aria-labelledby': 'photo-array-label photo-array-hint' })}>
                     <input {...getArrayInputProps()} />
-                    <p>Drag 'n' drop images here, or click to select</p>
+                    <p id="photo-array-hint">Drag 'n' drop images here, or click to select</p>
                   </div>
+                  <p className="upload-status" role="status">{uploading > 0 ? 'Uploading the photos…' : ''}</p>
                 </>
               )}
 
-              <br />
-              <br />
-              <Button style={buttonStyle} variant="primary" type="submit">
-                Submit
-              </Button>
-              <br />
-              <br />
-              {isClient && <ToastContainer />}
-              <br />
-              <br />
+              <div className="form-buttons">
+                <Button variant="primary" type="submit" disabled={uploading > 0}>
+                  Submit
+                </Button>
+              </div>
             </Form>
           </Card>
         </Card>
-        <br />
-        <br />
-        <br />
       </div>
     </MyListingErrorBoundary>
   );
