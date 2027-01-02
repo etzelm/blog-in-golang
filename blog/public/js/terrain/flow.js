@@ -15,17 +15,25 @@ const WIDTH_RANGE = [0.6, 1.6];
 // brightness at percentile 0 and 100 (a look, not a measured quantity)
 const BRIGHT = 0.25;
 
-// Ice. Growth is Stefan's equation, h = A * sqrt(freezing degree days), with
-// A in the range USACE EM 1110-2-1612 (Ice Engineering) tables for an
-// average lake with snow (1.7 to 2.4 cm per sqrt(C day)).
-export const STEFAN_CM = 2.0;
-// thaw, cm per thawing degree day (our assumption)
-export const MELT_CM = 0.5;
-// a lake gives up its summer heat before ice forms. We have no depths, so
-// the degree days needed grow with the logarithm of the area (our
-// assumption): ONSET[0] + ONSET[1] * log10(hectares)
-export const ONSET = [30, 30];
-export const MAX_ICE_CM = 100;
+// Ice, fitted to 5,762 lake-days on Sentinel-2 and Landsat pictures of three
+// winters (DATA-SOURCES.md). Growth is Stefan's equation,
+// h = A * sqrt(freezing degree days), A at the top of the USACE
+// EM 1110-2-1612 (Ice Engineering) range for a lake with snow (1.7 to 2.4
+// cm per sqrt(C day)); thaw is MELT_CM per thawing degree day.
+const STEFAN_CM = 2.4;
+const MELT_CM = 0.35;
+// the lakes lie in basins where cold air pools on calm nights: their air is
+// this much colder than the stations moved there with the lapse rate
+const COLD_POOL_C = 2;
+// Before ice forms the water gives up its summer heat. It starts at WATER_C
+// on 1 October and moves toward the air by EXCHANGE_M / depth a day (a heat
+// exchange of about 7 W/m2 per degree); under 4 C only the top MIX_M
+// cools. A lake of unknown depth is DEPTH_M deep.
+const WATER_C = 12;
+const EXCHANGE_M = 0.15;
+const MIX_M = 2;
+const DEPTH_M = 4;
+const MAX_ICE_CM = 100;
 const LAPSE_PER_KM = 6.5;
 // ice starts to show at SHOW_CM and covers fully at FULL_CM; "frozen" is at
 // least FROZEN_CM
@@ -73,27 +81,28 @@ export function validTemps(raw, serverMs, fixture) {
   const last = Date.parse(raw.from + "T00:00:00Z") + (c.length - 1) * 86400000;
   if (!(last <= serverMs + SKEW_MS) || (!fixture && serverMs - last > MAX_TEMPS_MS + 86400000)) return null;
   if (c.filter((v) => v === null).length > MAX_GAPS * c.length) return null;
-  return { from: raw.from, refM: raw.refM, c: c.slice(), last, stale: raw.stale === true };
+  return { from: raw.from, refM: raw.refM, c: c.slice(), last, stale: raw.stale === true, depths: isObj(raw.depths) ? raw.depths : {} };
 }
 
 // iceCm: estimated ice thickness at the end of the record on a lake at
-// elevM of areaHa hectares. Each day's temperature is moved to the lake
-// with the standard lapse rate.
-export function iceCm(temps, elevM, areaHa) {
-  const move = (LAPSE_PER_KM * (temps.refM - elevM)) / 1000;
-  const need = ONSET[0] + ONSET[1] * Math.log10(Math.max(1, areaHa));
-  let cold = 0;
+// elevM with a mean depth of depthM. Each day's temperature is moved to the
+// lake with the standard lapse rate.
+export function iceCm(temps, elevM, depthM) {
+  const move = (LAPSE_PER_KM * (temps.refM - elevM)) / 1000 - COLD_POOL_C;
+  let water = WATER_C;
   let h = 0;
   for (const v of temps.c) {
     if (v === null) continue;
     const t = v + move;
     if (h > 0) {
       h = t < 0 ? Math.min(MAX_ICE_CM, Math.hypot(h, STEFAN_CM * Math.sqrt(-t))) : Math.max(0, h - MELT_CM * t);
-      // thawed out: the water is still cold and freezes again quickly
-      if (h === 0) cold = need;
+      // thawed out: the water is at 0 C
+      water = 0;
     } else {
-      cold = Math.max(0, cold - t);
-      if (cold > need) h = Math.min(MAX_ICE_CM, STEFAN_CM * Math.sqrt(cold - need));
+      const d = water > 4 ? depthM : Math.min(depthM, MIX_M);
+      water += Math.min(1, EXCHANGE_M / d) * (t - water);
+      // the cooling past 0 C goes into ice
+      if (water < 0) h = Math.min(MAX_ICE_CM, STEFAN_CM * Math.sqrt((-water * d) / EXCHANGE_M));
     }
   }
   return h;
@@ -103,7 +112,7 @@ const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-export const iceAmount = (cm) => smooth(SHOW_CM, FULL_CM, cm);
+const iceAmount = (cm) => smooth(SHOW_CM, FULL_CM, cm);
 
 // snow depth (mm) at a point from a validated snow field (snow.validSnow)
 export function snowAt(snow) {
@@ -127,7 +136,9 @@ export function lakeState(water, temps, depthAt, lon0, lat0) {
   let snowy = 0;
   const k = Math.PI / 180;
   for (const l of water.lakes) {
-    const cm = iceCm(temps, l.heightM, l.areaHa);
+    // mean depth by "name height" (flow/depths.go)
+    const m = temps.depths[l.name + " " + l.heightM];
+    const cm = iceCm(temps, l.heightM, fin(m, 0.1, 600) ? m : DEPTH_M);
     const ice = iceAmount(cm);
     if (ice <= 0 || l.nv === 0) continue;
     let x = 0;

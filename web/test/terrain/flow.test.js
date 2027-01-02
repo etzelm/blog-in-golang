@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { validFlow, validTemps, iceCm, iceAmount, snowAt, lakeState, flowLook, riverAttr, flowWord, waterScene, iceLine, ONSET, STEFAN_CM, MELT_CM, MAX_ICE_CM } from "../../../blog/public/js/terrain/flow.js";
+import { validFlow, validTemps, iceCm, snowAt, lakeState, flowLook, riverAttr, flowWord, waterScene, iceLine } from "../../../blog/public/js/terrain/flow.js";
 import { decodeWater, riverMesh } from "../../../blog/public/js/terrain/water.js";
 import { bin } from "./data.js";
 
 const NOW = Date.parse("2026-12-27T00:47:00Z");
+// flow.js: Stefan cm per root degree day, thaw cm per degree day, the cold pool (C), the water's exchange (m a day), the default depth (m), the thickest ice
+const [STEFAN_CM, MELT_CM, COLD_POOL_C, EXCHANGE_M, DEPTH_M, MAX_ICE_CM] = [2.4, 0.35, 2, 0.15, 4, 100];
 const gauge = (o = {}) => ({ id: "14064500", name: "Deschutes at Benham Falls", river: "Deschutes River", agency: "owrd", lat: 43.93, lon: -121.41, cfs: 464, median: 555, pct: 16, time: "2026-12-27T00:30:00Z", stale: false, ...o });
-const temps = (c, o = {}) => ({ from: "2026-10-01", refM: 1500, c, ...o });
+const temps = (c, o = {}) => ({ from: "2026-10-01", refM: 1500, c, depths: {}, ...o });
 const days = (n, v) => new Array(n).fill(v);
 
 describe("validFlow", () => {
@@ -29,35 +31,46 @@ describe("validTemps", () => {
     expect(validTemps(temps(days(40, 1)), NOW)).toBeNull();
     expect(validTemps(temps(days(40, 1)), NOW, true)).not.toBeNull();
   });
+  it("keeps the lake depths, if any", () => {
+    expect(validTemps({ ...good, depths: { "Elk Lake 1488": 3.7 } }, NOW).depths).toEqual({ "Elk Lake 1488": 3.7 });
+    expect(validTemps({ ...good, depths: ["x"] }, NOW).depths).toEqual({});
+  });
   it("refuses a broken, gappy or future record", () => {
     for (const raw of [null, {}, temps(days(87, 1), { from: "2026-10-02" }), temps(days(87, 1), { from: 1 }), temps(days(87, 1), { refM: -1 }), temps(null), temps([]), temps(days(367, 1)), temps([...days(86, 1), "1"]), temps([...days(86, 1), 99]), temps([...days(60, 1), ...days(27, null)]), temps(days(100, 1))]) expect(validTemps(raw, NOW)).toBeNull();
   });
 });
 
-describe("iceCm, a degree-day model", () => {
-  // 10 ha at the reference height needs 60 degree days first
-  const need = ONSET[0] + ONSET[1];
-  it("waits for the lake to lose its heat, then grows as Stefan's square root", () => {
-    expect(iceCm(temps(days(need / 5, -5)), 1500, 10)).toBe(0);
-    // the first freezing day past the need, then 100 more degree days
-    const h = iceCm(temps([-(need + 25), ...days(10, -10)]), 1500, 10);
-    expect(h).toBeCloseTo(STEFAN_CM * Math.sqrt(25 + 100), 6);
+describe("iceCm, water that cools and then freezes", () => {
+  // a day's value that is t C at a lake at the reference height
+  const at = (t) => t + COLD_POOL_C;
+  // water this shallow takes the air's temperature in one day
+  const thin = EXCHANGE_M;
+  it("turns the cooling past 0 C into ice, then grows as Stefan's square root", () => {
+    expect(iceCm(temps([at(-25)]), 1500, thin)).toBeCloseTo(STEFAN_CM * 5, 6);
+    expect(iceCm(temps([at(-25), ...days(10, at(-10))]), 1500, thin)).toBeCloseTo(STEFAN_CM * Math.sqrt(25 + 100), 6);
+    // a mild day keeps the water open
+    expect(iceCm(temps([at(3)]), 1500, thin)).toBe(0);
   });
   it("melts by thawing degree days and freezes again quickly", () => {
-    const h = iceCm(temps([-(need + 100), 4]), 1500, 10);
-    expect(h).toBeCloseTo(STEFAN_CM * 10 - MELT_CM * 4, 6);
-    expect(iceCm(temps([-(need + 1), 20]), 1500, 10)).toBe(0);
-    expect(iceCm(temps([-(need + 1), 20, -4]), 1500, 10)).toBeCloseTo(STEFAN_CM * 2, 6);
+    expect(iceCm(temps([at(-100), at(4)]), 1500, thin)).toBeCloseTo(STEFAN_CM * 10 - MELT_CM * 4, 6);
+    expect(iceCm(temps([at(-1), at(20)]), 1500, thin)).toBe(0);
+    expect(iceCm(temps([at(-1), at(20), at(-4)]), 1500, thin)).toBeCloseTo(STEFAN_CM * 2, 6);
   });
-  it("is colder higher up, slower on a big lake, warmed back by mild days, capped, and skips gaps", () => {
-    const t = temps(days(60, -1));
-    expect(iceCm(t, 2500, 10)).toBeGreaterThan(iceCm(t, 1500, 10));
-    expect(iceCm(t, 500, 10)).toBe(0);
-    expect(iceCm(t, 2500, 2000)).toBeLessThan(iceCm(t, 2500, 10));
-    expect(iceCm(temps([...days(11, -5), 40, ...days(11, -5)]), 1500, 10)).toBeLessThan(iceCm(temps(days(22, -5)), 1500, 10));
-    expect(iceCm(temps(days(366, -40)), 2000, 0)).toBe(MAX_ICE_CM);
-    expect(iceCm(temps([null, -(need + 25), null]), 1500, 10)).toBeCloseTo(STEFAN_CM * 5, 6);
-    expect([iceAmount(0), iceAmount(100)]).toEqual([0, 1]);
+  it("freezes a deep lake late or not at all", () => {
+    const t = temps(days(60, at(-8)));
+    const [marsh, pond, caldera] = [iceCm(t, 1500, 1), iceCm(t, 1500, DEPTH_M), iceCm(t, 1500, 50)];
+    expect(marsh).toBeGreaterThan(pond);
+    expect(pond).toBeGreaterThan(0);
+    expect(caldera).toBe(0);
+  });
+  it("is colder higher up and in the basins, capped, and skips gaps", () => {
+    const t = temps(days(60, 1));
+    expect(iceCm(t, 2500, DEPTH_M)).toBeGreaterThan(iceCm(t, 2000, DEPTH_M));
+    expect(iceCm(t, 500, DEPTH_M)).toBe(0);
+    // 1 C at the stations' lapse is -1 C in the basin
+    expect(iceCm(temps([1]), 1500, thin)).toBeCloseTo(STEFAN_CM * Math.sqrt(COLD_POOL_C - 1), 6);
+    expect(iceCm(temps(days(366, -40)), 2000, thin)).toBe(MAX_ICE_CM);
+    expect(iceCm(temps([null, at(-25), null]), 1500, thin)).toBeCloseTo(STEFAN_CM * 5, 6);
   });
 });
 
@@ -83,7 +96,9 @@ describe("lakeState", () => {
     expect([bare.frozen, bare.snowy]).toEqual([1, 0]);
   });
   it("shows a skin of ice without calling it frozen", () => {
-    const s = lakeState(water, temps([-(ONSET[0] + ONSET[1] + 0.3)], { refM: 2500 }), () => 100, -121.4, 44.1);
+    const thin = { ...water, lakes: water.lakes.map((l) => ({ ...l, name: "Pond" })) };
+    // a bad depth is the default depth
+    const s = lakeState(thin, temps([COLD_POOL_C - 0.2], { refM: 2500, depths: { "Pond 2500": EXCHANGE_M, "Pond 0": "deep" } }), () => 100, -121.4, 44.1);
     expect(s.frozen).toBe(0);
     expect(s.attr[0]).toBeGreaterThan(0);
     expect(s.attr[0]).toBeLessThan(0.5);

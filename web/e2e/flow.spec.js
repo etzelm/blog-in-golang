@@ -42,8 +42,8 @@ const hero = (page) => page.locator(".hero[data-hero]");
 const readout = (page) => page.locator("[data-world-wx-text]");
 
 for (const [state, ice, flow, says] of [
-  ["water-open", "frozen", "464 cfs, below normal", /lake ice: 1\d of 117 lakes frozen \(estimated/],
-  ["water-frozen", "frozen", "1160 cfs, above normal", /lake ice: 117 of 117 lakes frozen \(estimated/],
+  ["water-open", "frozen", "464 cfs, below normal", /lake ice: 8\d of 117 lakes frozen \(estimated/],
+  ["water-frozen", "frozen", "1160 cfs, above normal", /lake ice: 11\d of 117 lakes frozen \(estimated/],
 ]) {
   test(`${state}: gauges and an ice estimate, both named for what they are @no-wk`, async ({ page, baseURL }) => {
     const urls = await open(page, baseURL, state);

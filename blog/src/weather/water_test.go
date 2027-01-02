@@ -113,7 +113,7 @@ func TestFlowFrom(t *testing.T) {
 func TestLakeTempFrom(t *testing.T) {
 	in := gatherW(t, &waterRT{}, false, true)
 	out := lakeTempFrom(in, waterNow)
-	if out == nil || out.From != "2026-10-01" || out.RefM != 1500 || out.N != 9 || out.Credit == "" {
+	if out == nil || out.From != "2026-10-01" || out.RefM != 1500 || out.N != 9 || out.Credit == "" || len(out.Depths) != len(flow.Depths) || out.Depths["Paulina Lake 1932"] != 49.7 {
 		t.Fatalf("%+v", out)
 	}
 	for _, at := range []time.Time{
