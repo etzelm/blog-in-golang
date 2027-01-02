@@ -1,7 +1,7 @@
 // Town lights: the asset, the points, Walker's law, the sky glow and the lost
 // stars, then the renderer and the world around them.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeLamps, hash, lampPoints, glowSources, glowProfile, glowTowns, walker, elevationShape, nelm, limitLoss, lampsOn, glowOn, TOWN_GLSL, LAMP_VS, AZIMUTHS, LAMP_MIN, NEAR_KM } from "../../../blog/public/js/terrain/lights.js";
+import { decodeLamps, hash, lampPoints, glowSources, glowProfile, glowTowns, walker, elevationShape, nelm, limitLoss, lampsOn, glowOn, TOWN_GLSL, LAMP_VS, AZIMUTHS, LAMP_MIN, NEAR_KM, LAMP_KNEE_KM } from "../../../blog/public/js/terrain/lights.js";
 import { FormatError } from "../../../blog/public/js/terrain/format.js";
 import { TIERS } from "../../../blog/public/js/terrain/tiers.js";
 import { source, starsSource } from "../../../blog/public/js/terrain/shaders.js";
@@ -171,6 +171,20 @@ describe("sky glow", () => {
     const stars = starsSource(true).vs;
     expect(stars).toContain("float lim = uLim - townLoss(w);");
     expect(LAMP_VS).toContain("uniform float uK;");
+  });
+
+  it("dims a far lamp with the square of its distance, past the knee", () => {
+    // the lamp's light: point area times brightness, as the shader has it
+    const light = (d) => {
+      const s = Math.min(1, Math.max(0, (d - 5) / 55)), spot = 3.2 + (1.8 - 3.2) * s * s * (3 - 2 * s);
+      return spot * spot * Math.min(1, Math.min(1, (LAMP_KNEE_KM * LAMP_KNEE_KM) / (d * d)) * 10.24 / (spot * spot));
+    };
+    expect(LAMP_VS).toContain(`min(1.0, ${(LAMP_KNEE_KM * LAMP_KNEE_KM).toFixed(4)} / (d * d)) * 10.24 / (spot * spot)`);
+    expect(LAMP_VS).toContain("* min(fall, 1.0) *");
+    expect(light(32) / light(16)).toBeCloseTo(0.25, 6);
+    expect(light(60)).toBeCloseTo(10.24 * (8 / 60) ** 2, 6);
+    // Bend from its own buttes is unchanged
+    expect(light(4)).toBeCloseTo(10.24, 6);
   });
 });
 
