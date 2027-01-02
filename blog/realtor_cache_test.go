@@ -33,5 +33,8 @@ func TestStaticCacheRealtorFiles(t *testing.T) {
 		if want != "" && rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s: no nosniff", path)
 		}
+		if n := len(rec.Header().Values("Vary")); n > 1 {
+			t.Errorf("%s: %d Vary headers, want at most one", path, n)
+		}
 	}
 }

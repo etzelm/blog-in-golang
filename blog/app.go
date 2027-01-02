@@ -392,15 +392,6 @@ func staticCacheMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		for _, prefix := range staticPrefixes {
 			if strings.HasPrefix(c.Request.URL.Path, prefix) {
-				// The realtor build hashes the names of what it writes to
-				// assets/; the rest of it keeps its names, so it may change
-				// under the same address and is kept for a day only.
-				if strings.HasPrefix(prefix, "/realtor/") && prefix != "/realtor/assets/" {
-					c.Header("Cache-Control", "public, max-age=86400")
-					c.Header("Vary", "Accept-Encoding")
-					c.Header("X-Content-Type-Options", "nosniff")
-					break
-				}
 				// Enhanced caching with ETag support. The terrain modules import
 				// each other by relative path; the import map in the page
 				// (view.TerrainImportMap) sends them under a prefix with the hash
@@ -413,7 +404,13 @@ func staticCacheMiddleware() gin.HandlerFunc {
 				} else if strings.HasPrefix(c.Request.URL.Path, "/public/js/terrain/") && c.Query("v") == "" {
 					immutable = false
 				}
-				if immutable {
+				// The realtor build hashes the names of what it writes to
+				// assets/; the rest of it keeps its names, so it may change
+				// under the same address and is kept for a day only.
+				daily := strings.HasPrefix(prefix, "/realtor/") && prefix != "/realtor/assets/"
+				if daily {
+					c.Header("Cache-Control", "public, max-age=86400")
+				} else if immutable {
 					c.Header("Cache-Control", "public, max-age=31536000, immutable")
 					// never asked again, so nothing to compare a date with
 					c.Writer = noLastModified{c.Writer}
