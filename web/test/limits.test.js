@@ -26,6 +26,12 @@ describe("limits gate", () => {
     expect(missed("home", "desktop", { weight: 2667 })).toEqual([]);
     expect(missed("home", "desktop", { weight: 2668 })).toEqual(["weight"]);
   });
+  it("keeps an article to the code of a page without the scene", () => {
+    expect(missed("article", "mobile", { js: 80 })).toEqual([]);
+    expect(missed("article", "mobile", { js: 81 })).toEqual(["js"]);
+    expect(missed("article", "desktop", { js: 81 })).toEqual(["js"]);
+    expect(missed("posts", "desktop", { js: 170 })).toEqual([]);
+  });
   it("blocks on a number that is missing", () => {
     expect(missed("home", "mobile", { performance: null, lcp: undefined, tbt: NaN })).toEqual(["performance", "lcp", "tbt"]);
     expect(judge({ lcp: limits.lcp }, "home", "mobile", {})[0].got).toBe("none");

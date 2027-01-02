@@ -16,7 +16,7 @@
     "lcp": { "max": 2500, "unit": "ms" },
     "cls": { "max": 0.1, "unit": "" },
     "tbt": { "max": 200, "unit": "ms" },
-    "js": { "max": 170, "unit": "KiB" },
+    "js": { "max": 170, "unit": "KiB", "article": { "mobile": 80, "desktop": 80 } },
     "weight": { "max": 1000, "unit": "KiB", "home": { "mobile": 1600, "desktop": 2667 } },
     "heap": { "max": 50, "unit": "MB" },
     "rest": { "max": 1, "unit": "% of a core", "home": { "mobile": 2, "desktop": 2 } }
